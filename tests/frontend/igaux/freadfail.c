@@ -6,6 +6,7 @@
  *   X7T_FOPEN_FAIL   fopen() fails with EIO
  *   X7T_LSTAT_FAIL   lstat() fails with EIO
  *   X7T_OPEN_FAIL    open() fails with EIO
+ *   X7T_UNLINK_FAIL  unlink() fails with EIO
  * Two limits, so that a test does not depend on how many times the program
  * reads the file before the moment it is about:
  *   X7T_FAIL_AFTER   a path: nothing fails until that file exists (a
@@ -157,4 +158,17 @@ int open64(const char *path, int flags, ...)
 		va_end(ap);
 	}
 	return open_as("open64", path, flags, mode);
+}
+
+int unlink(const char *path)
+{
+	static int (*real)(const char *);
+
+	if (!real)
+		real = (int (*)(const char *))dlsym(RTLD_NEXT, "unlink");
+	if (fails("unlink", path, strlen(path), "X7T_UNLINK_FAIL")) {
+		errno = EIO;
+		return -1;
+	}
+	return real(path);
 }

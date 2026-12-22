@@ -219,7 +219,7 @@ fx_run fx12open "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx12sec" \
 grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12open.rule"
 grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx12open.ran" 2>/dev/null ||
 	echo 0 >"$LOG/fx12open.ran"
-# FX13-22: a grant file or app.conf that cannot be read (the card) is not
+# FX13-27: a grant file or app.conf that cannot be read (the card) is not
 # written, removed or taken back, and a change that is not saved says so.
 # freadfail.so makes the read fail, for the file named by the end of its path.
 # A test about one moment does not count the reads before it: its script takes
@@ -348,12 +348,50 @@ for how in FOPEN LSTAT; do
 done
 
 # FX22: a switch turned on in the prompt is written at once; Cancel, whose
-# write fails, cannot take it back and says so
+# write fails, removes the file, and the next press asks again
 fx_fresh; fx_tree
 fx_bad_run fx22 "$FXOPEN,A,w300,$(fx_arm fx22),B,w300,q" \
 	X7T_FOPEN_FAIL=/.stor.perms.tmp X7T_FAIL_AFTER="$OUT/fx22-arm.ppm" \
 	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE"
 fx_perms stor fx22.perms
+fx_run fx22again "$FXOPEN,w600,q" X7FE_PERM_FORCE_ID=stor
+
+# FX23: the same, and the file cannot be removed either: it says so
+fx_fresh; fx_tree
+fx_bad_run fx23 "$FXOPEN,A,w300,$(fx_arm fx23),B,w300,q" \
+	X7T_FOPEN_FAIL=/.stor.perms.tmp X7T_UNLINK_FAIL=/stor.perms \
+	X7T_FAIL_AFTER="$OUT/fx23-arm.ppm" \
+	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms stor fx23.perms
+
+# FX24: full control granted in the prompt, then that Cancel
+fx_fresh; fx_tree
+fx_bad_run fx24 "$FXOPEN,D,w200,A,w300,R,w200,A,w300,$(fx_arm fx24),B,w300,q" \
+	X7T_FOPEN_FAIL=/.rooter.perms.tmp X7T_FAIL_AFTER="$OUT/fx24-arm.ppm" \
+	X7FE_PERM_FORCE_ID=rooter X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms rooter fx24.perms
+
+# FX25, FX26: on the Permissions page, full control taken back and granted,
+# and the write fails (a folder where the temporary file goes)
+fx_fresh; fx_tree
+printf 'app=%s\nroot=1\nroot_author=%s\nroot_at=2026-03-04T10:11\nasked=1\n' \
+	"$(fx_tag Rooter Ann)" "$(fx_fingerprint "$PGROOT/share/apps/rooter")" \
+	>"$PGROOT/boot/x7game/apps/rooter.perms"
+mkdir "$PGROOT/boot/x7game/apps/.rooter.perms.tmp"
+fx_run fx25 "$(fx_perm_page 'D,D,'),D,w200,A,w600,q"
+fx_perms rooter fx25.perms
+fx_fresh; fx_tree
+printf 'app=%s\nasked=1\n' "$(fx_tag Rooter Ann)" >"$PGROOT/boot/x7game/apps/rooter.perms"
+mkdir "$PGROOT/boot/x7game/apps/.rooter.perms.tmp"
+fx_run fx26 "$(fx_perm_page 'D,D,'),D,w200,A,w300,R,w200,A,w600,q"
+fx_perms rooter fx26.perms
+
+# FX27: the file cannot be read from a switch on and stays so: the page, read
+# again, has no rows
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXOLD"
+fx_bad_run fx27 "$(fx_perm_page ''),$(fx_arm fx27),A,w600,q" \
+	X7T_FREAD_FAIL=/hello.perms X7T_FAIL_AFTER="$OUT/fx27-arm.ppm"
+fx_perms hello fx27.perms
 
 echo "== FX: the checks =="
 fx_is() { # <label> <command...>
@@ -543,10 +581,33 @@ for how in FOPEN LSTAT; do
 		 [ \"\$(cat '$LOG/fx21$how.perms')\" = 'storage.saves=rw
 display=1' ] && [ \"\$(cat '$LOG/fx21$how.ran')\" = 1 ]"
 done
-fx_is "fx22: a Cancel that cannot be written says so (the switch stays on)" sh -c \
+fx_is "fx22: a Cancel that cannot be written removes the grant file" sh -c \
 	"grep -q 'x7t: fopen fails' '$LOG/fx22.err' &&
-	 grep -q '^storage.games=ro\$' '$LOG/fx22.perms' &&
-	 grep -qx 'x7fe: toast Could not save the setting' '$LOG/fx22.err'"
+	 [ \"\$(cat '$LOG/fx22.perms')\" = none ] &&
+	 ! grep -qx 'x7fe: toast Could not save the setting' '$LOG/fx22.err'"
+fx_is "fx22: ...and the next press asks again" \
+	grep -q 'perm gate stor prompt' "$LOG/fx22again.err"
+fx_is "fx23: one that cannot be removed either says so" sh -c \
+	"grep -q 'x7t: unlink fails' '$LOG/fx23.err' &&
+	 grep -q '^storage.games=ro\$' '$LOG/fx23.perms' &&
+	 grep -qx 'x7fe: toast Could not save the setting' '$LOG/fx23.err'"
+fx_is "fx24: full control granted in that prompt does not survive it" sh -c \
+	"grep -q 'perm root rooter ok=1' '$LOG/fx24.err' &&
+	 grep -q 'x7t: fopen fails' '$LOG/fx24.err' &&
+	 [ \"\$(cat '$LOG/fx24.perms')\" = none ]"
+fx_is "fx25: a revoke whose write fails says so, full control still on" sh -c \
+	"grep -q '^root=1\$' '$LOG/fx25.perms' &&
+	 sed -n '/^x7fe: toast Could not save the setting\$/,\$p' '$LOG/fx25.err' |
+	 grep -q 'perm row rooter [0-9]* toggle .* | 1 | [0-9]*\$'"
+fx_is "fx26: a grant whose write fails says so, and grants nothing" sh -c \
+	"grep -q 'perm root rooter ok=1' '$LOG/fx26.err' &&
+	 ! grep -q '^root=1\$' '$LOG/fx26.perms' &&
+	 grep -qx 'x7fe: toast Could not save the setting' '$LOG/fx26.err'"
+fx_is "fx27: a read that keeps failing leaves the page with no rows" sh -c \
+	"grep -q 'perm row hello [0-9]* toggle ' '$LOG/fx27.err' &&
+	 sed -n '/^x7fe: toast Could not save the setting\$/,\$p' '$LOG/fx27.err' >'$LOG/fx27.after' &&
+	 grep -q 'perm unread hello' '$LOG/fx27.after' &&
+	 ! grep -q 'perm row hello' '$LOG/fx27.after'"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

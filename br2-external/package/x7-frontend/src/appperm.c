@@ -1170,10 +1170,18 @@ static void modal_cancel(void)
 	    asked.asked[AP_ROOT])
 		g.root = 2;
 	g.asked = 1;
-	/* a switch in the prompt wrote at once: if this does not reach the
-	 * file, what it turned on stays granted */
-	if (appperm_write(modal_id, &g))
-		not_saved(modal_id);
+	/* a switch in the prompt wrote at once, and what it turned on stays
+	 * granted if this does not reach the file. Then the file goes, which
+	 * needs no room on the card, and the next press asks again */
+	if (appperm_write(modal_id, &g)) {
+		char path[600];
+
+		grant_full(path, sizeof(path), modal_id);
+		if (unlink(path) && errno != ENOENT)
+			not_saved(modal_id);
+		else
+			trace("removed %s", modal_id);
+	}
 	modal_on = 0;
 	modal_root = ROOT_NONE;
 	ui_seq++;
