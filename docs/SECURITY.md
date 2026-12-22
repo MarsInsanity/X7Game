@@ -803,7 +803,7 @@ parent cannot lose the child's progress by loading their own.
 ### 6.1 One switch, in the environment
 
 The frontend has one fact to pass down: `sec_save_profile()` returns
-`"child"` while child mode is on and `""` otherwise. `launch.c` puts it in
+`"child"` while child mode is on and `""` otherwise. `launch_play.c` puts it in
 the game's environment, next to the existing `X7_EXTERNAL_MENU=1`:
 
 ```c
@@ -1115,7 +1115,8 @@ the mode hides when the lists are filled:
 		continue;
 ```
 
-`launch.c`: refuse to start a game or an app, and count the time. In
+`launch.c`: refuse to start a game or an app, and count the time
+(`launch_play.c`). In
 `exec_game()` and `exec_app()`, beside `X7_EXTERNAL_MENU=1`:
 
 ```c
@@ -1167,7 +1168,7 @@ same FIFO the in-game menu uses:
 ready" is just that file being there with a `state=` line. The load goes
 out once per launch.)
 
-`limit_save_and_exit()` (in `launch.c`, the 5.5 sequence) needs about this:
+`limit_save_and_exit()` (in `launch_play.c`, the 5.5 sequence) needs about this:
 
 ```c
 	static char path[RESUME_PATH_MAX];
