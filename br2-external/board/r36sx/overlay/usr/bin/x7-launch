@@ -579,7 +579,8 @@ EOF
 		# update keeps. Another app under this id gets none of them. A
 		# file from before app= counts; the frontend records it.
 		ua_for=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^app=/ { v = $0 }
-			END { print v }' "$UA_PERMS")
+			END { print v }' "$UA_PERMS") ||
+			ua_refuse "cannot read $UA_PERMS"
 		ua_tag=$(printf '%s\n%s\n' "$ua_name" \
 			"$(printf '%s' "$ua_author" | head -c 63)" | sha256sum)
 		test -z "$ua_for" || test "$ua_for" = "app=${ua_tag%% *}" ||

@@ -246,12 +246,12 @@ int appperm_read(const char *id, struct appperm *g)
 	if (!owned) {
 		appperm_write(id, g);	/* rc1/rc2's: this app's from now on */
 	} else if (strcmp(owner, tag)) {
-		/* another app's: it goes, so the new one is asked. So does
-		 * child mode's allowance; a block stays (rule 0 then). */
+		/* another app's: child mode's allowance goes (a block stays),
+		 * then the file, so the new app is asked. A failed save
+		 * keeps the file, to try again */
 		grant_clear(g);
-		unlink(path);
-		if (sec_app_rule(id)) {
-			sec_app_forget(id);
+		if (!sec_app_unallow(id)) {
+			unlink(path);
 			apps_vis_changed();
 		}
 		trace("another app %s", id);

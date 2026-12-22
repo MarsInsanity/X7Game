@@ -1199,6 +1199,15 @@ owned own ''
 launch own
 [ "$lrc" = 0 ] && ! grep -qx -- --display "$T/args" &&
 	ok "grants: an empty app= is nobody's" || bad "empty app="
+# the app= line that cannot be read is not "no line": refused, as the grants
+mkdir -p "$T/awkfail"
+printf '#!/bin/sh\ncase "$*" in *"/^app=/"*) exit 1 ;; esac\nexec "%s/bin/awk" "$@"\n' \
+	"$T" > "$T/awkfail/awk"
+chmod +x "$T/awkfail/awk"
+owned own "$(tag Other Eve)"
+launch own PATH="$T/awkfail:$T/bin:$T/bb:/usr/bin:/bin"
+[ "$lrc" = 3 ] && [ ! -f "$T/args" ] && grep -q "cannot read" "$LOGF" &&
+	ok "grants: a failed read of app= refuses the start" || bad "app= read failure (rc $lrc)"
 ln -sf perm.perms "$T/boot/x7game/apps/permlink.perms"
 printf 'Id=permlink\nName=P\nEntry=run.sh\nPermissions=display\n' | mkapp permlink
 refused permlink "is a link" "a grants file that is a link refused"

@@ -199,6 +199,7 @@ int sec_game_set(const char *folder, const char *entry, int on);
 int sec_app_rule(const char *id);
 int sec_app_set(const char *id, int on);
 int sec_app_forget(const char *id);	/* uninstalled: drop both lists' entry */
+int sec_app_unallow(const char *id);	/* another app's now: the Allow one */
 
 /* What the lists hold, for the page that shows them even while the card is
  * pulled: SEC_LIST_SYS entries are folder names, SEC_LIST_GAME and

@@ -554,8 +554,8 @@ A storage permission is read-only unless the user picks read-write for it.
 The permissions belong to the app that got them, told apart by its `Name` and
 `Author` (not `Name.<lang>`). Keep both and an update keeps its permissions.
 Change either and the console treats it as another app: it forgets the old
-permissions, asks again, and drops "Show in child mode" if that was allowed in
-Allow mode. This is not proof of who wrote an app: one that copies another's
+permissions, asks again, and takes the app off child mode's Allow list (a block
+stays). This is not proof of who wrote an app: one that copies another's
 `Id`, `Name` and `Author` gets that app's permissions.
 
 **Granted folders are shared.** All apps run as the same user (`apps`), so a folder
