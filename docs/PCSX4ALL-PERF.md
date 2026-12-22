@@ -7,7 +7,7 @@ TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (gameblabla's
 pcsx4all_rs97_rg350 at 3fa93ee plus X7's patches 0001-0009) with the MIPS
 dynarec, gpu_unai through gpulib and the HLE BIOS.
 
-The changes are patches 0010-0035, 0042-0044 and 0049 in X7 Game's
+The changes are patches 0010-0035, 0042-0044, 0049 and 0050 in X7 Game's
 `br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
 X7Game `main` since `958ae13`; 0036-0041 and 0045-0048 are the frontend's
 in-game commands, not speed work). They apply with `git am` to branch `x7` of the fork
@@ -628,7 +628,7 @@ the same as before the change. With it on, the RAM hashes are still the
 same in all 11; the picture of a fight differs in about 10% of its
 pixels, by the position of a texel's edge.
 
-### 2.21 GTE: RTPS and RTPT in registers, with the DSP accumulators (0049): +2.6% to +3.4%
+### 2.21 GTE: RTPS, RTPT and MVMVA in registers, with the DSP accumulators (0049, 0050): up to +4.3%
 
 `gteRTPT` (three vertices: rotate, translate, divide, project) was 8% of
 Bloody Roar II's frame, about 150 instructions a vertex. A profile by
@@ -652,14 +652,24 @@ end, flags included:
 - The divide is unchanged, and the originals stay as `gteRTPS_ref` and
   `gteRTPT_ref`.
 
-| On screen, frame skip off, no frame limit | before | 0049 | |
-|---|---|---|---|
-| Bloody Roar II (2 runs) | 59.84 | 61.88 | +3.4% |
-| Bloody Roar II, Hi-res width half (2 runs) | 63.39 | 65.10 | +2.7% |
-| Crash Bandicoot 3 (1 run) | 79.88 | 82.05 | +2.7% |
-| CTR (1 run) | 90.42 | 92.85 | +2.7% |
+0050 does the same for MVMVA, the general matrix-times-vector command
+(2% of Bloody Roar II's frame): with the 12-bit shift through the same
+accumulator form, without it the plain 44-bit sum.
 
-Instructions per frame in Bloody Roar II: 9.44 M to 8.92 M.
+| On screen, frame skip off, no frame limit, 1 run | before | 0049 | 0049 + 0050 | |
+|---|---|---|---|---|
+| Bloody Roar II | 59.89 | 61.60 | 61.99 | +3.5% |
+| Bloody Roar II, real BIOS | 56.85 | 58.84 | 59.30 | +4.3% |
+| Crash Bandicoot 3 | 80.01 | 82.14 | 82.53 | +3.2% |
+| CTR | 91.27 | 92.92 | 93.01 | +1.9% |
+| WipEout 3 | 76.00 | 76.97 | 77.07 | +1.4% |
+| WipEout 3, real BIOS | 77.24 | 78.35 | 79.14 | +2.5% |
+| Bloody Roar, Street Fighter EX Plus Alpha, Tekken 3 | | | | held at 60 by the display flip |
+
+Instructions per frame: Bloody Roar II 9.44 M to 8.88 M; the scenes held
+at 60 on screen execute 3% to 9% fewer (Bloody Roar 8.71 M to 8.07 M).
+In an earlier pair of runs Bloody Roar II went from 59.84 to 61.88 with
+0049, and from 63.39 to 65.10 with Hi-res width half.
 
 **How it was checked** (all on the console):
 
@@ -670,9 +680,13 @@ Instructions per frame in Bloody Roar II: 9.44 M to 8.92 M.
   N random calls: typical values, the full range, values right at the
   limits, and vertices in view. 30 million calls, a third of them without
   any flag: no difference.
-- The 11 test scenes in such a build: 13.7 million RTPS and 18.6 million
-  RTPT calls from the games, no difference. RAM and VRAM hashes of the
-  timed scenes are the same as before.
+- The 11 test scenes in such a build: 13.7 million RTPS, 18.6 million
+  RTPT and 14.3 million MVMVA calls from the games, no difference. RAM
+  and VRAM hashes of the 11 scenes are the same with and without the
+  patches.
+- The random calls also run on a PC: the test is a constructor, so
+  `qemu-mipsel -cpu 74Kf` with `X7_GTE_FUZZ=N X7_GTE_FUZZ_ONLY=1` does
+  them before the emulator proper starts.
 
 **What did not work first:** a fast path that only handled a call without
 any limit, and otherwise left everything to the original. It was 5%
@@ -683,7 +697,7 @@ to be handled in place.
 ## 3. Taking these into another PCSX4ALL (or gpu_unai) build
 
 Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`,
-`0042-*.patch` to `0044-*.patch` and `0049-*.patch`
+`0042-*.patch` to `0044-*.patch`, `0049-*.patch` and `0050-*.patch`
 with `git am` (or as Buildroot package patches) on top of X7's 0001-0009, or
 port by hand:
 
@@ -715,6 +729,7 @@ port by hand:
 | 0042 frame skip off: one output per flip | nothing | any PCSX4ALL with gpulib; it pays where an output is expensive (a picture that is converted or scaled in software) |
 | 0043 GPU settings apply when the menu closes | 0022 (it names half480); the bench part needs 0011 | gpulib builds of gpu_unai: the settings were only read in `renderer_init()` |
 | 0044 Hi-res width: polygons in pairs | 0043, and 0012/0021/0025-0027 for the loop it copies | any gpu_unai; it only pays in 512- and 640-wide modes |
+| 0050 GTE: MVMVA in registers | 0049 | as 0049 |
 | 0049 GTE: RTPS, RTPT in registers | 0014 for its context in gte.c; the bench part needs 0011 | any PCSX-derived gte.c (PCSX-ReARMed's is a relative); the DSP part needs `-mdsp`, the rest is plain C |
 | 0035 bench: commands first | 0011 | the r36sx port's bench mode: X7's frontend commands are read before bench mode returns from `pad_update()` |
 
