@@ -2214,6 +2214,47 @@ static void test_twins(void)
 	file("saves/Act/Act.srm", 13, 0);
 	file("saves/Act/b.srm", 14, 0);
 	file("saves/.folders/snes/Act/Act.srm", 15, 0);
+	/* same-stem disc images a playlist takes the rows of: an image the
+	 * walk meets before the playlist still gets one (readdir's order), so
+	 * there are many and one without is picked */
+	{
+		char m3u[400] = "";
+		int i;
+
+		for (i = 0; i < 20; i++) {
+			char path[64];
+
+			snprintf(path, sizeof(path), "roms/psx/T%d.pbp", i);
+			file(path, 100, 0);
+			snprintf(path, sizeof(path), "roms/psx/T%d.iso", i);
+			file(path, 100, 0);
+			snprintf(path, sizeof(path), "saves/psx/T%d.srm", i);
+			file(path, 16, 0);
+			snprintf(m3u + strlen(m3u), sizeof(m3u) - strlen(m3u),
+				 "T%d.iso\n", i);
+		}
+		sheet("roms/psx/Discs.m3u", m3u, strlen(m3u));
+	}
+	/* the game's own disc files are not another game */
+	sheet("roms/psx/Own.m3u", "Own.cue\n",
+	      strlen("Own.cue\n"));
+	sheet("roms/psx/Own.cue", "FILE \"Own.bin\" BINARY\n",
+	      strlen("FILE \"Own.bin\" BINARY\n"));
+	file("roms/psx/Own.bin", 100, 0);
+	file("roms/psx/Own.sbi", 5, 0);
+	file("saves/psx/Own.srm", 17, 0);
+	sheet("roms/psx/Solo/Solo.cue", "FILE \"Solo.bin\" BINARY\n",
+	      strlen("FILE \"Solo.bin\" BINARY\n"));
+	file("roms/psx/Solo/Solo.bin", 100, 0);
+	file("saves/.folders/psx/Solo/Solo.srm", 18, 0);
+	file("saves/Solo/Solo.srm", 19, 0);
+	/* added since the scan */
+	file("roms/snes/Late.sfc", 100, 0);
+	file("saves/snes/Late.srm", 20, 0);
+	file("roms/snes/Deep/d.sfc", 100, 0);
+	file("saves/.folders/snes/Deep/d.srm", 21, 0);
+	file("roms/snes/Two/t.sfc", 100, 0);
+	file("saves/Two/t.srm", 22, 0);
 	s = storscan_open(root);
 	if (!s || scan(s, 1000000)) {
 		fail("twins: scan");
@@ -2235,6 +2276,59 @@ static void test_twins(void)
 	      f.files == 1 && exists("saves/Act/Act.srm") &&
 	      exists("saves/.folders/snes/Act/Act.srm") &&
 	      !exists("saves/Act/b.srm"));
+	{
+		char pbp[64], iso[64], name[32];
+		int i, found = 0;
+
+		for (i = 0; i < 20 && !found; i++) {
+			snprintf(iso, sizeof(iso), "roms/psx/T%d.iso", i);
+			snprintf(name, sizeof(name), "T%d.pbp", i);
+			snprintf(pbp, sizeof(pbp), "roms/psx/%s", name);
+			found = !row_of(s, iso, NULL, &c) &&
+				row_of(s, pbp, name, &c);
+		}
+		ck_ok("twins: a same-stem image without a row keeps the saves",
+		      found &&
+		      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+		      f.files == 0 && f.kept == 1);
+	}
+	ck_ok("twins: a playlist's own cue and tracks are not another game",
+	      row_of(s, "roms/psx/Own.m3u", "Own.m3u", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: nor a folder game's",
+	      row_of(s, "roms/psx/Solo", "Solo.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 2 && f.kept == 0);
+	file("roms/snes/Late.zip", 100, 0);
+	ck_ok("twins: a file added since the scan keeps the saves",
+	      row_of(s, "roms/snes/Late.sfc", "Late.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1 && exists("saves/snes/Late.srm"));
+	file("roms/snes/Deep/d.zip", 100, 0);
+	ck_ok("twins: in the game's folder too",
+	      row_of(s, "roms/snes/Deep", "d.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	file("roms/gb/Two/t.gb", 100, 0);
+	ck_ok("twins: and in another system's folder of the name",
+	      row_of(s, "roms/snes/Two", "t.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1 && exists("saves/Two/t.srm"));
+	/* a folder that cannot be listed (not as root: it can) */
+	if (geteuid()) {
+		char path[700];
+
+		file("roms/gb/x.gb", 1, 0);
+		file("saves/snes/Late2.srm", 23, 0);
+		snprintf(path, sizeof(path), "%s/roms/snes", root);
+		chmod(path, 0300);
+		ck_ok("twins: a folder that cannot be read keeps the saves",
+		      row_of(s, "roms/snes/Late.sfc", "Late.sfc", &c) &&
+		      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+		      f.files == 0 && exists("saves/snes/Late.srm"));
+		chmod(path, 0755);
+	}
 	storscan_close(s);
 }
 
