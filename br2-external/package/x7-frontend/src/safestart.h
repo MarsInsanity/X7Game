@@ -10,6 +10,9 @@
 
 /* the frontend is leaving on purpose: this start is no crash */
 void safestart_done(void);
+/* count the start from now: for work that waited on the user, so that a
+ * crash in it still comes soon after a start */
+void safestart_again(void);
 
 /* once a turn: the safe start's toast, once <unlocked>; and the error log
  * (X7FE_LOG, in RAM) cut to its tail when it has grown */

@@ -4,6 +4,7 @@
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -23,6 +24,33 @@ void safestart_done(void)
 
 	path_of(path, sizeof(path), COUNT_FILE);
 	unlink(path);
+}
+
+void safestart_again(void)
+{
+	char count[600], up[600];
+	long long secs = -1;
+	int n = 0;
+	FILE *f;
+
+	path_of(count, sizeof(count), COUNT_FILE);
+	path_of(up, sizeof(up), "/proc/uptime");
+	f = fopen(count, "re");
+	if (!f)
+		return;		/* no start is counted */
+	if (fscanf(f, "%d", &n) != 1)
+		n = 0;
+	fclose(f);
+	f = fopen(up, "re");
+	if (!f)
+		return;
+	if (fscanf(f, "%lld", &secs) != 1)
+		secs = -1;
+	fclose(f);
+	if (n < 1 || secs < 0 || !(f = fopen(count, "we")))
+		return;
+	fprintf(f, "%d %lld\n", n, secs);	/* i18n: no */
+	fclose(f);
 }
 
 /* stderr is the log, opened to append: past LOG_MAX it starts over with
