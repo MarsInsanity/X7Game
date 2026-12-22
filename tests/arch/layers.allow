@@ -3,7 +3,8 @@
 # hand, "<file> declares <name>". This list only shrinks: when a
 # change removes one, remove its line and lower ALLOW_MAX in check-layers.py
 # (it must equal the number of lines). Never add a line to get a new include
-# past the check: move the code instead.
+# past the check: move the code instead. A program of several files
+# (docs/CONTRACTS.md, "parts") is named by its first: one line for all.
 
 # draw -> widgets
 input.c -> overlay.h

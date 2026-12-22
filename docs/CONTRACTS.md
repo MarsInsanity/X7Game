@@ -105,7 +105,9 @@ parts are sourced by it, and by nothing else), their names begin like the
 program's (without `x7-`), and only one has a `main()`. The Makefile makes the
 same programs of each, and none has a header of its own (`appspage.c` has: it
 is a file others ask; what only the parts share is in one header of theirs). A
-file that `FROZEN` or `LIBRARIES` names is no part of another.
+file that `FROZEN` or `LIBRARIES` names is no part of another. The layer check
+(`tests/arch/check-layers.py`) reads this table too: a frontend program's
+parts are in one layer and share their lines of `layers.allow`.
 
 <!-- parts:begin -->
 
