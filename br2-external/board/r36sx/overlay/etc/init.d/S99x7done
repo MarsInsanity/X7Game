@@ -24,9 +24,11 @@ scrub_report() {	# 0: the report holds no presses now
 	/usr/libexec/x7-keyscrub < "$1" > "$ram" || return 1
 	cmp -s "$1" "$ram" && return 0
 	# (the last lines must agree, and say something: a cut or an empty
-	# copy must not replace it)
+	# copy must not replace it. sed takes a read error for the end of the
+	# file; tail says so in its status, so that is checked)
 	end=$(tail -n 1 "$ram")
-	test -n "$end" && test "$end" = "$(tail -n 1 "$1")" &&
+	last=$(tail -n 1 "$1") || return 1
+	test -n "$end" && test "$end" = "$last" &&
 		cat "$ram" > "$tmp" && touch -r "$1" "$tmp" && sync &&
 		mv -f "$tmp" "$1"
 }
@@ -44,7 +46,8 @@ scrub_reports() {	# stdout: a line for each report that still holds presses
 		fi
 		rm -f "$ram" "$tmp"
 	done
-	test -n "$left" || echo scrubbed > "$mark"
+	# (every replaced report is on the card before the mark can be)
+	test -n "$left" || { sync; echo scrubbed > "$mark"; }
 	sync
 }
 if test -d "$L"; then
