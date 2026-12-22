@@ -435,6 +435,39 @@ int main(void)
 		closedir(d);
 	ck("no hidden temp file left in the directory", stray == 0);
 
+	/* X7DATA away: the folder is not there. Nothing is written; a
+	 * change is kept and put over the real file when it is back */
+	{
+		char gone[620];
+
+		PUTS("a=1\nkeep=yes\ndrop=1\n");
+		snprintf(gone, sizeof(gone), "%s.away", dir);
+		ck("the folder away", !rename(dir, gone));
+		sysconf_init();
+		ck("away: not loaded", !sysconf_loaded());
+		ck("away: a change is taken", sysconf_set("a", "2") == 0 &&
+		   sysconf_get_int("a", 0) == 2);
+		ck("away: the latest one counts",
+		   sysconf_set("a", "3") == 0 &&
+		   sysconf_set("new", "n") == 0 &&
+		   sysconf_set("drop", NULL) == 0);
+		ck("away: a bad value is still refused",
+		   sysconf_set("a", "x\ny") == -1);
+		ck("away: the reset is refused", sysconf_clear() == -1);
+		sysconf_init();
+		ck("away, read again: the changes are still seen",
+		   sysconf_get_int("a", 0) == 3 &&
+		   !strcmp(sysconf_get("new", "?"), "n"));
+		ck("away: nothing was made", stat(dir, &st) != 0);
+		ck("the folder back", !rename(gone, dir));
+		sysconf_init();
+		ck("back: the old keys, with the changes over them",
+		   sysconf_loaded() && is("a=3\nkeep=yes\nnew=n\n"));
+		PUTS("a=9\n");
+		sysconf_init();
+		ck("back: the changes are made once", is("a=9\n"));
+	}
+
 	clean();
 	printf("== sysconftest: %s ==\n", fails ? "FAIL" : "PASS");
 	return fails ? 1 : 0;
