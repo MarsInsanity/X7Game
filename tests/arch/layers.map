@@ -15,6 +15,10 @@
 # line, or on an "excluded" line. A new file goes where what it mostly does
 # belongs. The notes are the files that do two layers' jobs: the worklist
 # for the later stages.
+#
+# Moving a file to another layer makes includes legal that were not: give
+# the reason in a note above its line, and change the counts (LAYER_FILES)
+# in check-layers.py.
 
 # Vendored (stb_image.h) and generated data: outside the rule. i18n_data.h
 # is made by the build and not committed.
