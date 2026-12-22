@@ -22,7 +22,9 @@
 #       seen them at that moment, the kernel log, and what was printed
 #
 # In contents and events: OLD the dead owner's pid, REPAIR and XFER the live
-# holders', SELF the script's own. A state that can't happen is run all the
+# holders', SELF the script's own, OTHER any other (none should be there).
+# "then" goes on from what the run before it left, a start killed on the way:
+# KILLED is its pid. "mounted?" is a look at the mount. A state that can't happen is run all the
 # same; the list at the top of card-states.expected says of each state what
 # it is, or "never" and why.
 #
@@ -93,19 +95,33 @@ cs_env() {
 	cat > "$T/look" <<EOF
 g=-; l=-
 if test -e "$T/run/x7-usb-transfer"; then g=; read -r g < "$T/run/x7-usb-transfer"; fi
-if test -e "$T/run/x7-datarepair.lock"; then l=; read -r l < "$T/run/x7-datarepair.lock/pid"; fi
+if test -e "$T/run/x7-datarepair.lock"; then l=; { read -r l < "$T/run/x7-datarepair.lock/pid"; } 2>/dev/null; fi
 ev() { echo "\$1 <\$g|\$l>" >> "$EV"; }
 EOF
 	n='. "$T/look"; '
-	stub mountpoint 'for a; do d=$a; done
+	stub mountpoint "$n"'ev "mountpoint $*"
+for a; do d=$a; done
 while read -r l; do test "$l" = "$d" && exit 0; done < "$T/mounted"
 exit 1'
+	# (the words are BusyBox's, the console's mount and umount)
 	stub mount "$n"'ev "mount $*"
-test -e "$T/c/mount" && exit 1
+if test -e "$T/c/mount"; then
+	echo "mount: mounting /dev/mmcblk0p4 on /share failed: Invalid argument" >&2
+	exit 1
+fi
 for a; do d=$a; done
-echo "$d" >> "$T/mounted"'
+test -e "$T/c/killed" || echo "$d" >> "$T/mounted"
+if test -e "$T/c/killed" || test -e "$T/c/killedlate"; then
+	# the transfer that asked for it, and the part of it that waits here
+	read -r p < "$T/run/x7-usb-transfer.lock/pid"
+	kill -9 "$p" $PPID
+fi
+exit 0'
 	stub umount "$n"'ev "umount $*"
-test -e "$T/c/busy" && exit 1
+if test -e "$T/c/busy"; then
+	echo "umount: can\047t unmount /share: Device or resource busy" >&2
+	exit 1
+fi
 echo "$T/boot" > "$T/mounted"'
 	stub sync "$n"'ev sync'
 	stub sleep "$n"'ev "sleep $*"'
@@ -221,6 +237,7 @@ cs_cond() {
 		halfway)	echo ejected > "$T/c/refuse" ;;	# ...and it can't be taken back
 		stuck)		: > "$T/c/stuck" ;;	# the drive can't be taken back
 		child)		: > "$T/c/child" ;;
+		killed|killedlate) : > "$T/c/$c" ;;	# before, or just after, it is mounted back
 		*)		bad "CARD no such condition: $c" ;;
 		esac
 	done
@@ -243,13 +260,20 @@ cs_lines() {	# cs_lines <file>: its lines on one
 	printf '%s' "${v//$'\n'/; }"
 }
 
-cs_row() {	# cs_row <m> <g> <d> <l> <x> <condition> <action...>
-	local m=$1 g=$2 d=$3 l=$4 x=$5 c=$6 r after=0
-	shift 6
-	rm -rf "$T/run" "$T/probe.calls"
+cs_pid() {	# cs_pid <pid> <name>: that pid by its name in $line
+	line=${line//"<$1 "/"<$2 "}
+	line=${line//"<$1|"/"<$2|"}
+	line=${line//"|$1>"/"|$2>"}
+	line=${line//"=\"$1 "/"=\"$2 "}
+	line=${line//"=\"$1\""/"=\"$2\""}
+	line=${line//".old.$1;"/".old.$2;"}
+	line=${line//".old.$1}"/".old.$2}"}
+}
+
+cs_set() {	# cs_set <m> <g> <d> <l> <x>: that start state
+	local m=$1 g=$2 d=$3 l=$4 x=$5
+	rm -rf "$T/run"
 	mkdir "$T/run"
-	[ "$c" = "$CS_COND" ] || cs_cond "$c"
-	CS_COND=$c
 	echo "$T/boot" > "$T/mounted"
 	[ "$m" = 1 ] && echo "$T/share" >> "$T/mounted"
 	case $g in
@@ -272,6 +296,26 @@ cs_row() {	# cs_row <m> <g> <d> <l> <x> <condition> <action...>
 	if [ "$x" = on ]; then echo "$T/dev/mmcblk0p4" > "$CS_LUN/file"
 	else echo > "$CS_LUN/file"
 	fi
+}
+
+# cs_row <m> <g> <d> <l> <x> <condition> <action>, or
+# cs_row then <condition> <action>: on what the last one left
+cs_row() {
+	local c r after=0 name line p killed=
+	if [ "$1" = then ]; then
+		name="  then"
+		killed=$CS_KILLED
+		shift
+	else
+		name="m$1 g$2 d$3 l$4 x$5"
+		cs_set "$1" "$2" "$3" "$4" "$5"
+		shift 5
+	fi
+	c=$1
+	shift
+	rm -f "$T/probe.calls"
+	[ "$c" = "$CS_COND" ] || cs_cond "$c"
+	CS_COND=$c
 	[ -e "$T/c/nopart" ] && mv "$T/dev/mmcblk0p4" "$T/dev/mmcblk0p4.off"
 	[ -e "$T/c/notool" ] && mv "$T/stub/fsck.exfat" "$T/stub/fsck.exfat.off"
 	: > "$EV"
@@ -288,25 +332,31 @@ cs_row() {	# cs_row <m> <g> <d> <l> <x> <condition> <action...>
 	*) set -- "$T/sbin/x7-usb-transfer" "$1" "$1" ;;
 	esac
 	# shellcheck disable=SC2086
-	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$1" $2 > "$T/out" 2> "$T/err"
+	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$1" $2 > "$T/out" 2> "$T/err" &
+	p=$!	# (env and the shell are one process: the script's own $$)
+	wait "$p" 2> /dev/null
 	r=$?
+	[ -n "$killed" ] || CS_KILLED=$p
 	[ -e "$T/c/nopart" ] && mv "$T/dev/mmcblk0p4.off" "$T/dev/mmcblk0p4"
 	[ -e "$T/c/notool" ] && mv "$T/stub/fsck.exfat.off" "$T/stub/fsck.exfat"
 	[[ $(<"$T/mounted") == *"$T/share"* ]] && after=1
-	printf 'm%s g%s d%s l%s x%s %s %s => rc=%s m%s x%s run{%s} ev{%s} log{%s} out{%s}%s\n' \
-		"$m" "$g" "$d" "$l" "$x" "$c" "$3" "$r" "$after" "$(<"$T/gadget")" \
-		"$(cs_files)" "$(cs_lines "$EV")" "$(cs_lines "$T/dev/kmsg")" \
-		"$(cs_lines "$T/out")" "$([ -s "$T/err" ] && echo " stderr{$(cs_lines "$T/err")}")"
+	line="$name $c $3 => rc=$r m$after x$(<"$T/gadget") run{$(cs_files)} ev{$(cs_lines "$EV")}"
+	line="$line log{$(cs_lines "$T/dev/kmsg")} out{$(cs_lines "$T/out")}"
+	[ -s "$T/err" ] && line="$line stderr{$(cs_lines "$T/err")}"
+	cs_pid "$p" SELF
+	[ -n "$killed" ] && cs_pid "$killed" KILLED
+	printf '%s\n' "$line"
 }
 
-# the pids by name, the work folder away, the long commands short (the mount
+# the other pids by name, the work folder away, the long commands short (the mount
 # options in full once: any other set shows as it is)
 cs_clean() {	# cs_clean <table>
 	sed -E -e "s#$T##g" \
 		-e "s/([<|\"])$CS_OLD\\b/\\1OLD/g; s/([<|\"])$CS_REPAIR\\b/\\1REPAIR/g; s/([<|\"])$CS_XFER\\b/\\1XFER/g" \
-		-e 's/\.old\.[0-9]+/.old.SELF/g' \
-		-e 's/<[0-9]{2,}([ |])/<SELF\1/g; s/\|[0-9]{2,}>/|SELF>/g' \
-		-e 's/(x7-usb-transfer|lock\/pid)="[0-9]+/\1="SELF/g' \
+		-e 's/\.old\.[0-9]+/.old.OTHER/g' \
+		-e 's/<[0-9]+([ |])/<OTHER\1/g; s/\|[0-9]+>/|OTHER>/g' \
+		-e 's/(x7-usb-transfer|lock\/pid)="[0-9]+/\1="OTHER/g' \
+		-e 's#mountpoint -q /share <#mounted? <#g' \
 		-e 's#mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 /dev/mmcblk0p4 /share#mount:exfat#g' \
 		-e 's#mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush /dev/mmcblk0p4 /share#mount:vfat#g' \
 		"$1"
@@ -346,6 +396,14 @@ cs_table() {
 			cs_row 1 - $d - off $c x7-datarepair
 		done
 	done
+	echo "# a start killed while X7DATA is mounted back, and what finds it"
+	for c in elsewhere probe2 refused dirty+problems; do for a in killed killedlate; do
+		cs_row 1 - - - off $c+$a start
+		x=ok
+		[ $c = dirty+problems ] && x=$c
+		cs_row then $x status
+		cs_row then $x stop
+	done; done
 	echo "# the PC has or had it, or a stop was cut short: a stop on such a card"
 	for x in on ejected off; do
 		for c in dirty dirty+problems dirty+slow dirty+notool dirty+fat32 fat32 none unreadable probe1 \
@@ -391,6 +449,8 @@ t_cardstates() {
 		diff "$CS_EXPECT" "$T/table" | cut -c 1-700 | head -n 40
 	fi
 	# whatever the table says, these hold in every row of it
+	check "CARD the guard and the lock never name a process that is none of ours" \
+		eval '! grep -q OTHER "$T/table"'
 	check "CARD never mounted here while the PC has the drive" \
 		eval '! grep " => " "$T/table" | grep -vE "^m1 g[^ ]* d[^ ]* l[^ ]* x(on|ejected) " | grep -qE " => rc=[0-9]+ m1 xon "'
 	check "CARD the drive is only given out with the guard there and the lock held, after an unmount" \
