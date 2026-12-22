@@ -5,6 +5,11 @@ higher one (common, draw, widgets, services, pages, shell). common is the
 whole of br2-external/common, the code programs share: it knows nothing of
 the UI, so it includes nothing of the frontend.
 
+An include is the only way to name another file's function or variable that
+the rule can see, so a .c file may not declare one by hand either: a
+prototype or an extern of what another .c file defines is listed in
+layers.allow as "<file> declares <name>", whatever the layers.
+
 layers.map places every .c and .h of the frontend; layers.allow lists the
 includes that break the rule today. That list may only shrink: a new upward
 include fails, and so does a listed one that is gone (remove it from the
@@ -28,7 +33,7 @@ COMMON = os.path.join(REPO, "br2-external/common")
 LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
-ALLOW_MAX = 60
+ALLOW_MAX = 65
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
@@ -45,6 +50,115 @@ def fail(msg):
     global failed
     failed = 1
     print("FAIL: " + msg)
+
+
+LITERAL = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
+DIRECTIVE = re.compile(r'^[ \t]*#(?:[^\n]*\\\n)*[^\n]*', re.M)
+ATTRIBUTE = re.compile(r'__attribute__\s*\(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\)')
+WORD = re.compile(r'[A-Za-z_]\w*')
+# a declaration inside a function: a type, a name, "(" (a call has one word)
+LOCAL_PROTOTYPE = re.compile(
+    r'(?:(?:const|unsigned|signed|volatile|struct|union|enum)\s+)*'
+    r'([A-Za-z_]\w*)(?:\s+(?:int|long|char|short|const))*[\s*]+'
+    r'([A-Za-z_]\w*)\s*\(')
+NOT_A_TYPE = {"return", "else", "case", "goto", "do", "sizeof", "static",
+              "typedef"}
+
+
+def block_end(text, at):
+    """the index after the brace that closes the one at text[at]"""
+    depth = 0
+    for i in range(at, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if not depth:
+            return i + 1
+    return len(text)
+
+
+def top_level(text):
+    """text (no comments, literals or directives) as its file-scope
+    declarations, braces emptied, and its functions (head, body)"""
+    declarations, functions, head, i = [], [], "", 0
+    while i < len(text):
+        c = text[i]
+        if c == "{":
+            end = block_end(text, i)
+            h = ATTRIBUTE.sub(" ", head).rstrip()
+            if h.endswith(")") and "=" not in h:
+                functions.append((h, text[i:end]))
+                head = ""
+            else:       # a struct, an enum or an initialiser: it goes on
+                head += "{}"
+            i = end
+            continue
+        if c == ";":
+            declarations.append(ATTRIBUTE.sub(" ", head).strip())
+            head = ""
+        else:
+            head += c
+        i += 1
+    return declarations, functions
+
+
+def declarators(statement):
+    """(name, is a function) for each thing a declaration declares"""
+    parts, depth, part = [], 0, ""
+    for c in statement:
+        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(c, 0)
+        if c == "," and not depth:
+            parts.append(part)
+            part = ""
+        else:
+            part += c
+    for n, part in enumerate(parts + [part]):
+        part = re.sub(r'\[[^\]]*\]', "", part.split("=")[0])
+        pointer = re.search(r'\(\s*\*\s*([A-Za-z_]\w*)', part)
+        call = re.search(r'([A-Za-z_]\w*)\s*\(', part)
+        if pointer:
+            yield pointer.group(1), False
+        elif call:
+            # "NAME(x);" alone is a macro's use, not a prototype
+            if n or part[:call.start()].strip():
+                yield call.group(1), True
+        else:
+            words = WORD.findall(part)
+            if words and (n or len(words) > 1):
+                yield words[-1], False
+
+
+def names_of(text):
+    """(the names a .c file defines, the ones of them others can see, the
+    ones it declares by prototype or extern)"""
+    text = DIRECTIVE.sub("", LITERAL.sub('""', text))
+    declarations, functions = top_level(text)
+    own, public, declared = set(), set(), set()
+    for head, body in functions:
+        m = re.search(r'([A-Za-z_]\w*)\s*\(', head)
+        if not m:
+            continue
+        own.add(m.group(1))
+        if "static" not in head.split():
+            public.add(m.group(1))
+        for piece in re.split(r'[;{}]', body):
+            piece = ATTRIBUTE.sub(" ", piece).strip()
+            local = LOCAL_PROTOTYPE.match(piece)
+            if piece.split()[:1] == ["extern"]:
+                declared.update(n for n, _ in declarators(piece))
+            elif local and local.group(1) not in NOT_A_TYPE:
+                declared.add(local.group(2))
+    for s in declarations:
+        words = WORD.findall(s)
+        if (not words or words[0] in ("typedef", "_Static_assert") or
+                re.fullmatch(r'(struct|union|enum)\s+\w+', s)):
+            continue
+        for name, is_function in declarators(s):
+            if "extern" in words or (is_function and "static" not in words):
+                declared.add(name)
+            else:
+                own.add(name)
+                if "static" not in words:
+                    public.add(name)
+    return own, public, declared
 
 
 def lines(name):
@@ -134,24 +248,39 @@ for name in sorted(paths):
         inc = target
         a, b = layer_of.get(name), layer_of.get(inc)
         if a and b and LAYERS.index(b) > LAYERS.index(a):
-            found.add((name, inc))
+            found.add((name, "->", inc))
+
+# prototypes and externs by hand, of what another .c file defines
+names = {n: names_of(source(n)) for n in sorted(paths) if n.endswith(".c")}
+defined_in = {}
+for n, (_, public, _) in names.items():
+    for symbol in public:
+        defined_in.setdefault(symbol, []).append(n)
+for n, (own, _, declared) in names.items():
+    for symbol in declared - own:
+        if symbol in defined_in:    # not the C library's (environ)
+            found.add((n, "declares", symbol))
 
 allowed = set()
 for line in lines("layers.allow"):
-    m = re.fullmatch(r"(\S+)\s*->\s*(\S+)", line)
+    m = re.fullmatch(r"(\S+)\s+(->|declares)\s+(\S+)", line)
     if not m:
         fail("layers.allow: cannot read '%s'" % line)
     elif m.groups() in allowed:
-        fail("layers.allow: %s -> %s is listed twice" % m.groups())
+        fail("layers.allow: %s %s %s is listed twice" % m.groups())
     else:
         allowed.add(m.groups())
 
-for a, b in sorted(found - allowed):
-    fail('%s (%s) includes "%s" (%s): a lower layer never includes a higher '
-         "one" % (a, layer_of[a], b, layer_of[b]))
-for a, b in sorted(allowed - found):
-    fail("layers.allow lists %s -> %s, which is no violation any more: "
-         "remove it from the list" % (a, b))
+for a, how, b in sorted(found - allowed):
+    if how == "->":
+        fail('%s (%s) includes "%s" (%s): a lower layer never includes a '
+             "higher one" % (a, layer_of[a], b, layer_of[b]))
+    else:
+        fail("%s declares %s by hand (defined in %s): include a header of "
+             "its layer or a lower one" % (a, b, ", ".join(defined_in[b])))
+for a, how, b in sorted(allowed - found):
+    fail("layers.allow lists %s %s %s, which is no violation any more: "
+         "remove it from the list" % (a, how, b))
 
 if len(allowed) > ALLOW_MAX:
     fail("layers.allow has %d lines, ALLOW_MAX is %d: the list only shrinks - "
@@ -172,6 +301,6 @@ if not failed:
                                         if v == x)) for x in LAYERS[1:])
     print("ok: every frontend file has a layer (%s; %d excluded; %d in "
           "common)" % (count, len(excluded & files), len(common)))
-    print("ok: no new upward include (%d known ones in layers.allow)" %
-          len(allowed))
+    print("ok: no new upward include or hand-written declaration (%d known "
+          "ones in layers.allow)" % len(allowed))
 sys.exit(failed)
