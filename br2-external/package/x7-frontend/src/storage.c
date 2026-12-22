@@ -724,9 +724,21 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 	uint32_t cn = P.cdry.files - P.cdry.thumbs;
 
 	/* the numbers are what the dry runs found on the card now. None of
-	 * the saves would go: the delete is the game's alone, and says so */
-	switch (P.action == A_DEL_ALL && !gn ? A_DEL_GAME :
-		P.action) {
+	 * the saves would go: the delete is the game's alone, in the Games
+	 * page's words (not the keep-the-saves choice's, which promises
+	 * that they stay) */
+	if (P.action == A_DEL_ALL && !gn) {
+		snprintf(title, tn, "%s", T("Delete this game?"));
+		if (P.g_folder)
+			snprintf(para, pn, T("The folder \"%s\" and everything "
+					     "in it are removed from X7DATA."),
+				 base_of(P.g.file));
+		else
+			snprintf(para, pn, "%s",
+				 T("The game file and its picture are removed "
+				   "from X7DATA."));
+		*yes = N_("Delete");
+	} else switch (P.action) {
 	case A_CACHE:
 		size_str(sz, sizeof(sz), P.cache.bytes);
 		snprintf(title, tn, "%s", T("Clear the cache?"));

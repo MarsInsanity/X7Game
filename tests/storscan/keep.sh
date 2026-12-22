@@ -79,6 +79,9 @@ ck "nothing of the game's own: no saves, no states, both said to stay" \
 	"$LOG/kp_none.err"
 ck "the confirmation is the game's alone, not of 0 save files" \
    grep -q 'x7fe: dialog title=\[Delete this game?\]' "$LOG/kp_none.err"
+ck "and it is not the keep-the-saves confirmation: none is said to stay by choice" \
+   grep -q 'storage says The folder "RPG" and everything in it are removed from X7DATA\.$' \
+	"$LOG/kp_none.err"
 ck "the game went, the other's saves stayed" \
    test ! -e "$PGSHARE/roms/snes/RPG" -a \
 	-e "$PGSHARE/saves/.folders/snes/RPG/a.srm" -a \
