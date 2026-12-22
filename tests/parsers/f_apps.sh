@@ -15,7 +15,6 @@ reason I-lang "the Apps tab shows Name.<lang>; grants, the log and the Battery p
 reason I-cut "struct app keeps 15 bytes of Version and 31 of Author for the screen"
 reason I-refused "root=refused is the frontend's own word; x7-launch knows only root=1"
 reason I-link "a link at the grants file: x7-launch refuses the start, the frontend reads no grant (both fail closed)"
-reason F16 "appperm_load() drops trim()'s result, so a permission written after ', ' is not offered on the prompt or the Permissions page; x7-launch asks for it"
 reason F17 "a CR inside a line (or two at its end): apps.c allows any CR and lists the app, x7-launch refuses it as a control character"
 reason F18 "duplicate keys: apps.c judges every line (a bad earlier Name or Entry, Args counted over all lines), x7-launch only the last"
 reason F19 "appperm_conf() cuts a line at 599 bytes, x7-launch reads it whole: other Args, so another fingerprint"
@@ -30,6 +29,7 @@ reason F27 "a NUL byte: appperm.c stops there, awk goes on"
 reason F28 "a DEL in a file name: appperm.c gives no fingerprint, ua_folder_sum does"
 reason F29 "ua_folder_sum also limits the space the files take (du, 33792 KiB); appperm.c counts bytes only: the frontend says 'granted', the launch boxes the app"
 reason F30 "appperm.c stops 16 folders deep, ua_folder_sum has no depth limit"
+reason F31 "appperm_load() cuts a Permissions item to 31 bytes before it trims it: a word behind many blanks is not offered, and a longer unknown one can read as a known one; x7-launch trims the whole item"
 
 LAUNCH=$OVL/usr/bin/x7-launch
 AR=$W/apps		# the fake card: share/apps/demo, boot/x7game
@@ -229,9 +229,23 @@ man "a Version of 32 bytes" "Id=demo\nName=Demo App\nEntry=run.sh\nVersion=$(pri
 man "an Author of 64 bytes" "Id=demo\nName=Demo App\nEntry=run.sh\nAuthor=$(printf '%064d' 0)\n" ok \
 	author:list@I-cut="[$(printf '%031d' 0)]" author:conf@I-cut="[$(printf '%063d' 0)]"
 man "permissions: unknown and repeated words" "${BASE}Permissions=display,banana,display,,storage.saves,network\n" ok
-man "permissions with a blank after the comma" "${BASE}Permissions=display, input, storage.music\n" ok \
-	perms:conf@F16="[display]"
+man "permissions with a blank after the comma" "${BASE}Permissions=display, input, storage.music\n" ok
 man "permissions with a blank before the comma" "${BASE}Permissions=display ,input\n" ok
+man "permissions with tabs round the commas" "${BASE}Permissions=display\t,\tinput,\t storage.music\t,audio\n" ok
+man "an empty permissions item" "${BASE}Permissions=display,,input\n" ok
+man "an empty item of blanks" "${BASE}Permissions=, display, ,\t,input\n" ok
+man "a comma and a blank at the end" "${BASE}Permissions=display, \n" ok
+# (B n: n blanks) appperm_load() takes 31 bytes of an item, blanks and all
+B() { printf '%*s' "$1" ''; }
+man "an item of 31 bytes, blanks before the word" "${BASE}Permissions=display,$(B 26)input\n" ok
+man "an item of 32 bytes, blanks before the word" "${BASE}Permissions=display,$(B 27)input\n" ok \
+	perms:conf@F31="[display]"
+man "an item of blanks past 31 bytes, then a word" "${BASE}Permissions=display,$(B 40)input\n" ok \
+	perms:conf@F31="[display]"
+man "a word with blanks past 31 bytes after it" "${BASE}Permissions=display,input$(B 40),audio\n" ok
+man "an unknown word of 31 bytes between blanks" "${BASE}Permissions=display, $(printf '%031d' 0) ,input\n" ok
+man "a known word, blanks, then more past 31 bytes" "${BASE}Permissions=input,display$(B 24)x\n" ok \
+	perms:conf@F31="[display input]"
 man "permissions past 255 bytes" "${BASE}Permissions=display,$(printf 'x,%.0s' $(seq 1 130))input\n" ok \
 	perms:conf@F20="[display]"
 man "Root=ask with blanks" "${BASE}Root = ask \n" ok
