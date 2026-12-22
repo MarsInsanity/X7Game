@@ -201,6 +201,57 @@ EOF
 	done < "$T/usrshare/x7game/data-folders.txt"
 	: > "$T/share/README.txt"
 	head -c 512 /dev/zero > "$T/dev/mmcblk0p4"
+	cs_full_build
+}
+
+# a /run that takes a file's name but not its content, as a full one does:
+# every write to a file in it fails (preloaded into the script)
+cs_full_build() {
+	CS_FULL=$WORK/fullrun.so
+	[ -e "$CS_FULL" ] || gcc -shared -fPIC -O2 -x c -o "$CS_FULL" - <<'EOF'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <unistd.h>
+
+static int full(int fd)
+{
+	const char *dir = getenv("X7_TEST_FULL");
+	char link[64], to[4096];
+	ssize_t n;
+
+	if (!dir)
+		return 0;
+	snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+	n = readlink(link, to, sizeof(to) - 1);
+	if (n <= 0)
+		return 0;
+	to[n] = 0;
+	return !strncmp(to, dir, strlen(dir));
+}
+
+ssize_t write(int fd, const void *buf, size_t n)
+{
+	if (n && full(fd)) {
+		errno = ENOSPC;
+		return -1;
+	}
+	return syscall(SYS_write, fd, buf, n);
+}
+
+ssize_t writev(int fd, const struct iovec *v, int n)
+{
+	if (full(fd)) {
+		errno = ENOSPC;
+		return -1;
+	}
+	return syscall(SYS_writev, fd, v, n);
+}
+EOF
 }
 
 # the card's condition: files the stand-ins look at (joined with +)
@@ -237,6 +288,7 @@ cs_cond() {
 		halfway)	echo ejected > "$T/c/refuse" ;;	# ...and it can't be taken back
 		stuck)		: > "$T/c/stuck" ;;	# the drive can't be taken back
 		child)		: > "$T/c/child" ;;
+		full)		: > "$T/c/full" ;;	# no room left in /run
 		killed|killedlate) : > "$T/c/$c" ;;	# before, or just after, it is mounted back
 		*)		bad "CARD no such condition: $c" ;;
 		esac
@@ -301,7 +353,7 @@ cs_set() {	# cs_set <m> <g> <d> <l> <x>: that start state
 # cs_row <m> <g> <d> <l> <x> <condition> <action>, or
 # cs_row then <condition> <action>: on what the last one left
 cs_row() {
-	local c r after=0 name line p killed=
+	local c r after=0 name line p killed= pre=()
 	if [ "$1" = then ]; then
 		name="  then"
 		killed=$CS_KILLED
@@ -331,8 +383,9 @@ cs_row() {
 	stop-final) set -- "$T/sbin/x7-usb-transfer" "stop final" "$1" ;;
 	*) set -- "$T/sbin/x7-usb-transfer" "$1" "$1" ;;
 	esac
+	[ -e "$T/c/full" ] && pre=(LD_PRELOAD="$CS_FULL" X7_TEST_FULL="$T/run/")
 	# shellcheck disable=SC2086
-	env -i PATH="$T/stub:$T/real" HOME="$T" $SHC "$1" $2 > "$T/out" 2> "$T/err" &
+	env -i PATH="$T/stub:$T/real" HOME="$T" "${pre[@]}" $SHC "$1" $2 > "$T/out" 2> "$T/err" &
 	p=$!	# (env and the shell are one process: the script's own $$)
 	wait "$p" 2> /dev/null
 	r=$?
@@ -342,6 +395,8 @@ cs_row() {
 	[[ $(<"$T/mounted") == *"$T/share"* ]] && after=1
 	line="$name $c $3 => rc=$r m$after x$(<"$T/gadget") run{$(cs_files)} ev{$(cs_lines "$EV")}"
 	line="$line log{$(cs_lines "$T/dev/kmsg")} out{$(cs_lines "$T/out")}"
+	# (each shell has its own words for a write that failed)
+	[ -e "$T/c/full" ] && : > "$T/err"
 	[ -s "$T/err" ] && line="$line stderr{$(cs_lines "$T/err")}"
 	cs_pid "$p" SELF
 	[ -n "$killed" ] && cs_pid "$killed" KILLED
@@ -404,6 +459,15 @@ cs_table() {
 		cs_row then $x status
 		cs_row then $x stop
 	done; done
+	echo "# no room left in /run"
+	for c in full full+probe2 full+refused full+elsewhere; do
+		cs_row 1 - - - off $c start
+		cs_row then ok status
+		cs_row then ok stop
+	done
+	for c in full full+nomount; do cs_row 0 old - - on $c stop; done
+	cs_row 1 - - - off full x7-datarepair
+	cs_row 0 - - - off full S05-mount
 	echo "# the PC has or had it, or a stop was cut short: a stop on such a card"
 	for x in on ejected off; do
 		for c in dirty dirty+problems dirty+slow dirty+notool dirty+fat32 fat32 none unreadable probe1 \
