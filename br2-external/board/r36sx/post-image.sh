@@ -131,8 +131,8 @@ make_card() {
 	cp "$BOARD/sdcard/README.txt" "$fs/x7game/README.txt"
 	cp "$OUT/boot-files/VERSION.txt" "$fs/x7game/VERSION.txt"
 	touch "$fs/x7game/logs/.keep"
-	# not read by this system: without it, going back to 0.5.0-rc2 or
-	# older would switch the USB shell on (their update step)
+	# without it, going back to 0.5.0-rc2 or older would switch the USB
+	# shell on (their update step)
 	echo off > "$fs/x7game/usb-shell-default"
 	# nothing to undo on a new card (S00x7boot's usb_shell_once)
 	echo checked > "$fs/x7game/usb-shell-checked"

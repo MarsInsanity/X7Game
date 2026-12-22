@@ -2930,8 +2930,17 @@ t_usbdefault() {
 	rm -f "$f" "$D"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, no devopts file: nothing is written, the shell is off" \
+	check "DEF-3 an update, no devopts file: none is written, the shell is off" \
 		eval '[ "$lrc" = 0 ] && [ ! -e "$D" ] && [ "$(dv usb_shell)" = off ]'
+	check "DEF-8 ...the marker the 0.4.0 and 0.5.0 test builds look for is written" \
+		eval '[ "$(cat "$f")" = off ] && [ ! -e "$f.x7new" ]'
+	rm -f "$f"
+	mkdir "$f.x7new"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-8 a marker that cannot be written does not stop the start" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$f" ]'
+	rmdir "$f.x7new"
 	for v in 'boot_console=on' 'usb_shell=maybe' 'usb_shell=off'; do
 		printf '%s\n' "$v" > "$D"
 		: > "$T/mounted"
@@ -3005,6 +3014,7 @@ t_usbdefault() {
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
 	kept "a card without the marker"
+	check "DEF-8 ...which is written after that check, not before it" test -e "$f"
 	# a write that fails is tried again at the next start
 	mkdir "$D.x7new"
 	old_card 'usb_shell=on\n'
