@@ -589,18 +589,25 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
   save-state slots, `x7-launch`'s exit codes, the language ids and their
   order, the file names and command words that C, shell and the emulators'
   patches each spell out). A family with no copy found fails.
-- `check-sdk.sh`: every function `x7ui.h` names is declared, not only
-  named in a comment.
+- `check-sdk.sh`: `x7ui.h`'s prototypes, function-pointer typedefs,
+  structs, enum values and `#define` values match `sdk-api.txt`, and every
+  function the header names is declared, not only named in a comment.
 - `check-layers.py`: every file of the frontend has a layer in
-  `layers.map` (draw, widgets, services, pages, shell), and a lower layer
-  includes no higher one, except the lines of `layers.allow`: today's
-  list, which can only get shorter.
+  `layers.map` (store, draw, widgets, services, pages, shell, with
+  `br2-external/common` below them), and a lower layer includes no higher
+  one, except the lines of `layers.allow`: today's list, which can only get
+  shorter. A `.c` file declares none of another's names by hand, a
+  program's parts (`docs/CONTRACTS.md`) count as one file, and draw and
+  widgets write the stored settings only where `STORE_WRITERS` says.
+  `self-layers.sh` is its own test.
 - `check-weak.sh`: on the built frontends (the work directory of
   `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
   unresolved, and the strong hooks win over the weak ones.
 - `check-size.sh`: the stripped MIPS programs against
-  `size-baseline.txt`; a `WARN` line above 3 %, never a failure. After
-  `builds.sh`, `check-size.sh --update` writes a new baseline.
+  `size-baseline.txt`; a `WARN` line above 3 %, which `tests/run.sh`
+  repeats under "warnings" and which fails nothing. A program missing
+  from the MIPS build fails. After `builds.sh`, `check-size.sh --update`
+  writes a new baseline.
 
 Seconds, apart from about 10 s each for the paths and the constants.
 
