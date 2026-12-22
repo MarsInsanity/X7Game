@@ -99,6 +99,12 @@ judge() {
 	for key in "${!over[@]}"; do
 		[ -n "${hit[$key]+x}" ] || bad="$bad [$key names no reader]"
 	done
+	# X7_ANSWERS=<file>: every answer, to compare two trees with diff
+	if [ -n "${X7_ANSWERS:-}" ]; then
+		for r in "${READERS[@]}"; do
+			printf '%s|%s|%s|%q\n' "$FAMILY" "$name" "$r" "${ANS[$r]-}"
+		done >>"$X7_ANSWERS"
+	fi
 	if [ -n "$bad" ]; then
 		fail "$name:$bad"
 	else
