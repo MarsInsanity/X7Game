@@ -2,11 +2,14 @@
  * alive (quit.h, taken from the patched sources by run-tests.sh), driven by
  * real signals. One or several of them must leave the process running its
  * own shutdown - upstream's handler exit(1)s on the second without saving -
- * with x7fb reporting itself closed and the SIGALRM backstop set once. */
+ * with x7fb reporting itself closed and the SIGALRM backstop set once. The
+ * backstop's handler lets the first expiry pass (standby: the alarm counts
+ * while RetroArch is stopped) and ends the process at the second. */
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t unix_sighandler_quit;
@@ -54,5 +57,24 @@ int main(void)
 	left = alarm(0);
 	check(left > 0 && left <= 5, "and do not push the backstop further out");
 	check(!x7fb_gfx_alive(&vid), "x7fb stays closed");
+
+	sa.sa_handler = frontend_unix_quit_alarm;
+	sigaction(SIGALRM, &sa, NULL);
+	raise(SIGALRM);
+	left = alarm(0);
+	check(left > 0 && left <= 10, "the first expiry arms it once more");
+	fflush(stdout);
+	{
+		pid_t pid = fork();
+		int st = 0;
+
+		if (pid == 0) {
+			raise(SIGALRM);
+			_exit(0);
+		}
+		waitpid(pid, &st, 0);
+		check(WIFSIGNALED(st) && WTERMSIG(st) == SIGALRM,
+			"the second ends the process");
+	}
 	return fails != 0;
 }

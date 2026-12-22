@@ -1,9 +1,17 @@
-/* LD_PRELOAD: /dev/fb0 as a 640x480 memory file, for a host RetroArch */
+/* LD_PRELOAD: /dev/fb0 as a 640x480 memory file, for a host RetroArch.
+ * And a card that gives up: with X7T_CUT=<part of a path>, a file opened for
+ * writing whose path has it is truncated as usual and then
+ *   X7T_HOW=full  every write fails as on a full card
+ *   X7T_HOW=die   1000 bytes reach it and the process is killed */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <signal.h>
 #include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -48,6 +56,41 @@ int open64(const char *path, int flags, ...)
 	mode = va_arg(ap, mode_t);
 	va_end(ap);
 	return do_open(path, flags | O_LARGEFILE, mode);
+}
+
+static ssize_t die_write(void *c, const char *buf, size_t n)
+{
+	if (write((int)(intptr_t)c, buf, n < 1000 ? n : 1000) < 0)
+		n = 0;
+	raise(SIGKILL);
+	return n;
+}
+
+static FILE *do_fopen(const char *name, const char *path, const char *mode)
+{
+	FILE *(*real)(const char *, const char *) =
+		(FILE *(*)(const char *, const char *))dlsym(RTLD_NEXT, name);
+	const char *cut = getenv("X7T_CUT"), *how = getenv("X7T_HOW");
+	cookie_io_functions_t io = { .write = die_write };
+	FILE *f;
+
+	if (mode[0] != 'w' || !cut || !how || !strstr(path, cut))
+		return real(path, mode);
+	if (!(f = real(path, mode)))
+		return NULL;
+	if (!strcmp(how, "die"))
+		return fopencookie((void *)(intptr_t)dup(fileno(f)), "w", io);
+	fclose(f);
+	return real("/dev/full", mode);
+}
+
+FILE *fopen(const char *path, const char *mode)
+{
+	return do_fopen("fopen", path, mode);
+}
+FILE *fopen64(const char *path, const char *mode)
+{
+	return do_fopen("fopen64", path, mode);
 }
 
 int ioctl(int fd, unsigned long req, ...)
