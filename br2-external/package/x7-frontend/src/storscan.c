@@ -2995,7 +2995,13 @@ static int game_file_kind(const struct storscan *del, const char *child,
 		save_key(key, sizeof(key), name);
 	lower_str(lowkey, sizeof(lowkey), key);
 	kind = state ? 2 : 1;
-	lower_str(start, sizeof(start), del && g->start ? g->start : "");
+	start[0] = 0;
+	if (del && g->start && is_folder_game(g)) {
+		char stem[NAME_BUF];
+
+		stem_of(stem, sizeof(stem), g->start);
+		lower_str(start, sizeof(start), stem);
+	}
 	{
 		/* saves/.folders/<system>/<folder>/...: the folder's, as
 		 * save_match() gives it, and of them the game's own are
@@ -3009,15 +3015,24 @@ static int game_file_kind(const struct storscan *del, const char *child,
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))
 				return 0;
+			/* only what is directly in it: below it are the
+			 * saves of the games of its own sub-folders */
+			if (strchr(strchr(p + sizeof(NEST_DIR) - 1, '/') + 1,
+				   '/') != strrchr(p, '/'))
+				return -kind;
 			return strcmp(lowkey, start[0] ? start : g->key) ?
 			       -kind : kind;
 		}
 	}
 	/* saves/<folder>/<the started file>.*: a game folder's saves of
-	 * before, which x7-launch copied to .folders/ and left there */
-	if (strcmp(low, g->savedir) ||
-	    (strcmp(lowkey, g->key) &&
-	     (!start[0] || !is_folder_game(g) || strcmp(lowkey, start))))
+	 * before, which x7-launch copied to .folders/ and left there. With
+	 * the start known, one of the folder's own name may be a deleted
+	 * game's: it stays */
+	if (strcmp(low, g->savedir))
+		return 0;
+	if (start[0] && strcmp(lowkey, start))
+		return strcmp(lowkey, g->key) ? 0 : -kind;
+	if (!start[0] && strcmp(lowkey, g->key))
 		return 0;
 	if (del && (other_game(del, g, lowkey) ||
 		    (is_folder_game(g) && other_game(del, g, NULL))))

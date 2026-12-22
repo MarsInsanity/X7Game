@@ -2098,7 +2098,7 @@ static void test_kept(void)
 		return;
 	}
 	c = *g;
-	c.start = "b";
+	c.start = "b.sfc";
 	ck_ok("kept: a folder of one game: the dry run counts its saves only",
 	      storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
 					 STORS_DEL_STATES, 1, &f) == 0 &&
@@ -2147,7 +2147,7 @@ static void test_kept(void)
 	g = find_in(s, "snes", "Same");
 	if (g) {
 		c = *g;
-		c.start = "g";
+		c.start = "g.sfc";
 	}
 	ck_ok("kept: saves/<folder>/ of two systems' folders stays, each one's "
 	      "own goes",
@@ -2176,6 +2176,65 @@ static void test_kept(void)
 		      f.files == 1 && f.kept == 0 &&
 		      !exists("saves/snes/Zelda.srm"));
 	}
+	storscan_close(s);
+}
+
+/* the row of the file or folder <file>, its start as the panel would set it */
+static int row_of(struct storscan *s, const char *file, const char *start,
+		  struct stors_game *c)
+{
+	int i;
+
+	for (i = 0; i < storscan_ngames(s); i++)
+		if (!strcmp(storscan_game(s, i)->file, file)) {
+			*c = *storscan_game(s, i);
+			c->start = start;
+			return 1;
+		}
+	return 0;
+}
+
+/* what other_game() cannot see in the scan's rows, and what is below or
+ * beside a folder game but not its own */
+static void test_twins(void)
+{
+	struct stors_game c;
+	struct storscan *s;
+	struct stors_free f;
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES;
+
+	use_root("twins");
+	/* snes/RPG/Hacks/Zelda.sfc was deleted, its saves kept */
+	file("roms/snes/RPG/Zelda.sfc", 100, 0);
+	file("saves/.folders/snes/RPG/Zelda.srm", 10, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.srm", 11, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.state", 12, 0);
+	/* snes/Act/Act.sfc was deleted, its saves kept */
+	file("roms/snes/Act/b.sfc", 100, 0);
+	file("saves/Act/Act.srm", 13, 0);
+	file("saves/Act/b.srm", 14, 0);
+	file("saves/.folders/snes/Act/Act.srm", 15, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("twins: scan");
+		storscan_close(s);
+		return;
+	}
+	ck_ok("twins: a folder game's saves are the files directly in its "
+	      ".folders/ folder",
+	      row_of(s, "roms/snes/RPG", "Zelda.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 2 &&
+	      !exists("saves/.folders/snes/RPG/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Zelda.state"));
+	ck_ok("twins: a folder game with a known start: never the folder's "
+	      "name",
+	      row_of(s, "roms/snes/Act", "b.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && exists("saves/Act/Act.srm") &&
+	      exists("saves/.folders/snes/Act/Act.srm") &&
+	      !exists("saves/Act/b.srm"));
 	storscan_close(s);
 }
 
@@ -2214,6 +2273,7 @@ int main(int argc, char **argv)
 	test_child();
 	test_nested();
 	test_kept();
+	test_twins();
 	test_named_root_files();
 	test_case_aliases();
 	{
