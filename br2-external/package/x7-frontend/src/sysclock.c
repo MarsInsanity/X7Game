@@ -13,7 +13,7 @@
 #include "sysclock.h"
 #include "sysconf.h"
 #ifdef X7_HEADLESS
-#include "main.h"
+#include "frameclock.h"
 #endif
 
 #define CLOCK_FILE	"/boot/x7game/clock"

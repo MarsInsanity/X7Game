@@ -186,6 +186,8 @@ run
 check "no copy of the defaults: the rejected file is left in place" \
 	sh -c 'cmp -s "$1" "$2" && test ! -e "$1.old"' sh "$T/share/system/retroarch/retroarch.cfg" "$W/cut"
 mv "$W/def-away" "$T/usrshare/x7game/retroarch.cfg"
+# (that run left CFG on the defaults: the fixture goes in the user's file)
+CFG=$T/share/system/retroarch/retroarch.cfg
 for gone in video_smooth video_vsync; do
 	sorted | grep -v "^$gone " > "$CFG"
 	cp "$CFG" "$W/whole"

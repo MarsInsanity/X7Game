@@ -38,7 +38,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "pinwheel.h"
 #include "security.h"

@@ -554,7 +554,7 @@ ux_run ux_manual "$UXSYS,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w18
 # attached" timeout until the cable has been configured at least once
 ux_fresh
 ux_cfg systems_view=list games_view=list
-ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,w500,A,w1500,sUX-manual-games,q" \
+ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,w500,A,w1500,sUX-manual-wait-games,q" \
 	X7FE_DRAWLOG=1
 # the manual row refuses in child mode and while the start-up lock is up
 ux_fresh
@@ -1468,9 +1468,9 @@ ck("... then configured: the drive message shows, and out for 3 s stops it "
    os.path.exists(os.path.join(out, "UX-manual-out.ppm")))
 ck("... after that auto-stop Home is up and the Games page lists the "
    "card's games (%s; %s)" % (draw_tags("UX-manual-out"),
-                              draw_tags("UX-manual-games")),
+                              draw_tags("UX-manual-wait-games")),
    draw_has("UX-manual-out", ("Super Nintendo",)) and
-   draw_has("UX-manual-games", ("mario", "sonic", "zelda", "fromPC")))
+   draw_has("UX-manual-wait-games", ("mario", "sonic", "zelda", "fromPC")))
 ck("manual Transfer files in child mode: refused, nothing started (%s, %s)" %
    (cmds("ux_manual_child"), toasts("ux_manual_child")[-1:]),
    cmds("ux_manual_child") == [] and len(ask("ux_manual_child")) == 0 and

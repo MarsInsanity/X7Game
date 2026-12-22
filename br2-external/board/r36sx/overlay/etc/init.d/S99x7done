@@ -12,23 +12,43 @@ dmesg -n 1
 # first, so a power-off in between leaves the last complete boot.log.
 L=/boot/x7game/logs
 # Bug reports an older system wrote hold every button press, which gives the
-# PIN away. Once, take those lines out of the reports on this partition: a
-# clean copy beside each, renamed over it, with the report's date (x7-bugreport
-# keeps the newest by date). A report that cannot be cleaned stays as it was.
-scrub_reports() {
+# PIN away. Take those lines out of the reports on this partition: a clean
+# copy is made in RAM and, where it differs, put beside the report and renamed
+# over it, with the report's date (x7-bugreport keeps the newest by date).
+# The mark that ends this is written only when every report is clean. One that
+# could not be cleaned (no room for the copy, a read error, not a report of
+# ours) stays as it was and is tried again at every start until it is clean or
+# gone: such a start reads the reports (x7-bugreport keeps ten, of 512 KiB at
+# most) and writes to the card only for one that still differs.
+scrub_report() {	# 0: the report holds no presses now
+	/usr/libexec/x7-keyscrub < "$1" > "$ram" || return 1
+	cmp -s "$1" "$ram" && return 0
+	# (the last lines must agree, and say something: a cut or an empty
+	# copy must not replace it. sed takes a read error for the end of the
+	# file; tail says so in its status, so that is checked)
+	end=$(tail -n 1 "$ram")
+	last=$(tail -n 1 "$1") || return 1
+	test -n "$end" && test "$end" = "$last" &&
+		cat "$ram" > "$tmp" && touch -r "$1" "$tmp" && sync &&
+		mv -f "$tmp" "$1"
+}
+scrub_reports() {	# stdout: a line for each report that still holds presses
 	mark=/boot/x7game/reports-scrubbed
 	test -e "$mark" && return 0
-	t=$L/.scrub.tmp
+	ram=/tmp/x7-old-report
+	tmp=$L/.scrub.tmp
+	left=
 	for f in "$L"/bugreport-*.txt; do
 		test -f "$f" || continue
-		# (the last lines must agree: a cut copy must not replace it)
-		if /usr/libexec/x7-keyscrub < "$f" > "$t" && ! cmp -s "$f" "$t" &&
-		   test "$(tail -n 1 "$t")" = "$(tail -n 1 "$f")"; then
-			touch -r "$f" "$t" && sync && mv -f "$t" "$f"
+		if ! scrub_report "$f"; then
+			left=1
+			echo "X7 Game: old button presses are still in x7game/logs/${f##*/} (it could not be cleaned). They can give the PIN away: do not share that file. Delete it on a PC, or make room on X7GAME: it is tried again at every start."
 		fi
-		rm -f "$t"
+		rm -f "$ram" "$tmp"
 	done
-	echo scrubbed > "$mark" && sync
+	# (every replaced report is on the card before the mark can be)
+	test -n "$left" || { sync; echo scrubbed > "$mark"; }
+	sync
 }
 if test -d "$L"; then
 	(
@@ -36,7 +56,14 @@ if test -d "$L"; then
 		test -f "$L/boot.log" && mv -f "$L/boot.log" "$L/boot-previous.log"
 		mv -f "$L/boot.log.x7new" "$L/boot.log"
 		sync
-		scrub_reports
+		# what is left is said where it is read: at the end of boot.log
+		# (the card on a PC) and in /run (x7-bugreport prints the files
+		# there, so the next report says it; that needs no room)
+		msg=$(scrub_reports)
+		if test -n "$msg"; then
+			echo "$msg" > /run/x7-old-reports
+			echo "$msg" >> "$L/boot.log" && sync
+		fi
 	) > /dev/null 2>&1 &
 fi
 exit 0

@@ -35,6 +35,9 @@ Two features, each with its own switch in Settings > System:
   (not when the play-time limit's own state is waiting - that one wins - nor
   with the Game Switcher off). Exit Game removes the position, so the next
   start is fresh. The in-game Load pages work as ever after the resume.
+  A start that does not load the position (a safe start, the Game Switcher
+  off, the time's-up state, a record or mark the card does not give) marks
+  it `.stale` too: what is saved from then on is newer.
   **A position is used once:** as soon as the frontend has sent
   `LOAD_STATE_SLOT 99` it marks the record `.stale`, on the card (a crash or
   a flat battery never reaches the game's end). From then on a plain start
@@ -64,8 +67,9 @@ Two features, each with its own switch in Settings > System:
   - **Exit Game** keeps the position, so an emulator that never describes
     itself can still be left;
   - the play time running out ends the game without a time's-up save;
-  - a game that ends by itself (a crash) leaves the position as it was,
-    unmarked, a switcher pick's too.
+  - a game that ends by itself (a crash) leaves the position as it was, a
+    switcher pick's too: unmarked, except on a start that waits for the
+    time's-up state alone, which has marked it.
   No load is sent to a game on its way out: one that was asked to quit, or
   any once the console is switching off. x7-hwmon says that with
   `/run/x7-power-off` (every power-off, the critical battery's too), which it
@@ -125,9 +129,10 @@ All under X7DATA (`/share` on the console; the frontend through
   Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
   shown at, and the whole raw picture is stretched into it (other pictures
   are centre-cropped to their frame, as before).
-- `<key>.stale` - one line, `1`. The position was loaded once: it stays in
-  the switcher with its picture and state, but until a fresh position
-  replaces it a plain start and the boot resume do not load it. Only an
+- `<key>.stale` - one line, `1`. The position was loaded once, or a start
+  went on without loading it: it stays in the switcher with its picture and
+  state, but until a fresh position replaces it a plain start and the boot
+  resume do not load it. Only an
   explicit switcher pick does; a fresh `x7-position save` removes the mark.
   Written to a temp name, fsynced, renamed.
 - `boot-resume` - the boot marker: one line, the key. Written only by
@@ -217,9 +222,12 @@ Save/Load pages.
   loads its state); `start_game_at()` does the same for any start of a
   game with a position; `launch_boot_resume()` is the direct start at
   boot. `ingame.c`: Exit Game calls `positions_clear()` unless a load is still
-   pending or the game came from the switcher - then the entry and the state it was opened with are
-   kept (marked `.stale`), nothing newer is saved, and the way back ends
-   in the switcher on that game.
+   pending or the game came from the switcher. A game from the switcher keeps
+   the entry and the state it was opened with (marked `.stale` once the load
+   was sent), nothing newer is saved, and the way back ends in the switcher
+   on that game. Any other game with its load still pending keeps the entry
+   as it is, unmarked (nothing was played from it), and goes back the usual
+   way.
 - Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
   hold), `input.c` (FN on Home), Settings > System rows for both switches.
 - The picture frame: a code-built model like the consoles

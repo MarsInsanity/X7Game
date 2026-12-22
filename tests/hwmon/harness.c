@@ -1,6 +1,7 @@
 /* Host harness for the display request/state and idle logic of x7-hwmon.
- * The run-tests.sh script copies x7-hwmon.c here with the runtime paths
- * pointed at a scratch directory, so this file includes the real code. */
+ * The run-tests.sh script joins x7-hwmon.c, hwmon.h and hwmon-*.c here with
+ * the runtime paths pointed at a scratch directory, so this file includes the
+ * real code. */
 #define main hwmon_main
 #include "x7-hwmon-test.c"
 #undef main

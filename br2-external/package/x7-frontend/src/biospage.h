@@ -6,7 +6,7 @@
 #ifndef X7_BIOSPAGE_H
 #define X7_BIOSPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_bios;
 

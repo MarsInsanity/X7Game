@@ -873,8 +873,8 @@ Three tiers, all optional:
   not a shared library plus its own.
 * **Volume pill / FN over a user app**: FN works (SIGSTOP + overlay). The **pill does
   not** appear over a raw app: `x7-hwmon` sends `X7_OSD …` only to an emulator's FIFO
-  (`/run/x7-emu.cmd`, `x7-hwmon.c:945-960`), and a user app has no such channel. Options
-  considered: (a) the frontend draws it over the live app — rejected, it would tear a
+  (`/run/x7-emu.cmd`, `emu_cmd_send()` in `hwmon-osd.c`), and a user app has no such
+  channel. Options considered: (a) the frontend draws it over the live app — rejected, it would tear a
   frame or fight a panned page and costs a read of the whole fb at 10 Hz; (b) the
   emulator-style channel — a user app could read the FIFO, but only if it is written to
   loop back; (c) **the app draws it**, via `x7ui_pill_poll()` in `libx7ui.a` (reads
