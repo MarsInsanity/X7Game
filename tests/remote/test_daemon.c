@@ -683,6 +683,17 @@ static void test_json(void)
 	check(jbool(j, strlen(j), "cmd", 0) == 0, "jbool on a string is 0");
 	check(jstr(j, strlen(j), "v", buf, sizeof(buf)) < 0,
 	      "a number is not a string");
+	j = "{\"a\":\"\\ud83d\\ude00!\",\"b\":\"\\ud83d\",\"c\":\"\\ud83d\\u0041\"}";
+	check(jstr(j, strlen(j), "a", buf, sizeof(buf)) == 5 &&
+	      strcmp(buf, "\xf0\x9f\x98\x80!") == 0 && utf8_ok(buf),
+	      "a surrogate pair is one code point");
+	check(jstr(j, strlen(j), "b", buf, sizeof(buf)) > 0 && !utf8_ok(buf),
+	      "a half alone is not UTF-8");
+	check(jstr(j, strlen(j), "c", buf, sizeof(buf)) > 0 && !utf8_ok(buf),
+	      "nor a high half before another character");
+	check(utf8_ok("Pok\xc3\xa9mon \xe3\x81\x82") && !utf8_ok("\xe3\x81") &&
+	      !utf8_ok("\xc0\xaf") && !utf8_ok("\x80") && !utf8_ok("\xff"),
+	      "utf8_ok: whole sequences only");
 }
 
 /* ---------------------------------------------------------- the spawn */
@@ -2073,6 +2084,37 @@ static void test_launch(void)
 		      "LAUNCH: the first installed core of the line");
 	}
 	unlink(p);
+
+	/* an emoji escaped as two halves (the old client), and STATE after
+	 * it: the name comes back as UTF-8. A half alone and a broken byte
+	 * are refused, and are not what STATE keeps */
+	{
+		static const char *const bad[] = { "\\ud83d", "\\ude00", "\xe3\x81" };
+		char msg[200];
+		int i;
+
+		unlink(p);
+		dsend_json(fd, "{\"v\":1,\"id\":7,\"cmd\":\"LAUNCH\","
+				"\"system\":\"gba\",\"rom\":\"\\ud83d\\ude00.gba\"}");
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+		check(n > 0 && jnum((const char *)buf, (size_t)n, "launched", 0) == 1,
+		      "LAUNCH: an escaped emoji name");
+		for (i = 0; i < 3; i++) {
+			snprintf(msg, sizeof(msg), "{\"v\":1,\"id\":8,\"cmd\":\"LAUNCH\","
+				 "\"system\":\"gba\",\"rom\":\"%s.gba\"}", bad[i]);
+			dsend_json(fd, msg);
+			n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+			check(n > 0 && memmem(buf, (size_t)n, "badrom", 6),
+			      "LAUNCH: a name that is not UTF-8 is refused");
+		}
+		dsend_json(fd, "{\"v\":1,\"id\":9,\"cmd\":\"STATE\"}");
+		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
+		buf[n > 0 ? n : 0] = 0;
+		check(n > 0 && utf8_ok((const char *)buf) &&
+		      strstr((const char *)buf, "/gba/\xf0\x9f\x98\x80.gba"),
+		      "STATE after it: valid UTF-8, the emoji name");
+		unlink(p);
+	}
 
 	/* pcsx4all is no core library: its program decides */
 	unlink(args);
