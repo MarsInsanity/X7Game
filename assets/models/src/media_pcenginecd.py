@@ -82,3 +82,5 @@ for k in range(NH):
 
 print(m.stats())
 m.save()
+for m.name in ('pcfx', 'scummvm'):      # the same silver disc for the PC-FX and ScummVM's PC
+    m.save()

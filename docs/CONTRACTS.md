@@ -116,6 +116,7 @@ parts are in one layer and share their lines of `layers.allow`.
 | Program | Its files |
 |---|---|
 | `x7-hwmon.c` | `x7-hwmon.c`, `hwmon-*.c`, `hwmon.h` |
+| `launch.c` | `launch.c`, `launch_int.h`, `launch_play.c`, `launch_fnhold.c`, `launch_apps.c` |
 
 <!-- parts:end -->
 

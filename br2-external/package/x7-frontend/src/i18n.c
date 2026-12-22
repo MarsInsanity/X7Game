@@ -9,6 +9,7 @@
 #include "bootfile.h"
 #include "cjkfont.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "i18n.h"
 #include "sysconf.h"
 
@@ -229,13 +230,6 @@ static void use(int i)
 	gfx_text_set_rtl(i18n_rtl());
 }
 
-/* The frontend drops its toast and repaints every page when the language
- * changes (hooks.c has the real one). x7ui draws every frame whole and
- * has no toast up at that moment, so it has nothing to follow it with. */
-void __attribute__((weak)) i18n_follow(void)
-{
-}
-
 static void mirror_sync(void)
 {
 	char line[16];
@@ -268,8 +262,11 @@ void i18n_set(int i)
 	if (i != cur) {
 		use(i);
 		/* every text on every page changes; a toast up says its
-		 * words in the old language: it goes */
-		i18n_follow();
+		 * words in the old language: it goes (hooks.c). x7ui draws
+		 * every frame whole and has no toast up at that moment, so
+		 * it has nothing to follow it with */
+		if (x7ui__hooks.i18n_follow)
+			x7ui__hooks.i18n_follow();
 	}
 	/* checked even when the language stays: a write that failed
 	 * earlier is tried again */

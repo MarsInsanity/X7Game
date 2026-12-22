@@ -1,0 +1,4 @@
+emu=pcsx4all
+state=/share/saves-child/psx/states/SLUS00001.%d.sav
+cheats=/share/system/pcsx4all/cheats
+last=save 99 fail

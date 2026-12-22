@@ -73,6 +73,8 @@ FILE_SCREEN = {
     'ingame.c': 'In-game menu (FN)',
     'kbd.c': 'Keyboard',
     'launch.c': 'Launching a game',
+    'launch_apps.c': 'Launching a game',
+    'launch_fnhold.c': 'Launching a game',
     'main.c': 'Boot',
     'nav.c': 'Hints & navigation',
     'options.c': 'Options panel',

@@ -50,9 +50,11 @@ draw tint.c tint.h perf.h x7alloc.h
 # x7ui_core.c): a link-time reach upwards, not an include.
 draw frameclock.h
 # input: the pad, the device below the widgets that read keys. It also
-# calls up into overlay, toast and main (test build), and weakly into
-# security, usbxfer and thumb.
+# calls up into overlay, toast and main (test build).
 draw input.c input.h
+# hooktab: the table of hooks the shared files (input, theme, i18n, ripple,
+# lift, security) call the program they are in through; each main() sets it.
+draw hooktab.c hooktab.h
 
 # --------------------------------------------------------------- widgets
 widgets wlist.c wlist.h kbd.c kbd.h toast.c toast.h dialog.c dialog.h
@@ -82,7 +84,8 @@ services thumb.c thumb.h
 services labels.c labels.h labelfit.c labelfit.h
 # launch: the launcher's client side, but also the launch stage, the
 # return, the switcher log and the boot resume: it calls into many pages.
-services launch.c launch.h
+services launch.c launch.h launch_int.h
+services launch_play.c launch_fnhold.c launch_apps.c
 # usbxfer: "Use USB to". The talk with x7-usb-transfer, and also its own
 # dialog and transfer screen (a page's job).
 services usbxfer.c usbxfer.h

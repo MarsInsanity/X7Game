@@ -27,6 +27,7 @@
 #include "frametime.h"
 #include "games.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "i18n.h"
 #include "ginfo.h"
 #include "input.h"
@@ -1096,6 +1097,15 @@ static void main_loop(void)
 
 int main(void)
 {
+	/* the table of hooks before anything else: security.c closes the USB
+	 * shell through it when child mode comes on, and input.c gives it
+	 * every press */
+	hooks_set();
+#ifdef X7_HEADLESS
+	/* the test build says what is set (tests/frontend/builds.sh) */
+	if (getenv("X7FE_HOOKS"))
+		return hooktab_dump() != 0;
+#endif
 	signal(SIGCHLD, SIG_DFL);
 	signal(SIGPIPE, SIG_IGN);
 	signal(SIGINT, SIG_IGN);

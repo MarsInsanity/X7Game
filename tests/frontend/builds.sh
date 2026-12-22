@@ -27,6 +27,10 @@ J=-j$X7_JOBS
 
 echo "== make host =="
 make $J $I18N host HOSTFLAGS="-O2 -g -DX7_HEADLESS -std=gnu11 -Wall -Wextra -Wno-unused-parameter $STRICT" 2>&1 | grep -E '(warning|error):' ; [ "${PIPESTATUS[0]}" -eq 0 ] && echo "ok: make host" || { echo "FAIL: make host"; rc=1; }
+# x7-frontend sets every hook of the table (hooktab.h, hooks.c), each to its
+# own function: a NULL is a call that silently never happens (the USB shell
+# left open in child mode, a play time that never pauses)
+bash "$REPO/tests/arch/check-weak.sh" --table ./x7-frontend-host || rc=1
 echo "== make (native) =="
 make $J $I18N CFLAGS="$STRICT" 2>&1 | grep -E '(warning|error):'; [ "${PIPESTATUS[0]}" -eq 0 ] && echo "ok: make" || { echo "FAIL: make"; rc=1; }
 make clean >/dev/null

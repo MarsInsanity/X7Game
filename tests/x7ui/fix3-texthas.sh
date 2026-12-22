@@ -24,12 +24,13 @@ if ! python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
 	echo "FAIL: gen.py"; cat "$LOG/gen.log"; exit 1
 fi
 cp "$REPO"/assets/i18n/fonts/*.x7f "$TS/root/usr/share/x7game/frontend/fonts/"
+# (hooktab.c: the table of hooks theme.c calls through, left empty)
 if gcc -std=gnu11 -DX7_HEADLESS -O1 -g -fsanitize=address,undefined \
 	-fno-sanitize-recover=all $STRICT -I"$SRC" -I"$TS/gen" \
 	-o "$TS/texthas" "$TH/texthas.c" \
 	"$SRC/gfx.c" "$SRC/cjkfont.c" "$SRC/textshape.c" "$SRC/mirror.c" \
 	"$SRC/icons.c" "$SRC/theme.c" "$SRC/bootfile.c" "$SRC/sysconf.c" \
-	"$SRC/cfgwrite.c" -lm 2>"$LOG/build.log" &&
+	"$SRC/cfgwrite.c" "$SRC/hooktab.c" -lm 2>"$LOG/build.log" &&
 	[ ! -s "$LOG/build.log" ]; then
 	echo "ok: texthas builds (ASan, strict, zero warnings)"
 	X7FE_ROOT="$TS/root" ASAN_OPTIONS=detect_leaks=0 "$TS/texthas" ||

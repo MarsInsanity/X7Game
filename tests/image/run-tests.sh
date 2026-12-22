@@ -22,6 +22,9 @@
 #     member or manifest key, and --squashfs being (not) the squashfs
 #     the package carries, or not being there at all.
 #
+# and build-folder.sh: scripts/build.sh builds our own packages again in an
+# output folder that has them already.
+#
 # X7TEST_KEEP=1 keeps the fixtures.
 set -u
 HT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -199,6 +202,9 @@ expect_fail "a SHA256SUMS path listed twice" "$GOOD" \
 	"boot/kernel-a.uImage is listed twice" --update "$U/update-dup.x7update"
 expect_fail "a SHA256SUMS path outside boot/ and root/" "$GOOD" \
 	"etc/evil is not under boot/ or root/" --update "$U/update-badpath.x7update"
+
+say "scripts/build.sh and an output folder used before"
+bash "$HT/build-folder.sh" "$W/build-folder" || fail=1
 
 echo
 [ $fail = 0 ] && echo "ALL IMAGE AUDIT TESTS PASSED" || echo "SOME IMAGE AUDIT TESTS FAILED"

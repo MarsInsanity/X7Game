@@ -59,7 +59,7 @@ may() {
 LAUNCH_C= LAUNCH_SH= HWMON_C= CARD_SH= POSITION_C= INGAME_C= USBXFER_C=
 BROWSER_C= COMMON_C=
 
-# the frontend's launcher (to be split into play.c, fnhold.c, apps_run.c)
+# the frontend's launcher (launch.c and its launch_*.c)
 need LAUNCH_C $FE/launch.c $FE/launch.h
 may LAUNCH_C $FE/play.[ch] $FE/fnhold.[ch] $FE/apps_run.[ch] $FE/launch[-_]*.[ch]
 # x7-launch and its parts: every /usr/libexec file it sources, x7-launch*
