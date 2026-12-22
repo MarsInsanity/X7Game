@@ -434,7 +434,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-say}{$T/stub/x7-say-stub}g;
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
-		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts)}{$SH $T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
 		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
@@ -458,7 +458,7 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -823,6 +823,142 @@ EOF
 	run "$T/sbin/x7-report" session
 	check "SYS-5 x7-report reads the event log, but no older one" \
 		eval 'grep -q "current-line-marker" "$T/out" && ! grep -q "old-line-marker" "$T/out"'
+}
+
+# what an older system's logs hold: a PIN entry, button by button
+old_pin_log() {
+	cat <<'EOF'
+[  10.00] BUTTON D-PAD UP pressed
+[  10.10] BUTTON D-PAD UP released
+[  10.40] BUTTON D-PAD DOWN pressed
+[  10.90] BUTTON A pressed
+[  11.00] BUTTON START released
+[  11.20] BUTTON B pressed: waking up
+[  11.40] BUTTON key 2 pressed (usb keyboard)
+[  12.00] BUTTON POWER pressed
+[  12.10] BUTTON VOL+ pressed  (volume 50%)
+[  12.20] BUTTON FN+VOL-  (brightness 40%)
+[  12.30] BUTTON FN pressed
+[  12.35] BUTTON a button pressed: waking up
+[  12.40] AUDIO  Headphone jack: empty -> sound on the SPEAKER
+2026-12-01 10:00:00 up=13.0 frontend: FN down. events: fn_down=1 other=1(key 544 on 'r36s-keys'); key state: fn on '-', other 1(key 544 on 'r36s-keys')
+EOF
+}
+# no line or key code of it left, the diagnosis lines all there
+no_presses() {	# no_presses <file>
+	! grep -qE 'D-PAD|BUTTON (A|B|X|Y|L1|R1|L2|R2|SELECT|START) |BUTTON key|key 544' "$1"
+}
+diag_kept() {	# diag_kept <file>
+	local w
+	for w in 'BUTTON POWER pressed' 'BUTTON VOL+ pressed' 'BUTTON FN+VOL-' 'BUTTON FN pressed' \
+		'a button pressed: waking up' 'Headphone jack' "other=1(on 'r36s-keys')"; do
+		grep -qF "$w" "$1" || return 1
+	done
+}
+t_keyscrub() {	# a bug report never gives the PIN away
+	new_env keyscrub
+	local L=$T/boot/x7game/logs f rep
+	for f in "$L/last-session.log" "$L/boot.log" "$L/boot-previous.log" \
+		"$T/run/x7-events.log" "$T/run/x7-boot-console.log"; do
+		old_pin_log > "$f"
+	done
+	mkdir -p "$T/share/system/logs"
+	old_pin_log > "$T/share/system/logs/switcher.log"
+	old_pin_log > "$T/share/system/logs/last-game.log"
+	printf 'user_password = "run-secret"\ndevice_name = run-name\nvideo_vsync = "true"\n' > "$T/run/x7-port.cfg"
+	stub x7-report 'echo report'
+	stub dmesg 'echo kernel'
+	prep "$OVL/usr/sbin/x7-bugreport" "$T/sbin/x7-bugreport"
+	perl -pi -e 's{\Q'"$T"'\E/sbin/x7-report}{x7-report}g' "$T/sbin/x7-bugreport"
+	run "$T/sbin/x7-bugreport"
+	rep=$(cat "$T/out")
+	check "PIN the report is written" eval '[ "$lrc" = 0 ] && [ -f "$rep" ]'
+	check "PIN no button press from old logs is in the report" no_presses "$rep"
+	check "PIN ...POWER, volume, FN, the jack and the FN log stay" diag_kept "$rep"
+	check "PIN ...the /run files are redacted" eval \
+		'! grep -qE "run-secret|run-name" "$rep" && grep -qx "video_vsync = \"true\"" "$rep"'
+	check "PIN ...and its header says what it holds" grep -q "never the PIN. Read it before posting" "$rep"
+	prep "$OVL/usr/sbin/x7-report" "$T/sbin/x7-report"
+	run "$T/sbin/x7-report" session
+	check "PIN the session report drops old button lines from the event log" \
+		eval 'sed -n "/== console events/,/== system log/p" "$T/out" > "$T/ev" &&
+		no_presses "$T/ev" && grep -qF "BUTTON POWER pressed" "$T/ev"'
+
+	# the report an older system left on the boot partition
+	old_pin_log > "$L/last-session.log"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN the start takes the presses out of an old last-session.log" eval \
+		'no_presses "$L/last-session.log" && diag_kept "$L/last-session.log" &&
+		[ ! -e "$L/last-session.log.x7new" ]'
+	cp "$L/last-session.log" "$T/scrubbed"
+	: > "$T/mounted"
+	: > "$EV"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and leaves a clean one unwritten" eval \
+		'cmp -s "$T/scrubbed" "$L/last-session.log" && ! grep -q "mv .*last-session" "$EV" &&
+		[ ! -e "$L/last-session.log.x7new" ] && [ ! -e "$T/tmp/x7-last-session" ]'
+
+	# it cannot be cleaned (the copy back, then the filter): deleted
+	old_pin_log > "$L/last-session.log"
+	stub cp 'exit 1'
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN a report that cannot be written clean is deleted, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ] && [ ! -e "$L/last-session.log.x7new" ]'
+	make_stubs
+	old_pin_log > "$L/last-session.log"
+	echo 'exit 1' > "$T/libexec/x7-keyscrub"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and so is one the filter fails on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ]'
+}
+
+t_oldreports() {	# reports an older system left on the card are cleaned once
+	new_env oldrep
+	local L=$T/boot/x7game/logs M=$T/boot/x7game/reports-scrubbed i a b c
+	prep "$OVL/etc/init.d/S99x7done" "$T/initd/S99x7done"
+	printf '#!/bin/sh\necho report\n' > "$T/sbin/x7-report"
+	chmod +x "$T/sbin/x7-report"
+	stub dmesg ':'
+	# (the job is in the background: wait for its mark)
+	start_done() {
+		run "$T/initd/S99x7done" start
+		for i in $(seq 100); do
+			[ -e "$M" ] && break
+			sleep 0.1
+		done
+		sleep 0.2
+	}
+	a=$L/bugreport-20260101-000000.txt
+	b=$L/bugreport-up-55s.txt
+	c=$L/bugreport-20260103-000000.txt
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	{ echo "nothing to hide"; echo "== end of report =="; } > "$b"
+	mkdir "$c"	# cannot be cleaned: stays
+	touch -d '2026-01-01 10:00:00' "$a" "$b"
+	: > "$EV"
+	start_done
+	check "OLD the start marks the reports cleaned" test -e "$M"
+	check "OLD ...the presses are gone from the old report, the rest stays" eval \
+		'no_presses "$a" && diag_kept "$a" && [ "$(tail -n 1 "$a")" = "== end of report ==" ]'
+	check "OLD ...its date is kept (the newest reports are kept by date)" \
+		[ "$(date -r "$a" '+%F %T')" = "2026-01-01 10:00:00" ]
+	check "OLD ...no report deleted, no temporary left" \
+		eval '[ -f "$a" ] && [ -f "$b" ] && [ -d "$c" ] && [ ! -e "$L/.scrub.tmp" ]'
+	check "OLD ...a clean report is not rewritten" eval '! grep -q "mv $b" "$EV"'
+	{ old_pin_log; echo "== end of report =="; } > "$a"
+	start_done
+	check "OLD ...and it is done once: a later start reads no report" eval '! no_presses "$a"'
+
+	# the clean copy cannot be written: the report stays whole
+	rm -f "$M"
+	cp "$a" "$T/before"
+	mkdir "$L/.scrub.tmp"
+	start_done
+	check "OLD a report whose clean copy cannot be written stays as it was" cmp -s "$a" "$T/before"
+	rmdir "$L/.scrub.tmp"
 }
 
 t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
@@ -2829,10 +2965,8 @@ EOF
 
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
 # or value means off everywhere it is read (x7-devopts, x7-usb-shell,
-# x7-usb-gadget). A card image carries x7game/usb-shell-default; a console
-# updated from the old system (the default was on) has none, and its first
-# start keeps what it had: a missing or invalid usb_shell line becomes
-# usb_shell=on, a valid one is left alone.
+# x7-usb-gadget). An update writes nothing: a console that never chose has
+# the shell off, and a chosen line stays.
 t_usbdefault() {
 	local f D v S
 	new_env usbdef
@@ -2897,96 +3031,109 @@ t_usbdefault() {
 	run "$T/initd/S00x7boot" start
 	check "DEF-2 a fresh image: devopts is not created" test ! -e "$D"
 	check "DEF-2 ...the shell is off" [ "$(dv usb_shell)" = off ]
-	check "DEF-2 ...with the marker, a missing line is not touched either" eval '
-		printf "boot_console=on\n" > "$D"; : > "$T/mounted"
-		run "$T/initd/S00x7boot" start; [ "$(cat "$D")" = boot_console=on ]'
 
-	# an update from the old system: no marker
+	# an update: no marker (an older system's card)
 	rm -f "$f" "$D"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, no devopts file: usb_shell=on is written, so the shell stays on" \
-		eval '[ "$(cat "$D")" = usb_shell=on ] && [ "$(dv usb_shell)" = on ]'
-	check "DEF-3 ...and the marker is written, no temporary left" \
-		eval '[ "$(cat "$f")" = off ] && [ -z "$(ls "$T/boot/x7game" | grep x7new)" ]'
-	printf 'boot_console=on\n' > "$D"
+	check "DEF-3 an update, no devopts file: none is written, the shell is off" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$D" ] && [ "$(dv usb_shell)" = off ]'
+	check "DEF-8 ...the marker the 0.4.0 and 0.5.0 test builds look for is written" \
+		eval '[ "$(cat "$f")" = off ] && [ ! -e "$f.x7new" ]'
 	rm -f "$f"
+	mkdir "$f.x7new"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, a file with other lines only: they stay, usb_shell=on is added" \
-		eval '[ "$(sort "$D" | tr "\n" " ")" = "boot_console=on usb_shell=on " ] && [ "$(dv usb_shell)" = on ]'
-	printf 'usb_shell=maybe\nboot_console=off\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, an invalid value (the old default read it as on): becomes usb_shell=on" \
-		eval '[ "$(grep -c usb_shell "$D")" = 1 ] && [ "$(dv usb_shell)" = on ] && grep -qx boot_console=off "$D"'
-	printf 'usb_shell=off\nboot_console=on\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with usb_shell=off: left alone" \
-		eval '[ "$(cat "$D")" = "$(printf "usb_shell=off\nboot_console=on")" ] && [ "$(dv usb_shell)" = off ]'
-	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
-	cp "$D" "$T/devopts.before"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with a valid usb_shell=on (CRLF file): byte for byte as it was" \
-		cmp -s "$D" "$T/devopts.before"
-	check "DEF-4 ...and it is done once: the next start (marker there) changes nothing" \
-		eval 'rm -f "$D"; : > "$T/mounted"; run "$T/initd/S00x7boot" start; test ! -e "$D"'
-	# a card whose FAT cannot be written does not stop the start
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	mkdir "$D.x7new"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 a failed write: the start goes on (exit 0)" [ "$lrc" = 0 ]
-	rmdir "$D.x7new"
-
-	# an update whose card already has a PIN (the security file's pin_hash
-	# line): the migration writes usb_shell=off, not on - a PIN closes the
-	# shell (docs/SECURITY.md), and the shell starts before the frontend,
-	# whose own start-up close is the second lock. A security file that
-	# cannot be read counts as having one (as sec_pin_set() takes it)
-	S=$T/boot/x7game/security
-	rm -f "$f" "$D"
-	printf 'version=1\npin_len=4\npin_hash=0123abcd\n' > "$S"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 an update with a PIN on the card: usb_shell=off is written, not on" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ]'
-	check "DEF-6 ...the marker is written as always" \
-		eval '[ "$(cat "$f")" = off ]'
-	# the PIN line is looked for as the migration looks for usb_shell: blanks
-	# and a PC editor's CR are tolerated, and the security file itself is
-	# not touched
-	printf 'pin_hash = 0123abcd\r\nchild=0\r\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a PIN line with blanks and CRLF counts too, the file is left alone" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] &&
-		       [ "$(cat "$S")" = "$(printf "pin_hash = 0123abcd\r\nchild=0\r")" ]'
-	# no PIN line: the migration is as before, on
-	printf 'version=1\nchild=0\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a security file without a PIN line: usb_shell=on as before" \
-		eval '[ "$(cat "$D")" = usb_shell=on ]'
-	# an unreadable file counts as having one (fail closed)
-	if [ "$(id -u)" != 0 ]; then
-		printf 'pin_hash=0123abcd\n' > "$S"
-		chmod 000 "$S"
-		rm -f "$f" "$D"
+	check "DEF-8 a marker that cannot be written does not stop the start" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$f" ]'
+	rmdir "$f.x7new"
+	for v in 'boot_console=on' 'usb_shell=maybe' 'usb_shell=off'; do
+		printf '%s\n' "$v" > "$D"
 		: > "$T/mounted"
 		run "$T/initd/S00x7boot" start
-		chmod 600 "$S"
-		check "DEF-6 an unreadable security file counts as a PIN: usb_shell=off, the start goes on" \
-			eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$lrc" = 0 ]'
-	fi
-	rm -f "$S" "$f" "$D"
+		check "DEF-3 an update with '$v': left as it was, the shell off" \
+			eval '[ "$(cat "$D")" = "$v" ] && [ "$(dv usb_shell)" = off ]'
+	done
+	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
+	cp "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 an update with usb_shell=on: byte for byte as it was, still on" \
+		eval 'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ]'
+
+	# a PIN, or child mode: the start writes nothing either
+	S=$T/boot/x7game/security
+	for v in 'pin_hash=0123abcd' 'child=1'; do
+		printf 'version=1\n%s\n' "$v" > "$S"
+		rm -f "$D"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		check "DEF-6 an update with $v: no devopts written, the shell off" \
+			eval '[ ! -e "$D" ] && [ "$(dv usb_shell)" = off ] &&
+			[ "$(cat "$S")" = "$(printf "version=1\n%s" "$v")" ]'
+	done
+	rm -f "$S" "$D"
+
+	# DEF-7: what 0.4.0-rc1 to 0.5.0-rc2 switched on by themselves is switched
+	# off once. Their step wrote the one line and the marker before the clock
+	# was set, so both read 1980-01-01 00:00:00 UTC from FAT
+	local C=$T/boot/x7game/usb-shell-checked
+	old_card() {	# old_card <devopts text> [devopts date] [marker date]
+		rm -f "$C" "$D" "$f"
+		printf "$1" > "$D"
+		echo off > "$f"
+		touch -d "${2:-@315532800}" "$D"
+		touch -d "${3:-@315532800}" "$f"
+		cp -p "$D" "$T/devopts.before"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+	}
+	old_card 'usb_shell=on\n'
+	check "DEF-7 the file the old step wrote: the shell is switched off" eval \
+		'[ "$lrc" = 0 ] && [ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ] && [ -e "$C" ]'
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...once: switched on again, it stays, whatever it looks like" \
+		[ "$(dv usb_shell)" = on ]
+	kept() {	# kept <what>
+		check "DEF-7 $1: left as it was, still on" eval \
+			'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ] && [ -e "$C" ]'
+	}
+	old_card 'usb_shell=on\n' '2026-12-20 10:00:00'
+	kept "the one line made on a computer (a real date)"
+	old_card 'usb_shell=on\n' @315532802
+	kept "a date two seconds after FAT's first"
+	old_card 'usb_shell=on\nboot_console=off\n'
+	kept "a file the menu wrote"
+	old_card 'usb_shell=on\r\n'
+	kept "the one line with a CR"
+	old_card 'usb_shell=on'
+	kept "the one line without its end"
+	old_card 'usb_shell=on\n' @315532800 '2026-11-01 10:00:00'
+	kept "a card whose marker came with its image"
+	rm -f "$C" "$f"
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	cp -p "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	kept "a card without the marker"
+	check "DEF-8 ...which is written after that check, not before it" test -e "$f"
+	# a write that fails is tried again at the next start
+	mkdir "$D.x7new"
+	old_card 'usb_shell=on\n'
+	check "DEF-7 a failed write: not marked done, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$C" ] && cmp -s "$D" "$T/devopts.before"'
+	rmdir "$D.x7new"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...and the next start does it" eval '[ "$(cat "$D")" = usb_shell=off ] && [ -e "$C" ]'
+	check "DEF-7 a new card's image ships the done marker" \
+		grep -q 'echo checked > "$fs/x7game/usb-shell-checked"' \
+		"$ROOT/br2-external/board/r36sx/post-image.sh"
+	rm -f "$D" "$f" "$C"
 
 	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
 	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
@@ -4117,7 +4264,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-keyscrub; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
@@ -4790,6 +4937,8 @@ for SHN in $SHELLS; do
 	t_sys3
 	t_bootstate
 	t_sys5
+	t_keyscrub
+	t_oldreports
 	t_sys6
 	t_sys9
 	t_poff
