@@ -33,7 +33,7 @@ COMMON = os.path.join(REPO, "br2-external/common")
 LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
-ALLOW_MAX = 57
+ALLOW_MAX = 51
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.

@@ -7,7 +7,6 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "app.h"
 #include "ease.h"
 #include "pathof.h"
 #include "gfx.h"
@@ -16,6 +15,7 @@
 #include "frameclock.h"
 #include "motion.h"
 #include "overlay.h"
+#include "theme.h"
 
 #define OV_FILE		"/run/x7-overlay.state"
 #define OV_W		44
