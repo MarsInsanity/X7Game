@@ -35,7 +35,8 @@
 # not installed again, only renamed: its checksum list matches
 # x7game/update-installed (written on X7GAME after each install, also when
 # X7DATA is read-only and the rename fails or the build's commit is unknown;
-# a rollback keeps it, so the update gone back from does not return), or it
+# a rollback keeps it, so the update gone back from does not return; delete it
+# on a PC to install that file again), or it
 # holds the running version and commit (a freshly flashed image, or a power
 # cut between the kernel switch and that record). A rebuild with the same
 # version and commit is installed by hand: x7-update FILE.
@@ -163,7 +164,8 @@ tries_of() {
 
 count_try() {	# count_try SUM
 	n=$(($(tries_of "$1") + 1))
-	{ echo "sum=$1" && echo "tries=$n"; } > "$TRIES.x7new" && mv -f "$TRIES.x7new" "$TRIES"
+	{ echo "sum=$1" && echo "tries=$n"; } > "$TRIES.x7new" && mv -f "$TRIES.x7new" "$TRIES" ||
+		return 1
 	sync
 }
 
@@ -487,7 +489,8 @@ install_prepare() {
 
 	# from here on a stop counts as a try of this file (see the top)
 	s=$(pkg_sum "$pkg")
-	test -n "$s" && count_try "$s"
+	test -z "$s" || count_try "$s" ||
+		later "could not write to X7GAME (the SD card's first drive): check it on a PC"
 }
 
 # Nothing to go back to from here until this install has finished
@@ -497,10 +500,15 @@ install_prepare() {
 # previous system.
 install_empty_previous() {
 	test -z "$keep_prev" || return 0
+	# still there (X7GAME gone read-only, a damaged FAT): the slot stays
 	rm -f "$PREV/slot"
 	sync
+	test ! -e "$PREV/slot" ||
+		later "could not remove x7game/previous/slot (check X7GAME on a PC) - the running system is unchanged"
 	rm -rf "$PREV"
 	sync
+	test ! -e "$PREV" ||
+		later "could not empty x7game/previous (check X7GAME on a PC) - the running system is unchanged"
 	say "x7game/previous emptied: no going back until this update has finished"
 }
 
@@ -552,11 +560,12 @@ install_boot_files() {
 		put "${f#*:}" "$CUBE/${f%%:*}" ||
 			later "writing cubegm/${f%%:*} failed (the old system still starts)"
 	done
-	put "$kern" "$CUBE/advapi32.dll" && put "$kern" "$CUBE/vmlinux.uImage" ||
-		later "switching the kernel failed: on a PC, copy x7game/previous/* into cubegm/"
-	# cubegm/ now starts slot $new: no further install or rollback until the
-	# restart (/run is RAM, so the mark is gone after it)
+	# from here cubegm/ may start slot $new, also when the second copy fails:
+	# no further install or rollback until the restart (/run is RAM, so the
+	# mark is gone after it)
 	: > "$PENDING"
+	put "$kern" "$CUBE/advapi32.dll" && put "$kern" "$CUBE/vmlinux.uImage" ||
+		later "switching the kernel failed: restart the console, or on a PC copy x7game/previous/* into cubegm/"
 }
 
 # What was installed, on X7GAME (always writable, unlike X7DATA, which may be
@@ -578,8 +587,10 @@ install_record() {
 }
 
 rollback() {
-	# an install or a rollback since this start isn't running yet
-	test ! -f "$PENDING" || die "an update is waiting for a restart: type reboot first"
+	# an install or a rollback since this start isn't running yet (a rollback
+	# that failed half-way may be run again: it only reads previous/)
+	test ! -f "$PENDING" || test "$(cat "$PENDING" 2>/dev/null)" = rollback ||
+		die "an update is waiting for a restart: type reboot first"
 	mountpoint -q "$BOOT" || die "the boot partition (X7GAME) is not mounted"
 	# "slot" is written last when previous/ is filled, and previous/ is
 	# emptied while an update writes that slot: without it, nothing to go to
@@ -589,10 +600,14 @@ rollback() {
 	case "$prev" in A|B) ;; *) die "x7game/previous/slot is damaged" ;; esac
 	test "$prev" != "$(active_slot)" || die "the previous system is the one running now"
 	# each file checked on the card before it replaces the running one, and
-	# each rename made to stick before the next (the kernel pair last)
+	# each rename made to stick before the next (the kernel pair last).
+	# Marked first: from a failure on, an install would write the slot that
+	# cubegm/ may already start
+	echo rollback > "$PENDING"
 	for f in $PREV_FILES; do
 		test -f "$PREV/$f" || continue
-		copy_checked "$PREV/$f" "$CUBE/$f" sync || die "copying $f back failed"
+		copy_checked "$PREV/$f" "$CUBE/$f" sync ||
+			die "copying $f back failed: run x7-update --rollback again"
 	done
 	cp "$PREV/VERSION.txt" "$BOOT/x7game/VERSION.txt" 2>/dev/null
 	# (x7game/update-installed stays: the update gone back from, still on
@@ -611,20 +626,14 @@ status() {
 	fi
 	p=$(find_update)
 	echo "update file waiting: ${p:-none}"
-	# A power cut between the two kernel renames (install_boot_files) leaves
-	# one file new and one old. Both are written from the same kernel, so a
-	# difference means damage: warn, but leave recovery to the next --boot,
-	# which rewrites the pair (the A/B slots keep a bootable system). Do not
-	# try to switch slots here. What to do depends on what is waiting: an
-	# update file is installed again at the next start; with none, the
-	# previous system is the way back (docs/USER-GUIDE.md).
+	# A power cut or a failed copy between the two kernel writes (an install
+	# or a rollback) leaves one file new and one old, each for its own slot.
+	# Only warn: which of the two starts isn't known here, so neither going
+	# back nor a waiting file (renamed, not installed, when its system runs
+	# already) is right in every case.
 	if test -f "$CUBE/advapi32.dll" && test -f "$CUBE/vmlinux.uImage" &&
 	   ! cmp -s "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
-		if test -n "$p"; then
-			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); $(basename "$p") is waiting: reboot installs it and rewrites both"
-		else
-			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); no update file is waiting: x7-update --rollback (then reboot) puts the previous system back, or copy x7game/previous/* into cubegm/ on a PC"
-		fi
+		echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update or rollback?): the next completed update writes both again"
 	fi
 }
 
@@ -652,7 +661,11 @@ case "$1" in
 	# same one - and with X7DATA read-only it would happen at every start,
 	# each start restarting into the other slot
 	if already_installed "$p"; then
-		say "$(basename "$p") is already installed (X7 Game $(installed_version), $(installed_commit))"
+		if is_running "$p"; then
+			say "$(basename "$p") is already installed (X7 Game $(installed_version), $(installed_commit))"
+		else	# the record: after going back, or a build without a commit
+			say "$(basename "$p") was installed before: not again (running: X7 Game $(installed_version)). To install it anyway, delete x7game/update-installed on a PC and copy the file again"
+		fi
 		# Keep a higher-version file waiting (e.g. one built earlier but
 		# copied later, so its time is older): only the installed file is
 		# renamed. Older or equal files are still skipped as after a real
