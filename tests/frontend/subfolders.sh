@@ -997,6 +997,26 @@ chmod u+w "$C10/share/roms/psx/Cat/sub"
 sf_run sf10d "$C10" "w200,A,w1024,A,w1024,$SF_DEL"
 ck "SF10 and a second delete finishes" \
    test ! -e "$C10/share/roms/psx/Cat/a.cue" -a ! -e "$C10/share/roms/psx/Cat/sub/a.bin"
+# a playlist in a category, its discs a folder each: the folder a disc left
+# stays while another disc will not go, or no later delete could look in it
+M10=$SFR/discs
+sf_tree "$M10"
+sf_put "$M10" 'Cat/pl.m3u' 'CD1/d1.chd
+CD2/d2.chd
+'
+sf_put "$M10" 'Cat/CD1/d1.chd'
+sf_put "$M10" 'Cat/CD2/d2.chd'
+sf_put "$M10" 'Cat/z.sfc'
+chmod a-w "$M10/share/roms/psx/Cat/CD2"
+sf_run sf10g "$M10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 a disc will not go: the playlist and the emptied disc folder stay" \
+   test -e "$M10/share/roms/psx/Cat/pl.m3u" -a \
+	-d "$M10/share/roms/psx/Cat/CD1"
+chmod u+w "$M10/share/roms/psx/Cat/CD2"
+sf_run sf10h "$M10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 and a second delete takes the playlist and both discs" \
+   test ! -e "$M10/share/roms/psx/Cat/pl.m3u" -a \
+	! -e "$M10/share/roms/psx/Cat/CD1" -a ! -e "$M10/share/roms/psx/Cat/CD2"
 # a playlist's folder: the sheets go after every other file, below it too,
 # or a track left without its sheet makes a second game of the folder
 P10=$SFR/pl
