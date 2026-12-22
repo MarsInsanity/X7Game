@@ -610,11 +610,21 @@ static void open_game_panel(const struct stors_game *g)
 /* X on a game of Saves > Child mode: its child copies, never the game */
 static void open_cgame_panel(const struct stors_game *g)
 {
+	char rel[220], path[600];
+	struct stat st;
+
 	memset(&P, 0, sizeof(P));
 	P.kind = P_CGAME;
 	P.g = *g;
 	if (map_game(g, &P.g_sys, &P.g_game))
 		P.g_sys = P.g_game = -1;
+	/* a category has no panel here either (open_game_panel()) */
+	snprintf(rel, sizeof(rel), "/share/%s", g->file);
+	path_of(path, sizeof(path), rel);
+	if (P.g_sys < 0 && !stat(path, &st) && S_ISDIR(st.st_mode)) {
+		memset(&P, 0, sizeof(P));
+		return;
+	}
 	P.sel = row_on(0) ? 0 : 1;
 }
 
