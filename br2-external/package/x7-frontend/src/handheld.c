@@ -10,7 +10,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "games.h"
+#include "pathof.h"
 #include "gfx.h"
 #include "handheld.h"
 #include "i18n.h"
