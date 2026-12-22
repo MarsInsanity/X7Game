@@ -67,7 +67,9 @@ file, the line and the cell. What to do:
 3. `FROZEN`, `LIBRARIES`, `UNCLEAR`, `OUTSIDE` and `SOON` in `check-paths.py`
    only lose lines and names (a new library brings its line, with the programs
    that wrote before). `check-paths.py --frozen` prints them as the tables are
-   now; a review looks at any line that is new there.
+   now. `check-lists.py` compares them with the base branch's: a new line fails,
+   and one in `OUTSIDE` or `ELSEWHERE`, or another user of a library, is a
+   warning that a review looks at.
 4. Run it again until it says `ok`.
 
 ## How the tables are read

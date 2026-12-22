@@ -571,7 +571,11 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
   the code names is a row of `docs/CONTRACTS.md`, with each file that names
   it as its reader or writer. A new path or a new writer fails, and says
   which row to add. A path with more than one writer has to be a named
-  exception, and that list can only get shorter.
+  exception, and that list can only get shorter. `self-paths.py` is its own
+  test: a small tree, and one mistake for each rule.
+- `check-lists.py`: the exception lists of `check-paths.py` have not grown
+  since the base branch (`X7_ARCH_BASE`, else `origin/main`; a SKIP where
+  there is none, or it has no lists). `self-lists.py` is its own test.
 - `check-constants.sh`: the constants copied between programs agree (the
   save-state slots, `x7-launch`'s exit codes, the language ids and their
   order, the file names and command words that C, shell and the emulators'
