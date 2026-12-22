@@ -173,6 +173,36 @@ for who in Ann Eve; do
 		echo 0 >"$LOG/fx8$who.ran"
 done
 
+# FX9: Eve's app under hello's id, both lists naming it: in either mode the
+# Allow entry goes and the block stays
+for m in block allow; do
+	fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+	fx_pin "$PGROOT/fx9sec" 0
+	printf 'mode=%s\nallow_app=hello\nblock_app=hello\n' "$m" >>"$PGROOT/fx9sec/security"
+	fx_run "fx9$m" "w600,q" X7FE_SEC_DIR="$PGROOT/fx9sec"
+	grep '_app=' "$PGROOT/fx9sec/security" >"$LOG/fx9$m.rules"
+	fx_perms hello "fx9$m.perms"
+done
+
+# FX10: the security file cannot be saved (a folder where its temp file
+# goes): the grant file stays, to be tried again
+fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+fx_pin "$PGROOT/fx10sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx10sec/security"
+mkdir "$PGROOT/fx10sec/security.tmp"
+fx_run fx10 "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx10sec" X7FE_FAKE_GAME="$BP_FAKE"
+grep '_app=' "$PGROOT/fx10sec/security" >"$LOG/fx10.rules"
+fx_perms hello fx10.perms
+printf '%b' "$FXOLD" >"$LOG/fx10.want"
+
+# FX11: an rc1/rc2 file gets its app= line at start-up, with no visit to the
+# Apps tab; an app without a file gets none and a current one is not rewritten
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+printf 'app=%s\nasked=1\n' "$(fx_tag 'Net App' '')" >"$PGROOT/boot/x7game/apps/netapp.perms"
+fx_run fx11 "w600,q"
+fx_perms hello fx11.hello
+fx_perms stor fx11.stor
+
 echo "== FX: the checks =="
 fx_is() { # <label> <command...>
 	local label=$1
@@ -275,6 +305,18 @@ else
 	echo "  rooter.perms: $(cat "$LOG/fx4root.perms")"
 	fail=1
 fi
+for m in block allow; do
+	fx_is "fx9: $m mode: another app loses the Allow entry, the block stays" \
+		test "$(cat "$LOG/fx9$m.rules") $(cat "$LOG/fx9$m.perms")" = "block_app=hello none"
+done
+fx_is "fx10: a failed save keeps the grant file and the entry" sh -c \
+	"cmp -s '$LOG/fx10.perms' '$LOG/fx10.want' && grep -qx allow_app=hello '$LOG/fx10.rules'"
+fx_is "fx11: start-up adds app= to an rc1/rc2 file, and writes nothing else" sh -c \
+	"[ \"\$(cat '$LOG/fx11.hello')\" = \"app=$(fx_tag Hello Ann)
+storage.saves=rw
+display=1\" ] && [ \"\$(cat '$LOG/fx11.stor')\" = none ] &&
+	 grep -q 'perm write hello' '$LOG/fx11.err' &&
+	 ! grep -q 'perm write netapp' '$LOG/fx11.err'"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

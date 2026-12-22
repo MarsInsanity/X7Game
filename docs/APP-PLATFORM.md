@@ -512,10 +512,12 @@ display=1                   1 = granted (also input, audio, settings)
 `app=` is the SHA-256 of two lines, each ending in `\n`: the manifest's `Name` (not
 `Name.<lang>`) and the first 63 bytes of its `Author`. An update keeps both; another app
 copied under the same id, after the first was deleted on a PC, does not. When it does
-not match, `x7-launch` gives nothing from the file, and the frontend, the next time it
-reads it (first start, Permissions page), removes the file and child mode's allowance
-for the id (a block stays), so the user is asked again. A file without `app=` (rc1, rc2,
-or written by hand) counts, and the frontend adds the line when it first reads it.
+not match, `x7-launch` gives nothing from the file. The frontend reads every card app's
+file when it scans them (at start-up, and each time the Apps list is built): it takes
+the id off child mode's Allow list (a block stays) and then removes the file, so the
+user is asked again; if the security file cannot be saved, the grants file stays for
+the next try. A file without `app=` (rc1, rc2, or written by hand) counts, and gets
+the line at the same scan.
 `appdata/<id>` is not tied and never deleted for this: the new app sees it. An app that
 copies `Name` and `Author` passes as the old one; telling those apart needs signed apps,
 or asking again at every update.
