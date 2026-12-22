@@ -1760,6 +1760,7 @@ static void position_save_for_power(void)
 }
 
 static void power_off_undo(void);
+static const char *standby_busy(void);
 
 /* save: the game's position first (position_save_for_power); not on the
  * critical-battery power-off, which must not spend a second */
@@ -1821,11 +1822,21 @@ static void power_off_undo(void)
 	}
 }
 
-/* every 0.5 s: a power-off that init never acted on */
+/* every 0.5 s: a power-off that init never acted on. While the card is being
+ * written (rcK waits for a repair, S90x7games) it is not late: the time
+ * counts from when that was last seen, and the mark stays. */
 static void power_off_watch(double now)
 {
-	if (!powering_off || power_off_at <= 0 ||
-	    now - power_off_at < POWER_OFF_WATCH)
+	static double looked;
+
+	if (!powering_off || power_off_at <= 0)
+		return;
+	if (now - looked >= 1 || now < looked) {
+		looked = now;
+		if (standby_busy())
+			power_off_at = now;
+	}
+	if (now - power_off_at < POWER_OFF_WATCH)
 		return;
 	say(C_POWER, "The power-off did not happen within %d s: the screen is back", POWER_OFF_WATCH);
 	power_off_undo();

@@ -50,10 +50,12 @@
 #include "sysconf.h"
 #include "ui.h"
 #include "usbxfer.h"
+#include "battery.h"
 #include "views.h"
 
 #define BROWSER		"/usr/bin/x7-browser"
 #define DIRTY_FILE	"/run/x7-data.dirty"
+#define REPAIR_MIN_PCT	10	/* no repair at or below, off the charger */
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
 
 volatile sig_atomic_t quit_sig;
@@ -767,9 +769,22 @@ static void handle_key(int k)
 	if (repair_open) {
 		int rk = repair_key(k);
 
-		if (rk == 1)
+		if (rk == 1) {
+			int pct, charging, charger;
+
+			/* a check the battery cuts off leaves X7DATA worse */
+			if (battery_from_state(&pct, &charging, &charger) &&
+			    !charger && pct <= REPAIR_MIN_PCT) {
+				char msg[80];
+
+				snprintf(msg, sizeof(msg),
+					 T("Battery low: %d%%"), pct);
+				set_toast(msg);
+				return;	/* the question stays */
+			}
 			run_repair();
-		else if (rk == 2)
+			usbx_remount_reset();
+		} else if (rk == 2)
 			repair_open = 0;
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */

@@ -41,7 +41,9 @@
  *   busy     waits
  *
  * So once the computer does not have it, X7DATA is mounted, a repair
- * question is open, or this is trying.
+ * question is open, or this is trying. Each try that fails doubles the wait
+ * for the next, up to 5 min (the frame waits for it, long on a card with
+ * read errors); a plug, a stop or a repair starts it over.
  *
  * Every call of x7-usb-transfer is waited for here, in the frame: the
  * transfer screen is still, so a status taken twice a second costs no
@@ -108,11 +110,14 @@
 #define STOP_RETRY_MAX	3	/* do_stop(): retries while stop says ejected */
 #define STOP_RETRY_MS	4500	/* between those tries */
 #define REMOUNT_MS	15000	/* remount_tick() */
+#define REMOUNT_MAX_MS	300000	/* ... its longest wait after failures */
 
 enum { UX_IDLE, UX_ASK, UX_ON, UX_STOP, UX_LAUNCH };
 static int ux;
 static int stop_tries;		/* do_stop()'s retries used */
 static long long remount_at;	/* remount_tick()'s next look */
+static long long remount_try;	/* ... and no try before this */
+static int remount_wait = REMOUNT_MS;	/* between tries that fail */
 static int unread;		/* the lists were last read without X7DATA */
 static int repair_wanted;	/* usbx_repair_ask(): at the next tick */
 
@@ -400,22 +405,41 @@ static int gadget_off(void)
 	return !strcmp(out, "off");
 }
 
-/* a command that changes the gadget: the cable's state flaps for a while,
- * and none of that is a new plug. With the cable already known to be out
- * ("unplugged" has run) there is nothing to flap: what comes next is a real
- * plug and is not waited out. */
+/* our own change unbinds and binds the gadget again (a command here, or the
+ * USB debugging switch): the cable's state flaps for a while, and none of
+ * that is a new plug. With the cable already known to be out ("unplugged" has
+ * run) there is nothing to flap: what comes next is a real plug and is not
+ * waited out. gadget: it did change */
+static void own_replug(int gadget)
+{
+	if (gadget && !out_ran)
+		quiet_until = now_ms() + QUIET_MS;
+	/* a port last seen suspended (the computer's Eject, or an idle one):
+	 * set up again by us, no bus reset of the computer's */
+	if (gadget && cable == CB_SUSP)
+		cable = CB_MID;
+}
+
+/* the USB debugging switch was applied (devopts.c) */
+void usbx_gadget_changed(void)
+{
+	own_replug(1);
+}
+
+/* a try to mount X7DATA again is soon worth it: a plug, a stop, a repair */
+void usbx_remount_reset(void)
+{
+	remount_wait = REMOUNT_MS;
+	remount_try = 0;
+}
+
 static int xfer_change_args(const char *arg, const char *arg2, int ms,
 			    int watch)
 {
 	int gadget = strcmp(arg, "stop") || !gadget_off();
 	int rc = xfer_run_args(arg, arg2, ms, NULL, 0, watch);
 
-	if (gadget && !out_ran)
-		quiet_until = now_ms() + QUIET_MS;
-	/* a port last seen suspended (the computer's Eject) is set up again
-	 * by our own change: no bus reset of the computer's */
-	if (gadget && cable == CB_SUSP)
-		cable = CB_MID;
+	own_replug(gadget);
 	ulog("usb transfer: x7-usb-transfer %s%s%s -> exit %d (%s)", arg,
 	     arg2 ? " " : "", arg2 ? arg2 : "", rc,
 	     gadget && !out_ran ? "the cable's own changes are quiet for 15 s" :
@@ -656,6 +680,8 @@ static void remount_tick(long long t)
 		return;
 	if (!share_mounted()) {
 		unread = 1;
+		if (t < remount_try)
+			return;
 		xs = xfer_status();
 		if (xs == XS_OFF)
 			rc = xfer_run("mount", SLOW_MS, NULL, 0, 0);
@@ -664,9 +690,15 @@ static void remount_tick(long long t)
 			rc = xfer_change_args("stop", "final", SLOW_MS, 0);
 		else
 			return;	/* the computer's, or one is at work */
-		if (rc != 1 && rc != 9 && !share_mounted())
+		if (rc != 1 && rc != 9 && !share_mounted()) {
+			remount_wait = remount_wait * 2 < REMOUNT_MAX_MS ?
+				       remount_wait * 2 : REMOUNT_MAX_MS;
+			/* (from the try's end: it may have taken a minute) */
+			remount_try = now_ms() + remount_wait;
 			return;
+		}
 	}
+	usbx_remount_reset();
 	if (unread)
 		share_back_keep(rc == 1 || rc == 9);
 }
@@ -679,6 +711,7 @@ static void do_stop(void (*go)(void))
 	int rc, dirty, back;
 
 	held = NULL;
+	usbx_remount_reset();
 	busy_frame(T("Please wait..."));
 	rc = xfer_change_args("stop",
 			      stop_tries >= STOP_RETRY_MAX ? "final" : NULL,
@@ -967,6 +1000,7 @@ static void plugged(long long t)
 	char why[260];
 	int mode;
 
+	usbx_remount_reset();
 	if (ux == UX_ASK) {
 		ulog("usb cable: configured, no dialog: already asking");
 		return;
@@ -1076,13 +1110,13 @@ static void cable_tick(long long t)
 	if (s == CB_OUT) {
 		if (!out_since)
 			out_since = t;
-		if (was != CB_OUT && was != CB_NONE) {
+		if (!out_run_since) {
 			ulog("usb cable: out (it was '%s' before)",
 			     cable_name(was));
 			/* "not attached" for UNPLUG_MS without a break: the
 			 * gadget's own re-plug (unbound for 1.5 s) reads the
 			 * same for a moment, and must not end Charge only */
-			out_run_since = t;
+			out_run_since = t | 1;
 			out_ran = 0;
 		}
 		return;
@@ -1148,6 +1182,7 @@ static void unplug_tick(long long t)
 		return;
 	out_ran = 1;
 	conn_acted = 0;
+	usbx_remount_reset();
 	/* a real unplug ends the quiet time after our own gadget change (a
 	 * suspend never does) */
 	if (quiet_until > t) {
@@ -1236,6 +1271,7 @@ void usbx_tick(void)
 	ulog_flush();
 	if (repair_wanted && ux == UX_IDLE) {
 		repair_wanted = 0;
+		usbx_remount_reset();
 		nav_card_reloaded();	/* its page lets go of the card */
 		release_share();
 		share_back_keep(1);
@@ -1276,6 +1312,10 @@ void usbx_init(void)
 		 * still runs - the screen waits for it (hold_tick) */
 		go_on();
 		conn_acted = 1;
+		/* the computer had it: a cable already out by now ends the
+		 * transfer, not only B */
+		if (xs == XS_ON)
+			xfer_seen_up = 1;
 	} else if (xs == XS_ON || xs == XS_EJECTED) {
 		int rc;
 

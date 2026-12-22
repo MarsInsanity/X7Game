@@ -15,6 +15,7 @@
 #include "bugrep.h"
 #include "devopts.h"
 #include "games.h"
+#include "usbxfer.h"
 
 #define DEVOPTS_FILE	"/boot/x7game/devopts"
 #define USB_SHELL	"/usr/libexec/x7-usb-shell"
@@ -168,26 +169,30 @@ static int write_opts(int v[2], const char *uc, int has_uc)
 int devopts_set(enum devopt o, int on)
 {
 	char uc[32];
-	int v[2], has_uc;
+	int v[2], has_uc, was;
 
 	if ((unsigned)o > DEVOPT_BOOT_CONSOLE)
 		return -1;
 	read_all(v, uc, sizeof(uc), &has_uc);
+	was = v[o];
 	v[o] = !!on;
 #ifdef X7_HEADLESS
 	fprintf(stderr, "x7fe: devopts %s=%s\n", keys[o], v[o] ? "on" : "off");
 #endif
 	if (write_opts(v, uc, has_uc))
 		return -1;
-	if (o == DEVOPT_USB_SHELL)
+	if (o == DEVOPT_USB_SHELL) {
 		usb_shell_apply();
+		if (was != v[o])
+			usbx_gadget_changed();	/* bound anew */
+	}
 	return 0;
 }
 
 int devopts_set_usb_connect(const char *value)
 {
 	char uc[32];
-	int v[2], has_uc, clear;
+	int v[2], has_uc, clear, was_charge;
 
 	if (value && *value)
 		clear = 0;
@@ -198,6 +203,7 @@ int devopts_set_usb_connect(const char *value)
 	    strcmp(value, "debug") && strcmp(value, "charge"))
 		return -1;
 	read_all(v, uc, sizeof(uc), &has_uc);
+	was_charge = !strcmp(uc, "charge");
 	if (clear) {
 		if (!has_uc)
 			return 0;	/* no file or no line: nothing to do */
@@ -216,14 +222,20 @@ int devopts_set_usb_connect(const char *value)
 	if (write_opts(v, uc, has_uc))
 		return -1;
 	usb_shell_apply();
+	/* into or out of "charge" closes or opens a shell that is on: the
+	 * gadget is bound anew. A mirror write of the same changes nothing */
+	if (v[DEVOPT_USB_SHELL] && was_charge != !strcmp(uc, "charge"))
+		usbx_gadget_changed();
 	return 0;
 }
 
 int devopts_reset(void)
 {
 	char full[600], *slash;
-	int fd;
+	int fd, v[2], has_uc;
+	char uc[32];
 
+	read_all(v, uc, sizeof(uc), &has_uc);
 	/* both back to their defaults: the file goes, and with it the USB
 	 * shell (off by default), which a reset must never leave open */
 	path_of(full, sizeof(full), DEVOPTS_FILE);
@@ -246,5 +258,7 @@ int devopts_reset(void)
 	fprintf(stderr, "x7fe: devopts reset\n");
 #endif
 	usb_shell_apply();	/* the defaults: the shell off (and ended) */
+	if (v[DEVOPT_USB_SHELL])
+		usbx_gadget_changed();
 	return 0;
 }

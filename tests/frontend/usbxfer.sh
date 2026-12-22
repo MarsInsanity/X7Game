@@ -757,7 +757,7 @@ ux_fresh
 ux_cfg systems_view=list games_view=list
 echo 5 >"$PGROOT/run/fake-xfer.stop.failn"
 echo 5 >"$PGROOT/run/fake-xfer.stop.unknownat"
-ux_run ux_unknownrc2 "$UXSTART,Wxfer=ejected,w16500,Wxfer=ejected,w15500,Wxfer=ejected,w20000,sUX-unknown-back,A,w1500,sUX-unknown-games,q" \
+ux_run ux_unknownrc2 "$UXSTART,Wxfer=ejected,w16500,Wxfer=ejected,w15500,Wxfer=ejected,w45000,sUX-unknown-back,A,w1500,sUX-unknown-games,q" \
 	X7FE_DRAWLOG=1
 # the idle retry mounts while the user is on Settings > System: the page
 # stays up, and the Games tab has the new lists when it is opened
@@ -896,6 +896,57 @@ printf 'echo default >"$1/../sys/class/udc/fake.usb/state"\n' \
 ux_run ux_susp_eject "$UXSTART,Wudc=suspended,w800,Wxfer=ejected,w1500,Wudc=configured,w2500,q"
 ux_fresh
 ux_run ux_b_replug "$UXPLUG,B,w300,Wudc=not attached,w1500,Wudc=default,w300,Wudc=configured,w2500,q"
+
+# --- review: our own re-plug, the back-off, a crash, a flat battery ------------
+# the USB debugging switch re-plugs the gadget while the port is suspended:
+# ours, not a bus reset of the computer's (Files: nothing is exported unasked)
+ux_fresh
+ux_cfg usb_connect=files dev_options=1
+printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
+printf '#!/bin/sh\nprintf "default\\n" >"$X7FE_ROOT/sys/class/udc/fake.usb/state"\n' \
+	>"$PGROOT/run/fake-usb-shell"
+chmod +x "$PGROOT/run/fake-usb-shell"
+ux_run ux_dbg_replug "w1500,Wudc=suspended,w1500,$UXSYS,D,D,D,D,D,D,D,A,w500,D,A,w1500,Wudc=configured,w2500,q" \
+	X7FE_FAKE_USBSHELL="$PGROOT/run/fake-usb-shell"
+# a card that will not mount: tried less and less often; a plug starts over
+ux_fresh
+ux_unmount
+ux_rc mount 2
+ux_run ux_backoff "w300000,Wudc=configured,w1800,B,w30000,q"
+# a frontend restarted mid-transfer, the cable already out: stopped, not
+# left waiting for B
+ux_fresh
+ux_status on
+ux_pc_has
+ux_run ux_crash_out "w8000,q"
+# no repair on a nearly empty battery off the charger
+for _chr in 0 1; do
+	ux_fresh
+	echo exfat >"$PGROOT/run/x7-data.dirty"
+	printf 'percent=4\ncharging=0\ncharger=%s\n' "$_chr" \
+		>"$PGROOT/run/x7-battery.state"
+	ux_run "ux_lowbat$_chr" "w1000,A,w1000,sUX-lowbat$_chr,A,w500,q" \
+		X7FE_DRAWLOG=1
+done
+# a card app's grants when the card comes back: kept with the card away, and
+# gone if the computer put another app under the same name meanwhile
+ux_app() {	# ux_app <share dir> <Name>
+	mkdir -p "$1/apps/demo"
+	printf 'Id=demo\nName=%s\nAuthor=A\nEntry=run.sh\n' "$2" >"$1/apps/demo/app.conf"
+	printf '#!/bin/sh\n' >"$1/apps/demo/run.sh"
+}
+for _swap in Demo Other; do
+	ux_fresh
+	ux_app "$PGROOT/share" Demo
+	mkdir -p "$PGROOT/boot/x7game/apps"
+	printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/demo.perms"
+	# (the computer's change, there when the card is back)
+	printf 'printf "Id=demo\\nName=%s\\nAuthor=A\\nEntry=run.sh\\n" >"$2/apps/demo/app.conf"\n' \
+		"$_swap" >"$PGROOT/run/fake-xfer.stop.hook"
+	ux_run "ux_grants$_swap" "$UXSTART,Wxfer=ejected,w2000,q"
+	cp "$PGROOT/boot/x7game/apps/demo.perms" "$LOG/ux_grants$_swap.perms" \
+		2>/dev/null || rm -f "$LOG/ux_grants$_swap.perms"
+done
 
 python3 -B - "$LOG" "$OUT" "$FE/uxpng" "${UX_PNG:-1}" <<'EOF' || fail=1
 import os, re, struct, sys, zlib
@@ -1858,6 +1909,35 @@ ck("Eject that suspended the port: the stop's own re-plug asks nothing "
    len(ask("ux_susp_eject")) == 1 and cmds("ux_susp_eject") == ["start", "stop"])
 ck("B on the dialog, then the gadget changes: the same connection (%d)" %
    len(opens("ux_b_replug")), len(opens("ux_b_replug")) == 1)
+
+# --- review ---
+ck("the debugging switch's own re-plug of a suspended port: nothing starts "
+   "(%s)" % cmds("ux_dbg_replug"), "start" not in cmds("ux_dbg_replug") and
+   "x7fe: devopts usb_shell=on" in err("ux_dbg_replug"))
+_n = cmds("ux_backoff").count("mount")
+# (at start, at 15 s when the cable reads out, then 30, 60, 120 s apart, and
+# one right after the plug at 300 s)
+ck("a card that will not mount: 6 tries in 330 s, the last after the plug "
+   "(%d)" % _n, _n == 6)
+ck("restarted mid-transfer with the cable out: stopped (%s)" %
+   cmds("ux_crash_out"),
+   [c for c in cmds("ux_crash_out") if c.startswith("stop")] == ["stop"])
+ck("a flat battery off the charger: no repair, said, the question stays (%s)"
+   % toasts("ux_lowbat0"),
+   any("Battery low: 4%" in t for t in toasts("ux_lowbat0")) and
+   draw_has("UX-lowbat0", ("REPAIR",)))
+ck("... on the charger the repair runs",
+   not any("Battery low" in t for t in toasts("ux_lowbat1")))
+def perms(tag):
+    try:
+        return open(os.path.join(log, tag + ".perms")).read()
+    except OSError:
+        return None
+ck("a card app's grants: kept when the same app comes back (%r)" %
+   perms("ux_grantsDemo"), "asked=1" in (perms("ux_grantsDemo") or "") and
+   "app=" in (perms("ux_grantsDemo") or ""))
+ck("... removed when another app is under its name (%r)" %
+   perms("ux_grantsOther"), not perms("ux_grantsOther"))
 
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",
