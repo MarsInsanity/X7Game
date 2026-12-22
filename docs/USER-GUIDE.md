@@ -1008,18 +1008,28 @@ command list are in the project **README.md** ("USB serial shell").
 options > **USB debug shell** (Developer options appears after you press **A**
 seven times on *Build number* in About handheld). Until then the COM port still
 appears on the PC but nothing answers, and there is no USB network either.
-A new console, an update from a console that already had the shell on, and
-**Reset all settings** all follow this: new and reset consoles start with it
-off, and a console that had it on keeps it on when it is updated to this
-version. Switching it on or off works without a restart. It is switched off
-automatically when a Security PIN is set, and turning it on then asks for the
-PIN. If you cannot reach the menu, put `usb_shell=on` in `x7game/devopts` on
-the console's SD card from a PC (the file is plain text; create it if it is
-missing), and if the file also has `usb_connect=charge` (or an unknown
-value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
+**The same switch allows remote view and control**: a PC on the cable can then
+see the screen, press the buttons and start games ([Remote](REMOTE.md)).
+New and reset consoles (**Reset all settings**) start with it off, and an
+update never turns it on: it stays on only if the settings file
+`x7game/devopts` says so. A console updated from 0.3.1 or older, where the
+shell was on by default, may now have it off; switch it on again if you use it.
+The test versions 0.4.0-rc1 to 0.5.0-rc2 switched it on by themselves when
+updating such a console. This update switches that off again, once, where it
+can tell that nobody has changed it since; it cannot always tell, so check
+here, and switch it off if you do not use it. Switching it on or off works without a restart. It is
+switched off automatically when a Security PIN is set, and turning it on then
+asks for the PIN. If you cannot reach the menu, put `usb_shell=on` in
+`x7game/devopts` on the console's SD card from a PC (the file is plain text;
+create it if it is missing), and if the file also has `usb_connect=charge` (or
+an unknown value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
-to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
-included, and the device name is removed).
+to `X7GAME/x7game/logs/` for a bug report. It includes the names of your games,
+your settings and the system's logs. It never includes your PIN (or its hash
+and salt) or which game or menu buttons you pressed; passwords, user names and
+keys in the settings, and the device name, are replaced with `<redacted>`.
+Read the file before you post it publicly. A report made by an older version
+can give your PIN away: delete those.
 
 **Running another operating system (for developers).** If X7DATA holds a
 folder `os/` with a file `kernel` in it, the console starts that kernel
