@@ -1,0 +1,149 @@
+A ROM cache is not kept after a sprite or sample ROM failed to load
+
+NeoLoadSprites() and NeoLoadADPCM() ignored BurnLoadRom()'s result, so
+NeoCacheFinish() marked a file with a hole in it complete, and every
+later launch used it. A failed load now marks the build failed; the game
+runs on as before and the next launch builds the cache again.
+
+ZipLoadFile() also reported success when reading or inflating an entry
+failed half way (unzCloseCurrentFile() checks the CRC only of an entry
+read to its end).
+
+diff --git a/src/burn/drv/neogeo/neo_romcache.cpp b/src/burn/drv/neogeo/neo_romcache.cpp
+--- a/src/burn/drv/neogeo/neo_romcache.cpp
++++ b/src/burn/drv/neogeo/neo_romcache.cpp
+@@ -885,6 +885,17 @@ bool NeoCacheScatterEnd()
+ 	return bStreamed;
+ }
+ 
++// every sprite and sample ROM load goes through this: the game runs on
++// after a failed one as it did before, but the file is never kept
++void NeoCacheCheckLoad(INT32 nRet)
++{
++	if (nRet) {
++		if (!bBuildFailed && nNeoCacheMode == NEO_CACHE_BUILD)
++			fprintf(stderr, "[FBA cache] a ROM of %s did not load\n", szPath);
++		bBuildFailed = true;
++	}
++}
++
+ // Called by the frontend once BurnDrvInit() has succeeded
+ void NeoCacheFinish()
+ {
+@@ -950,6 +961,7 @@ bool NeoCacheTextPlayback(UINT8*, INT32) { return false; }
+ void NeoCacheTextRecord(const UINT8*, INT32) { }
+ bool NeoCacheTileAttrib(INT32, UINT8*, UINT32, bool) { return false; }
+ void NeoCacheFinish() { }
++void NeoCacheCheckLoad(INT32) { }
+ void NeoCacheExit() { }
+ void NeoCacheScatterBegin(UINT8*, UINT32, UINT32) { }
+ void NeoCacheMapNow() { }
+diff --git a/src/burn/drv/neogeo/neo_run.cpp b/src/burn/drv/neogeo/neo_run.cpp
+--- a/src/burn/drv/neogeo/neo_run.cpp
++++ b/src/burn/drv/neogeo/neo_run.cpp
+@@ -762,7 +762,7 @@ static INT32 LoadRoms(void)
+ 
+       // Load sprite data
+       if (!NeoCacheHit()) {
+-         NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]);
++         NeoCacheCheckLoad(NeoLoadSprites(pInfo->nSpriteOffset, pInfo->nSpriteNum, NeoSpriteROM[nNeoActiveSlot], nSpriteSize[nNeoActiveSlot]));
+          NeoCacheMark("sprite ROMs in place");
+       } else if (BurnDrvGetHardwareCode() & HARDWARE_SNK_CMC42) {
+          NeoCMC42Init();
+diff --git a/src/burn/drv/neogeo/neogeo.cpp b/src/burn/drv/neogeo/neogeo.cpp
+--- a/src/burn/drv/neogeo/neogeo.cpp
++++ b/src/burn/drv/neogeo/neogeo.cpp
+@@ -108,25 +108,25 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+             {
+ 					// The ROM chips are 32-bit
+ 
+-					BurnLoadRom(pBuf2 + 0 * nRomSize, nOffset +     (i << 1), 1);
+-					BurnLoadRom(pBuf2 + 1 * nRomSize, nOffset + 1 + (i << 1), 1);
++					NeoCacheCheckLoad(BurnLoadRom(pBuf2 + 0 * nRomSize, nOffset +     (i << 1), 1));
++					NeoCacheCheckLoad(BurnLoadRom(pBuf2 + 1 * nRomSize, nOffset + 1 + (i << 1), 1));
+ 				}
+             else
+             {
+                // The ROM chips are 16-bit and need to be interleaved
+ 
+-               BurnLoadRom(pBuf1, nOffset +     (i << 1), 1);
++               NeoCacheCheckLoad(BurnLoadRom(pBuf1, nOffset +     (i << 1), 1));
+                for (UINT32 j = 0; j < nRomSize / 2; j++)
+                   ((UINT16*)pBuf2)[(j << 1) + 0] = ((UINT16*)pBuf1)[j];
+-               BurnLoadRom(pBuf1, nOffset + 1 + (i << 1), 1);
++               NeoCacheCheckLoad(BurnLoadRom(pBuf1, nOffset + 1 + (i << 1), 1));
+                for (UINT32 j = 0; j < nRomSize / 2; j++)
+                   ((UINT16*)pBuf2)[(j << 1) + 1] = ((UINT16*)pBuf1)[j];
+             }
+ 			}
+          else
+          {
+-				BurnLoadRom(pBuf1 + 0, nOffset +     (i << 1), 2);
+-				BurnLoadRom(pBuf1 + 1, nOffset + 1 + (i << 1), 2);
++				NeoCacheCheckLoad(BurnLoadRom(pBuf1 + 0, nOffset +     (i << 1), 2));
++				NeoCacheCheckLoad(BurnLoadRom(pBuf1 + 1, nOffset + 1 + (i << 1), 2));
+ 			}
+ 
+ 			BurnUpdateProgress(1.0 / ((double)(nSpriteSize/0x800000) * 8.0 / (nRomSize / 0x400000) / 3.0), _T("Decrypting graphics..."), 0);
+@@ -201,10 +201,10 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 				UINT8* pLoad = pStage ? pStage : pDest + nSpriteSize;
+ 				if (pStage)
+ 					memset(pStage, 0, nStage);
+-				BurnLoadRom(pLoad + 0, nOffset + 0 + (i << 2), 4);
+-				BurnLoadRom(pLoad + 2, nOffset + 1 + (i << 2), 4);
+-				BurnLoadRom(pLoad + 1, nOffset + 2 + (i << 2), 4);
+-				BurnLoadRom(pLoad + 3, nOffset + 3 + (i << 2), 4);
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 0, nOffset + 0 + (i << 2), 4));
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 2, nOffset + 1 + (i << 2), 4));
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 1, nOffset + 2 + (i << 2), 4));
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 3, nOffset + 3 + (i << 2), 4));
+ 				if (pStage)
+ 					NeoCacheSpriteData(pStage, nSpriteSize, nStage);
+ 
+@@ -221,8 +221,8 @@ INT32 NeoLoadSprites(INT32 nOffset, INT32 nNum, UINT8* pDest, UINT32 nSpriteSize
+ 				UINT8* pLoad = pStage ? pStage : pDest + nSpriteSize;
+ 				if (pStage)
+ 					memset(pStage, 0, nStage);
+-				BurnLoadRom(pLoad + 0, nOffset + (i << 1), 2);
+-				BurnLoadRom(pLoad + 1, nOffset + 1 + (i << 1), 2);
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 0, nOffset + (i << 1), 2));
++				NeoCacheCheckLoad(BurnLoadRom(pLoad + 1, nOffset + 1 + (i << 1), 2));
+ 				if (pStage)
+ 					NeoCacheSpriteData(pStage, nSpriteSize, nStage);
+ 
+@@ -371,7 +371,7 @@ INT32 NeoLoadADPCM(INT32 nOffset, INT32 nNum, UINT8* pDest)
+ 	BurnDrvGetRomInfo(&ri, nOffset);
+ 
+ 	for (INT32 i = 0; i < nNum; i++)
+-		NeoCacheLoadRom(pDest + ri.nLen * i, nOffset + i);	// BurnLoadRom(..., 1)
++		NeoCacheCheckLoad(NeoCacheLoadRom(pDest + ri.nLen * i, nOffset + i));	// BurnLoadRom(..., 1)
+ 	return 0;
+ }
+ 
+diff --git a/src/burn/drv/neogeo/neogeo.h b/src/burn/drv/neogeo/neogeo.h
+--- a/src/burn/drv/neogeo/neogeo.h
++++ b/src/burn/drv/neogeo/neogeo.h
+@@ -97,6 +97,7 @@ bool   NeoCacheTextPlayback(UINT8* pDest, INT32 nSize);
+ void   NeoCacheTextRecord(const UINT8* pData, INT32 nSize);
+ bool   NeoCacheTileAttrib(INT32 nSlot, UINT8* pAttrib, UINT32 nSize, bool bStore);
+ void   NeoCacheFinish();
++void   NeoCacheCheckLoad(INT32 nRet);
+ void   NeoCacheExit();
+ void   NeoCacheScatterBegin(UINT8* pDest, UINT32 nSize, UINT32 nLoadCopy);
+ void   NeoCacheMapNow();
+diff --git a/src/burner/zipfn.cpp b/src/burner/zipfn.cpp
+--- a/src/burner/zipfn.cpp
++++ b/src/burner/zipfn.cpp
+@@ -229,6 +229,12 @@ INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry)
+ 		// Return how many bytes were copied
+ 		if (nRet >= 0 && pnWrote != NULL) *pnWrote = nRet;
+ 
++		// a read or inflate error: the close below would not report it
++		if (nRet < 0) {
++			unzCloseCurrentFile(Zip);
++			return 1;
++		}
++
+ 		nRet = unzCloseCurrentFile(Zip);
+ 		if (nRet == UNZ_CRCERROR) return 2;
+ 		if (nRet != UNZ_OK) return 1;
