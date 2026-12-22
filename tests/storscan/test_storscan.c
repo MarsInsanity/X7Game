@@ -2217,7 +2217,10 @@ static void test_twins(void)
 	file("saves/.folders/snes/Act/Act.srm", 15, 0);
 	/* same-stem disc images a playlist takes the rows of: an image the
 	 * walk meets before the playlist still gets one (readdir's order), so
-	 * there are many and one without is picked */
+	 * there are many and one without is picked. Five playlists of the
+	 * one list, and the first read takes the rows: a single one could
+	 * be listed after all twenty images (1 time in 21), five all but
+	 * never are (1 in 53,000) */
 	{
 		char m3u[400] = "";
 		int i;
@@ -2234,7 +2237,12 @@ static void test_twins(void)
 			snprintf(m3u + strlen(m3u), sizeof(m3u) - strlen(m3u),
 				 "T%d.iso\n", i);
 		}
-		sheet("roms/psx/Discs.m3u", m3u, strlen(m3u));
+		for (i = 0; i < 5; i++) {
+			char path[64];
+
+			snprintf(path, sizeof(path), "roms/psx/Discs%d.m3u", i);
+			sheet(path, m3u, strlen(m3u));
+		}
 	}
 	/* the game's own disc files are not another game */
 	sheet("roms/psx/Own.m3u", "Own.cue\n",
