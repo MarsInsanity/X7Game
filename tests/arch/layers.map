@@ -2,6 +2,8 @@
 # check-layers.py. Lowest first: a file may include its own layer and the
 # ones before it, never a later one.
 #
+#   common    br2-external/common, the code programs share: it knows nothing
+#             of the UI. The whole folder is this layer: no line here
 #   draw      pixels, text, 3D, animation curves, the screen and the pad
 #   widgets   things on a page that any page can use; libx7ui is mostly
 #             draw + widgets
@@ -15,6 +17,10 @@
 # line, or on an "excluded" line. A new file goes where what it mostly does
 # belongs. The notes are the files that do two layers' jobs: the worklist
 # for the later stages.
+#
+# Moving a file to another layer makes includes legal that were not: give
+# the reason in a note above its line, and change the counts (LAYER_FILES)
+# in check-layers.py.
 
 # Vendored (stb_image.h) and generated data: outside the rule. i18n_data.h
 # is made by the build and not committed.
@@ -27,6 +33,9 @@ draw ease.c ease.h layer.c layer.h blend.h spin.c spin.h
 draw r3d.c r3d.h scene.c scene.h binreader.c binreader.h
 draw setmodel.c setmodel.h foldermodel.c foldermodel.h frame3d.c frame3d.h
 draw tint.c tint.h perf.h x7alloc.h
+# frameclock.h: now_ms(). Each program's main file defines it (main.c,
+# x7ui_core.c): a link-time reach upwards, not an include.
+draw frameclock.h
 # input: the pad, the device below the widgets that read keys. It also
 # calls up into overlay, toast and main (test build), and weakly into
 # security, usbxfer and thumb.
@@ -55,13 +64,9 @@ services sysinfo.c sysinfo.h memstat.c memstat.h sysclock.c sysclock.h
 services audiomono.c audiomono.h devopts.c devopts.h bugrep.c bugrep.h
 services appstore.c appstore.h storscan.c storscan.h fileops.c fileops.h
 services bioscheck.c bioscheck.h biosmd5.c biosmd5.h safestart.c safestart.h
-services thumb.c thumb.h x7thumb.c
+services thumb.c thumb.h
 # labels, labelfit: the cartridge label pictures, read from the card.
 services labels.c labels.h labelfit.c labelfit.h
-# app.h: the state the pages share (state, sel_game, ui_seq ...), defined
-# by main.c. It is data every page needs, so it sits below the pages; the
-# widgets that include it are on the allow list.
-services app.h
 # launch: the launcher's client side, but also the launch stage, the
 # return, the switcher log and the boot resume: it calls into many pages.
 services launch.c launch.h
@@ -74,6 +79,13 @@ services sfx.c sfx.h
 services movelog.c movelog.h
 
 # ----------------------------------------------------------------- pages
+# page.h: the page type and the calls a page makes to move between
+# screens; nav.c and main.c (shell) define them.
+pages page.h
+# app.h: the state of the screens (state, panel, sel_game, ui_seq ...),
+# defined by main.c and nav.c. In pages and not below: a service that sets
+# it (launch.c, usbxfer.c) drives the UI, and the allow list says so.
+pages app.h
 pages about.c about.h aboutcards.c aboutcards.h legal.c legal.h egg.c egg.h
 pages batpage.c batpage.h biospage.c biospage.h clockpick.c clockpick.h
 pages custpage.c custpage.h viewcards.c viewcards.h dispage.c dispage.h
@@ -98,9 +110,8 @@ pages appperm.c appperm.h
 
 # ----------------------------------------------------------------- shell
 shell main.c main.h frame.c frame.h nav.c nav.h
-# ui: the header, the status, the repair panel, draw_ui(). ui.h also
-# declares draw_hints() and draw_panel_chrome(), which are hints.c's.
+# ui: the header, the status, the repair panel, draw_ui().
 shell ui.c ui.h
 shell frametime.c frametime.h standby.c standby.h hooks.c
-# the other programs' main()
-shell x7ui_main.c x7files.c x7-arcadeset.c
+# the other programs' main() (x7thumb.c: x7-thumb's)
+shell x7ui_main.c x7files.c x7-arcadeset.c x7thumb.c

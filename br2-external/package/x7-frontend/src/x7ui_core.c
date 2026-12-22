@@ -24,6 +24,7 @@
 #include <fnmatch.h>
 #include <limits.h>
 #include <linux/fb.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,7 +46,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "lift.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "overlay.h"

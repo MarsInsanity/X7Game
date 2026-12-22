@@ -18,11 +18,11 @@
 #include "i18n.h"
 #include "icons.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "radio.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 
 enum {

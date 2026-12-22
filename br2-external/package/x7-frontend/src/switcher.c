@@ -47,7 +47,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "launch.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "overlay.h"

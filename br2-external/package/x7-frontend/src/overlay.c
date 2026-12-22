@@ -13,7 +13,7 @@
 #include "gfx.h"
 #include "icons.h"
 #include "layer.h"
-#include "main.h"
+#include "frameclock.h"
 #include "motion.h"
 #include "overlay.h"
 

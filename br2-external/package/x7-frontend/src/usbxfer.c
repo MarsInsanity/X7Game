@@ -72,6 +72,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "launch.h"
@@ -83,7 +84,7 @@
 #include "sysconf.h"
 #include "syspage.h"
 #include "thumb.h"
-#include "ui.h"
+#include "toast.h"
 #include "usbxfer.h"
 #include "views.h"
 

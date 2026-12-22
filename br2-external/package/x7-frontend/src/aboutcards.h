@@ -16,7 +16,7 @@
 #ifndef X7_ABOUTCARDS_H
 #define X7_ABOUTCARDS_H
 
-#include "nav.h"
+#include "page.h"
 #include "wlist.h"
 
 #define ABOUT_HERO_H	160	/* the banner's row: the banner 4 px under
