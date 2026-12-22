@@ -35,6 +35,9 @@ Two features, each with its own switch in Settings > System:
   (not when the play-time limit's own state is waiting - that one wins - nor
   with the Game Switcher off). Exit Game removes the position, so the next
   start is fresh. The in-game Load pages work as ever after the resume.
+  A start that does not load the position (a safe start, the Game Switcher
+  off, the time's-up state, a record or mark the card does not give) marks
+  it `.stale` too: what is saved from then on is newer.
   **A position is used once:** as soon as the frontend has sent
   `LOAD_STATE_SLOT 99` it marks the record `.stale`, on the card (a crash or
   a flat battery never reaches the game's end). From then on a plain start

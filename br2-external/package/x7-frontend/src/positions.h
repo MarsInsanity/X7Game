@@ -40,7 +40,8 @@ int positions_list(struct position *out, int max);
  * does one whose mark the card cannot say */
 int positions_has(const char *folder, const char *entry);
 /* 1 when there is a record a later plain start could still resume, for a
- * safe start to mark: here what the card cannot say counts as not marked,
+ * start that does not load it to mark: here what the card cannot say counts
+ * as not marked,
  * and a record that cannot be read counts as there */
 int positions_unmarked(const char *folder, const char *entry);
 /* the entry the game's record names (its exact key, or the folder's old

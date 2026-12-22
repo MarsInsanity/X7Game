@@ -1056,6 +1056,54 @@ sw_ck "POWER's save during that game keeps no older mark, and its marker" \
 	       test ! -e '$PGROOT/$SWPOS/$SW_M.stale' &&
 	       grep -qx $SW_M '$PGROOT/$SWPOS/boot-resume'"
 
+echo "== SW: a start that does not load the place marks it =="
+sw_plain() {	# <tag> [ENV=VALUE...]: a start from the Game page
+	local tag=$1
+
+	shift
+	rm -f "$PGROOT/run/game.log"
+	sw_run "$tag" "w300,A,w1600,A,w4500,q" \
+		X7FE_FAKE_GAME="exec env -u LD_PRELOAD python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d" \
+		"$@"
+}
+sw_place() {	# a fresh tree with one position of mario.smc
+	sw_fresh
+	SW_M=$(sw_pos snes mario.smc 1700000000)
+	mkdir -p "$PGROOT/share/saves/snes"
+	printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+}
+# the record cannot be read: positions_has() says there is no place, but one
+# is there to mark (positions_unmarked())
+sw_place
+sw_plain swUnread LD_PRELOAD="$SWBAD" X7T_OPEN_FAIL="/$SW_M.pos" \
+	ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0
+sw_ck "an unreadable record: nothing is loaded, and it is marked" \
+	sh -c "grep -q 'x7t: open fails' '$LOG/swUnread.err' &&
+	       grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.stale' && test -f '$PGROOT/$SWPOS/$SW_M.pos'"
+# the Game Switcher off, then on again
+sw_place
+sw_cfg game_switcher=0
+sw_plain swOffStart
+sw_ck "Game Switcher off: a start loads nothing and marks the place" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.stale' && test -f '$PGROOT/$SWPOS/$SW_M.pos'"
+sed -i '/^game_switcher=0$/d' "$PGROOT/$SWCFG"
+sw_plain swOnAgain
+sw_ck "...switched on again, the old place stays unloaded" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
+# an ordinary start that resumes is not marked by the launch: this game ends
+# before it takes the load, and the place is still to be resumed
+sw_place
+rm -f "$PGROOT/run/x7-emu.info"
+sw_run swQuitEarly "w300,A,w1600,A,w4500,q" X7FE_FAKE_GAME="exit 0"
+sw_ck "a resuming start that quits before the load leaves the place unmarked" \
+	sh -c "grep -qF 'x7fe: toast Continuing where you left off' '$LOG/swQuitEarly.err' &&
+	       test -f '$PGROOT/$SWPOS/$SW_M.pos' && test ! -e '$PGROOT/$SWPOS/$SW_M.stale'"
+
 if [ -n "${SW_ALONE:-}" ]; then
 	echo "== switcher: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
