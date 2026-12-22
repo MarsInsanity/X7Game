@@ -574,6 +574,17 @@ EOF
 		ua_refuse "$UA_PERMS is a link"
 	elif test -f "$UA_PERMS"; then
 		ua_g=$(ua_grants "$UA_PERMS") || ua_refuse "cannot read $UA_PERMS"
+		# grants belong to the app that got them: app= is appperm.c's
+		# SHA-256 of Name and Author (its first 63 bytes), which an
+		# update keeps. Another app under this id gets none of them. A
+		# file from before app= counts; the frontend records it.
+		ua_for=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^app=/ { v = $0 }
+			END { print v }' "$UA_PERMS") ||
+			ua_refuse "cannot read $UA_PERMS"
+		ua_tag=$(printf '%s\n%s\n' "$ua_name" \
+			"$(printf '%s' "$ua_author" | head -c 63)" | sha256sum)
+		test -z "$ua_for" || test "$ua_for" = "app=${ua_tag%% *}" ||
+			ua_g=
 		{
 			read -r g_root
 			read -r g_author
@@ -704,8 +715,11 @@ pt_refuse() {	# <exit status> <reason>
 # skipped, the line cut at the first CR, the key "mode"/"block_sys"/...
 # exact, the value compared verbatim (no trimming).
 # No security file: nothing is listed. One that exists but cannot be read
-# lets nothing through. A file gone with its .tmp left behind is read as
-# sec_init reads it (the rename never came; the settings are still meant).
+# lets nothing through, and so does one security.c calls unreadable: empty,
+# too big or with a NUL, a pin_ line without a whole salt and hash, neither a
+# PIN nor a child= line, or has_end= without end=1. A file gone with its .tmp
+# left behind is read as sec_init reads it (the rename never came; the
+# settings are still meant).
 pt_child_allows() {
 	f=$UA_BOOT/security
 	if ! test -e "$f" && ! test -L "$f"; then
@@ -713,7 +727,12 @@ pt_child_allows() {
 		test -e "$f" || test -L "$f" || return 0
 	fi
 	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 1
+	test -s "$f" || return 1
+	test "$(wc -c < "$f")" -lt 1048576 &&
+		test "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ||
+		return 1
 	LC_ALL=C awk -v g="ports/$port" '
+	function hex(v, n) { return length(v) == n && v !~ /[^0-9a-fA-F]/ }
 	{
 		s = $0
 		sub(/\r.*/, "", s)
@@ -725,7 +744,19 @@ pt_child_allows() {
 			next
 		k = substr(s, 1, eq - 1)
 		v = substr(s, eq + 1)
-		if (k == "mode" && (v == "allow" || v == "block"))
+		if (substr(k, 1, 4) == "pin_") {
+			pins = 1
+			if (k == "pin_salt" && !(salt = hex(v, 32)))
+				bad = 1
+			if (k == "pin_hash" && !(hash = hex(v, 64)))
+				bad = 1
+		} else if (k == "child")
+			line = 1
+		else if (k == "has_end")
+			due = 1
+		else if (k == "end")
+			ended = (v == "1")
+		else if (k == "mode" && (v == "allow" || v == "block"))
 			mode = v
 		else if (k == "block_sys" && v == "ports")
 			bsys = 1
@@ -739,6 +770,9 @@ pt_child_allows() {
 			ahide = 1
 	}
 	END {
+		if (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !line)))
+			exit 1
 		if (mode == "allow")
 			exit !(!ahide && (asys || agame))
 		exit (bsys || bgame)
@@ -961,10 +995,14 @@ mountpoint -q /share ||
 
 # A RetroArch config that is safe to start with: RetroArch writes every input
 # key when it saves (unbound ones as "nul"), so a copy without these two is
-# missing, empty or cut short (X7DATA full or read-only).
+# missing, empty or cut short (X7DATA full or read-only). It writes its keys
+# sorted, the video ones after the input ones: a save cut off after the
+# buttons has no video_smooth (nor video_vsync, sorted after it; either will
+# do, so that one of the lines deleted by hand does not reset the file).
 cfg_ok() {
 	grep -q '^input_player1_a_btn' "$1" 2>/dev/null &&
-		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null
+		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null &&
+		grep -Eq '^video_(smooth|vsync)[[:space:]]*=' "$1" 2>/dev/null
 }
 
 # Small screens are drawn sharp-bilinear by default instead of in
@@ -1138,12 +1176,25 @@ ra_user_config() {
 			fi
 		fi
 		if test "$ra_migrated" = 1; then
-			echo "$defver" > "$RA/defaults.version" 2>> "$LOG"
+			# on the card before it takes the old one's place (the
+			# config just written with it): an empty version file
+			# would reset the config at the next start
+			echo "$defver" > "$RA/defaults.version.new" 2>> "$LOG" &&
+				sync &&
+				mv -f "$RA/defaults.version.new" "$RA/defaults.version" 2>> "$LOG" ||
+				rm -f "$RA/defaults.version.new"
 		fi
 	fi
 	if ! cfg_ok "$CFG"; then
 		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"
-		cp "$DEF" "$CFG.new" 2>> "$LOG" && mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		if cp "$DEF" "$CFG.new" 2>> "$LOG"; then
+			# the rejected file is kept, once the defaults are there to
+			# take its place (an empty one is not worth an older .old)
+			if test -s "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+				echo "X7 Game: the rejected settings are in $CFG.old" >> "$LOG"
+			fi
+			mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		fi
 		if ! cfg_ok "$CFG"; then
 			rm -f "$CFG.new" 2>/dev/null
 			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
@@ -1515,7 +1566,10 @@ pcsx4all)
 					test -f "$nest_f" || continue
 					test -e "$nest_new/${nest_f##*/}" && continue
 					nest_t=$nest_new/.x7-copy.$$
+					# on the card before it gets the name: a
+					# half-written save under it would be kept
 					if cp "$nest_f" "$nest_t" 2>> "$LOG" &&
+					   sync &&
 					   mv "$nest_t" "$nest_new/${nest_f##*/}" 2>> "$LOG"; then
 						:
 					else
@@ -1525,8 +1579,10 @@ pcsx4all)
 				done
 				# the marker only when every file came over: a full
 				# card, or a file that could not be read, tries again
-				# at the next start
-				test -n "$nest_ok" &&
+				# at the next start. The copies are written out first:
+				# after a power cut the marker must not be there
+				# without them
+				test -n "$nest_ok" && sync &&
 					: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
 			else
 				: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"

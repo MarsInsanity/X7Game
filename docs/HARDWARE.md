@@ -178,9 +178,11 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   or more is left and an axis already equals the window, it uses duplicate
   mode (the other axis then repeats unevenly, but neither is filtered).
   The kernel centres the window with (WIDTH - ow) / 2; x7fb uses the same
-  `out_x` (out_w is a multiple of 4, so it stays even for the 32-bit
-  stores) and takes the GMA's even height for its own window, so the
-  pill/timer mapping and viewport info match the picture. The CPU only writes the prescaled
+  `out_x` and takes the GMA's even width and height for its own window, so
+  the pill/timer mapping and viewport info match the picture. `out_x` may
+  be odd there (a 506-wide window starts at 67): the GMA writes the screen,
+  not the CPU. Only the CPU path rounds out_w down to a multiple of 4, so
+  that its 32-bit stores stay aligned. The CPU only writes the prescaled
   frame: GBA 307 KB per frame (4x the native 77 KB), GB 415 KB (9x). The
   driver's `x7fb_blit` measured on the host (x86-64 3.3 GHz, cached
   buffer, -O2) takes 0.02-0.03 ms/frame for 240x160 2x (RGB565) and
@@ -198,6 +200,18 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   own, so the prescale is the one CPU part; the alternative, a software
   bilinear pass over the whole 640x480 window (18 million interpolated
   pixels a second at 60 frames/s on this CPU), was not used.
+- **Filter type.** RetroArch's Video > Scaling menu has a **Filter Type**
+  row next to Bilinear Filtering: `x7fb_filter_type = "0"` (the default,
+  also what a missing key means) is the sharp-bilinear path above —
+  `video_smooth = "true"` then means a whole-number prescale followed by
+  the GMA filter. `x7fb_filter_type = "1"` (**Bilinear**) keeps the same
+  window and aspect but uses no prescale (factor 1), so the GMA filter
+  does all the scaling; the CPU then writes the native frame instead of
+  the prescaled one. With Integer Scale on or Bilinear Filtering off the
+  key has no effect, and RGUI always keeps the sharp path so its text
+  stays readable. Only the GMA path uses the key; with no GMA scale
+  attribute the CPU scales to the same window either way.
+
 - The CPU writes the buffer uncached; the 74K's "uncached accelerated"
   attribute (write gathering) can be switched on for programs' mappings
   (patch 0018). Measured on the R36SX with x7-fbspeed: a full 640x480 16-bit

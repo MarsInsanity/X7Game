@@ -618,14 +618,27 @@ static int int_value(const char *v, int *zero)
  * other non-empty value is on - an unparsable one fails closed.  A line
  * with no value at all is ignored (security.c skips it), so a later
  * "child=" does not clear an earlier "child=1".  Neither file: no security
- * yet, so not child mode. */
+ * yet, so not child mode.
+ *
+ * A security file security.c calls unreadable is child mode too: one with a
+ * pin_ line but no whole pin_salt and pin_hash, or with either of the two
+ * not decoding; one with neither a PIN nor a child= line (an empty one); one
+ * cut short, with has_end= and no end=1 (not asked of a security.tmp with no
+ * file: the frontend drops an unfinished first save). */
+static int hex_value(const char *v, size_t n)
+{
+	return strlen(v) == n && strspn(v, "0123456789abcdefABCDEF") == n;
+}
+
 static int child_mode(void)
 {
 	char *buf, *line;
 	const char *s = P.security;
 	struct stat st;
 	size_t len;
-	int r, child = 0;
+	int r, child = 0, own = 1;
+	int pins = 0, bad = 0, salt = 0, hash = 0;
+	int due = 0, ended = 0, seen = 0;
 
 	if (stat(s, &st) != 0 && lstat(s, &st) != 0) {
 		/* the leftover of an interrupted write is read the same
@@ -638,6 +651,7 @@ static int child_mode(void)
 		memcpy(tmp, s, n);
 		memcpy(tmp + n, ".tmp", 5);
 		s = tmp;
+		own = 0;
 		if (stat(s, &st) != 0 && lstat(s, &st) != 0)
 			return 0;	/* neither file */
 	}
@@ -653,11 +667,11 @@ static int child_mode(void)
 	}
 	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
-		char *cr = strchr(line, '\r');
-		char *k, *eq;
+		char *cr, *k, *eq;
 
 		if (e)
 			*e = 0;
+		cr = strchr(line, '\r');	/* this line's, not a later one's */
 		if (cr)
 			*cr = 0;	/* take_line cuts the line there */
 		k = line;
@@ -665,9 +679,23 @@ static int child_mode(void)
 			k++;
 		if (*k && *k != '#' && (eq = strchr(k, '=')) != NULL) {
 			*eq = 0;
+			if (strncmp(k, "pin_", 4) == 0) {
+				pins = 1;
+				if (strcmp(k, "pin_salt") == 0 &&
+				    !(salt = hex_value(eq + 1, 32)))
+					bad = 1;
+				if (strcmp(k, "pin_hash") == 0 &&
+				    !(hash = hex_value(eq + 1, 64)))
+					bad = 1;
+			}
+			if (strcmp(k, "has_end") == 0)
+				due = 1;
+			if (strcmp(k, "end") == 0)
+				ended = strcmp(eq + 1, "1") == 0;
 			if (strcmp(k, "child") == 0) {
 				int zero = 0, iv = int_value(eq + 1, &zero);
 
+				seen = 1;
 				if (iv > 0)
 					child = !zero;
 				else if (iv < 0)
@@ -677,6 +705,9 @@ static int child_mode(void)
 		line = e ? e + 1 : NULL;
 	}
 	free(buf);
+	if (own && (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !seen))))
+		return 1;
 	return child;
 }
 
@@ -1550,6 +1581,59 @@ static const char *jfind(const char *s, size_t n, const char *key,
 	return NULL;
 }
 
+/* the four hex digits of a \u escape; -1 when they are not */
+static long hex4(const char *h)
+{
+	long v = 0;
+	int k;
+
+	for (k = 0; k < 4; k++) {
+		char c = h[k];
+
+		if (c >= '0' && c <= '9')
+			v = v * 16 + (c - '0');
+		else if (c >= 'a' && c <= 'f')
+			v = v * 16 + (c - 'a' + 10);
+		else if (c >= 'A' && c <= 'F')
+			v = v * 16 + (c - 'A' + 10);
+		else
+			return -1;
+	}
+	return v;
+}
+
+/* whole, well-formed UTF-8: no overlong form, no surrogate half. A name
+ * goes back to the PC in STATE's reply, and the PC drops the connection on
+ * one that is not */
+static int utf8_ok(const char *s)
+{
+	const unsigned char *p = (const unsigned char *)s;
+
+	while (*p) {
+		unsigned c = *p++, cp, min;
+		int k;
+
+		if (c < 0x80)
+			continue;
+		if ((c & 0xe0) == 0xc0)
+			k = 1, cp = c & 0x1f, min = 0x80;
+		else if ((c & 0xf0) == 0xe0)
+			k = 2, cp = c & 0x0f, min = 0x800;
+		else if ((c & 0xf8) == 0xf0)
+			k = 3, cp = c & 0x07, min = 0x10000;
+		else
+			return 0;
+		while (k--) {
+			if ((*p & 0xc0) != 0x80)
+				return 0;
+			cp = cp << 6 | (*p++ & 0x3f);
+		}
+		if (cp < min || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+			return 0;
+	}
+	return 1;
+}
+
 /* a string value, unescaped, into dst; -1 when the key is not a string */
 static int jstr(const char *s, size_t n, const char *key, char *dst,
 		size_t cap)
@@ -1578,31 +1662,35 @@ static int jstr(const char *s, size_t n, const char *key, char *dst,
 		case 'r': dst[o++] = '\r'; break;
 		case 't': dst[o++] = '\t'; break;
 		case 'u': {
-			unsigned cp = 0;
-			int k;
-			if (i + 4 >= vl)
+			long cp, lo;
+
+			if (i + 4 >= vl || (cp = hex4(v + i + 1)) < 0)
 				return -1;
-			for (k = 1; k <= 4; k++) {
-				char h = v[i + k];
-				unsigned d;
-				if (h >= '0' && h <= '9')
-					d = (unsigned)(h - '0');
-				else if (h >= 'a' && h <= 'f')
-					d = (unsigned)(h - 'a' + 10);
-				else if (h >= 'A' && h <= 'F')
-					d = (unsigned)(h - 'A' + 10);
-				else
-					return -1;
-				cp = cp * 16 + d;
-			}
 			i += 4;
+			/* two halves (a client that escapes an emoji): one
+			 * code point. A half alone stays one, and utf8_ok()
+			 * refuses it where the string is used */
+			if (cp >= 0xd800 && cp < 0xdc00 && i + 6 < vl &&
+			    v[i + 1] == '\\' && v[i + 2] == 'u') {
+				lo = hex4(v + i + 3);
+				if (lo >= 0xdc00 && lo <= 0xdfff) {
+					cp = 0x10000 + ((cp - 0xd800) << 10) +
+					     (lo - 0xdc00);
+					i += 6;
+				}
+			}
 			if (cp < 0x80) {
 				dst[o++] = (char)cp;
 			} else if (cp < 0x800) {
 				dst[o++] = (char)(0xc0 | (cp >> 6));
 				dst[o++] = (char)(0x80 | (cp & 0x3f));
-			} else {
+			} else if (cp < 0x10000) {
 				dst[o++] = (char)(0xe0 | (cp >> 12));
+				dst[o++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+				dst[o++] = (char)(0x80 | (cp & 0x3f));
+			} else {
+				dst[o++] = (char)(0xf0 | (cp >> 18));
+				dst[o++] = (char)(0x80 | ((cp >> 12) & 0x3f));
 				dst[o++] = (char)(0x80 | ((cp >> 6) & 0x3f));
 				dst[o++] = (char)(0x80 | (cp & 0x3f));
 			}
@@ -2102,13 +2190,14 @@ static void cmd_launch(const char *j, size_t n)
 		reply_err("badrom");
 		return;
 	}
+	/* bytes above 0x7f are UTF-8 names (char may be signed) */
 	for (i = 0; rom[i]; i++)
-		if (rom[i] < 0x20 || rom[i] == 0x7f || rom[i] == '"' ||
-		    rom[i] == '\\') {
+		if ((unsigned char)rom[i] < 0x20 || rom[i] == 0x7f ||
+		    rom[i] == '"' || rom[i] == '\\') {
 			reply_err("badrom");
 			return;
 		}
-	if (strstr(rom, "..")) {
+	if (!utf8_ok(rom) || strstr(rom, "..")) {
 		reply_err("badrom");
 		return;
 	}
@@ -2179,6 +2268,14 @@ static void cmd_launch(const char *j, size_t n)
 		return;
 	}
 	if (pid == 0) {
+		struct sched_param sp;
+
+		/* the game does not inherit the daemon's nice 19 and
+		 * SCHED_BATCH (main): it would crawl */
+		memset(&sp, 0, sizeof(sp));
+		if (sched_setscheduler(0, SCHED_OTHER, &sp) != 0 ||
+		    setpriority(PRIO_PROCESS, 0, 0) != 0)
+			logx("could not restore the normal priority");
 		argv[0] = (char *)P.launch;
 		argv[1] = core;
 		argv[2] = path;

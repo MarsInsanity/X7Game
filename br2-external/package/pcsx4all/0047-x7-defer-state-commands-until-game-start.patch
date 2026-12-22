@@ -1,0 +1,83 @@
+X7 Game: defer state commands until the game has actually started
+
+The frontend writes LOAD_STATE_SLOT 99 as soon as the command FIFO opens,
+which is before PCSX4All has finished psxExecuteBios(). Commands are read
+by pad_update(), which the BIOS calls too: a LoadState() there leaves
+psxExecuteBios() waiting for the shell PC forever (as 0011 already notes
+for the benchmark), main() never reaches write_status_files(), and no
+/run/x7-emu.info is ever written. That is why FN-hold after a power-off
+resume saw "no game is running" and the switcher would not open.
+
+Queue state requests until main() has finished starting the game (after
+the status files), then run them. Saves asked during boot land then too.
+
+diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
+--- a/src/port/r36sx/x7_cmd.c
++++ b/src/port/r36sx/x7_cmd.c
+@@ -308,6 +308,11 @@
+  * the quit path runs the queue through them, and it has none of its own
+  * (quit_now() sits above the port's state_ops in port.c) */
+ static const struct x7_cmd_state_ops *drain_ops;
++/* State commands arrive as soon as the command FIFO opens, which is during
++ * the BIOS boot. A LoadState() there leaves psxExecuteBios() waiting for
++ * the shell PC forever, main() never writes x7-emu.info, and the game
++ * never describes itself. Hold them until main has started the game. */
++static int game_started;
+ 
+ static void state_drop_first(void)
+ {
+@@ -324,8 +329,10 @@
+ 		return;
+ 	drain_ops = ops;
+ 
+-	/* nothing in the way: do it now, as before */
+-	if (state_qn == 0 && !(ops->busy && ops->busy(ops->arg))) {
++	/* nothing in the way: do it now, once the game is up. Before that
++	 * a load inside a BIOS softCall hangs the boot. */
++	if (game_started && state_qn == 0 &&
++	    !(ops->busy && ops->busy(ops->arg))) {
+ 		ops->run(slot, load, ops->arg);
+ 		return;
+ 	}
+@@ -376,6 +383,14 @@
+ 		x7_cmd_poll_states(drain_ops);
+ }
+ 
++/* main() calls this once its start is complete: the CPU is running, the
++ * status files are out, and a queued state request is now safe to run. */
++void x7_cmd_game_started(void)
++{
++	game_started = 1;
++	x7_cmd_drain_states();
++}
++
+ /* Runs queued saves now. -1 when a required save did not land (a load
+  * into the new game is dropped on purpose, a card still writing means
+  * the save could not be done). The queue is empty either way. */
+diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
+--- a/src/port/r36sx/x7_cmd.h
++++ b/src/port/r36sx/x7_cmd.h
+@@ -82,6 +82,10 @@
+  * card write is not silently lost on the way out. */
+ void x7_cmd_drain_states(void);
+ 
++/* Called by main once the game is up: releases state requests queued
++ * during the BIOS boot, when a LoadState() would hang it. */
++void x7_cmd_game_started(void);
++
+ /* Runs queued saves now and throws away queued loads: when a game is
+  * reset in place a save the player asked for must still land, but an old
+  * state must not be loaded into the new game. The card is synced first.
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -1814,6 +1814,9 @@
+ 	 * started from the frontend) */
+ 	if (!x7_bench_on)
+ 		write_status_files();
++	/* the game is up: now (and only now) a state command queued during
++	 * the BIOS boot can run without hanging it */
++	x7_cmd_game_started();
+ 
+ 	/* If we are using per-disk memory cards, load them now */
+ 	if ((Config.McdSlot1 == 0) || (Config.McdSlot2 == 0)) {

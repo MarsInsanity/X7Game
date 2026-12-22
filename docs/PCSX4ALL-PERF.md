@@ -9,8 +9,8 @@ dynarec, gpu_unai through gpulib and the HLE BIOS.
 
 The changes are patches 0010-0035 and 0042-0044 in X7 Game's
 `br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
-X7Game `main` since `958ae13`; 0036-0041 are the frontend's in-game
-commands, not speed work). They apply with `git am` to branch `x7` of the fork
+X7Game `main` since `958ae13`; 0036-0041 and 0045-0048 are the frontend's
+in-game commands, not speed work). They apply with `git am` to branch `x7` of the fork
 [X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL), which is upstream
 plus X7's nine patches. EMULATOR-PERF.md has the short version of this file
 and of the other emulator work (kernel, Neo Geo, PCSX-ReMIPSed).

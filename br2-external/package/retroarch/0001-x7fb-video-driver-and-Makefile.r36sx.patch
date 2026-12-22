@@ -197,7 +197,7 @@ new file mode 100644
 index 0000000..7b225f7
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,1132 @@
+@@ -0,0 +1,1138 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
@@ -530,7 +530,6 @@ index 0000000..7b225f7
 +      out_h = sh;
 +   }
 +
-+   out_w &= ~3u;                     /* whole 32-bit words, even centre */
 +   if (out_w > sw)
 +      out_w = sw;
 +   if (out_h > sh)
@@ -556,10 +555,10 @@ index 0000000..7b225f7
 +   vid->need_clear = vid->pages;
 +
 +   /* Hardware upscaling when the GMA can do this size. The kernel centres
-+    * the window with (WIDTH - ow) / 2, exactly this function's out_x (out_w
-+    * is a multiple of 4, so x stays even for the 32-bit stores). The window
-+    * the GMA shows is even in height: out_h and out_y are then set to it
-+    * as the kernel places it; the CPU path keeps an odd height. */
++    * the window with (WIDTH - ow) / 2, exactly this function's out_x: the
++    * GMA scales into the top-left, no CPU stores at out_x, so the exact
++    * integer width (and an odd centre) is fine here. The CPU fallback
++    * below masks to whole 32-bit words for its stores and rebuilds xmap. */
 +   vid->hw   = false;
 +   vid->hw_s = 1;
 +   if (vid->scale_fd >= 0)
@@ -568,7 +567,7 @@ index 0000000..7b225f7
 +      bool filter;
 +
 +      if (x7fb_hw_plan(src_w, src_h, out_w, out_h, vid->scale_integer,
-+            vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
++            !is_menu && vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
 +      {
 +         char line[48];
 +
@@ -589,8 +588,15 @@ index 0000000..7b225f7
 +         }
 +      }
 +   }
-+   if (!vid->hw)
++   if (!vid->hw) {
++      /* CPU blit: whole 32-bit words, even centre; the source map was
++       * built for the unmasked width, so rebuild it for the one written */
++      vid->out_w &= ~3u;
++      vid->out_x = (sw - vid->out_w) / 2;
++      for (i = 0; i < vid->out_w; i++)
++         vid->xmap[i] = (uint16_t)((i * src_w) / vid->out_w);
 +      x7fb_scale_write(vid, "off");
++   }
 +}
 +
 +/* Scale and write one frame (RGB565 or XRGB8888) */
