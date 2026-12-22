@@ -863,6 +863,39 @@ int main(void)
 		   exists(stale) && positions_has("snes", "mario.smc") == 0);
 	}
 
+	/* one key's mark is written, the other's is not: the marked record
+	 * needs no dropping */
+	wipe();
+	rec("psx", "Old", 700);
+	rec("psx", "Old/Disc 1.cue", 800);
+	{
+		char exact[KEY_LEN + 1], legacy[KEY_LEN + 1];
+		char epos[KEY_LEN + 5], lpos[KEY_LEN + 5], tmp[KEY_LEN + 12];
+
+		mkey("psx", "Old/Disc 1.cue", exact);
+		mkey("psx", "Old", legacy);
+		snprintf(epos, sizeof(epos), "%s.pos", exact);
+		snprintf(lpos, sizeof(lpos), "%s.pos", legacy);
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", legacy);
+		mkdir(at(tmp), 0700);
+		ck("one key's mark fails",
+		   positions_mark_stale("psx", "Old/Disc 1.cue", NULL) < 0);
+		ck("dropping keeps the marked record and drops the other",
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", NULL) &&
+		   exists(epos) && !exists(lpos));
+		rmdir(at(tmp));
+
+		/* marked before (a pick of an older place), and the mark
+		 * cannot be written again */
+		snprintf(tmp, sizeof(tmp), "%s.stale.tmp", exact);
+		mkdir(at(tmp), 0700);
+		ck("a marked record whose mark cannot be rewritten stays",
+		   positions_mark_stale("psx", "Old/Disc 1.cue", NULL) < 0 &&
+		   !positions_drop_unmarked("psx", "Old/Disc 1.cue", NULL) &&
+		   exists(epos) && !positions_has("psx", "Old/Disc 1.cue"));
+		rmdir(at(tmp));
+	}
+
 	/* a record that is there but cannot be read (a card error) is not
 	 * "no record": it is marked older, and if the mark cannot be written
 	 * it goes, both without reading it */

@@ -997,7 +997,7 @@ sw_fresh
 SW_M=$(sw_pos snes mario.smc 1700000000)
 mkdir -p "$PGROOT/share/saves/snes"
 printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
-mkdir -p "$PGROOT/$SWPOS/$SW_M.stale"	# the mark's name cannot be written
+mkdir -p "$PGROOT/$SWPOS/$SW_M.stale.tmp"	# the mark cannot be written
 rm -f "$PGROOT/run/game.log"
 sw_run swMarkFail "$SW_HOLD,w200,A,w9000,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
@@ -1011,6 +1011,22 @@ sw_run swMarkFailPlain "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
 sw_ck "a plain start cannot load the unmarked position" \
 	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
+# something already at the mark's own name counts as the mark: the position
+# cannot be resumed, so it stays
+sw_fresh
+SW_M=$(sw_pos snes mario.smc 1700000000)
+mkdir -p "$PGROOT/share/saves/snes" "$PGROOT/$SWPOS/$SW_M.stale"
+printf 'the state\n' >"$PGROOT/share/saves/snes/mario.state99"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkThere "$SW_HOLD,w200,A,w9000,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/nativeexit.py $PGROOT /share/saves/snes/mario.state%d"
+rm -f "$PGROOT/run/game.log"
+sw_run swMarkTherePlain "w300,A,w1600,A,w4500,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
+sw_ck "a position that already has a mark stays, and a plain start leaves it" \
+	sh -c "test -f '$PGROOT/$SWPOS/$SW_M.pos' &&
+	       grep -q '^start' '$PGROOT/run/game.log' &&
 	       ! grep -q 'LOAD_STATE_SLOT' '$PGROOT/run/game.log'"
 
 if [ -n "${SW_ALONE:-}" ]; then
