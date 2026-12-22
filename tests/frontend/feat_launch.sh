@@ -830,8 +830,10 @@ printf 'usb_connect=charge\nboot_console=1\n' >"$PGROOT/boot/x7game/devopts"
 rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
 cp "$PGROOT/boot/x7game/devopts" "$FE/safe-devopts"
 fl_run flSafeReset "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,A,w500,R,w200,A,w700,q" X7FE_SAFE=1
-fl_ck "safe start: Reset all settings says it could not save, and changes nothing" \
-	sh -c "grep -q 'toast Reset, but not everything could be saved' '$LOG/flSafeReset.err' &&
+# the start's own toast says that line once: the reset says it again
+fl_ck "safe start: Reset all settings says it is a safe start, and changes nothing" \
+	sh -c "test \$(grep -cx 'x7fe: toast $FLSAFE' '$LOG/flSafeReset.err') = 2 &&
+	       ! grep -q 'toast Reset, but' '$LOG/flSafeReset.err' &&
 	       cmp -s '$FE/safe-devopts' '$PGROOT/boot/x7game/devopts' &&
 	       cmp -s '$FE/safe-was/x7-settings.cfg' '$PGSHARE/system/x7-settings.cfg'"
 # the PIN lock shows as at any start; the toast waits for it
