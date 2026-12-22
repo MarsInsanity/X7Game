@@ -1,6 +1,7 @@
 #!/bin/bash
-# keep - what a delete on the Storage pages must leave: child mode's saves
-# of a category (its row has no panel, as on Games). Runs the frontend's test
+# keep - what a delete on the Storage pages must leave: the saves of a game
+# deleted earlier from a folder that is one game now; child mode's saves of
+# a category (its row has no panel, as on Games). Runs the frontend's test
 # build (tests/frontend/common.sh) in a work directory of its own, as
 # child.sh.
 #
@@ -23,6 +24,14 @@ build_asan
 mktree "$PGBASE"
 chmod -R u+w "$PGBASE"
 S=$PGBASE/share
+# snes/RPG/ had a.sfc and b.sfc; a was deleted and its saves stayed. The
+# biggest game, so the first row of Storage > Games
+mkdir -p "$S/roms/snes/RPG" "$S/saves/.folders/snes/RPG" "$S/saves/RPG"
+head -c 30000 /dev/zero >"$S/roms/snes/RPG/b.sfc"
+for f in .folders/snes/RPG/a.srm .folders/snes/RPG/a.state \
+	 .folders/snes/RPG/b.srm .folders/snes/RPG/b.state1 RPG/b.srm; do
+	printf 'save' >"$S/saves/$f"
+done
 fresh() {
 	rm -rf "$PGROOT" "$PGSHARE"
 	cp -a "$PGBASE" "$PGROOT"
@@ -30,6 +39,17 @@ fresh() {
 }
 has() { [ -e "$PGSHARE/$1" ] && echo 1 || echo 0; }
 STOR='R1,w500,R1,w600,D,A,w1200'
+
+# Storage > Games, X on RPG: "Delete the game, saves and states", Delete
+fresh
+run kp_all "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,sKP-confirm,R,A,w1500,w1000,q"
+ck "RPG deleted" test ! -e "$PGSHARE/roms/snes/RPG"
+A=$(has saves/.folders/snes/RPG/a.srm)$(has saves/.folders/snes/RPG/a.state)
+B=$(has saves/.folders/snes/RPG/b.srm)$(has saves/.folders/snes/RPG/b.state1)$(has saves/RPG/b.srm)
+ck "the saves of the game deleted earlier stayed ($A)" test "$A" = 11
+ck "the chosen game's saves went, the old copy too ($B)" test "$B" = 000
+ck "the confirmation's dry run says what it leaves" \
+   grep -q 'storage dry action=4 files=3 bytes=12 kept=2' "$LOG/kp_all.err"
 
 # Saves > Child mode: a category's row (the biggest) has no panel
 mkdir -p "$S/roms/snes/Cat" "$S/saves-child/.folders/snes/Cat"
@@ -45,6 +65,20 @@ ck "child mode: a category's saves are all there ($C)" test "$C" = 11
 ck "the child page was reached" grep -q 'storage child games=' "$LOG/kp_cat.err"
 ck "child mode: a category's row opens no panel" \
    bash -c '! grep -q "storage confirm" "$0"' "$LOG/kp_cat.err"
+
+# child mode's saves of the deleted game alone: nothing to take, and the
+# confirmation says why rather than "Could not delete"
+rm -rf "$S/saves-child" "$S/roms/snes/Cat"
+mkdir -p "$S/saves-child/.folders/snes/RPG"
+printf 'a' >"$S/saves-child/.folders/snes/RPG/a.srm"
+fresh
+run kp_child "$PGROOT" "$CHILD,X,w400,A,w900,B,w300,q"
+ck "child mode: only another game's save: it is said, and stays" \
+   grep -q 'storage child dry action=6 rc=0 files=0 bytes=0 kept=1' \
+	"$LOG/kp_child.err"
+ck "and no failure is claimed" \
+   bash -c '! grep -q "Could not delete" "$0"' "$LOG/kp_child.err"
+ck "the save is there" test -e "$PGSHARE/saves-child/.folders/snes/RPG/a.srm"
 
 echo "== storage keep: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 exit "$fail"

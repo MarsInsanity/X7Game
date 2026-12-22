@@ -2033,8 +2033,9 @@ static const char *tmp_base(void)
 	return b;
 }
 
-/* a delete takes only what can be shown to be the chosen game's: two games
- * may share one save name */
+/* a delete takes only what can be shown to be the chosen game's: a folder
+ * that has become one game still holds the saves of the game deleted from
+ * it, and two games may share one save name */
 static void test_kept(void)
 {
 	const struct stors_game *g;
@@ -2043,6 +2044,15 @@ static void test_kept(void)
 	struct stors_free f;
 
 	use_root("kept");
+	file("system/x7-settings.cfg", 1, 0);	/* the cache's folder */
+	/* snes/RPG/ had a.sfc and b.sfc, a was deleted (its saves stay) */
+	file("roms/snes/RPG/b.sfc", 5000, 0);
+	file("saves/.folders/snes/RPG/a.srm", 10, 0);
+	file("saves/.folders/snes/RPG/a.state", 11, 0);
+	file("saves/.folders/snes/RPG/b.srm", 12, 0);
+	file("saves/.folders/snes/RPG/b.state1", 13, 0);
+	file("saves/RPG/b.srm", 14, 0);	/* the layout of before */
+	file("saves/RPG/a.srm", 15, 0);
 	/* one save name, two games */
 	file("roms/snes/Zelda.sfc", 100, 0);
 	file("roms/snes/Zelda.zip", 100, 0);
@@ -2065,9 +2075,51 @@ static void test_kept(void)
 		storscan_close(s);
 		return;
 	}
+	/* rows read back from the cache carry no start, whatever the memory
+	 * they are read into held (here: a load over dirtied rows) */
+	{
+		struct storscan *c2 = storscan_open(root);
+		int i, clean = c2 && storscan_load_cache(c2) == 1 &&
+			       storscan_ngames(c2) > 0;
+
+		for (i = 0; clean && i < storscan_ngames(c2); i++)
+			((struct stors_game *)storscan_game(c2, i))->start =
+				"stale";
+		clean = clean && storscan_load_cache(c2) == 1;
+		for (i = 0; clean && i < storscan_ngames(c2); i++)
+			clean = !storscan_game(c2, i)->start;
+		ck_ok("kept: a cached row has no start", clean);
+		storscan_close(c2);
+	}
+	g = find_in(s, "snes", "RPG");
+	if (!g) {
+		fail("kept: the folder");
+		storscan_close(s);
+		return;
+	}
+	c = *g;
+	c.start = "b";
+	ck_ok("kept: a folder of one game: the dry run counts its saves only",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 1, &f) == 0 &&
+	      f.files == 3 && f.bytes == 12 + 13 + 14 && f.kept == 2);
+	ck_ok("kept: its states only: the other game's state stays",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 1 &&
+	      exists("saves/.folders/snes/RPG/a.state") &&
+	      !exists("saves/.folders/snes/RPG/b.state1"));
+	ck_ok("kept: all of its saves, never the deleted game's",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      exists("saves/.folders/snes/RPG/a.srm") &&
+	      exists("saves/.folders/snes/RPG/a.state") &&
+	      exists("saves/RPG/a.srm") &&
+	      !exists("saves/.folders/snes/RPG/b.srm") &&
+	      !exists("saves/RPG/b.srm"));
 	g = find_game(s, "Zelda");
 	if (g) {
 		c = *g;
+		c.start = NULL;
 	}
 	ck_ok("kept: a save name two games share stays, and is said",
 	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
@@ -2095,12 +2147,13 @@ static void test_kept(void)
 	g = find_in(s, "snes", "Same");
 	if (g) {
 		c = *g;
+		c.start = "g";
 	}
 	ck_ok("kept: saves/<folder>/ of two systems' folders stays, each one's "
 	      "own goes",
 	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES, 0,
 					      &f) == 0 &&
-	      f.files == 1 && f.kept == 1 &&
+	      f.files == 1 && f.kept == 2 &&
 	      exists("saves/Same/Same.srm") && exists("saves/Same/g.srm") &&
 	      !exists("saves/.folders/snes/Same/g.srm"));
 	/* the twin is gone from the card: nothing shares the name any more */
@@ -2113,7 +2166,8 @@ static void test_kept(void)
 		g = find_game(s, "Zelda");
 		if (g) {
 			c = *g;
-				if (!strcmp(c.file, "roms/snes/Zelda.zip"))
+			c.start = NULL;
+			if (!strcmp(c.file, "roms/snes/Zelda.zip"))
 				unlink(path), file("roms/snes/Zelda.zip", 1, 0);
 		}
 		ck_ok("kept: a twin gone from the card holds nothing back",

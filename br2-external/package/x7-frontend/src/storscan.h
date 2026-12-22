@@ -69,6 +69,9 @@ struct stors_game {
 	uint32_t child_saves;
 	uint32_t child_states;
 	uint8_t key_prio;	/* which startable file named the key */
+	/* set by who asks for a delete, never by the scan: the stem of the
+	 * file that starts the game (the Games list's); NULL: not known */
+	const char *start;
 };
 
 struct stors_item {
@@ -186,8 +189,10 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 
 /* One game's save files (STORS_DEL_SAVES) and save states with their
  * pictures (STORS_DEL_STATES), found by the same rules the scan uses to
- * give them to the game. g is a game of this scan's result. What another
- * scanned game saves under too is left and counted in kept.
+ * give them to the game. g is a game of this scan's result, start set by
+ * the caller. Only what can be shown to be this game's goes: in a game
+ * folder's saves those named as g->start (g->key when NULL), and nothing
+ * another scanned game saves under too; the rest is counted in kept.
  * 0 done, -1 partly or not at all. */
 #define STORS_DEL_SAVES		1
 #define STORS_DEL_STATES	2

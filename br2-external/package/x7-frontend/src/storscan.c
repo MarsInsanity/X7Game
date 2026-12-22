@@ -2226,6 +2226,7 @@ int storscan_load_cache(struct storscan *s)
 		struct stors_game *g = &s->view.games[i];
 		uint32_t v;
 
+		memset(g, 0, sizeof(*g));	/* what the cache has not */
 		if (get_str(f, g->sys, sizeof(g->sys)) ||
 		    get_str(f, g->name, sizeof(g->name)) ||
 		    get_str(f, g->file, sizeof(g->file)) ||
@@ -2967,13 +2968,16 @@ static int other_game(const struct storscan *s, const struct stors_game *g,
  * (plen: the length of that prefix and its slash), belong to g by the
  * scan's rules (save_match())? 1 a save, 2 a state (or its picture), 0
  * not g's. -1 and -2: the same, but it cannot be shown to be g's alone, so
- * a delete leaves it: two games may save under one name.
- * del: the scan a delete asks for; NULL: only whose file it is is asked */
+ * a delete leaves it: a folder that is one game now may hold the saves of
+ * one deleted from it, and two games may save under one name.
+ * del: the scan a delete asks for; NULL: only whose file it is is asked
+ * (either sign, g->start not looked at) */
 static int game_file_kind(const struct storscan *del, const char *child,
 			  const char *name, size_t plen,
 			  const struct stors_game *g)
 {
 	char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF], lowkey[NAME_BUF];
+	char start[NAME_BUF];
 	const char *p = child + plen, *slash = strchr(p, '/');
 	int state, kind;
 
@@ -2991,9 +2995,11 @@ static int game_file_kind(const struct storscan *del, const char *child,
 		save_key(key, sizeof(key), name);
 	lower_str(lowkey, sizeof(lowkey), key);
 	kind = state ? 2 : 1;
+	lower_str(start, sizeof(start), del && g->start ? g->start : "");
 	{
 		/* saves/.folders/<system>/<folder>/...: the folder's, as
-		 * save_match() gives it */
+		 * save_match() gives it, and of them the game's own are
+		 * those named as the file that starts it */
 		char nsys[NAME_BUF], ntop[NAME_BUF], gsys[sizeof(g->sys)];
 
 		if (nested_parse(p, nsys, sizeof(nsys), ntop, sizeof(ntop))) {
@@ -3003,10 +3009,15 @@ static int game_file_kind(const struct storscan *del, const char *child,
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))
 				return 0;
-			return kind;
+			return strcmp(lowkey, start[0] ? start : g->key) ?
+			       -kind : kind;
 		}
 	}
-	if (strcmp(low, g->savedir) || strcmp(lowkey, g->key))
+	/* saves/<folder>/<the started file>.*: a game folder's saves of
+	 * before, which x7-launch copied to .folders/ and left there */
+	if (strcmp(low, g->savedir) ||
+	    (strcmp(lowkey, g->key) &&
+	     (!start[0] || !is_folder_game(g) || strcmp(lowkey, start))))
 		return 0;
 	if (del && (other_game(del, g, lowkey) ||
 		    (is_folder_game(g) && other_game(del, g, NULL))))
