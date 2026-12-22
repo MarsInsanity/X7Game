@@ -791,9 +791,12 @@ static void handle_key(int k)
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */
 		if (!repair_open && !quit_sig) {
-			/* the question may have waited past x7-fe-start's
-			 * 60 s: a crash in this read must still add up */
-			safestart_again();
+			/* at the start, the question may have waited past
+			 * x7-fe-start's 60 s: a crash in this first read must
+			 * still add up. Not after a transfer: an old count
+			 * would turn one crash into a safe start */
+			if (!share_was.live)
+				safestart_again();
 			load_games_in(share_was.live && share_was.keep_page);
 			share_restore();
 		}
