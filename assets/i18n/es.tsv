@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": se eliminará %d estado guardado (%s). El juego, sus partidas y las del modo infantil se quedan. | "%s": se eliminarán %d estados guardados (%s). El juego, sus partidas y las del modo infantil se quedan.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": el archivo del juego y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": el archivo del juego, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": el archivo del juego, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer.
+%d save file or save state stays: it may belong to another game.	%d partida o estado guardado se queda: puede ser de otro juego. | %d partidas o estados guardados se quedan: pueden ser de otro juego.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": la carpeta del juego con todos sus discos, su imagen y %d partida o estado guardado (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer. | "%s": la carpeta del juego con todos sus discos, su imagen y %d partidas y estados guardados (%s) se eliminan de X7DATA. Las partidas del modo infantil se quedan. No se puede deshacer.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": la carpeta del juego, con todos sus discos y archivos, y su imagen se eliminan de X7DATA. Las partidas y los estados guardados se quedan, también los del modo infantil.
 %d files	1 archivo | %d archivos
@@ -903,6 +904,7 @@ View	Ver
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Este es el sistema en ejecución de la consola, no archivos guardados. Aquí no se puede cambiar, copiar ni medir.
 These files start the console. If you change them, it might not start any more. Go on?	Estos archivos inician la consola. Si los cambias, puede que ya no arranque. ¿Continuar?
 The security settings cannot be saved, so the PIN is not asked here.	Los ajustes de seguridad no se pueden guardar, así que aquí no se pide el PIN.
+This game cannot be deleted here. Delete it on a PC.	Este juego no se puede eliminar aquí. Bórralo en un PC.
 This folder is read-only	Esta carpeta es de solo lectura
 Ask	Preguntar
 When connected to a computer	Al conectar a un ordenador

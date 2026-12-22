@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d trạng thái lưu sẽ bị xóa (%s). Trò chơi, các bản lưu và bản lưu chế độ trẻ em vẫn giữ nguyên.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": tệp trò chơi và ảnh của trò chơi sẽ bị xóa khỏi X7DATA. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": tệp trò chơi, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
+%d save file or save state stays: it may belong to another game.	%d tệp lưu hoặc trạng thái lưu được giữ lại: có thể là của trò chơi khác.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": thư mục trò chơi cùng tất cả đĩa, ảnh và %d tệp lưu hoặc trạng thái lưu (%s) sẽ bị xóa khỏi X7DATA. Bản lưu chế độ trẻ em vẫn giữ nguyên. Không thể hoàn tác.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": thư mục trò chơi cùng tất cả đĩa, tệp và ảnh sẽ bị xóa khỏi X7DATA. Các bản lưu và trạng thái lưu vẫn giữ nguyên, kể cả của chế độ trẻ em.
 %d files	%d tệp
@@ -903,6 +904,7 @@ View	Xem
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Đây là hệ thống đang chạy của máy, không phải tệp đã lưu. Không thể thay đổi, sao chép hay đo kích thước ở đây.
 These files start the console. If you change them, it might not start any more. Go on?	Các tệp này khởi động máy. Nếu bạn thay đổi chúng, máy có thể không khởi động được nữa. Tiếp tục?
 The security settings cannot be saved, so the PIN is not asked here.	Không lưu được cài đặt bảo mật, nên ở đây không hỏi mã PIN.
+This game cannot be deleted here. Delete it on a PC.	Không thể xóa trò chơi này ở đây. Hãy xóa trên máy tính.
 This folder is read-only	Thư mục này chỉ để đọc
 Ask	Hỏi
 When connected to a computer	Khi kết nối với máy tính
