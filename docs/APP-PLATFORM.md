@@ -141,9 +141,9 @@ ignored by the scan and the Settings > Apps page shows it under "Not installed" 
 when that page exists (v2).
 
 **Update**: replacing the folder is the update. Settings > Apps shows the version from
-the manifest; a card app whose `Version` differs from the one the grants were recorded
-with keeps its non-root grants (they are the user's choice, not the app's) but **drops
-the root grant** (section 2.6).
+the manifest; a card app with the same `Name` and `Author` keeps its non-root grants
+(they are the user's choice for that app) but **drops the root grant** (section 2.6).
+A different `Name` or `Author` is another app and keeps nothing (2.7).
 
 **Uninstall**: delete `X7DATA/apps/<id>/` and, unless the user ticks "Keep <size> of
 app data." in the confirmation (it is unchecked by default, so the data goes too),
@@ -340,7 +340,7 @@ filter is a silent crash. It is listed as a follow-up with its own size.
 | `storage.books` | Books | `/share/books` | |
 | `storage.other` | The rest of the card | `/share/downloads`, `/share/userscripts` | never `/share/system` |
 | `display` | Draw on the screen | `/dev/fb0`, `KD_GRAPHICS` already set, the framebuffer size | the app owns the screen while it runs |
-| `input` | Use the buttons | the raw pad's event nodes (D-pad, A/B/X/Y, L1/R1, SELECT, START) | never the virtual pad (the FN menu grabs and reads it) and never L2/R2: they sit on one device with FN and the volume keys, which no app gets; FN held 3 s stops an app that holds the pad (2.7) |
+| `input` | Use the buttons | the raw pad's event nodes (D-pad, A/B/X/Y, L1/R1, SELECT, START) | never the virtual pad (the FN menu grabs and reads it) and never L2/R2: they sit on one device with FN and the volume keys, which no app gets. An app that grabs these nodes also blocks the FN menu; POWER is the way out (2.7) |
 | `audio` | Play sound | `/dev/snd/*` | the ALSA mixer comes read-only: the control node is there because alsa-lib's hw open needs it (the box's filter refuses its writes; `settings` owns the volume) |
 | `settings` | Change brightness and volume | `/run/x7-display.req` (write), the volume through ALSA | the only system-settings door |
 | `root` | Full control of the console | everything, outside the sandbox | section 2.6 |
@@ -367,6 +367,7 @@ Key=Value, written by the frontend (root) with temp+rename, never inside the app
 and never inside `appdata/`:
 
 ```
+app=<which app got these: 2.7>
 root=1
 root_author=<the fingerprint of 2.7: Id, Author, Entry, Version, Args, the app's folder>
 root_at=2026-12-09T18:20:11
@@ -408,7 +409,8 @@ root grant is also lost automatically when:
   does (the `root_author` fingerprint, 2.7, no longer matches — an update cannot inherit
   root);
 * child mode is on (see below);
-* the app is uninstalled (the `.perms` file goes with it).
+* the app is uninstalled on the console (the `.perms` file goes with it), or another
+  app takes its id (`app=`, 2.7).
 
 **Child mode.** Root is never in effect in child mode: the grant file keeps `root=1`
 (the parent's choice is not destroyed by a child's session) but `x7-launch` ignores it
@@ -466,11 +468,13 @@ too. At power-off `S90x7games` gives a user app what it gives a game: SIGTERM to
 in `/run/x7-app.pid` (only if that is a live x7-sandbox or the root app it became),
 SIGCONT to its process group, up to 5 s.
 
-**FN held down: the way out that no app can block.** An app with `input` can `EVIOCGRAB`
-the raw pad; x7-padd then feeds the virtual pad nothing, so the FN menu opens but cannot
-be used, and x7-hwmon sees no presses (an app that wants to stay awake sends `active=1`,
-below). FN itself comes from a device the box never contains. The contract for the
-frontend: **while a user app runs (`/run/x7-app.pid` is the child it waits on), FN held
+**A grabbed pad blocks the FN menu.** An app with `input` can `EVIOCGRAB` the raw pad;
+x7-padd then feeds the virtual pad nothing, so the FN menu may open but no press reaches
+it, and x7-hwmon sees no presses (an app that wants to stay awake sends `active=1`,
+below). **POWER is the way out**: it is on a device no app gets. FN comes from such a
+device too, which is what a second way out can use. **Not built yet** (section 9, item
+13), the contract for the frontend: **while a user app runs (`/run/x7-app.pid` is the
+child it waits on), FN held
 3 s without a break → `kill(-pid, SIGKILL)`** (no SIGTERM first: an app that grabs the
 pad may not be listening; it is the "Force stop" of a hung app), then the normal wait and
 return path with a toast saying the app was stopped. It applies whether or not the FN
@@ -496,6 +500,7 @@ and opens every path one name at a time without following links.
 rename; Key=Value, `#` comments, last one wins, a link is refused):
 
 ```
+app=<64 hex>                whose grants these are, below
 root=1                      1 = granted; anything else (0, "refused", …) = not
 root_author=<64 hex>        the fingerprint below
 root_at=2026-12-09T18:20    for the frontend only
@@ -503,6 +508,17 @@ storage.games=ro            ro | rw; anything else = not granted
 storage.saves=rw            (games saves photos music video books other)
 display=1                   1 = granted (also input, audio, settings)
 ```
+
+`app=` is the SHA-256 of two lines, each ending in `\n`: the manifest's `Name` (not
+`Name.<lang>`) and the first 63 bytes of its `Author`. An update keeps both; another app
+copied under the same id, after the first was deleted on a PC, does not. When it does
+not match, `x7-launch` gives nothing from the file, and the frontend, the next time it
+reads it (first start, Permissions page), removes the file and child mode's allowance
+for the id (a block stays), so the user is asked again. A file without `app=` (rc1, rc2,
+or written by hand) counts, and the frontend adds the line when it first reads it.
+`appdata/<id>` is not tied and never deleted for this: the new app sees it. An app that
+copies `Name` and `Author` passes as the old one; telling those apart needs signed apps,
+or asking again at every update.
 
 In effect = listed in the manifest's `Permissions` **and** granted here. The fingerprint
 is the SHA-256 (64 lowercase hex digits) of six lines, each ending in `\n`: the Id, the
@@ -610,7 +626,7 @@ Differences from 2.3, and why:
   no way to hand over part of a device). docs/MAKING-APPS.md must say so: an app's
   controls are the D-pad, A, B, X, Y, L1, R1, SELECT and START.
   An app that `EVIOCGRAB`s what it got cannot take FN from the frontend or power/volume
-  from x7-hwmon; it can silence the virtual pad, hence the FN hold above.
+  from x7-hwmon; it can silence the virtual pad, hence the FN hold above (not built).
 * **Requests for x7-hwmon (step 8)**: a bind of the real request file cannot work
   (x7-hwmon deletes it after reading, which leaves the bind on a dead file, and the file
   is root's). The app writes into its own `/run/x7-display.req` (a file in the box, the
@@ -1079,7 +1095,7 @@ Decisions that fell out of building sections 2.6/2.7 and 5:
 
 10. **Storage default.** A storage switch turned on grants read-only;
     read-write is the Access choice under it (one chooser, RO first).
-11. **The grants file's own keys.** `asked=1` (the first-start prompt
+11. **The grants file's own keys.** `app=` (2.7), `asked=1` (the first-start prompt
     was answered "no", so it does not nag) and `root_at=` (when full
     control was granted) are kept in `<id>.perms` alongside the keys
     `x7-launch` reads; the launcher ignores both, and every write is
@@ -1092,8 +1108,8 @@ Decisions that fell out of building sections 2.6/2.7 and 5:
 13. **FN held 3 s.** Still a follow-up, not built: the contract in 2.7
     (FN held 3 s without a break kills a user app's whole group with
     SIGKILL) remains to be implemented in the frontend's wait loop.
-    Until then an app that grabs the raw pad can only be stopped from
-    the USB shell.
+    Until then an app that grabs the raw pad also blocks the FN menu:
+    POWER (power off) is the way out, or the USB shell.
 
 ## 10. Not researched yet
 

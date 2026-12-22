@@ -1154,6 +1154,51 @@ saves:rw
 perm
 run.sh" && ok "in effect = asked AND granted (bad values are no grant)" ||
 	bad "grant intersection"
+# app= ties the grants to Name and Author: x7-launch and appperm.c hash the
+# same two lines (the Author's first 63 bytes)
+tag() {	# <Name> <Author>
+	printf '%s\n%s\n' "$1" "$(printf '%s' "$2" | head -c 63)" | sha256sum | cut -d' ' -f1
+}
+owned() {	# <id> <app= value>
+	printf 'app=%s\nstorage.saves=rw\ndisplay=1\n' "$2" > "$T/boot/x7game/apps/$1.perms"
+}
+granted() {	# <id>
+	args_are "--area
+saves:rw
+--display
+--
+$1
+run.sh"
+}
+ownapp() {	# <Name> <Author> <Version>
+	printf 'Id=own\nName=%s\nAuthor=%s\nVersion=%s\nEntry=run.sh\nPermissions=storage.saves,display\n' \
+		"$1" "$2" "$3" | mkapp own
+}
+long=$(printf 'Zo\303\253 %070d' 7)
+owned own "$(tag Notes Ann)"
+ownapp Notes Ann 1.0
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: the app that got them" || bad "own grants"
+ownapp Notes Ann 2.0
+echo new > "$T/share/apps/own/data.txt"
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: an update keeps them" || bad "update grants"
+for other in 'Notes|Eve' 'Notes|' 'Game|Ann'; do
+	ownapp "${other%|*}" "${other#*|}" 1.0
+	launch own
+	[ "$lrc" = 0 ] && args_are "--
+own
+run.sh" && ok "grants: none for another app ($other)" || bad "another app's grants ($other)"
+done
+ownapp Notes "$long  " 1.0
+owned own "$(tag Notes "$long")"
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: a long Author is hashed by its first 63 bytes" ||
+	bad "long Author grants"
+owned own ''
+launch own
+[ "$lrc" = 0 ] && ! grep -qx -- --display "$T/args" &&
+	ok "grants: an empty app= is nobody's" || bad "empty app="
 ln -sf perm.perms "$T/boot/x7game/apps/permlink.perms"
 printf 'Id=permlink\nName=P\nEntry=run.sh\nPermissions=display\n' | mkapp permlink
 refused permlink "is a link" "a grants file that is a link refused"
