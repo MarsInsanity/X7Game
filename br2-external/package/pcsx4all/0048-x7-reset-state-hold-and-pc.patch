@@ -12,6 +12,10 @@ Execute().
 The recompiler's Reset exit skipped the store of the new PC, so a save taken
 by the Reset, or a game going on after a cancelled one, was a block behind.
 
+The emulator's own menu is not opened until the game is up either. MENU_TOGGLE
+is read by the BIOS's pad poll too, and the menu's Load state calls LoadState()
+directly: psxExecuteBios() then waited for ever, as with a queued load.
+
 diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 --- a/src/port/r36sx/x7_cmd.c
 +++ b/src/port/r36sx/x7_cmd.c
@@ -35,7 +39,7 @@ diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
  		return;
  
  	if (ops->busy && ops->busy(ops->arg)) {
-@@ -378,17 +380,28 @@
+@@ -378,17 +380,33 @@
  {
  	if (!drain_ops || !drain_ops->run)
  		return;
@@ -60,6 +64,11 @@ diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 -	x7_cmd_drain_states();
 +}
 +
++int x7_cmd_game_up(void)
++{
++	return game_started;
++}
++
 +/* A Reset runs the BIOS again inside psxReset(): queue until it is over. */
 +void x7_cmd_hold_states(void)
 +{
@@ -70,7 +79,7 @@ diff --git a/src/port/r36sx/x7_cmd.c b/src/port/r36sx/x7_cmd.c
 diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 --- a/src/port/r36sx/x7_cmd.h
 +++ b/src/port/r36sx/x7_cmd.h
-@@ -82,10 +82,14 @@
+@@ -82,9 +82,15 @@
   * card write is not silently lost on the way out. */
  void x7_cmd_drain_states(void);
  
@@ -80,17 +89,30 @@ diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 + * BIOS boot, when a LoadState() would hang it. The next x7_cmd_poll_states()
 + * runs them. */
  void x7_cmd_game_started(void);
- 
++/* 0 until then, and while a Reset runs the BIOS */
++int x7_cmd_game_up(void);
++
 +/* Queue state requests again: a Reset is about to run the BIOS. */
 +void x7_cmd_hold_states(void);
-+
+ 
  /* Runs queued saves now and throws away queued loads: when a game is
   * reset in place a save the player asked for must still land, but an old
-  * state must not be loaded into the new game. The card is synced first.
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -978,6 +978,9 @@
+@@ -853,6 +853,11 @@
+ 
+ static void enter_menu(void)
+ {
++	/* not over the BIOS (boot, or a Reset): "Load state" in there calls
++	 * LoadState() itself, and psxExecuteBios() would then wait for ever */
++	if (!x7_cmd_game_up())
++		return;
++
+ 	//Sync and close any memcard files opened for writing
+ 	sioSyncMcds();
+ 
+@@ -978,6 +983,9 @@
  		x7_reset_busy = 0;
  		return;
  	}
@@ -100,7 +122,7 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
  	pl_pause();
  	CDR_stop();			/* the CDDA stream */
  	SPU_clear_running();		/* SPU voices and mixing buffer */
-@@ -1001,6 +1004,7 @@
+@@ -1001,6 +1009,7 @@
  	if (analog != analog_at_start)
  		Config.AnalogMode = analog;
  	pl_resume();

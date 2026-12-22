@@ -1014,6 +1014,8 @@ echo "== state commands at the start and around a Reset =="
 	grep -E '^static uint_fast8_t x7_reset_busy;' "$PCPORT"
 	fn "$PCPORT" cmd_reset
 	fn "$PCPORT" x7_reset_perform
+	fn "$PCPORT" enter_menu
+	fn "$PCPORT" cmd_menu_toggle
 } > "$WORK/pc_reset.h"
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 \
 	-I"$WORK" -I"$WORK/pc/src/port/r36sx" \

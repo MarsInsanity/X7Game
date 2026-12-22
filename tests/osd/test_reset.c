@@ -1,7 +1,8 @@
 /* When a queued save/load may run, at the game's start and around the
  * deferred Reset. x7_cmd.c is the patched source itself, linked in;
- * cmd_reset(), x7_reset_perform(), run_state() and the state ops are taken
- * out of the patched port.c (run-tests.sh makes pc_reset.h). The console is
+ * cmd_reset(), x7_reset_perform(), run_state(), the state ops and the
+ * emulator's menu (enter_menu()) are taken out of the patched port.c
+ * (run-tests.sh makes pc_reset.h). The console is
  * stubbed: psxReset() polls the pad as psxExecuteBios() does, and the
  * frontend's line arrives there. */
 #include <stdbool.h>
@@ -56,10 +57,25 @@ static void cheats_restore(void) {}
 static void cheats_forget(void) {}
 static void CheckforCDROMid_applyhacks(void) {}
 
+/* the emulator's own menu: the player picks "Load state" at once, which
+ * loads by itself, past the command queue (frontend.c's gui_state_load()) */
+static int menus;
+static uint_fast8_t in_game_menu, menu_leave, menu_idle;
+static uint32_t menu_suppress, game_suppress, prev_held;
+static uint32_t x7_input_poll(void) { return 0; }
+static void x7_vout_invalidate(void) {}
+static void write_status_files(void) {}
+static int GameMenu(void)
+{
+	menus++;
+	return state_load(7);
+}
+
 #include "pc_reset.h"
 
 static const struct x7_cmd_ops ops = {
-	cmd_state_save, cmd_state_load, NULL, NULL, cmd_reset, NULL, NULL
+	cmd_state_save, cmd_state_load, cmd_menu_toggle, NULL, cmd_reset,
+	NULL, NULL
 };
 
 static void send(const char *line)
@@ -103,6 +119,10 @@ int main(void)
 	during_bios = "LOAD_STATE_SLOT 99\n";
 	psxReset();
 	CHECK("a load sent during the boot does not run in the BIOS", !loads);
+	during_bios = "MENU_TOGGLE\n";
+	psxReset();
+	CHECK("the emulator's menu does not open over the booting BIOS",
+	      !menus && !loads);
 	x7_cmd_game_started();
 	CHECK("main's start call runs nothing: Execute() is not running yet",
 	      !loads);
@@ -121,6 +141,17 @@ int main(void)
 	pad_update();
 	pad_update();
 	CHECK("...and is not lost: it runs in the new game", loads == 1);
+
+	loads = bios_loads = menus = 0;
+	send("MENU_TOGGLE\n");
+	CHECK("with the game up the menu opens", menus == 1 && loads == 1);
+	menus = loads = bios_loads = 0;
+	send("RESET\n");
+	during_bios = "MENU_TOGGLE\n";
+	x7_reset_perform();
+	CHECK("...but not over the BIOS of a Reset", !menus && !bios_loads);
+	send("MENU_TOGGLE\n");
+	CHECK("...and again once the Reset is over", menus == 1);
 
 	/* a cancelled Reset holds nothing */
 	loads = saves = 0;
