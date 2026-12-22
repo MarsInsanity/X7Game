@@ -1100,6 +1100,20 @@ static void test_wait_option(void)
 	CHECK(st == 1);
 	CHECK(t >= 0.4 && t < 3.0);
 	CHECK(nothing_saved());
+
+	/* an old state that cannot be opened (a damaged card) is still the
+	 * old one: untouched, it is no new save */
+	{
+		char slot[600];
+
+		clean();
+		game_retroarch();
+		snprintf(slot, sizeof(slot), "%s/Game.state99", saves_dir);
+		CHECK(chmod(slot, 0200) == 0);
+		CHECK(save_with(ANS_IGNORE, "a", "b", NULL) == 1);
+		CHECK(nothing_saved());
+		CHECK(chmod(slot, 0644) == 0);
+	}
 }
 
 /* A stand-in game process: named like the emulators, so that --banner finds
