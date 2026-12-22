@@ -114,9 +114,6 @@ int  theme_is_dark(void);
 /* the palette alone: no redraw, no copy written (x7ui, which runs for an
  * app and may write nothing of the system's) */
 void theme_set_silent(int dark);
-/* What has to follow a new palette, called by theme_boot() (boot 1: the
- * slide's background) and theme_set() (boot 0: that, and every page drawn
- * again). The frontend defines it; without it, nothing follows. */
-void theme_follow(int boot);
+/* (what has to follow a new palette in the frontend: hooktab.h) */
 
 #endif

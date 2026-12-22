@@ -7,6 +7,7 @@
 #include "app.h"
 #include "ease.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "lift.h"
 #include "motion.h"
 #include "ripple.h"
@@ -22,7 +23,7 @@ static long screen;		/* the screen it was drawn on */
 
 float lift_amount(int key)
 {
-	long s = screen_id();
+	long s = hook_screen_id();
 
 	seen = 1;
 	if (key != cur_key) {

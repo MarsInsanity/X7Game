@@ -153,21 +153,15 @@ fi
 # the first button closes (the device is estimated from it in the report)
 make -s $J -C "$MK" $I18N x7ui-host >>"$LOG/make.log" 2>&1 &&
 	cp "$MK/x7ui-host" "$XU/x7ui-fast" || bad "make x7ui-host"
-# the frontend links its own hooks (hooks.c), never the weak stand-ins of
-# theme.c, i18n.c and ripple.c, which would leave its pages undrawn
-if make -s $J -C "$MK" $I18N x7-frontend >"$LOG/make-fe.log" 2>&1; then
-	hooks=$(nm "$MK/x7-frontend" | awk '$3 == "theme_follow" ||
-		$3 == "i18n_follow" || $3 == "screen_id" { print $2 $3 }' |
-		sort | tr '\n' ' ')
-	if [ "$hooks" = "Ti18n_follow Tscreen_id Ttheme_follow " ]; then
-		ok "x7-frontend links the strong hooks (no weak stand-in)"
-	else
-		bad "x7-frontend's hooks: $hooks"
-	fi
+# no weak function in the three programs, and libx7ui.a refers to none of
+# the frontend's names outside its x7ui__ (an app's own function of that
+# name would be called)
+if make -s $J -C "$MK" $I18N x7-frontend x7-files >"$LOG/make-fe.log" 2>&1; then
+	X7_ARCH_FE=$MK/x7-frontend bash "$REPO/tests/arch/check-weak.sh" || rc=1
 else
 	# (frontend/builds says why it does not build; this check is lost
 	# meanwhile, so it fails too)
-	bad "the hooks check: x7-frontend does not build here"
+	bad "the hooks check: x7-frontend or x7-files does not build here"
 	tail -20 "$LOG/make-fe.log"
 fi
 echo "size: x7ui (this PC, -O2) $(stat -c %s "$MK/x7ui" 2>/dev/null) bytes"

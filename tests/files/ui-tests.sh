@@ -45,6 +45,17 @@ else
 	bad "x7files test build"; head -30 "$U/build.log"
 	exit 1
 fi
+# the hooks x7-files sets, and the ones it leaves NULL on purpose (x7files.c)
+hooks=$(X7FE_HOOKS=1 "$BIN" 2>&1 | sort | tr '\n' ';')
+want="x7fe: hook devopts_set NULL;x7fe: hook i18n_follow NULL;\
+x7fe: hook screen_id NULL;x7fe: hook sec_init set;x7fe: hook sec_press set;\
+x7fe: hook theme_follow NULL;x7fe: hook thumb_job NULL;\
+x7fe: hook usbx_manual NULL;"
+if [ "$hooks" = "$want" ]; then
+	ok "x7-files sets sec_press and sec_init, no other hook"
+else
+	bad "x7-files' hooks: $hooks"
+fi
 # the cut names (fit_end, fit_start): the program's own functions, against
 # the one-character-at-a-time version, and a long path in a short time
 FIT=$U/fit-test
@@ -64,8 +75,9 @@ if gcc $SAN -std=gnu11 -DX7_HEADLESS $XWARN \
 else
 	bad "the cut-name test build"; head -20 "$U/fit-build.log"
 fi
+# (hooktab.c: the table of hooks, left empty: no devopts.c here)
 if gcc -O1 -std=gnu11 -Wall -Wextra -I"$SRC" -o "$MKPIN" "$HERE/mkpin.c" \
-    "$SRC/security.c" -DX7_HEADLESS 2>"$U/mkpin.log"; then
+    "$SRC/security.c" "$SRC/hooktab.c" -DX7_HEADLESS 2>"$U/mkpin.log"; then
 	:
 else
 	bad "mkpin build"; head "$U/mkpin.log"; exit 1
