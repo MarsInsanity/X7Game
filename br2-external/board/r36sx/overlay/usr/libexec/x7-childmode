@@ -1,7 +1,14 @@
 #!/bin/sh
-# X7 Game: is the console in child mode?
+# X7 Game: is the console in child mode, and may a port start in it?
 #
-#   x7-childmode [security file]   exit 0: child mode; 1: not child mode
+#   x7-childmode [security file]
+#	exit 0: child mode; 1: not child mode. Anything else is no answer
+#	(the script could not run): the caller takes it for child mode.
+#   x7-childmode --port ID [security file]
+#	exit 0: child mode's lists let the port ID start; 1: they do not, or
+#	the file cannot be trusted; 2: no ID. Only 0 is a yes: the caller
+#	refuses the port on anything else.
+# Note the two directions: 0 closes in the first form and opens in the second.
 #
 # The one reading of /boot/x7game/security's child= line for the shell:
 # x7-launch, x7-usb-shell and x7-usb-gadget all ask here (before this each
@@ -45,9 +52,45 @@
 # way (as sec_init reads the leftover), so the settings and the lock are not
 # lost between the write and its rename.
 #
+# --port: the lists for a port, as security.c's sec_game_visible and
+# sec_system_visible read them (they already let the tile through before
+# x7-launch asks here): the system is "ports", the game "ports/<ID>".
+# "mode=allow" lets only what is listed through, otherwise ("block", the
+# default) what is listed is kept out:
+#   block: allowed unless block_sys=ports or block_game=ports/<ID>;
+#   allow: allowed when allow_sys=ports or allow_game=ports/<ID>, and never
+#          when allow_hide_game=ports/<ID> (the hide wins over both).
+# In allow mode sec_system_visible also counts a system with any allowed
+# game in it, which reduces to the same answer here: a port let in needs
+# allow_sys or its own allow_game, and one that is not has its system
+# visible at most, which sec_game_visible then refuses.
+# The key is exact and the value compared verbatim (no trimming).
+# It answers for the lists alone, whatever child= says: the caller asks when
+# child mode is on (for x7-launch a save profile is child mode too). No
+# security file: nothing is listed. A file not trusted or unreadable (above)
+# lets nothing through, and here that is asked of a security.tmp with no
+# file too.
+# The ID must have passed x7-launch's id rule (a-z 0-9 . _ -, 32 at most):
+# it is not checked again here.
+#
+# tests/security/agree.sh holds both forms to the frontend and x7-remoted
+# over a table of files; its readers.expected has every answer.
+#
 # This is the second lock, not the first: the frontend refuses child mode
 # without a PIN, turns the USB shell off when child mode comes on, and
 # decides the tiles, the lists and the play time. Nothing here writes.
+
+# the exit status when the file cannot be trusted, and when there is none
+closed=0
+nofile=1
+game=
+if test "$1" = --port; then
+	test -n "$2" || exit 2
+	closed=1
+	nofile=0
+	game=ports/$2
+	shift 2
+fi
 SEC=${1:-/boot/x7game/security}
 
 s=$SEC
@@ -56,25 +99,25 @@ if ! test -e "$s" && ! test -L "$s"; then
 	s=$SEC.tmp
 	own=0
 	if ! test -e "$s" && ! test -L "$s"; then
-		exit 1	# no security file: no child mode
+		exit $nofile	# no security file: no child mode, no lists
 	fi
 fi
 # a plain readable regular file and nothing else
 if ! test -f "$s" || test -L "$s" || ! test -r "$s"; then
-	exit 0
+	exit $closed
 fi
 size=$(wc -c < "$s" 2>/dev/null | tr -d ' \t')
 case "$size" in
 ''|*[!0-9]*)
-	exit 0	# it cannot be sized: fail closed
+	exit $closed	# it cannot be sized: fail closed
 	;;
 esac
 # the frontend stops at FILE_MAX (1 MiB) and calls a file that fills it
 # damaged: a child= line further on is one it never sees, so none is read
-test "$size" -lt 1048576 || exit 0
+test "$size" -lt 1048576 || exit $closed
 nonul=$(tr -d '\000' < "$s" 2>/dev/null | wc -c | tr -d ' \t')
-test "$nonul" = "$size" || exit 0	# a NUL: damaged for the frontend
-c=$(LC_ALL=C awk -v own="$own" '
+test "$nonul" = "$size" || exit $closed	# a NUL: damaged for the frontend
+c=$(LC_ALL=C awk -v own="$own" -v game="$game" '
 	function hex(v, n) { return length(v) == n && v !~ /[^0-9a-fA-F]/ }
 	{
 		s = $0
@@ -98,6 +141,18 @@ c=$(LC_ALL=C awk -v own="$own" '
 			due = 1
 		if (k == "end")
 			ended = (v == "1")
+		if (k == "mode" && (v == "allow" || v == "block"))
+			mode = v
+		if (k == "block_sys" && v == "ports")
+			bsys = 1
+		if (k == "block_game" && v == game)
+			bgame = 1
+		if (k == "allow_sys" && v == "ports")
+			asys = 1
+		if (k == "allow_game" && v == game)
+			agame = 1
+		if (k == "allow_hide_game" && v == game)
+			ahide = 1
 		if (k != "child")
 			next
 		line = 1
@@ -117,11 +172,24 @@ c=$(LC_ALL=C awk -v own="$own" '
 		}
 	}
 	END {
-		if (own && (bad || (due && !ended) ||
-		    (!(salt && hash) && (pins || !line))))
+		unreadable = bad || (due && !ended) ||
+			(!(salt && hash) && (pins || !line))
+		if (game != "") {
+			if (mode == "allow")
+				yes = !ahide && (asys || agame)
+			else
+				yes = !(bsys || bgame)
+			print (!unreadable && yes ? "start" : "no")
+			exit
+		}
+		if (own && unreadable)
 			st = "on"
 		print st
-	}' "$s" 2>/dev/null) || exit 0
+	}' "$s" 2>/dev/null) || exit $closed
+if test -n "$game"; then
+	test "$c" = start && exit 0
+	exit 1
+fi
 # no child= line (or none that parsed): not child mode
 case "$c" in
 on) exit 0 ;;
