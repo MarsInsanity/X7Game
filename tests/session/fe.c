@@ -1,5 +1,5 @@
 /* The frontend's side of the emulator session, taken out of ingame.c,
- * launch.c and security.c as they are (run-tests.sh makes fe_*.h):
+ * the frontend's launch files and security.c as they are (run-tests.sh makes fe_*.h):
  *
  *   fe read <info file>...	the reader's answers
  *   fe fill <patterns>		the strict filler and the menu's own
@@ -59,7 +59,7 @@ static void say(struct menu *m, const char *msg) { m->toast = msg; }
 #include "fe_security.h"
 #include "fe_ingame.h"
 
-/* launch.c's own lines come out of limit_reached() and resume_tick(); what
+/* the launch files' own lines come out of limit_reached() and resume_tick(); what
  * they ask of the rest of the frontend is made up here */
 struct game { int term_sent; };
 static int time_up, resume_pending;
@@ -332,7 +332,7 @@ static void send(const char *dir)
 		putchar('\n');
 		close(rfd);
 	}
-	/* launch.c: a game whose info file is there */
+	/* launch_play.c: a game whose info file is there */
 	snprintf(info, sizeof(info), "%s/fe.info", dir);
 	f = fopen(info, "w");
 	if (!f || fputs("state=/share/saves/snes/Game.state%d\n", f) < 0 ||

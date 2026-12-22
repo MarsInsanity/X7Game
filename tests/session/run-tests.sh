@@ -110,9 +110,11 @@ take "$INC/fe_security.h" "$FE/security.c" sec_state_pattern_ok \
 take "$INC/fe_ingame.h" "$FE/ingame.c" next_line info_path_ok open_in \
 	x7_info_get parse_last read_info slot_path write_lines send_commands \
 	emu_has_reset resume_with slot_command
-lines "$INC/fe_launch_types.h" "$FE/launch.c" '/^struct play {/,/^};/' \
+# the frontend's side of a launch is in several files: looked for in any
+cat "$FE"/launch*.h "$FE"/launch*.c > "$WORK/launch-all.c"
+lines "$INC/fe_launch_types.h" "$WORK/launch-all.c" '/^struct play {/,/^};/' \
 	'/^#define RESUME_WAIT_MS/,/\*\//'
-take "$INC/fe_launch.h" "$FE/launch.c" emu_send limit_state_path \
+take "$INC/fe_launch.h" "$WORK/launch-all.c" emu_send limit_state_path \
 	limit_reached emu_info_ready resume_tick
 
 lines "$INC/hw_send.h" "$HW/hwmon.h" '/^#define OVERLAY_LINE_MAX/' \
