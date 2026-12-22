@@ -44,11 +44,20 @@ launch.c -> batpage.h
 launch.c -> egg.h
 launch.c -> ginfo.h
 launch.c -> ingame.h
-launch.c -> pinpick.h
 launch.c -> scenes.h
 launch.c -> storage.h
 launch.c -> switcher.h
 launch.c -> views.h
+launch_apps.c -> app.h
+launch_apps.c -> batpage.h
+launch_apps.c -> egg.h
+launch_apps.c -> ingame.h
+launch_apps.c -> storage.h
+launch_fnhold.c -> app.h
+launch_fnhold.c -> ingame.h
+launch_play.c -> app.h
+launch_play.c -> ingame.h
+launch_play.c -> pinpick.h
 movelog.c -> app.h
 movelog.c -> views.h
 sfx.c -> app.h
@@ -63,6 +72,10 @@ usbxfer.c -> views.h
 # services -> shell
 launch.c -> frame.h
 launch.c -> main.h
+launch_apps.c -> frame.h
+launch_apps.c -> main.h
+launch_play.c -> frame.h
+launch_play.c -> main.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h

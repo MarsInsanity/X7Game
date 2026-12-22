@@ -100,6 +100,7 @@ program's (without `x7-`), and only one has a `main()`.
 
 | Program | Its files |
 |---|---|
+| launch.c | launch.c, launch_int.h, launch_play.c, launch_fnhold.c, launch_apps.c |
 
 <!-- parts:end -->
 

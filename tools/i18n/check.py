@@ -330,11 +330,11 @@ def check_lang(lang, keys, fonts):
 
 
 # What goes into the in-game menu's toast: say() of ingame.c, its msg for
-# one, and the notice launch.c hands it
+# one, and the notice launch_fnhold.c hands it
 SRC = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend', 'src')
 TOAST_CALLS = {
     'ingame.c': r'\bsay\(&?m,|snprintf\(msg, sizeof\(msg\),|->notice\s*=',
-    'launch.c': r'->notice\s*=',
+    'launch_fnhold.c': r'->notice\s*=',
 }
 TOAST_T = re.compile(r'\bT\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)')
 
