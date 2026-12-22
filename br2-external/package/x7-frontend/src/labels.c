@@ -13,6 +13,7 @@
 #include "games.h"
 #include "labelfit.h"
 #include "labels.h"
+#include "movelog.h"
 #include "perf.h"
 #include "ports.h"
 #include "scene.h"
@@ -407,7 +408,7 @@ const uint16_t *games_label(int i, int g, int *w, int *h)
 /* one .x7l: 0 read (px is malloc'd, w x h), 1 missing or bad, 2 no
  * memory. The header is "X7L1", the width and the height (u16 LE, 1..256),
  * then the pixels; the file must hold exactly header + pixels */
-static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
+static int x7l_file(const char *full, uint16_t **pxp, int *wp, int *hp)
 {
 	uint8_t head[8];
 	uint16_t *px;
@@ -447,6 +448,15 @@ static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
 	*wp = w;
 	*hp = h;
 	return 0;
+}
+
+static int x7l_read(const char *full, uint16_t **pxp, int *wp, int *hp)
+{
+	long long t = mv_us();
+	int r = x7l_file(full, pxp, wp, hp);
+
+	mv_read(t);
+	return r;
 }
 
 static int preview_poll(void);

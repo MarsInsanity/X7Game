@@ -192,6 +192,7 @@ Could not reset the RetroArch settings (error %d)	无法重置 RetroArch 设置�
 Could not save the name	无法保存名称
 Could not save the name.	无法保存名称。
 Could not save the name: the card refused the write.	无法保存名称：存储卡拒绝写入。
+Could not save the position: the game goes on	无法保存位置：游戏继续进行
 Could not save the setting	无法保存设置
 Could not save the setting.	无法保存设置。
 Could not set the clock	无法设置时钟

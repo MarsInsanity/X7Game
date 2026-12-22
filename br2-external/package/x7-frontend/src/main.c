@@ -61,9 +61,9 @@ volatile sig_atomic_t quit_sig;
 static int sec_boot_warn;	/* sec_init() could not read the file whole */
 static int sec_ready;		/* sec_init() has run */
 static int child_back;		/* the page child mode's panel came from */
-/* the folder a folder move (ST_FOLDER_IN/OUT) opens, or 0: opens the
- * pick, 1: goes up; and whether the list was switched yet (at the
- * move's half way) */
+/* what a folder move (ST_FOLDER_IN/OUT) does: 1 opens the picked folder,
+ * 2 goes up (0: no move); the pick; and whether the list was switched yet
+ * (at the move's half way) */
 static int fold_what, fold_sel, fold_switched;
 
 static void on_term(int sig)
@@ -295,7 +295,7 @@ void list_folder_changed(int sel)
 
 /* the folder move's half way: the list becomes the folder's (or its
  * parent's), and the page draws it from there */
-static void fold_apply(void)
+void fold_apply(void)
 {
 	if (fold_switched)
 		return;
@@ -445,11 +445,8 @@ static void tick_state(void)
 		state = ST_HOME;
 		trans_t = 0;
 	} else if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT) {
-		double mid = state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN;
 		double end = state == ST_FOLDER_IN ? TO_GAME_END : TO_HOME_END;
 
-		if (trans_t >= mid)
-			fold_apply();
 		if (trans_t >= end) {
 			state = ST_GAME;
 			trans_t = 0;

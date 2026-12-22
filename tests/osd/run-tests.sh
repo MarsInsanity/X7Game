@@ -70,6 +70,41 @@ series() {	# series <package> <dest>
 	done
 	echo "ok: $1's patches apply cleanly ($(ls "$PKG/$1"/0*.patch | wc -l))"
 }
+# GNU patch repairs a wrong hunk count when applying, so an apply alone (or a
+# grep of the extracted functions) cannot catch one. Check the headers here.
+echo "== patch hunk counts =="
+if bad=$(awk '
+function chk() {
+	if (have && (ctx + del != obody || ctx + add != nbody))
+		printf "%s: hunk says old=%d new=%d, body has old=%d new=%d\n", \
+			FILENAME, obody, nbody, ctx + del, ctx + add
+	have = 0
+}
+FNR == 1 { chk(); next }
+/^@@ -/ {
+	chk()
+	s = $0
+	sub(/^@@ -/, "", s)
+	split(s, b, " ")
+	split(b[1], o, ","); obody = (2 in o) ? o[2] : 1
+	split(b[2], nw, ","); nbody = (2 in nw) ? nw[2] : 1
+	add = 0; del = 0; ctx = 0; have = 1
+	next
+}
+!have { next }
+/^\\/ { next }
+/^(diff --git|Index:|--- |\+\+\+ |-- )/ { chk(); next }
+/^\+/ { add++; next }
+/^-/ { del++; next }
+/^ / { ctx++; next }
+END { chk() }
+' "$PKG"/retroarch/0*.patch "$PKG"/pcsx4all/0*.patch 2>&1); then
+	[ -z "$bad" ] || { echo "FAIL: bad hunk headers:"; echo "$bad"; rc=1; }
+else
+	echo "FAIL: hunk-count check"; echo "$bad"; rc=1
+fi
+[ -z "$bad" ] && echo "ok: every patch hunk header matches its body"
+
 echo "== the patch series on the pinned sources =="
 mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
 tar xzf "$RA_TGZ" -C "$WORK/ra" --strip-components=1 || rc=1
@@ -260,6 +295,85 @@ if grep -q '^static bool content_write_ram_file' "$WORK/sram/sram_writer.h" &&
 else
 	echo "FAIL: content_write_ram_file not extracted"
 	rc=1
+fi
+
+# 0011: a failed autosave is tried again and shown; 0010: SIGTERM and
+# SIGINT quit through the normal path, however often they come
+echo "== a failed SRAM autosave is tried again and shown =="
+{
+	sed -n '/^struct autosave$/,/^};/p' "$RA_SAVE"
+	grep -E '^#define SRAM_WARN_USEC' "$RA_SAVE"
+	fn "$RA_SAVE" autosave_warn
+	fn "$RA_SAVE" autosave_thread
+} > "$WORK/sram/autosave.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK/sram" \
+	-o "$WORK/sram/test_autosave" "$HERE/test_autosave.c"; then
+	"$WORK/sram/test_autosave" || rc=1
+else
+	echo "FAIL: test_autosave does not build"
+	rc=1
+fi
+
+echo "== SIGTERM and SIGINT quit cleanly, however often =="
+mkdir -p "$WORK/quit"
+{
+	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_sighandler
+	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_quit_alarm
+	fn "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_alive
+} > "$WORK/quit/quit.h"
+if gcc -std=gnu11 -Wall -Wextra -O1 -I"$WORK/quit" \
+	-o "$WORK/quit/test_quit" "$HERE/test_quit.c"; then
+	"$WORK/quit/test_quit" || { echo "FAIL: test_quit (exit $?)"; rc=1; }
+else
+	echo "FAIL: test_quit does not build"
+	rc=1
+fi
+# without this call none of it runs: x7fb had none, and SIGTERM killed
+if order_ok "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_init \
+	'frontend_driver_install_signal_handler();' \
+	'return vid;'; then
+	echo "ok: x7fb_gfx_init installs the signal handlers"
+else
+	echo "FAIL: x7fb_gfx_init does not install the signal handlers: SIGTERM kills without saving"
+	rc=1
+fi
+if order_ok "$WORK/ra/frontend/drivers/platform_unix.c" \
+	frontend_unix_install_signal_handlers \
+	'sa.sa_handler   = frontend_unix_quit_alarm;' 'sigaction(SIGALRM'; then
+	echo "ok: the backstop's handler is installed with the others"
+else
+	echo "FAIL: SIGALRM has no handler: a standby during the shutdown kills it on wake"
+	rc=1
+fi
+
+# 0012: retroarch.cfg, the core options and the overrides are all written by
+# config_file_write(): beside the file, checked, renamed over it
+echo "== the config files are written atomically =="
+mkdir -p "$WORK/config"
+cp "$WORK/ra/x7_atomic.h" "$WORK/config/"
+fn "$WORK/ra/libretro-common/file/config_file.c" config_file_write \
+	> "$WORK/config/config_write.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -I"$WORK/config" \
+	-o "$WORK/config/test_config" "$HERE/test_config.c"; then
+	"$WORK/config/test_config" "$WORK/config" || rc=1
+else
+	echo "FAIL: test_config does not build"
+	rc=1
+fi
+if order_ok "$WORK/ra/retroarch.c" retroarch_main_quit \
+	'command_event(CMD_EVENT_SAVE_FILES, NULL);' \
+	'CMD_EVENT_MENU_SAVE_CURRENT_CONFIG'; then
+	echo "ok: at exit the SRAM is written before the settings"
+else
+	echo "FAIL: at exit the settings are written before the SRAM"
+	rc=1
+fi
+if [ -n "${X7_TEST_RETROARCH:-}" ]; then
+	bash "$HERE/ra-host.sh" "$X7_TEST_RETROARCH" \
+		"$WORK/ra/libretro-common/include" "$WORK/ra-host" || rc=1
+else
+	echo "SKIP: SIGTERM and autosave on a real RetroArch (no X7_TEST_RETROARCH:" \
+		"a host build of the patched tree)"
 fi
 
 echo "== the state save's commit runs (old state survives every failure) =="
@@ -512,8 +626,10 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^#define STATE_BUSY_GRACE_FRAMES/,/^#define STATE_QUEUE_MAX/p' "$PC_CMD"
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
+	sed -n '/^static int game_started;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
-		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
+		 x7_cmd_drain_states x7_cmd_game_started x7_cmd_drain_saves \
+		 x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
 	done
 } > "$WORK/pc_state.h"
@@ -531,6 +647,7 @@ done
 # RESET is deferred: the command runs inside the recompiler and must only
 # set a flag; psxReset() would clear recRAM under the executing block.
 PCPORT=$WORK/pc/src/port/r36sx/port.c
+PCSPU=$WORK/pc/src/spu/spu_pcsxrearmed/spu.c
 RESET_FN=$(awk '/^static void cmd_reset\(/,/^}/' "$PCPORT")
 for f in 'x7_reset_pending = 1' 'io_cycle_counter = 0'; do
 	echo "$RESET_FN" | grep -qF "$f" ||
@@ -597,9 +714,33 @@ echo "$PERFORM" | grep -qF 'x7_reset_pending = 0' ||
 ! grep -A3 'psxCpu->Execute();' "$PCPORT" | grep -qF 'x7_reset_pending = 0' ||
 	{ echo "FAIL: main clears the flag before the reset is done"; rc=1; }
 PCREC=$WORK/pc/src/recompiler/mips/recompiler.c
-# 5 dispatch loops plus 2 direct-return fastpath branch tests
-[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 7 ] ||
-	{ echo "FAIL: not all 7 dispatch-loop checks exit on a deferred reset"; rc=1; }
+# 2 dispatch loops x 2 direct-return forms (indirect/direct, LUT/mmap) hold
+# the branch-test exit on a deferred Reset. The 7th was in recExecuteBlock():
+# a real BIOS's psxExecuteBios() spins in softCall() on ExecuteBlock() until
+# the PC reaches its target, and a check there returned without progress
+# forever - Reset froze right after psxReset(). Count them BY FUNCTION, so
+# moving the check into a block loop while keeping the total at 6 fails.
+rec_checks() {	# rec_checks <function>: the flag exits inside that function
+	awk -v f="$2" '
+		/^__attribute__\(\(noinline\)\) (static )?void rec/ {
+			fn=$0
+			gsub(/^.*\(\(noinline\)\) (static )?void /, "", fn)
+			sub(/\(.*/, "", fn)
+		}
+		fn == f && /bnez  \$t9, exit%=/ { n++ }
+		END { print n+0 }' "$1"
+}
+# the indirect forms have one fastpath exit, the direct ones two
+for f in recExecute_indirect_return_lut:1 recExecute_indirect_return_mmap:1 \
+	 recExecute_direct_return_lut:2 recExecute_direct_return_mmap:2; do
+	fun=${f%:*}; want=${f##*:}
+	[ "$(rec_checks "$PCREC" "$fun")" -eq "$want" ] ||
+		{ echo "FAIL: $fun has $(rec_checks "$PCREC" "$fun") deferred-Reset exits, expected $want"; rc=1; }
+done
+[ "$(rec_checks "$PCREC" recExecuteBlock)" -eq 0 ] ||
+	{ echo "FAIL: recExecuteBlock checks the deferred Reset (softCall hangs)"; rc=1; }
+[ "$(grep -Fc 'bnez  $t9, exit%=' "$PCREC")" -eq 6 ] ||
+	{ echo "FAIL: expected 6 top-level dispatch-loop checks; got $(grep -Fc 'bnez  $t9, exit%=' "$PCREC")"; rc=1; }
 grep -q 'extern unsigned int x7_reset_pending;' "$WORK/pc/src/r3000a.h" ||
 	{ echo "FAIL: the deferred reset flag is not shared with port.c"; rc=1; }
 # only the top-level interpreter loop checks the flag: intExecuteBlock must
@@ -610,6 +751,21 @@ awk '/^static void intExecute\(/,/^}/' "$PCINT" | grep -qF 'x7_reset_pending' ||
 ! awk '/^static void intExecuteBlock\(/,/^}/' "$PCINT" |
 	grep -qF 'x7_reset_pending' ||
 	{ echo "FAIL: intExecuteBlock can return without progress"; rc=1; }
+
+# A boot resume's LOAD_STATE_SLOT reaches the command FIFO while the real
+# BIOS is still booting. The pad poll inside psxExecuteBios() would run
+# LoadState() there and hang waiting for the shell PC; main() would never
+# write /run/x7-emu.info. State commands must be held until main says the
+# game is up, and released just after the status files go out.
+PCCMD=$WORK/pc/src/port/r36sx/x7_cmd.c
+awk '/^void x7_cmd_queue_state\(/,/^}/' "$PCCMD" | grep -qF 'game_started' ||
+	{ echo "FAIL: state requests can run before the game starts"; rc=1; }
+grep -qF 'void x7_cmd_game_started(void)' "$PCCMD" ||
+	{ echo "FAIL: no way to release state requests held at boot"; rc=1; }
+grep -qF 'void x7_cmd_game_started(void);' "$WORK/pc/src/port/r36sx/x7_cmd.h" ||
+	{ echo "FAIL: the game-started call is not declared"; rc=1; }
+awk '/^int main \(/,/^}/' "$PCPORT" | grep -qF 'x7_cmd_game_started()' ||
+	{ echo "FAIL: main never releases boot-held state requests"; rc=1; }
 
 # PCSX4All must answer SAVE_STATE_SLOT 99 in last= so x7-position at POWER
 # can confirm the save (it has no other result line for this emulator)
@@ -632,6 +788,27 @@ for f in x7_cmd_state_ops x7_cmd_queue_state x7_cmd_poll_states \
 	 x7_cmd_drain_states state_qn; do
 	grep -q "$f" "$WORK/pc_state.h" || { echo "FAIL: $f not found in PCSX4All"; rc=1; }
 done
+
+# the reset follow-ups: cheat toggles survive by name, are freed on every
+# path, the drained save's last= survives the status rewrite, and the SPU
+# clear drops the XA/CDDA rings with the worker off
+CHEATS_RESTORE=$(awk '/^static void cheats_restore\(/,/^}/' "$PCPORT")
+echo "$CHEATS_RESTORE" | grep -qF 'cheat_was_name' &&
+echo "$CHEATS_RESTORE" | grep -qF 'strcmp' &&
+echo "$CHEATS_RESTORE" | grep -qF 'cheat_toggle(j)' ||
+	{ echo "FAIL: cheat toggles are not restored by name"; rc=1; }
+RESET=$(awk '/^static void x7_reset_perform\(/,/^}/' "$PCPORT")
+[ "$(printf '%s\n' "$RESET" | grep -c 'cheats_forget')" -ge 2 ] ||
+	{ echo "FAIL: remembered cheats not freed on the no-disc/LoadCdrom-failure paths"; rc=1; }
+grep -qF 'const char *x7_cmd_last(void)' "$PC_CMD" &&
+echo "$CHEATS_RESTORE" | grep -qF 'x7_cmd_write_last(last)' ||
+	{ echo "FAIL: the drained save's last= line is lost on the status rewrite"; rc=1; }
+SPU_CLEAR=$(awk '/^void CALLBACK SPUclear_running\(/,/^}/' "$PCSPU")
+echo "$SPU_CLEAR" | grep -qF 'spu.XAPlay = spu.XAFeed = spu.XAStart' &&
+echo "$SPU_CLEAR" | grep -qF 'spu.CDDAPlay = spu.CDDAFeed = spu.CDDAStart' ||
+	{ echo "FAIL: SPUclear_running leaves XA/CDDA samples queued"; rc=1; }
+echo "$SPU_CLEAR" | grep -qF 'assert(!spu_config.iUseThread)' ||
+	{ echo "FAIL: SPUclear_running has no guard against the SPU worker"; rc=1; }
 
 # the shipped defaults: integer steps and the GMA's duplicate mode, both
 # free, with a defaults version bump so consoles with an old copy get them
@@ -682,6 +859,61 @@ fi
 for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row; do
 	grep -q "$f" "$WORK/ra_sharp.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
+
+# the filter type is a normal config key (saved by the config and overrides),
+# x7fb-only, missing = sharp-bilinear, and applies live from the menu
+echo "== x7fb filter type setting =="
+grep -qF 'SETTING_UINT("x7fb_filter_type"' "$WORK/ra/configuration.c" &&
+grep -qF 'DEFAULT_X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR' "$WORK/ra/config.def.h" &&
+grep -q 'X7FB_FILTER_SHARP_BILINEAR = 0' "$WORK/ra/menu/menu_defines.h" ||
+	{ echo "FAIL: x7fb_filter_type is not a normal setting defaulting to sharp-bilinear"; rc=1; }
+# no forced config writes the key: a user's saved choice survives the fixed
+# config, the per-system file and the defaults step
+RA_LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+{ test -f "$RA_CFG" && test -f "$RA_FIXED" && test -f "$RA_LAUNCH" &&
+  ! grep -Eq '^[[:space:]]*x7fb_filter_type[[:space:]]*=' \
+	"$RA_CFG" "$RA_FIXED" "$RA_LAUNCH"; } ||
+	{ echo "FAIL: a forced config is missing, or sets x7fb_filter_type over the user's saved choice"; rc=1; }
+awk '/^static size_t setting_get_string_representation_uint_x7fb_filter_type\(/,/^}/' \
+	"$WORK/ra/menu/menu_setting.c" |
+	grep -qF 'MENU_ENUM_LABEL_VALUE_X7FB_FILTER_BILINEAR' &&
+awk '/^static void x7fb_apply_state_changes\(/,/^}/' "$WORK/ra/gfx/drivers/x7fb_gfx.c" |
+	grep -qF 'settings->uints.x7fb_filter_type' ||
+	{ echo "FAIL: the filter type does not reach the driver live from the menu"; rc=1; }
+# every per-setting place of the menu row. The Video > Scaling page lists its
+# rows by hand (a registered setting nobody lists is never seen), under
+# Bilinear Filtering; choosing, left/right, the shown value and the title are
+# RetroArch's generic uint code, driven by the registration's fields
+awk '/case DISPLAYLIST_VIDEO_SCALING_SETTINGS_LIST:/,/case DISPLAYLIST_CRT_SWITCHRES_SETTINGS_LIST:/' \
+	"$WORK/ra/menu/menu_displaylist.c" | tr -d ' \n' |
+	grep -qF 'MENU_ENUM_LABEL_VIDEO_SMOOTH,PARSE_ONLY_BOOL,false)==0)count++;#ifdefHAVE_X7FBif(MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,MENU_ENUM_LABEL_X7FB_FILTER_TYPE,PARSE_ONLY_UINT,false)==0)count++;#endif' ||
+	{ echo "FAIL: Video > Scaling does not list the Filter Type row"; rc=1; }
+reg=$(sed -n '/&settings->uints.x7fb_filter_type,/,/CMD_EVENT_VIDEO_APPLY_STATE_CHANGES/p' \
+	"$WORK/ra/menu/menu_setting.c" | tr -d ' \n')
+for want in MENU_ENUM_LABEL_X7FB_FILTER_TYPE, MENU_ENUM_LABEL_VALUE_X7FB_FILTER_TYPE, \
+	'action_ok=&setting_action_ok_uint;' \
+	'&setting_get_string_representation_uint_x7fb_filter_type;' \
+	'0,X7FB_FILTER_LAST-1,1,true,true);' CMD_EVENT_VIDEO_APPLY_STATE_CHANGES; do
+	case $reg in
+	*"$want"*) ;;
+	*) echo "FAIL: the Filter Type registration lacks $want"; rc=1 ;;
+	esac
+done
+grep -A2 'case MENU_ENUM_LABEL_X7FB_FILTER_TYPE:' "$WORK/ra/menu/cbs/menu_cbs_sublabel.c" |
+	grep -qF 'BIND_ACTION_SUBLABEL(cbs, action_bind_sublabel_x7fb_filter_type);' ||
+	{ echo "FAIL: the Filter Type sublabel is not bound"; rc=1; }
+for s in X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR X7FB_FILTER_BILINEAR; do
+	grep -qF "MENU_LABEL($s)," "$WORK/ra/msg_hash.h" &&
+	grep -A1 "MENU_ENUM_LABEL_VALUE_$s," "$WORK/ra/intl/msg_hash_us.h" | grep -q '"' ||
+		{ echo "FAIL: no menu string for $s"; rc=1; }
+done
+grep -A1 'MENU_ENUM_LABEL_X7FB_FILTER_TYPE,' "$WORK/ra/intl/msg_hash_lbl.h" |
+	grep -qF '"x7fb_filter_type"' ||
+	{ echo "FAIL: the Filter Type setting has no label name"; rc=1; }
+grep -q 'MENU_ENUM_SUBLABEL_X7FB_FILTER_TYPE' "$WORK/ra/intl/msg_hash_us.h" &&
+grep -q 'No effect with Integer Scale on or Bilinear Filtering off' \
+	"$WORK/ra/intl/msg_hash_us.h" ||
+	{ echo "FAIL: the sublabel does not say when the setting has no effect"; rc=1; }
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK" \
 	-o "$WORK/test_sharp" "$HERE/test_sharp.c"; then
 	"$WORK/test_sharp" || rc=1
@@ -765,6 +997,62 @@ if grep -q '^static void write_status_files' "$WORK/pc_x7cmd.h" &&
 else
 	echo "FAIL: write_status_files/state_name/x7_atomic.c not there"
 	rc=1
+fi
+
+# 0044/0045: state requests around the game's start and the deferred Reset,
+# run as they are against a stubbed console
+echo "== state commands at the start and around a Reset =="
+{
+	echo "/* taken from the patched PCSX4All */"
+	sed -n '/^static const struct x7_cmd_state_ops state_ops = {/,/^};/p' \
+		"$PCPORT" > "$WORK/state_ops.h"
+	fn "$PCPORT" run_state
+	fn "$PCPORT" state_busy
+	cat "$WORK/state_ops.h"
+	fn "$PCPORT" cmd_state_save
+	fn "$PCPORT" cmd_state_load
+	grep -E '^static uint_fast8_t x7_reset_busy;' "$PCPORT"
+	fn "$PCPORT" cmd_reset
+	fn "$PCPORT" x7_reset_perform
+} > "$WORK/pc_reset.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 \
+	-I"$WORK" -I"$WORK/pc/src/port/r36sx" \
+	-o "$WORK/x7cmd/test_reset" "$HERE/test_reset.c" \
+	"$WORK/pc/src/port/r36sx/x7_cmd.c" \
+	"$WORK/pc/src/port/r36sx/x7_atomic.c"; then
+	"$WORK/x7cmd/test_reset" || rc=1
+else
+	echo "FAIL: test_reset does not build"
+	rc=1
+fi
+
+# 0037/0045: the dispatch loops' own asm, under qemu-mipsel user mode
+echo "== the recompiler's Reset exit keeps the PC (MIPS, qemu) =="
+if ! have_mips || ! command -v qemu-mipsel-static >/dev/null 2>&1; then
+	echo "SKIP: the dispatch loops: no mipsel compiler and qemu-mipsel"
+else
+	{
+		echo "/* taken from the patched PCSX4All */"
+		for f in recExecute_indirect_return_lut \
+			 recExecute_indirect_return_mmap \
+			 recExecute_direct_return_lut \
+			 recExecute_direct_return_mmap; do
+			awk -v n="$f" '
+				$0 ~ "^__attribute__.*void " n "\\(" { on = 1 }
+				on { print }
+				on && /^}/ { exit }' "$PCREC"
+		done
+	} > "$WORK/rec_loops.h"
+	# Makefile.r36sx's code model: no PIC, as the asm's jal and %hi need
+	if mipsel-linux-gnu-gcc -static -no-pie -fno-pie -mips32r2 -mplt \
+		-mno-shared -O2 -Wall -Wno-unused-function -I"$WORK" \
+		-o "$WORK/x7cmd/test_dispatch" "$HERE/test_dispatch.c"; then
+		timeout 30 qemu-mipsel-static "$WORK/x7cmd/test_dispatch" ||
+			{ echo "FAIL: test_dispatch"; rc=1; }
+	else
+		echo "FAIL: test_dispatch does not build"
+		rc=1
+	fi
 fi
 
 # 0002: the emergency memory-card flush (a signal handler, so it can land

@@ -33,6 +33,8 @@
 #include "toast.h"
 /* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
 extern void usbx_manual(void) __attribute__((weak));
+/* Weak: those builds link input.c without thumb.c too */
+extern unsigned thumb_job(void) __attribute__((weak));
 extern int sec_init(void) __attribute__((weak));
 #endif
 
@@ -1155,6 +1157,20 @@ static int script_poll(int quiet)
 		}
 		if (t[0] == 's') {
 			script_snapshot(t + 1);
+			continue;
+		}
+		if (t[0] == 'J') {
+			/* bounded real wait for a decoder released by Wstate=go:
+			 * thumb_job() is 0 once none is running. Fail the run
+			 * loudly at the cap rather than racing the snapshot */
+			int cap = 2000;		/* 2 ms each, 4 s of real time */
+
+			while (thumb_job && thumb_job() && cap-- > 0)
+				usleep(2000);
+			if (thumb_job && thumb_job()) {
+				fprintf(stderr, "FAIL: thumb wait timed out\n");
+				exit(1);
+			}
 			continue;
 		}
 		if (t[0] == 'W') {

@@ -505,6 +505,8 @@ static const struct x7_cmd_state_ops drain_ops_test = {
 
 static void test_drain(void)
 {
+	/* the game is up: nothing is held for the BIOS (test_reset.c) */
+	x7_cmd_game_started();
 	/* queued behind a busy card, run in order once the card is idle */
 	drain_busy = 1;
 	x7_cmd_reset_states();

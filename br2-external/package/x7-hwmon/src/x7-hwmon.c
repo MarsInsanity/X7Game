@@ -7,8 +7,9 @@
  * line for every hardware event to /run/x7-events.log (watch it over the USB
  * shell with "tail -f /run/x7-events.log"; /run is in RAM, so the log is cut
  * to its newest 64 KiB whenever it passes 256 KiB):
- *   - every button press and release (D-pad, A, B, X, Y, L1, L2, R1, R2,
- *     SELECT, START, FN, VOL+, VOL-, POWER);
+ *   - FN, VOL+, VOL- and POWER presses. The D-pad, A, B, X, Y, L1, L2, R1,
+ *     R2, SELECT, START and unknown keys are never logged: the PIN wheel
+ *     moves one digit per press, so a bug report would give the PIN away;
  *   - headphone jack plugged / unplugged (the kernel switches the audio
  *     between speaker and headphones; we report it);
  *   - the DC port (charger) plugged / unplugged, and the battery percentage
@@ -107,6 +108,10 @@
  * entry here while the game runs, so it can be saved and come back */
 #define POWER_RESUME		"/run/x7-power-resume"
 #define POSITION_BIN		"/usr/libexec/x7-position"
+/* the console is switching off. The games end before the frontend's own
+ * SIGTERM, so this is how it tells that from a game that just ended, and
+ * that a load sent now would be lost */
+#define POWER_OFF_MARK		"/run/x7-power-off"
 /* The whole position step is bounded well under the 7 s after which the
  * hardware cuts the power by itself: x7-position is told to give up after
  * POSITION_WAIT_MS, and is killed at POSITION_WAIT s whatever it does. The
@@ -1761,6 +1766,7 @@ static void power_off_undo(void);
 static void power_off_with(const char *why, int save)
 {
 	char *argv[] = { "/sbin/poweroff", NULL };
+	int fd;
 
 	if (powering_off)
 		return;
@@ -1774,6 +1780,9 @@ static void power_off_with(const char *why, int save)
 	 * to, so it is saved now, while it still runs - the power-off ends it
 	 * below. This is the only card write of the power-off: its own bound
 	 * keeps a stuck save from holding the console on. */
+	fd = open(POWER_OFF_MARK, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+	if (fd >= 0)
+		close(fd);
 	if (save)
 		position_save_for_power();
 	/* Nothing else to the card here, not even a level or timer changed just
@@ -1798,6 +1807,7 @@ static void power_off_undo(void)
 {
 	powering_off = 0;
 	power_off_at = 0;
+	unlink(POWER_OFF_MARK);
 	idle_since = uptime();
 	/* x7-position stopped the game to draw its bar: it runs again (the
 	 * power-off that would have ended it did not happen) */
@@ -2514,7 +2524,11 @@ static void handle_event(struct input *in, const struct input_event *ev)
 			power_woke = 1;
 			power_let_go = 0;
 		}
-		say(C_BTN, "%s pressed: waking up", name ? name : "a button");
+		/* only the keys below the PIN wheel does not use are named */
+		say(C_BTN, "%s pressed: waking up",
+		    ev->code == KEY_POWER || ev->code == KEY_VOLUMEUP ||
+		    ev->code == KEY_VOLUMEDOWN || ev->code == BTN_MODE ?
+		    name : "a button");
 		standby_wake(uptime(), "button");
 		return;
 	}
@@ -2568,10 +2582,11 @@ static void handle_event(struct input *in, const struct input_event *ev)
 		}
 		return;
 	}
-	if (name)
+	/* FN only: which game or navigation button was pressed is never
+	 * logged, nor that one was (the presses between two moves of the PIN
+	 * wheel would still count out the digit) */
+	if (ev->code == BTN_MODE)
 		say(C_BTN, "%s %s", name, ev->value ? "pressed" : "released");
-	else
-		say(C_BTN, "key %u %s (%s)", ev->code, ev->value ? "pressed" : "released", in->name);
 }
 
 /* --------------------------------------------------- battery and DC port */
@@ -4564,6 +4579,8 @@ int main(int argc, char **argv)
 	/* only the monitor needs to save on the way out; --status is a quick
 	 * one-shot and must not be held up by a handler */
 	stop_setup();
+	/* a monitor that died while switching off left it */
+	unlink(POWER_OFF_MARK);
 	/* nothing below is urgent: let the kernel run our timeouts up to 50 ms
 	 * late, together with its own wakeups (input events still wake us at
 	 * once) */

@@ -1,0 +1,170 @@
+X7 Game: reset review follow-ups
+
+Restore cheat toggles by name rather than by index, since a reset reloads
+the cheat file in its own order. Free the remembered toggles on the no-disc
+and LoadCdrom-failure paths too (only cheats_restore() freed them). Keep the
+drained save's last= line across the status rewrite cheats_restore() does.
+SPUclear_running() now also drops queued XA/CDDA samples, and asserts the
+SPU worker is off since it touches those fields without synchronising.
+
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -887,40 +887,67 @@
+  * a reset reloads the cheat file and the disc-ID hacks, which must not
+  * undo a choice made in this session */
+ static int *cheat_was;
++static char (*cheat_was_name)[37];	/* names go with the toggles: order can change */
+ static int cheat_was_n;
+ static int analog_at_start;
+ 
++static void cheats_forget(void)
++{
++	free(cheat_was);
++	cheat_was = NULL;
++	free(cheat_was_name);
++	cheat_was_name = NULL;
++}
++
+ static void cheats_remember(void)
+ {
+ 	const cheat_t *ch = cheat_get();
+ 	int i;
+ 
+-	free(cheat_was);
+-	cheat_was = NULL;
++	cheats_forget();
+ 	cheat_was_n = ch ? ch->num_entries : 0;
+-	if (cheat_was_n)
++	if (cheat_was_n) {
+ 		cheat_was = malloc((size_t)cheat_was_n * sizeof(int));
++		cheat_was_name = malloc((size_t)cheat_was_n * sizeof(*cheat_was_name));
++	}
+ 	for (i = 0; i < cheat_was_n; i++) {
+-		if (!cheat_was)
++		if (!cheat_was || !cheat_was_name)
+ 			break;
+ 		cheat_was[i] = ch->entries[i].user_enabled;
++		/* name[0] is the on/M marker cheat_toggle() rewrites: remember
++		 * the description only, which survives a cheat-file reload.
++		 * name+2 is at most 34 chars, the copy holds 36 + NUL (37). */
++		snprintf(cheat_was_name[i], sizeof(cheat_was_name[i]), "%s",
++			 ch->entries[i].name + 2);
+ 	}
+ }
+ 
+ static void cheats_restore(void)
+ {
+ 	const cheat_t *ch = cheat_get();
+-	int i;
+-
+-	if (ch)
+-		for (i = 0; i < cheat_was_n && i < ch->num_entries; i++)
+-			if (cheat_was[i] != ch->entries[i].user_enabled &&
+-			    x7_cmd_cheat_switchable(ch->entries[i].user_enabled))
+-				cheat_toggle(i);
+-	free(cheat_was);
+-	cheat_was = NULL;
+-	/* the FN menu reads this file: it must show the same toggles again */
++	char last[32];
++	int i, j;
++
++	snprintf(last, sizeof(last), "%s", x7_cmd_last());
++	if (ch && cheat_was && cheat_was_name)
++		for (i = 0; i < cheat_was_n; i++) {
++			/* the reloaded file may reorder entries: match by name,
++			 * not by the index remembered at reset */
++			for (j = 0; j < ch->num_entries; j++)
++				if (!strcmp(cheat_was_name[i],
++					    ch->entries[j].name + 2))
++					break;
++			if (j < ch->num_entries &&
++			    cheat_was[i] != ch->entries[j].user_enabled &&
++			    x7_cmd_cheat_switchable(ch->entries[j].user_enabled))
++				cheat_toggle(j);
++		}
++	cheats_forget();
++	/* write_status_files() clears last=: put the drained save's result
++	 * back after it, so POWER still sees "save N ok". */
+ 	write_status_files();
++	if (last[0])
++		x7_cmd_write_last(last);
+ }
+ 
+ /* The safe point: Execute() has unwound its loop, so no interpreter or
+@@ -955,13 +982,15 @@
+ 	psxReset();
+ 	x7_reset_pending = 0;	/* cleared only once the reset is done */
+ 	if (iso && iso[0] != '\0') {
+-		if (LoadCdrom() == -1)
++		if (LoadCdrom() == -1) {
+ 			printf("Reset: could not reload the disc image.\n");
+-		else {
++			cheats_forget();
++		} else {
+ 			cheat_load();
+ 			cheats_restore();
+ 		}
+-	}
++	} else
++		cheats_forget();		/* no disc: nothing to restore */
+ 	CheckforCDROMid_applyhacks();
+ 	/* a disc hack may set the analog mode, but not over the player's choice */
+ 	if (analog != analog_at_start)
+--- a/src/port/r36sx/x7_cmd.c
++++ b/src/port/r36sx/x7_cmd.c
+@@ -519,6 +519,13 @@
+ 			info_last, info_path);
+ }
+ 
++/* The current last= result, so a caller rewriting the emu/state/cheats
++ * fields can put it back (write_info() clears it, as the tests expect). */
++const char *x7_cmd_last(void)
++{
++	return info_last;
++}
++
+ /* One description, with the separators of the line format turned into
+  * spaces. */
+ static void write_desc(FILE *f, const char *desc)
+--- a/src/port/r36sx/x7_cmd.h
++++ b/src/port/r36sx/x7_cmd.h
+@@ -116,6 +116,8 @@
+ 		      const char *state_pattern, const char *cheats);
+ /* Overwrite the last= line with this save/load result. */
+ void x7_cmd_write_last(const char *result);
++/* The current last= result, to keep across a status-file rewrite. */
++const char *x7_cmd_last(void);
+ 
+ /* Fills entry index; returns 0 with *on (0/1) and *desc set, 1 to leave
+  * that index out of the list (gaps are fine), or -1 at the end. Tabs and
+--- a/src/spu/spu_pcsxrearmed/spu.c
++++ b/src/spu/spu_pcsxrearmed/spu.c
+@@ -26,6 +26,7 @@
+ 
+ #define _IN_SPU
+ 
++#include <assert.h>
+ #include "externals.h"
+ #include "registers.h"
+ #include "out.h"
+@@ -1311,13 +1312,19 @@
+ 
+ /* X7 Game: stop the voices of the game being reset. ClearWorkingState()
+  * only rewinds the mixing buffer; the channel-on flags keep old voices
+- * feeding it until the new game writes its SPU registers. */
++ * feeding it until the new game writes its SPU registers. XA and CDDA
++ * samples queued by the old game must go too. This runs on the main thread
++ * at the reset safe point: the SPU worker must be off (the R36SX port sets
++ * iUseThread=0) or it would race these fields - sync it before enabling it. */
+ void CALLBACK SPUclear_running(void)
+ {
++ assert(!spu_config.iUseThread);
+  ClearWorkingState();
+  spu.dwNewChannel = 0;
+  spu.dwChannelOn = 0;
+  spu.dwChannelDead = 0;
++ spu.XAPlay = spu.XAFeed = spu.XAStart;
++ spu.CDDAPlay = spu.CDDAFeed = spu.CDDAStart;
+ }
+ 
+ // SETUPSTREAMS: init most of the spu buffers
