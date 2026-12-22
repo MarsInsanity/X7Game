@@ -309,6 +309,40 @@ else
 	rc=1
 fi
 
+# the real program, in its own files. The harness runs them joined into one,
+# where "static int x;" in two files is ONE variable; on the console it is
+# two. So no file-scope static may have a name another file's has. (-O0:
+# optimized, a small one leaves no name; one inside a function is "name.N")
+echo "== x7-hwmon: its files compiled one by one and linked =="
+mkdir -p "$WORK/real"
+objs=()
+for f in "${HWMON[@]:1}"; do
+	o=$WORK/real/$(basename "$f" .c).o
+	objs+=("$o")
+	gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -O0 -c \
+		-o "$o" "$f" || { echo "FAIL: ${f##*/} does not compile"; rc=1; }
+done
+if gcc -o "$WORK/real/x7-hwmon" "${objs[@]}"; then
+	echo "x7-hwmon links from its ${#objs[@]} files: ok"
+else
+	echo "FAIL: x7-hwmon does not link from its files"
+	rc=1
+fi
+nm -A "${objs[@]}" | sed 's|.*/||; s|:| |' |
+	awk 'NF == 4 && $3 ~ /^[a-z]$/ && $4 !~ /\./ { print $4, $1 }' |
+	sort > "$WORK/real/statics"
+twice=$(cut -d' ' -f1 "$WORK/real/statics" | uniq -d)
+if [ ! -s "$WORK/real/statics" ]; then
+	echo "FAIL: nm shows no static name in x7-hwmon's objects"
+	rc=1
+elif [ -n "$twice" ]; then
+	echo "FAIL: a static name in two of x7-hwmon's files (one variable in the harness, two on the console):"
+	grep -wF "$twice" "$WORK/real/statics"
+	rc=1
+else
+	echo "$(wc -l < "$WORK/real/statics") static names, none in two files: ok"
+fi
+
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
 	for f in "${HWMON[@]:1}" "$PADD" "$POSITION" "$KEYHELD"; do

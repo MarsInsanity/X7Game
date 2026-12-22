@@ -372,7 +372,10 @@ grab goes to a harness stub that can answer EBUSY, also grep-verified).
 from their real sources, `/dev/input` a scratch folder of fake button
 devices and the device ioctls the test's: held, not held, no device, a device
 that appears while it waits, bad use (`keyheld_test.c`).
-Then the MIPS cross compile, the init-script syntax check
+Then `x7-hwmon`'s files are compiled one by one and linked as on the
+console, where no file-scope `static` name may be in two of them (joined for
+the harness they would be one variable). Then the MIPS cross compile, the
+init-script syntax check
 (`sh -n`, `dash -n`, and BusyBox `sh -n` when a BusyBox is around), and
 the `S00x7boot` clock save/restore and stop-wait tests with fake
 `mount`/`umount`/`date` and a fake monitor process.
