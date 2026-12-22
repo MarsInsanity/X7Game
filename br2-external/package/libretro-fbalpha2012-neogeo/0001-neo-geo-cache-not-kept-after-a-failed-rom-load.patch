@@ -223,12 +223,13 @@ diff --git a/src/burn/drv/neogeo/neogeo.h b/src/burn/drv/neogeo/neogeo.h
 diff --git a/src/burner/zipfn.cpp b/src/burner/zipfn.cpp
 --- a/src/burner/zipfn.cpp
 +++ b/src/burner/zipfn.cpp
-@@ -229,6 +229,12 @@ INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry)
+@@ -229,6 +229,13 @@ INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry)
  		// Return how many bytes were copied
  		if (nRet >= 0 && pnWrote != NULL) *pnWrote = nRet;
  
-+		// a read or inflate error: the close below would not report it
-+		if (nRet < 0) {
++		// a read or inflate error, or a stream that ends before the entry
++		// does: the close below would report neither
++		if (nRet < 0 || (nRet < nLen && !unzeof(Zip))) {
 +			unzCloseCurrentFile(Zip);
 +			return 1;
 +		}

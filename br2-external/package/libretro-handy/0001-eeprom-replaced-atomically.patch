@@ -6,16 +6,17 @@ card or a power cut as the game was closed lost the Lynx game's saves.
 diff --git a/lynx/eeprom.cpp b/lynx/eeprom.cpp
 --- a/lynx/eeprom.cpp
 +++ b/lynx/eeprom.cpp
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,9 @@
  
  #include <stdlib.h>
  #include <string.h>
 +#include <stdio.h>
 +#include <unistd.h>
++#include <fcntl.h>
  #include <streams/file_stream.h>
  #include "system.h"
  #include "eeprom.h"
-@@ -63,19 +65,30 @@ void CEEPROM::Load(void)
+@@ -63,19 +66,42 @@ void CEEPROM::Load(void)
  
  void CEEPROM::Save(void)
  {
@@ -49,6 +50,18 @@ diff --git a/lynx/eeprom.cpp b/lynx/eeprom.cpp
 +   {
 +      remove(tmp);
 +      handy_log(RETRO_LOG_WARN, "EEPROM not saved: %s\n", filename);
++      return;
++   }
++
++   // X7 Game: and the rename itself onto the card
++   char *slash = strrchr(tmp, '/');
++   if (slash) {
++      *slash = 0;
++      int dir = open(tmp, O_RDONLY);
++      if (dir >= 0) {
++         fsync(dir);
++         close(dir);
++      }
     }
  }
  
