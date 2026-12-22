@@ -219,7 +219,7 @@ fx_run fx12open "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx12sec" \
 grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12open.rule"
 grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx12open.ran" 2>/dev/null ||
 	echo 0 >"$LOG/fx12open.ran"
-# FX13-27: a grant file or app.conf that cannot be read (the card) is not
+# FX13-28: a grant file or app.conf that cannot be read (the card) is not
 # written, removed or taken back, and a change that is not saved says so.
 # freadfail.so makes the read fail, for the file named by the end of its path.
 # A test about one moment does not count the reads before it: its script takes
@@ -393,6 +393,24 @@ fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXOLD"
 fx_bad_run fx27 "$(fx_perm_page ''),$(fx_arm fx27),A,w600,q" \
 	X7T_FREAD_FAIL=/hello.perms X7T_FAIL_AFTER="$OUT/fx27-arm.ppm"
 fx_perms hello fx27.perms
+
+# FX28: another app's file is kept while child mode's Allow entry cannot be
+# taken back (the card). A Cancel that cannot be written keeps it too, so
+# that the entry still goes once the card takes writes again
+fx_fresh; fx_tree; fx_hello Eve 1.0 "app=$(fx_tag Hello Ann)\nstorage.saves=rw\n"
+cp "$PGROOT/boot/x7game/apps/hello.perms" "$LOG/fx28.want"
+fx_pin "$PGROOT/fx28sec"
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx28sec/security"
+mkdir "$PGROOT/boot/x7game/apps/.hello.perms.tmp"
+fx_bad_run fx28 "$FXOPEN,B,w300,q" X7T_FOPEN_FAIL=/security.tmp \
+	X7FE_SEC_DIR="$PGROOT/fx28sec" X7FE_PERM_FORCE_ID=hello \
+	X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx28.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx28sec/security" >"$LOG/fx28.rule"
+rmdir "$PGROOT/boot/x7game/apps/.hello.perms.tmp"
+fx_run fx28again "w600,q" X7FE_SEC_DIR="$PGROOT/fx28sec"
+fx_perms hello fx28again.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx28sec/security" >"$LOG/fx28again.rule"
 
 echo "== FX: the checks =="
 fx_is() { # <label> <command...>
@@ -609,6 +627,13 @@ fx_is "fx27: a read that keeps failing leaves the page with no rows" sh -c \
 	 sed -n '/^x7fe: toast Could not save the setting\$/,\$p' '$LOG/fx27.err' >'$LOG/fx27.after' &&
 	 grep -q 'perm unread hello' '$LOG/fx27.after' &&
 	 ! grep -q 'perm row hello' '$LOG/fx27.after'"
+fx_is "fx28: a Cancel that cannot be written keeps another app's file and the entry" sh -c \
+	"grep -q 'perm another app hello' '$LOG/fx28.err' &&
+	 grep -q 'perm cancel hello' '$LOG/fx28.err' &&
+	 cmp -s '$LOG/fx28.perms' '$LOG/fx28.want' && [ \"\$(cat '$LOG/fx28.rule')\" = 1 ]"
+fx_is "fx28: ...and both go once the card takes writes again" sh -c \
+	"[ \"\$(cat '$LOG/fx28again.perms')\" = none ] &&
+	 [ \"\$(cat '$LOG/fx28again.rule')\" = 0 ]"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
