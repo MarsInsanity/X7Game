@@ -1641,6 +1641,8 @@ void ingame_menu(struct game *g)
 			 * (an app has no state of its own) */
 			if (!m.app)
 				last_toast(&m, g->pid);
+			if (g->notice)
+				say(&m, g->notice);
 			overlay_menu_open();
 			menu_loop(&m, g);
 			overlay_menu_close();
@@ -1651,12 +1653,13 @@ void ingame_menu(struct game *g)
 	if (m.done == DONE_FORCED && !g->exited)
 		send_commands(&m, NULL);	/* the cheats, if it can */
 	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry &&
-	    !launch_from_switcher()) {
+	    !g->place_pending && !launch_from_switcher()) {
 		/* Exit Game leaves the game as before, but its old position
 		 * would be stale: the switcher must not offer it. A game
 		 * opened from the switcher is different: Exit must keep the
 		 * entry and the state it was opened with (wait_game marks it
-		 * older, so only a switcher pick loads it) */
+		 * older, so only a switcher pick loads it). A place not yet
+		 * loaded is not stale: nothing was played from it */
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: position cleared %s %s\n",
 			g->folder, g->entry);

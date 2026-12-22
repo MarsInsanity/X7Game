@@ -107,6 +107,9 @@
  * entry here while the game runs, so it can be saved and come back */
 #define POWER_RESUME		"/run/x7-power-resume"
 #define POSITION_BIN		"/usr/libexec/x7-position"
+/* POWER or Auto-sleep is switching off. The games end before the frontend's
+ * own SIGTERM, so this is how it tells that from a game that just ended */
+#define POWER_OFF_MARK		"/run/x7-power-off"
 /* The whole position step is bounded well under the 7 s after which the
  * hardware cuts the power by itself: x7-position is told to give up after
  * POSITION_WAIT_MS, and is killed at POSITION_WAIT s whatever it does. The
@@ -1774,8 +1777,15 @@ static void power_off_with(const char *why, int save)
 	 * to, so it is saved now, while it still runs - the power-off ends it
 	 * below. This is the only card write of the power-off: its own bound
 	 * keeps a stuck save from holding the console on. */
-	if (save)
+	if (save) {
+		int fd;
+
 		position_save_for_power();
+		fd = open(POWER_OFF_MARK, O_WRONLY | O_CREAT | O_CLOEXEC,
+			  0644);
+		if (fd >= 0)
+			close(fd);
+	}
 	/* Nothing else to the card here, not even a level or timer changed just
 	 * before: init stops us after starting the power-off, and the
 	 * SIGTERM exit (monitor_stop) writes them then. A slow card must not
@@ -1798,6 +1808,7 @@ static void power_off_undo(void)
 {
 	powering_off = 0;
 	power_off_at = 0;
+	unlink(POWER_OFF_MARK);
 	idle_since = uptime();
 	/* x7-position stopped the game to draw its bar: it runs again (the
 	 * power-off that would have ended it did not happen) */

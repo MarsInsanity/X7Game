@@ -192,6 +192,7 @@ static void clean_files(void)
 	unlink(BATTLOG_SAVED);
 	unlink(EMU_APP);
 	unlink(POWER_RESUME);
+	unlink(POWER_OFF_MARK);
 	unlink(TROOT "/order.log");
 	unlink(TROOT "/position-hang");
 	unlink(TROOT "/position.pid");
@@ -3777,6 +3778,8 @@ static void test_power_position(void)
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
 	CHECK(file_eq(TROOT "/order.log", "off"));
+	/* ...and the frontend can tell that the games end for this */
+	CHECK(!access(POWER_OFF_MARK, F_OK));
 
 	/* with it: the position first, then the power-off */
 	clean_files();

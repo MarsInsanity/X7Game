@@ -679,6 +679,8 @@ static int clear_exact(const char *folder, const char *entry)
 		    drop(mark))
 			rc = -1;
 	}
+	/* a removal a power cut undoes would bring back an old place */
+	sync_parent(mark);
 	return rc;
 }
 
@@ -731,6 +733,28 @@ int positions_boot_take(char *folder, size_t fn, char *entry, size_t en)
 	strcpy(folder, p.folder);
 	strcpy(entry, p.entry);
 	return 0;
+}
+
+int positions_boot_mark(const char *folder, const char *entry)
+{
+	char dir[600], mark[700], key[KEY_LEN + 2], old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return -1;
+	/* the key positions_has() found it under */
+	if (!has_exact(folder, entry)) {
+		if (games_legacy_key(folder, entry, old, sizeof(old)) ||
+		    !has_exact(folder, old))
+			return -1;
+		entry = old;
+	}
+	make_key(cur_profile(), folder, entry, key);
+	key[KEY_LEN] = '\n';
+	key[KEY_LEN + 1] = 0;
+	path_of(dir, sizeof(dir), POS_DIR);
+	/* i18n: no */
+	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
+	return put_small(mark, key, KEY_LEN + 1);
 }
 
 void positions_thumb_path(const struct position *p, char *dst, size_t n)

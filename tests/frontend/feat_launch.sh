@@ -95,11 +95,17 @@ print(key)
 EOF
 }
 fl_cfg() { printf '%s\n' "$@" >>"$PGROOT/share/system/x7-settings.cfg"; }
+# an emulator that is ready: it takes commands (the FIFO, held open) and has
+# described itself - until then a saved place cannot be saved over
+FLREADY="rm -f '$PGROOT/run/x7-emu.cmd'; mkfifo '$PGROOT/run/x7-emu.cmd'; exec 3<>'$PGROOT/run/x7-emu.cmd'; echo emu=retroarch >'$PGROOT/run/x7-emu.info'"
 # the stand-in game: records /run/x7-power-resume as the launch left it,
 # then runs until it is asked to leave (or the test ends)
 fl_game() {
-	FLGAME="cat '$PGROOT/run/x7-power-resume' >'$LOG/$1-pr' 2>/dev/null || echo none >'$LOG/$1-pr'; exec sleep 60"
+	FLGAME="cat '$PGROOT/run/x7-power-resume' >'$LOG/$1-pr' 2>/dev/null || echo none >'$LOG/$1-pr'; $FLREADY; exec sleep 60"
 }
+# where a game starts with a position, the plain start loads it and uses it
+# up: the hold's save then writes the record again (at its old time)
+FLREC='X7FE_POSITION_RECORD=1 X7FE_POSITION_SAVED=1000'
 # from boot: the first system, its first game, the launch
 FLLAUNCH='w300,A,w800,A,w2500'
 fl_run() { # <tag> <tokens> [ENV=VALUE...]
@@ -170,7 +176,7 @@ fl_ck "the log: the game was asked to quit, then the switcher (no positions here
 fl_fresh; fl_game holdf
 FL_MARIO=$(fl_pos main snes mario.smc 1000)
 FL_ZELDA=$(fl_pos main snes zelda.smc 2000)
-fl_run flHoldFocus "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
+fl_run flHoldFocus "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC
 fl_ck "the switcher opens with both positions" \
 	grep -q 'x7fe: switcher open n=2' "$LOG/flHoldFocus.err"
 fl_ck "the log: the switcher opened (the game it was asked to focus)" \
@@ -188,7 +194,7 @@ fl_ck "...and not zelda, the newest" \
 fl_fresh; fl_game arrive
 FL_MARIO=$(fl_pos main snes mario.smc 1000)
 fl_pos main snes zelda.smc 2000 >/dev/null
-fl_run flArrive "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_run flArrive "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC X7FE_SWITCHER_TRACE=1
 fl_ck "arrival: the return stage ends where the Game page would come back (not R_CAR later)" \
 	python3 -I - "$LOG/flArrive.err" <<'EOF'
 import re, sys
@@ -236,11 +242,11 @@ fl_ck "arrival: the switcher's own open sound, and the focus on the game left" \
 fl_fresh; fl_game arrivem
 fl_pos main snes mario.smc 1000 >/dev/null
 fl_cfg reduce_motion=1
-fl_run flArriveMild "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_run flArriveMild "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC X7FE_SWITCHER_TRACE=1
 fl_fresh; fl_game arrivex
 fl_pos main snes mario.smc 1000 >/dev/null
 fl_cfg reduce_motion=2
-fl_run flArriveMax "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_run flArriveMax "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC X7FE_SWITCHER_TRACE=1
 fl_ck "arrival with Reduce motion: Mild shorter, Max none (the switcher is open, still)" \
 	sh -c "m=\$(sed -n '/switcher arrive\$/,/switcher arrive done/p' '$LOG/flArriveMild.err' | grep -c 'switcher lo rows')
 	       o=\$(sed -n '/switcher arrive\$/,/switcher arrive done/p' '$LOG/flArrive.err' | grep -c 'switcher lo rows')
@@ -255,7 +261,7 @@ fl_fresh; fl_game arrivenp
 FL_MARIO=$(fl_pos main snes mario.smc 2000)
 fl_pos main snes zelda.smc 1000 >/dev/null
 truncate -s 20 "$PGSHARE/system/positions/$FL_MARIO.x7th"
-fl_run flArriveNoPic "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_SWITCHER_TRACE=1
+fl_run flArriveNoPic "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" X7FE_POSITION_RECORD=cut X7FE_SWITCHER_TRACE=1
 fl_ck "arrival without the game's picture: the others, no cartridge, the arrival still ends" \
 	sh -c "grep -q 'x7fe: switcher open n=1' '$LOG/flArriveNoPic.err' &&
 	       grep -q 'x7fe: switcher arrive done' '$LOG/flArriveNoPic.err' &&
@@ -276,9 +282,9 @@ EOF
 # ---- an error the game ended with is said on the way back to the switcher
 # (the Game page that shows it after a normal return is not up)
 fl_fresh
-FLGAME="trap 'exit 3' TERM; sleep 100 & wait"
+FLGAME="$FLREADY; trap 'exit 3' TERM; sleep 100 & wait"
 fl_pos main snes mario.smc 1000 >/dev/null
-fl_run flHoldMsg "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q"
+fl_run flHoldMsg "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC
 fl_ck "the switcher opened" grep -q 'x7fe: switcher open n=1' "$LOG/flHoldMsg.err"
 fl_ck "the game's error is a toast on the way back" \
 	grep -qx 'x7fe: toast The emulator stopped with error 3. Log: /share/system/logs/last-game.log' "$LOG/flHoldMsg.err"

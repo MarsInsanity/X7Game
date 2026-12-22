@@ -83,6 +83,9 @@ int positions_clear(const char *folder, const char *entry);
  * must not trap the console); 0 when there was one. A marker whose
  * position is the other profile's is removed all the same, unused (-1) */
 int positions_boot_take(char *folder, size_t fn, char *entry, size_t en);
+/* write the boot marker for the game's position again (a power-off before
+ * its place was loaded): 0 written */
+int positions_boot_mark(const char *folder, const char *entry);
 /* the thumbnail's path for a position (the .x7th file), "" if none */
 void positions_thumb_path(const struct position *p, char *dst, size_t n);
 

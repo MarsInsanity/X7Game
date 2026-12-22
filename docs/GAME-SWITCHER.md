@@ -42,20 +42,41 @@ state is loaded instead - that one is newer and wins, the position is
 dropped unsent. A position picked in the switcher is kept instead: a game
 that leaves through the emulator's own menu (RetroArch's Quit, PCSX4All's
 Exit), crashes or is killed has no FN hold to write a fresh one, so its
-entry would otherwise be lost with its save. It is marked `.stale`: the
-switcher still offers it and an explicit pick still loads slot 99, but a
-plain start and the boot resume do not load its older state over the
-player's later in-game saves (a core's state can carry SRAM). A fresh FN
-hold's save clears the mark and writes a new state/picture. Nothing is cleared when a game merely ends (at a power-off
+entry would otherwise be lost with its save. It is marked `.stale`, on the
+card, **as soon as its load is sent** (a crash or a flat battery never
+reaches the game's end): the switcher still offers it and an explicit pick
+still loads slot 99, but a plain start and the boot resume do not load its
+older state over the player's later in-game saves (a core's state can carry
+SRAM). A fresh FN hold's save clears the mark and writes a new
+state/picture. Nothing is cleared when a game merely ends (at a power-off
 the game ends before the frontend's SIGTERM, and what POWER wrote must
 stay) - except when the mark itself cannot be written: then only the keys
 whose mark failed are dropped (never a fresh save or a boot-resume-named
 record), so a plain start cannot load the old state. The switcher keeps showing the game until the next FN hold's fresh
 save (or POWER) replaces its state and picture, or Exit Game on a game
 started elsewhere (or Y) removes it.
+- **Until the place is loaded nothing writes over it.** The frontend waits
+  for `x7-emu.info` however long the emulator takes (a Neo Geo game's first
+  start is over a minute); after 30 s it says so once on stderr. While a
+  position (or the time's-up state) is still to be loaded:
+  - `/run/x7-power-resume` is not there: **POWER** switches off without
+    saving, and the place stays as it was;
+  - a full **FN hold** saves nothing; it opens the FN menu with "The game
+    can't take commands yet.";
+  - **Exit Game** keeps the position (a switcher pick's is marked older as
+    always), so an emulator that never describes itself can still be left;
+  - a game ended by that power-off leaves the position unmarked and, with
+    `power_resume` on, the frontend writes the boot marker for it, so the
+    next start goes back to it. It knows a power-off by `/run/x7-power-off`,
+    which x7-hwmon writes (POWER and Auto-sleep, not the critical battery)
+    and removes if the power-off does not happen.
+  An emulator that has described itself and still takes no command for 30 s
+  is given up on: the game runs from its start and the position is marked
+  `.stale`.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a
   game runs saves the position (as the FN hold does) and marks it for the
-  next start, then switches off as before. The next start goes **straight
+  next start, then switches off as before (not while a saved place is still
+  being loaded, see above). The next start goes **straight
   into the game**: the frontend reads the marker, runs its checks (the
   start-up PIN first - the one screen that may show -, child mode, the
   play-time limit, the game still on the card) and starts the emulator
@@ -101,9 +122,8 @@ All under X7DATA (`/share` on the console; the frontend through
   Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
   shown at, and the whole raw picture is stretched into it (other pictures
   are centre-cropped to their frame, as before).
-- `<key>.stale` - one line, `1`. A switcher pick whose game ended without a
-  fresh position (its own Quit/Exit, a crash) keeps its entry, picture and
-  state, but this mark keeps a plain start and the boot resume from loading
+- `<key>.stale` - one line, `1`. A switcher pick keeps its entry, picture and
+  state once loaded, but until a fresh position replaces it this mark keeps a plain start and the boot resume from loading
   its older state 99 over the player's later in-game saves. Only an explicit
   switcher pick loads a marked position; a fresh `x7-position save` removes
   the mark. Written to a temp name, fsynced, renamed.
@@ -178,8 +198,8 @@ Save/Load pages.
   character, over 255 bytes) means no save. Without the file, POWER is
   exactly as before.
 - Frontend `launch.c`: writes `/run/x7-power-resume` (folder, entry,
-  profile) when a game starts and `power_resume` is on, removes it when the
-  game ends, while the FN menu is open, at start-up and before an app;
+  profile) when a game starts and `power_resume` is on - only once there is
+  nothing left to load into it - removes it when the game ends, while the FN menu is open, at start-up and before an app;
   passes `--profile` to `x7-position save`;
   watches FN in the game's wait loop: FN held alone for the set time (no
   other button; decided by the events, see "The log") and `game_switcher`
@@ -193,8 +213,8 @@ Save/Load pages.
   view) and loads slot 99 once the emulator is up (as the play-time resume
   loads its state); `start_game_at()` does the same for any start of a
   game with a position; `launch_boot_resume()` is the direct start at
-  boot. `ingame.c`: Exit Game calls `positions_clear()` unless the game came
-   from the switcher - then the entry and the state it was opened with are
+  boot. `ingame.c`: Exit Game calls `positions_clear()` unless a load is still
+   pending or the game came from the switcher - then the entry and the state it was opened with are
    kept (marked `.stale`), nothing newer is saved, and the way back ends
    in the switcher on that game.
 - Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
