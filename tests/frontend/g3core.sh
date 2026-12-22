@@ -816,8 +816,8 @@ g3_ck "and stays: no Settings page after it, L1/R1 stay on Home, R moves Home" \
 echo "-- the USB debug shell closes with a first PIN and with child mode on"
 # security.c's commit points call devopts_set(DEVOPT_USB_SHELL, 0): the
 # devopts file (/boot/x7game/devopts under the test root) says
-# usb_shell=off after both, though the card had it on (usb_default_migrate's
-# write on an updated card). The scripts' own refusal while child mode is on
+# usb_shell=off after both, though the card had it on (as 0.4.0-rc1 to
+# 0.5.0-rc2 left some updated cards). The scripts' own refusal while child mode is on
 # is tests/boot's t_childguard. The fake tree has boot/cubegm but no
 # boot/x7game, and the write needs its folder.
 g3_devopt() { printf 'usb_shell=%s\nboot_console=off\n' "$1" \
