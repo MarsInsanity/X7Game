@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """check-layers - the frontend's layer rule: a lower layer never includes a
-higher one (common, draw, widgets, services, pages, shell). common is the
-whole of br2-external/common, the code programs share: it knows nothing of
-the UI, so it includes nothing of the frontend.
+higher one (common, store, draw, widgets, services, pages, shell). common is
+the whole of br2-external/common, the code programs share: it knows nothing
+of the UI, so it includes nothing of the frontend. store is the stored
+settings: under draw, which reads them, so that they include no drawing.
 
 An include is the only way to name another file's function or variable that
 the rule can see, so a .c file may not declare one by hand either: a
@@ -37,14 +38,15 @@ SRC = os.environ.get("X7_SRC") or os.path.join(
     REPO, "br2-external/package/x7-frontend/src")
 COMMON = os.path.join(REPO, "br2-external/common")
 DOC = "docs/CONTRACTS.md"       # the programs of several files
-LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
+LAYERS = ["common", "store", "draw", "widgets", "services", "pages",
+          "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
 ALLOW_MAX = 39
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"draw": 49, "widgets": 36, "services": 62, "pages": 71,
+LAYER_FILES = {"store": 7, "draw": 42, "widgets": 36, "services": 62, "pages": 71,
                "shell": 17}
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
