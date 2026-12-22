@@ -1542,8 +1542,10 @@ pcsx4all)
 				done
 				# the marker only when every file came over: a full
 				# card, or a file that could not be read, tries again
-				# at the next start
-				test -n "$nest_ok" &&
+				# at the next start. The copies are written out first:
+				# after a power cut the marker must not be there
+				# without them
+				test -n "$nest_ok" && sync &&
 					: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
 			else
 				: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
