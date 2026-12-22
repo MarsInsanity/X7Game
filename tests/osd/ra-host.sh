@@ -1,7 +1,8 @@
 #!/bin/bash
 # SIGTERM and a failing autosave on a real RetroArch: a host build of the
 # patched tree (make -f Makefile.r36sx, without -mtune), with /dev/fb0 faked
-# (fakefb.c) and a small core (testcore.c).
+# (fakefb.c) and a small core (testcore.c): SIGTERM, a failing autosave, and
+# the settings' file when its write is cut (SAVECFG=true: saved on exit).
 #   ra-host.sh <retroarch> <libretro-common/include> <work dir>
 # run-tests.sh runs it when X7_TEST_RETROARCH names that binary.
 set -u
@@ -29,15 +30,17 @@ start() {	# start <autosave interval> [VAR=value...]
 		input_driver = "null"
 		input_joypad_driver = "null"
 		menu_driver = "rgui"
+		rgui_show_start_screen = "false"
 		savefile_directory = "$D/saves"
 		savestate_directory = "$D/saves"
 		system_directory = "$D"
 		sort_savefiles_by_content_enable = "false"
 		sort_savefiles_enable = "false"
-		config_save_on_exit = "false"
+		config_save_on_exit = "${SAVECFG:-false}"
 		autosave_interval = "$every"
 		video_vsync = "false"
 	EOF
+	cp "$D/ra.cfg" "$D/ra.cfg.before"
 	env "$@" HOME="$D" XDG_CONFIG_HOME="$D" LD_PRELOAD="$D/fakefb.so" \
 		X7T_READY="$D/ready" X7T_NVFILE="$D/nv" \
 		"$RA" --verbose -c "$D/ra.cfg" -L "$D/x7test_libretro.so" \
@@ -91,10 +94,41 @@ check "SIGTERM, SIGTERM, SIGINT during the shutdown: both still written" saved
 start 0 X7T_SLOW_MS=60000
 t0=$(date +%s)
 kill -TERM $PID
-finish 20
+finish 40
 t=$(($(date +%s) - t0))
-check "a shutdown that hangs is ended by SIGALRM after about 10 s ($t s)" \
-	eval '[ $ST = 142 ] && [ $t -ge 8 ] && [ $t -le 14 ]'
+check "a shutdown that hangs is ended by SIGALRM after about 20 s ($t s)" \
+	eval '[ $ST = 142 ] && [ $t -ge 18 ] && [ $t -le 25 ]'
+
+# standby: x7-hwmon stops RetroArch mid-shutdown for longer than the alarm
+start 0 X7T_SLOW_MS=3000
+kill -TERM $PID
+sleep 0.5
+kill -STOP $PID
+sleep 12
+kill -CONT $PID
+finish 10
+check "stopped for longer than the alarm during the shutdown: it still saves" saved
+
+# the settings saved on exit (retroarch.cfg; the core options, overrides and
+# remaps go through the same config_file_write())
+kept() { cmp -s "$D/ra.cfg" "$D/ra.cfg.before"; }
+SAVECFG=true start 0
+kill -TERM $PID
+finish 8
+check "the settings are written on a SIGTERM, no temporary file left" \
+	eval 'saved && ! kept && grep -q "^video_smooth = " "$D/ra.cfg" && [ ! -e "$D/ra.cfg.tmp" ]'
+SAVECFG=true start 0 X7T_CUT=ra.cfg X7T_HOW=full
+kill -TERM $PID
+finish 8
+check "a full card: the old settings are kept, the saves written" \
+	eval 'saved && kept && [ ! -e "$D/ra.cfg.tmp" ]'
+SAVECFG=true start 0 X7T_CUT=ra.cfg X7T_HOW=die
+kill -TERM $PID
+finish 8
+check "cut off while writing the settings: the old ones are kept" \
+	eval '[ $ST = 137 ] && kept'
+check "and the SRAM was on the card before them" \
+	eval '[ "$(head -c 8 "$D/saves/game.srm" 2>/dev/null)" = PROGRESS ]'
 
 # the autosave's temporary file cannot be made (a directory in its place,
 # not empty: the writer removes its leftovers):

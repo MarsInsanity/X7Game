@@ -318,6 +318,7 @@ echo "== SIGTERM and SIGINT quit cleanly, however often =="
 mkdir -p "$WORK/quit"
 {
 	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_sighandler
+	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_quit_alarm
 	fn "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_alive
 } > "$WORK/quit/quit.h"
 if gcc -std=gnu11 -Wall -Wextra -O1 -I"$WORK/quit" \
@@ -334,6 +335,37 @@ if order_ok "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_init \
 	echo "ok: x7fb_gfx_init installs the signal handlers"
 else
 	echo "FAIL: x7fb_gfx_init does not install the signal handlers: SIGTERM kills without saving"
+	rc=1
+fi
+if order_ok "$WORK/ra/frontend/drivers/platform_unix.c" \
+	frontend_unix_install_signal_handlers \
+	'sa.sa_handler   = frontend_unix_quit_alarm;' 'sigaction(SIGALRM'; then
+	echo "ok: the backstop's handler is installed with the others"
+else
+	echo "FAIL: SIGALRM has no handler: a standby during the shutdown kills it on wake"
+	rc=1
+fi
+
+# 0012: retroarch.cfg, the core options and the overrides are all written by
+# config_file_write(): beside the file, checked, renamed over it
+echo "== the config files are written atomically =="
+mkdir -p "$WORK/config"
+cp "$WORK/ra/x7_atomic.h" "$WORK/config/"
+fn "$WORK/ra/libretro-common/file/config_file.c" config_file_write \
+	> "$WORK/config/config_write.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -I"$WORK/config" \
+	-o "$WORK/config/test_config" "$HERE/test_config.c"; then
+	"$WORK/config/test_config" "$WORK/config" || rc=1
+else
+	echo "FAIL: test_config does not build"
+	rc=1
+fi
+if order_ok "$WORK/ra/retroarch.c" retroarch_main_quit \
+	'command_event(CMD_EVENT_SAVE_FILES, NULL);' \
+	'CMD_EVENT_MENU_SAVE_CURRENT_CONFIG'; then
+	echo "ok: at exit the SRAM is written before the settings"
+else
+	echo "FAIL: at exit the settings are written before the SRAM"
 	rc=1
 fi
 if [ -n "${X7_TEST_RETROARCH:-}" ]; then

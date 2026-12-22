@@ -4,11 +4,13 @@
  *   X7T_NVFILE  written by retro_unload_game()
  *   X7T_SLOW_MS how long that write takes
  *   X7T_CHANGE  the file whose first byte, when it exists, goes to SRAM */
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include "libretro.h"
 
@@ -77,8 +79,12 @@ void retro_unload_game(void)
 	const char *p = getenv("X7T_NVFILE"), *ms = getenv("X7T_SLOW_MS");
 	FILE *f;
 
-	if (ms)
-		usleep(atoi(ms) * 1000);
+	if (ms) {	/* the whole time, whatever signals arrive */
+		struct timespec t = { atoi(ms) / 1000, atoi(ms) % 1000 * 1000000L };
+
+		while (nanosleep(&t, &t) && errno == EINTR)
+			;
+	}
 	if (p && (f = fopen(p, "w"))) {
 		fputs("nvram\n", f);
 		fclose(f);
