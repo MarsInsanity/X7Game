@@ -400,3 +400,73 @@ t_cardstates() {
 	check "CARD only x7-datarepair runs a check that writes" \
 		eval '! grep -E "fsck.exfat -y|fsck.fat " "$T/table" | grep -qv " x7-datarepair => "'
 }
+
+# x7-data.sh missing, or only a part of it there: X7DATA is not mounted, not
+# checked, not formatted and not given to the PC; the start goes on; and
+# power-off still closes a card that is mounted.
+t_cardlib() {
+	local lib how n
+	cs_env
+	kill "$CS_REPAIR" "$CS_XFER" 2> /dev/null
+	wait "$CS_REPAIR" "$CS_XFER" 2> /dev/null
+	lib=$T/libexec/x7-data.sh
+	check "CARDLIB x7-data.sh is executable in the source tree (as x7-lock.sh: the image check wants it)" \
+		[ -x "$OVL/usr/libexec/x7-data.sh" ]
+	# its mount is a subshell: what it sets and its exit stay in it, and
+	# the caller's own EXIT trap (which gives the locks back) runs once,
+	# at the caller's end
+	rm -rf "$T/run"
+	mkdir "$T/run"
+	echo "$T/boot" > "$T/mounted"
+	cs_cond ok
+	env -i PATH="$T/stub:$T/real" $SHC -c '
+		. "$1"
+		trap "echo trap" EXIT
+		fs=mine probe=mine d=mine
+		x7_data_mount
+		echo "after $fs $probe $d"' x "$lib" > "$T/out" 2>&1
+	check "CARDLIB x7_data_mount leaves the caller's variables and EXIT trap alone" \
+		eval '[ "$(cs_lines "$T/out")" = "after mine mine mine; trap" ] && grep -qx "$T/share" "$T/mounted"'
+	cp "$lib" "$T/lib.whole"
+	n=$(grep -n '^x7_data_mount()' "$T/lib.whole" | cut -d: -f1)
+	for how in missing half "without its end"; do
+		case $how in
+		missing) rm -f "$lib" ;;
+		half) head -n $((n + 4)) "$T/lib.whole" > "$lib" ;;
+		*) grep -v '^X7DATA_LIB=' "$T/lib.whole" > "$lib" ;;
+		esac
+		CS_COND=
+		{
+			cs_row 0 - - - off ok S05-start
+			cs_row 0 - - - off none+absent S05-start
+			cs_row 0 - exfat - off ok S05-mount
+			cs_row 0 - exfat - off ok x7-datarepair
+			cs_row 1 - exfat - off ok x7-datarepair
+			cs_row 1 - - - off ok start
+			cs_row 0 - - - off ok mount
+			cs_row 0 old - - off ok stop
+			cs_row 0 old - - on ok stop
+			cs_row 0 old - - on ok stop-final
+		} > "$T/table.raw"
+		cs_clean "$T/table.raw" > "$T/table"
+		check "CARDLIB $how: no mount, unmount, check, format or export by anything" \
+			eval '[ "$(grep -c " ev{} " "$T/table")" = 10 ]'
+		check "CARDLIB $how: the guard and the marker stay as they were, no lock is left" \
+			eval '[ "$(grep -c "run{[^}]*x7-usb-transfer=\"OLD exfat\"" "$T/table")" = 3 ] &&
+			[ "$(grep -c "run{x7-data.dirty=\"exfat\"" "$T/table")" = 3 ] && ! grep -q "\.lock" "$T/table"'
+		if [ "$how" != half ]; then
+			# (half a file ends the script where it is read)
+			check "CARDLIB $how: the start goes on (exit 0) and says why there is no X7DATA" \
+				eval '[ "$(grep -c " S05-[a-z]* => rc=0 m0 .*x7-data.state=\"the system is incomplete .*log{<3>x7game: the system is incomplete" "$T/table")" = 3 ]'
+			check "CARDLIB $how: the repair could not run (3), Transfer files did nothing (7)" \
+				eval '[ "$(grep -c " x7-datarepair => rc=3 .*out{The system is incomplete (/libexec/x7-data.sh is missing)" "$T/table")" = 2 ] &&
+				[ "$(grep -cE " (start|mount|stop|stop-final) => rc=7 .*x7-data.sh is missing: X7DATA left alone" "$T/table")" = 5 ]'
+		else
+			check "CARDLIB $how: nothing ends as done" \
+				eval '! grep -v " S05-" "$T/table" | grep -q "=> rc=0 "'
+		fi
+		cs_row 1 - - - off ok S05-stop > "$T/table.raw"
+		check "CARDLIB $how: power-off still closes X7DATA" \
+			eval 'cs_clean "$T/table.raw" | grep -qE "=> rc=0 m0 .*umount /share"'
+	done
+}
