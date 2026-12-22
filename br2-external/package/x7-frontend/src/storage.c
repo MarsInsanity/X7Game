@@ -677,7 +677,15 @@ static void open_game_panel(const struct stors_game *g)
 	/* a game kept in its own folder: all of it goes */
 	snprintf(rel, sizeof(rel), "/share/%s", g->file);
 	path_of(path, sizeof(path), rel);
-	P.g_folder = !stat(path, &st) && S_ISDIR(st.st_mode);
+	if (!stat(path, &st)) {
+		const char *ext = strrchr(g->file, '.');
+
+		P.g_folder = S_ISDIR(st.st_mode);
+		/* a playlist's row adds up its discs, which stay when it
+		 * is deleted: offer to free no more than it does */
+		if (!P.g_folder && ext && !strcasecmp(ext, ".m3u"))
+			P.g.game_bytes = (uint64_t)st.st_size;
+	}
 	/* a category (a folder that sorts games, no game of its own) has no
 	 * panel: its row adds up every game below it, and a delete here would
 	 * take the save states of all of them. Its games are the Games
@@ -1219,14 +1227,14 @@ static void run_action(void)
 		break;
 	case A_CDEL_ALL:
 		rc = storscan_delete_child_all(D.ss, 0, &f);
+		if (!rc)	/* else the rescan shows what stayed */
+			D.child_gone = 1;
+		D.seq++;
 		size_str(sz, sizeof(sz), f.bytes);
 		snprintf(msg, sizeof(msg), rc ?
 			 T("Could not delete every child mode save: %s freed") :
 			 T("Child mode saves deleted: %s freed"), sz);
 		set_toast(msg);
-		if (!rc)	/* else the rescan shows what stayed */
-			D.child_gone = 1;
-		D.seq++;
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage child all left=%u\n",
 			(unsigned)child_files());
