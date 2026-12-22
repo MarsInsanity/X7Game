@@ -63,7 +63,7 @@ uint64_t memstat_in_use(const struct memstat *m);
 
 /* ------------------------------------------------- the last game
  *
- * launch.c's hooks around the game (or app) it waits for:
+ * launch*.c's hooks around the game (or app) it waits for:
  *   mem_game_begin(name, emu)  before the fork (the name is copied)
  *   mem_note_game(pid)         every turn of the wait loop: it reads
  *                              /proc/<pid>/status (VmHWM) at most every
