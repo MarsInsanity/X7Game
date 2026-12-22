@@ -1,6 +1,8 @@
 # stands in for x7-position: records its arguments and, on a save that
 # worked, writes the position record a real one leaves so the Game Switcher
 # can open on it. X7FE_POSITION_RC makes a save fail (a genuine failure).
+# X7FE_POSITION_SAVED is the record's time (a clock set back), and
+# X7FE_POSITION_RECORD=cut leaves a picture that does not load.
 #   fakeposition.py <share> <x7-position args...>
 import os
 import struct
@@ -27,8 +29,9 @@ key = '%016x' % h
 d = share + '/system/positions'
 os.makedirs(d, exist_ok=True)
 with open(d + '/' + key + '.pos', 'w') as f:
-    f.write('profile=%s\nfolder=%s\nentry=%s\nsaved=1772600000\n'
-            % (profile, folder, entry))
+    f.write('profile=%s\nfolder=%s\nentry=%s\nsaved=%s\n'
+            % (profile, folder, entry,
+               os.environ.get('X7FE_POSITION_SAVED', '1772600000')))
 with open(d + '/' + key + '.x7th', 'wb') as f:
-    f.write(b'X7TH' + struct.pack('<HH', 16, 16)
-            + struct.pack('<H', 0x7BEF) * 256)
+    pic = b'X7TH' + struct.pack('<HH', 16, 16) + struct.pack('<H', 0x7BEF) * 256
+    f.write(pic[:20] if os.environ['X7FE_POSITION_RECORD'] == 'cut' else pic)

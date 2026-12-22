@@ -192,6 +192,7 @@ static void clean_files(void)
 	unlink(BATTLOG_SAVED);
 	unlink(EMU_APP);
 	unlink(POWER_RESUME);
+	unlink(POWER_OFF_MARK);
 	unlink(TROOT "/order.log");
 	unlink(TROOT "/position-hang");
 	unlink(TROOT "/position.pid");
@@ -914,6 +915,8 @@ static void test_stop_flush(void)
 	off_after = 0;
 	write_text(CONF, "");
 	write_text(DISPLAY_REQ, "dim_after_s=120\n");
+	/* left by a monitor that died while switching off */
+	write_text(POWER_OFF_MARK, "");
 	pid = fork();
 	if (pid == 0) {
 		char *argv[] = { "x7-hwmon", NULL };
@@ -923,6 +926,7 @@ static void test_stop_flush(void)
 	}
 	/* the first tick takes the request (the save is due 3 s later) */
 	CHECK(WAIT_UNTIL(access(DISPLAY_REQ, F_OK) != 0));
+	CHECK(access(POWER_OFF_MARK, F_OK) != 0);
 	kill(pid, SIGTERM);
 	if (!WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid)) {
 		printf("FAIL line %d: monitor did not exit on SIGTERM\n", __LINE__);
@@ -2062,6 +2066,8 @@ static void test_low_battery_standby(void)
 	critical_tick();
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+	/* this power-off ends the games too: the frontend must know */
+	CHECK(!access(POWER_OFF_MARK, F_OK));
 	CHECK(wait_stopped(pid, 0));
 	reap(pid, 0);
 }
@@ -3777,6 +3783,8 @@ static void test_power_position(void)
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
 	CHECK(file_eq(TROOT "/order.log", "off"));
+	/* ...and the frontend can tell that the games end for this */
+	CHECK(!access(POWER_OFF_MARK, F_OK));
 
 	/* with it: the position first, then the power-off */
 	clean_files();
