@@ -64,6 +64,8 @@ void usbx_repair_ask(void);
 void usbx_gadget_changed(void);
 /* a repair ran: the next mount try does not wait out the failed ones */
 void usbx_remount_reset(void);
+/* ... and it is tried at the next tick (SCAN AGAIN) */
+void usbx_remount_now(void);
 /* a screen of it is up: it owns every button */
 int  usbx_open(void);
 /* the transfer screen is up: X7DATA is the computer's, nothing may read or
