@@ -68,6 +68,11 @@ if [ "$fs" = fat32 ]; then
 	fi
 fi
 
+# From here the check is finished whatever happens to the screen that
+# started it: the frontend leads tty1's session, so its death sends SIGHUP,
+# and a checker killed while it writes leaves the file system worse. The
+# checker inherits this. (Power-off waits for us: S90x7games.)
+trap '' HUP INT TERM PIPE
 sync
 if mountpoint -q "$MNT" && ! umount "$MNT"; then
 	echo "X7DATA is in use and can't be checked now."

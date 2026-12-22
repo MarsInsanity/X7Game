@@ -24,6 +24,22 @@
 # the games above, so it does not pass a second SIGTERM to a game that is
 # already on its way out.
 test "$1" = stop || exit 0
+# A repair of X7DATA (x7-datarepair, from the game list) is writing to the
+# card: let it finish before anything is stopped, but not for ever.
+REPAIRLOCK=/run/x7-datarepair.lock
+repairing() {
+	_x7l_owner "$(cat "$REPAIRLOCK/pid" 2>/dev/null)" x7-datarepair
+}
+if test -r /usr/libexec/x7-lock.sh && . /usr/libexec/x7-lock.sh && repairing; then
+	/usr/libexec/x7-say "X7 Game: X7DATA is being repaired. Power-off waits for it (at most 3 minutes)..."
+	i=0
+	while test $i -lt 180 && repairing; do
+		sleep 1
+		i=$((i + 1))
+	done
+	repairing &&
+		echo "<4>x7game: power-off: the X7DATA repair still runs after 3 minutes: going on" > /dev/kmsg 2>/dev/null
+fi
 EMUS="retroarch pcsx4all x7-files"
 pids=$(pidof $EMUS)
 app=
