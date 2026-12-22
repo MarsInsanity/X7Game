@@ -443,6 +443,16 @@ against the frontend's `security.c` with
 `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
 MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
 
+`agree.sh`: some 300 security files (line ends, blanks, duplicate keys, NULs,
+the 1 MiB bound, cut files, links and folders in its place, only a
+`security.tmp`, the port lists) through the four readers of
+`/boot/x7game/security`: `security.c`, `x7-childmode`, `x7-remoted` and
+`x7-launch`'s `pt_child_allows`, the shell ones under sh, dash and BusyBox.
+The answers must be the ones in `readers.expected`; where the readers differ
+its last column names the reason (`agree.sh` explains each; a `finding-` one
+is a known difference still to be fixed). `X7AGREE_RECORD=<file>` writes a
+run's answers.
+
 ### input (`tests/input/`)
 
 `test_watch.c` (ASan + UBSan): input.c's `watch_*` (the console's build, not
