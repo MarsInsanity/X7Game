@@ -1,0 +1,58 @@
+# The includes that break the layer rule today (check-layers.py, layers.map),
+# "<file> -> <header of a higher layer>", and the declarations written by
+# hand, "<file> declares <name>". This list only shrinks: when a
+# change removes one, remove its line and lower ALLOW_MAX in check-layers.py
+# (it must equal the number of lines). Never add a line to get a new include
+# past the check: move the code instead. A program of several files
+# (docs/CONTRACTS.md, "parts") is named by its first: one line for all.
+
+# draw -> widgets
+input.c -> overlay.h
+input.c -> toast.h
+mirror.c -> icons.h
+
+# draw -> services
+fb.c -> movelog.h
+
+# services -> pages
+launch.c -> app.h
+launch.c -> batpage.h
+launch.c -> egg.h
+launch.c -> ginfo.h
+launch.c -> ingame.h
+launch.c -> pinpick.h
+launch.c -> scenes.h
+launch.c -> storage.h
+launch.c -> switcher.h
+launch.c -> views.h
+movelog.c -> app.h
+movelog.c -> views.h
+sfx.c -> app.h
+usbxfer.c -> app.h
+usbxfer.c -> apps.h
+usbxfer.c -> ginfo.h
+usbxfer.c -> storage.h
+usbxfer.c -> switcher.h
+usbxfer.c -> syspage.h
+usbxfer.c -> views.h
+
+# services -> shell
+launch.c -> frame.h
+launch.c -> main.h
+usbxfer.c -> frame.h
+usbxfer.c -> main.h
+usbxfer.c -> nav.h
+
+# pages -> shell
+appperm.c -> frame.h
+reset.c -> frametime.h
+search.c -> frame.h
+switcher.c -> frame.h
+syspage.c -> frametime.h
+
+# declarations by hand: weak references, to files some builds leave out
+input.c declares sec_init
+input.c declares sec_press
+input.c declares thumb_job
+input.c declares usbx_manual
+security.c declares devopts_set

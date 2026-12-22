@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 #include "i18n.h"
-#include "nav.h"
+#include "page.h"
 #include "radio.h"
 #include "wlist.h"
 

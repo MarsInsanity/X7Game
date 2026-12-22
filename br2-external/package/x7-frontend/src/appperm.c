@@ -33,11 +33,10 @@
 #include "input.h"
 #include "launch.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "security.h"
 #include "toast.h"
-#include "ui.h"
 #include "wlist.h"
 
 #ifdef X7_HEADLESS

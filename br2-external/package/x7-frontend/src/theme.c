@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 #include "bootfile.h"
-#include "games.h"
+#include "pathof.h"
 #include "gfx.h"
 #include "sysconf.h"
 #include "theme.h"

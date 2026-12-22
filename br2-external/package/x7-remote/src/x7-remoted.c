@@ -575,7 +575,8 @@ static int devopts_on(void)
  * share: blanks (space and tab) round it, a sign and leading zeroes are
  * fine.  1 = an integer (its zero-ness in *zero), 0 = nothing but blanks
  * (no value at all: security.c's line does not parse and is ignored), -1 =
- * something else (an unreadable value, which counts as child mode here). */
+ * something else, a sign alone too (an unreadable value, which counts as
+ * child mode here). */
 static int int_value(const char *v, int *zero)
 {
 	const char *p = v;
@@ -584,8 +585,11 @@ static int int_value(const char *v, int *zero)
 
 	while (*p == ' ' || *p == '\t')
 		p++;
-	if (*p == '+' || *p == '-')
+	if (*p == '+' || *p == '-') {
 		p++;
+		if (*p < '0' || *p > '9')
+			return -1;
+	}
 	if (*p >= '0' && *p <= '9') {
 		while (*p >= '0' && *p <= '9')
 			p++;
@@ -599,8 +603,6 @@ static int int_value(const char *v, int *zero)
 			*zero = (x == 0);
 		return 1;
 	}
-	while (*p == ' ' || *p == '\t')
-		p++;
 	return *p ? -1 : 0;
 }
 

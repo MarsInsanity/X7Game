@@ -22,7 +22,7 @@
 #ifndef X7_SECPAGE_H
 #define X7_SECPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 /* the page setpages.c's Security entry opens */
 extern const struct page_def pd_security;

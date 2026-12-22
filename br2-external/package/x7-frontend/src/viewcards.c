@@ -28,7 +28,7 @@
 #include "shelf.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 #include "viewcards.h"
 #include "views.h"
 

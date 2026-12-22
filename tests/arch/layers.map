@@ -1,0 +1,129 @@
+# The frontend's layers (br2-external/package/x7-frontend/src), read by
+# check-layers.py. Lowest first: a file may include its own layer and the
+# ones before it, never a later one.
+#
+#   common    br2-external/common, the code programs share: it knows nothing
+#             of the UI. The whole folder is this layer: no line here
+#   draw      pixels, text, 3D, animation curves, the screen and the pad,
+#             and the stored settings these are drawn by
+#   widgets   things on a page that any page can use; libx7ui is mostly
+#             draw + widgets
+#   services  data and the outside world: the card, the boot partition, the
+#             other programs
+#   pages     what the user sees as a screen
+#   shell     the main loop, the frame, the page stack: what runs the pages
+#             (and the main() of each program)
+#
+# A line is "<layer> <file>...". Every .c and .h must be on exactly one
+# line, or on an "excluded" line. A new file goes where what it mostly does
+# belongs. The notes are the files that do two layers' jobs: the worklist
+# for the later stages.
+#
+# Moving a file to another layer makes includes legal that were not: give
+# the reason in a note above its line, and change the counts (LAYER_FILES)
+# in check-layers.py.
+
+# Vendored (stb_image.h) and generated data: outside the rule. i18n_data.h
+# is made by the build and not committed.
+excluded stb_image.h font_roboto.h icons_data.h arcade_db.h i18n_data.h
+
+# ------------------------------------------------------------------ draw
+draw gfx.c gfx.h fb.c fb.h textshape.c textshape.h cjkfont.c cjkfont.h
+draw mirror.c mirror.h i18n.c i18n.h theme.c theme.h motion.c motion.h
+draw ease.c ease.h layer.c layer.h blend.h spin.c spin.h
+draw r3d.c r3d.h scene.c scene.h binreader.c binreader.h
+draw setmodel.c setmodel.h foldermodel.c foldermodel.h frame3d.c frame3d.h
+draw tint.c tint.h perf.h x7alloc.h
+# frameclock.h: now_ms(). Each program's main file defines it (main.c,
+# x7ui_core.c): a link-time reach upwards, not an include.
+draw frameclock.h
+# pathof.h: path_of(). games.c and x7ui_core.c define it: as
+# frameclock.h, a link-time reach upwards.
+draw pathof.h
+# sysconf, cfgwrite, bootfile: the stored settings. They read and
+# write the card and the boot partition, but call nothing above
+# them but path_of(), and the drawing reads them (theme, language,
+# reduced motion), in libx7ui too.
+draw sysconf.c sysconf.h cfgwrite.c cfgwrite.h bootfile.c bootfile.h
+# input: the pad, the device below the widgets that read keys. It also
+# calls up into overlay, toast and main (test build), and weakly into
+# security, usbxfer and thumb.
+draw input.c input.h
+
+# --------------------------------------------------------------- widgets
+widgets wlist.c wlist.h kbd.c kbd.h toast.c toast.h dialog.c dialog.h
+widgets hints.c hints.h icons.c icons.h overlay.c overlay.h listkit.c listkit.h
+widgets lift.c lift.h ripple.c ripple.h stars.c stars.h themecards.c themecards.h
+widgets pinwheel.c pinwheel.h appicon.c appicon.h
+# slide: the move between two page pictures.
+widgets slide.c slide.h
+# shelf, handheld: models drawn for several pages; handheld also reads the
+# chosen shell colour from the settings.
+widgets shelf.c shelf.h handheld.c handheld.h
+# libx7ui's dialogs and its public header.
+widgets x7ui.h x7ui_core.c
+
+# -------------------------------------------------------------- services
+services security.c security.h positions.c positions.h
+services games.c games.h gamelist.c gamelist.h gmeta.c gmeta.h
+services arcadedb.c arcadedb.h ports.c ports.h settings.c settings.h
+services colors.c colors.h
+services battery.c battery.h batlog.c batlog.h display.c display.h
+services sysinfo.c sysinfo.h memstat.c memstat.h sysclock.c sysclock.h
+services audiomono.c audiomono.h devopts.c devopts.h bugrep.c bugrep.h
+services appstore.c appstore.h storscan.c storscan.h fileops.c fileops.h
+services bioscheck.c bioscheck.h biosmd5.c biosmd5.h safestart.c safestart.h
+services thumb.c thumb.h
+# labels, labelfit: the cartridge label pictures, read from the card.
+services labels.c labels.h labelfit.c labelfit.h
+# launch: the launcher's client side, but also the launch stage, the
+# return, the switcher log and the boot resume: it calls into many pages.
+services launch.c launch.h
+# usbxfer: "Use USB to". The talk with x7-usb-transfer, and also its own
+# dialog and transfer screen (a page's job).
+services usbxfer.c usbxfer.h
+# sfx: plays the sounds, and also decides them from the pages' state.
+services sfx.c sfx.h
+# movelog: the slow-frame log. fb.c and the views feed it.
+services movelog.c movelog.h
+
+# ----------------------------------------------------------------- pages
+# page.h: the page type and the calls a page makes to move between
+# screens; nav.c and main.c (shell) define them.
+pages page.h
+# statusbar.h: the status bar's values pages read or set; ui.c
+# (shell) defines them.
+pages statusbar.h
+# app.h: the state of the screens (state, panel, sel_game, ui_seq ...),
+# defined by main.c and nav.c. In pages and not below: a service that sets
+# it (launch.c, usbxfer.c) drives the UI, and the allow list says so.
+pages app.h
+pages about.c about.h aboutcards.c aboutcards.h legal.c legal.h egg.c egg.h
+pages batpage.c batpage.h biospage.c biospage.h clockpick.c clockpick.h
+pages custpage.c custpage.h viewcards.c viewcards.h dispage.c dispage.h
+pages sndpage.c sndpage.h secpage.c secpage.h syspage.c syspage.h
+pages setpages.c setpages.h appspage.c appspage.h mempage.c mempage.h
+pages reset.c reset.h radio.c radio.h pinpick.c pinpick.h
+pages widgetdemo.c widgetdemo.h search.c search.h options.c options.h
+pages ginfo.c ginfo.h emptyhome.c emptyhome.h switcher.c switcher.h
+pages views.c views.h listview.c listview.h shelfview.c shelfview.h
+pages scenes.c scenes.h ingame.c ingame.h
+# storage: the Storage pages, and the deleting and counting of games, saves
+# and photos they do.
+pages storage.c storage.h
+# usage: the bar page Storage and Memory share.
+pages usage.c usage.h
+# apps: the Apps tab, and also the list of apps (the .app files) that
+# services and Settings read.
+pages apps.c apps.h
+# appperm: the grant file, manifest and fingerprint (a service), and the
+# first-start prompt and Permissions page (most of the file).
+pages appperm.c appperm.h
+
+# ----------------------------------------------------------------- shell
+shell main.c main.h frame.c frame.h nav.c nav.h
+# ui: the header, the status, the repair panel, draw_ui().
+shell ui.c ui.h
+shell frametime.c frametime.h standby.c standby.h hooks.c
+# the other programs' main() (x7thumb.c: x7-thumb's)
+shell x7ui_main.c x7files.c x7-arcadeset.c x7thumb.c
