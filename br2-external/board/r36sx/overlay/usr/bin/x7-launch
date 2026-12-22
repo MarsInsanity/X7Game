@@ -574,6 +574,17 @@ EOF
 		ua_refuse "$UA_PERMS is a link"
 	elif test -f "$UA_PERMS"; then
 		ua_g=$(ua_grants "$UA_PERMS") || ua_refuse "cannot read $UA_PERMS"
+		# grants belong to the app that got them: app= is appperm.c's
+		# SHA-256 of Name and Author (its first 63 bytes), which an
+		# update keeps. Another app under this id gets none of them. A
+		# file from before app= counts; the frontend records it.
+		ua_for=$(LC_ALL=C awk '{ sub(/\r$/, "") } /^app=/ { v = $0 }
+			END { print v }' "$UA_PERMS") ||
+			ua_refuse "cannot read $UA_PERMS"
+		ua_tag=$(printf '%s\n%s\n' "$ua_name" \
+			"$(printf '%s' "$ua_author" | head -c 63)" | sha256sum)
+		test -z "$ua_for" || test "$ua_for" = "app=${ua_tag%% *}" ||
+			ua_g=
 		{
 			read -r g_root
 			read -r g_author
