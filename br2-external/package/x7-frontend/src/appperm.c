@@ -1172,8 +1172,11 @@ static void modal_cancel(void)
 	g.asked = 1;
 	/* a switch in the prompt wrote at once, and what it turned on stays
 	 * granted if this does not reach the file. Then the file goes, which
-	 * needs no room on the card, and the next press asks again */
-	if (appperm_write(modal_id, &g)) {
+	 * needs no room on the card, and the next press asks again. Not
+	 * another app's file (-1): it is kept while child mode's Allow entry
+	 * cannot be taken back (grant_read()) */
+	if (appperm_write(modal_id, &g) &&
+	    grant_read(modal_id, &scratch) != -1) {
 		char path[600];
 
 		grant_path(path, sizeof(path), modal_id);
