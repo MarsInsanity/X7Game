@@ -711,3 +711,122 @@ fl_fresh; fl_game exitm
 fl_run flExit "$FLLAUNCH,FN,w500,D,D,D,D,D,D,D,A,w800,q"
 fl_ck "Exit Game clears the game's position" \
 	grep -qx 'x7fe: position cleared snes mario.smc' "$LOG/flExit.err"
+
+# ---- a safe start (X7FE_SAFE: x7-fe-start after crashes): no settings and no
+# state file are read or written, POWER's resume waits, the PIN still locks
+echo "== FEAT-LAUNCH: the safe start =="
+FLSAFE='Safe start: settings are not saved'
+# the files the user would lose: a settings file, the per-game choices and
+# the state file, and a boot-resume marker
+fl_safe_files() {
+	fl_cfg theme=dark power_resume=1
+	printf 'snes\t*\tcolor\tred\n' >"$PGSHARE/system/frontend-games.cfg"
+	printf 'system=snes\ngame=zelda.smc\n' >"$PGSHARE/system/frontend.state"
+	fl_pos main snes mario.smc 1772600000 boot >/dev/null
+	rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
+}
+fl_same() {
+	local f
+
+	for f in x7-settings.cfg frontend-games.cfg frontend.state \
+		positions/boot-resume; do
+		cmp -s "$FE/safe-was/$f" "$PGSHARE/system/$f" || return 1
+	done
+}
+fl_fresh; fl_game safe1
+fl_safe_files
+fl_run flSafe "$FLLAUNCH,w600,q" X7FE_SAFE=1
+fl_ck "safe start: said in a toast" grep -qx "x7fe: toast $FLSAFE" "$LOG/flSafe.err"
+fl_ck "safe start: a game still starts, by hand" \
+	grep -q 'launching .*mario.smc' "$LOG/flSafe.err"
+fl_ck "safe start: POWER has nothing to save in it (no run file)" \
+	grep -qx none "$LOG/safe1-pr"
+fl_ck "safe start: settings, choices, state file and resume marker byte-identical" fl_same
+# (the Game Switcher is on by default: a plain start of a game with a saved
+# position must not load it and use it up)
+fl_ck "safe start: the game's saved position is not loaded, and is kept" \
+	sh -c "! grep -q 'toast Continuing where you left off' '$LOG/flSafe.err' &&
+	       ls '$PGSHARE'/system/positions/*.pos >/dev/null 2>&1"
+fl_fresh; fl_game safe2
+fl_safe_files
+fl_run flSafeNot "w300,w1500,q"
+fl_ck "...and the normal start after it resumes the game (the control)" \
+	sh -c "grep -q 'launching .*mario.smc' '$LOG/flSafeNot.err' &&
+	       ! grep -q '$FLSAFE' '$LOG/flSafeNot.err'"
+# a setting changed in a safe start is refused, not written over the file
+fl_fresh
+fl_cfg theme=dark
+printf 'system=snes\ngame=zelda.smc\n' >"$PGSHARE/system/frontend.state"
+rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
+# Settings > System, the Game Switcher and power resume toggles
+fl_run flSafeSet "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,A,w900,D,A,w900,q" X7FE_SAFE=1
+fl_ck "safe start: a setting changed says it was not saved and touches no file" \
+	sh -c "grep -q 'toast Could not save the setting' '$LOG/flSafeSet.err' &&
+	       cmp -s '$FE/safe-was/x7-settings.cfg' '$PGSHARE/system/x7-settings.cfg' &&
+	       cmp -s '$FE/safe-was/frontend.state' '$PGSHARE/system/frontend.state' &&
+	       test ! -e '$PGSHARE/system/frontend-games.cfg'"
+# Reset all settings (the eighth row) touches nothing: not the settings, not
+# the developer options on the boot partition
+fl_fresh
+fl_cfg theme=dark
+mkdir -p "$PGROOT/boot/x7game"
+printf 'usb_connect=charge\nboot_console=1\n' >"$PGROOT/boot/x7game/devopts"
+rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
+cp "$PGROOT/boot/x7game/devopts" "$FE/safe-devopts"
+fl_run flSafeReset "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,A,w500,R,w200,A,w700,q" X7FE_SAFE=1
+fl_ck "safe start: Reset all settings says it could not save, and changes nothing" \
+	sh -c "grep -q 'toast Reset, but not everything could be saved' '$LOG/flSafeReset.err' &&
+	       cmp -s '$FE/safe-devopts' '$PGROOT/boot/x7game/devopts' &&
+	       cmp -s '$FE/safe-was/x7-settings.cfg' '$PGSHARE/system/x7-settings.cfg'"
+# the PIN lock shows as at any start; the toast waits for it
+fl_fresh
+fl_sec child=0
+fl_safe_files
+BIN=$FLSECBIN fl_run flSafeLock "w300,w1500,q" X7FE_SAFE=1
+fl_ck "safe start: the start-up PIN still locks, nothing starts, no toast over it" \
+	sh -c "grep -q 'x7fe: pinpick' '$LOG/flSafeLock.err' &&
+	       ! grep -q 'launching' '$LOG/flSafeLock.err' &&
+	       ! grep -q '$FLSAFE' '$LOG/flSafeLock.err'"
+BIN=$FLSECBIN fl_run flSafePin "w300,$FLPIN,w800,w1500,q" X7FE_SAFE=1
+fl_ck "safe start: after the PIN the toast, and still no resume" \
+	sh -c "grep -q '$FLSAFE' '$LOG/flSafePin.err' &&
+	       ! grep -q 'launching' '$LOG/flSafePin.err'"
+fl_ck "safe start behind the PIN: the files byte-identical" fl_same
+# leaving on purpose removes x7-fe-start's count; a crash leaves it
+fl_fresh
+echo "2 100" >"$PGROOT/run/x7-fe-start.count"
+fl_run flCount "w300,q"
+fl_ck "a clean exit removes the start count" test ! -e "$PGROOT/run/x7-fe-start.count"
+# the error log in RAM: past 64 KB it is cut to its tail (stderr appends)
+cat >"$FE/logcap.c" <<'EOF'
+#include <stdio.h>
+#include <string.h>
+#include "i18n.h"
+#include "games.h"
+#include "safestart.h"
+#include "toast.h"
+void set_toast(const char *m) { (void)m; }
+const char *i18n_tr(const char *s) { return s; }
+void path_of(char *d, size_t n, const char *p) { snprintf(d, n, "%s", p); }
+int main(void)
+{
+	int i;
+
+	for (i = 0; i < 5000; i++) {
+		fprintf(stderr, "line %d ..........................\n", i);
+		safestart_tick(1);
+	}
+	return 0;
+}
+EOF
+fl_logcap() {
+	gcc -std=gnu11 -O1 -I"$SRC" -I"$LOG/gen" -o "$FE/logcap" "$FE/logcap.c" \
+		"$SRC/safestart.c" || return 1
+	rm -f "$FE/logcap.log"
+	X7FE_LOG=$FE/logcap.log "$FE/logcap" 2>>"$FE/logcap.log" || return 1
+	test "$(wc -c <"$FE/logcap.log")" -le 65600 &&
+		test "$(wc -c <"$FE/logcap.log")" -ge 16000 &&
+		tail -n 1 "$FE/logcap.log" | grep -q '^line 4999 ' &&
+		! grep -qa "$(printf '\001')" "$FE/logcap.log"
+}
+fl_ck "the error log is capped at 64 KB and keeps the newest lines" fl_logcap

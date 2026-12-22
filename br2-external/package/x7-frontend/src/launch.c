@@ -51,6 +51,7 @@
 #include "pinpick.h"
 #include "ports.h"
 #include "positions.h"
+#include "safestart.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "security.h"
@@ -216,8 +217,10 @@ static void wait_or_leave(void)
 {
 	if (!quit_sig)
 		usleep(500000);
-	if (quit_sig)
+	if (quit_sig) {
+		safestart_done();
 		exit(0);
+	}
 }
 
 /* /run/x7-app.pid's pid: x7-launch writes it for an app or a port (it is
@@ -471,7 +474,8 @@ static void write_state_file(void)
 	FILE *f;
 	int ok;
 
-	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames)
+	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames ||
+	    getenv("X7FE_SAFE"))
 		return;
 	/* a folder is no game to remember (it has no entry key) */
 	if (cur_games[sel_game].dir)
@@ -541,6 +545,8 @@ void read_state_file(void)
 	int i, n, found = -1;
 
 	folder[0] = gname[0] = gkey[0] = 0;
+	if (getenv("X7FE_SAFE"))
+		return;
 	path_of(path, sizeof(path), STATE_FILE);
 	f = fopen(path, "re");
 	if (!f)
@@ -680,7 +686,7 @@ static int start_game_at(int sys, int game, int mode)
 	 * newer than a position: it wins over one found on a plain start */
 	if (have_entry && sec_resume_pending(s->folder, entry))
 		set_toast(T("Continuing where you left off"));
-	else if (mode == START_NORMAL && have_entry &&
+	else if (mode == START_NORMAL && have_entry && !getenv("X7FE_SAFE") &&
 		 sysconf_get_bool(SC_GAME_SWITCHER, 1) &&
 		 positions_has(s->folder, entry)) {
 		position = 1;
@@ -2429,7 +2435,8 @@ void run_game(void)
 	 * nothing for the power-off */
 	snprintf(game_profile, sizeof(game_profile), "%s",
 		 sec_child_on() ? "child" : "main");
-	if (sysconf_get_bool(SC_POWER_RESUME, 1) && folder[0] && have_entry)
+	if (sysconf_get_bool(SC_POWER_RESUME, 1) && folder[0] && have_entry &&
+	    !getenv("X7FE_SAFE"))
 		power_resume_write(folder, entry, game_profile);
 	else
 		power_resume_clear();
@@ -2794,7 +2801,7 @@ void launch_boot_resume(void)
 	char folder[256], entry[256];
 
 	/* not behind the lock, and not under the repair question */
-	if (done || state == ST_LOCK || repair_open)
+	if (done || state == ST_LOCK || repair_open || getenv("X7FE_SAFE"))
 		return;
 	done = 1;
 	if (!sysconf_get_bool(SC_POWER_RESUME, 1))

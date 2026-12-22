@@ -1016,6 +1016,23 @@ once. The details, for people who write their own firmware, are in
 
 ## 11. Troubleshooting
 
+### The screen keeps going dark: safe start
+
+If the menu stops working time after time, each time within a minute of the
+last, the console helps itself:
+
+1. The first two times it just starts again.
+2. The third time it does a **safe start**: the menu as it was when the console
+   was new. A message says so. Your settings are not read and changes to them
+   are not saved, and a game is not resumed after power off. Your PIN and child
+   mode work as usual. Your settings and saves stay as they were.
+3. The fourth time it shows a small **safe menu** in plain English: **Try
+   again**, **Save bug report**, **Restart** and **Power off**. Move with the
+   D-pad, choose with A.
+
+**Save bug report** writes a file to `X7GAME/x7game/logs/`, which you can read
+on a PC. Send it with your report of the problem.
+
 ### "X7DATA was not closed cleanly"
 
 If the battery ran out or the console hung, the next start asks — before

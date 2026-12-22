@@ -41,6 +41,7 @@
 #include "perf.h"
 #include "pinpick.h"
 #include "ripple.h"
+#include "safestart.h"
 #include "scenes.h"
 #include "search.h"
 #include "security.h"
@@ -415,6 +416,7 @@ static void tick_state(void)
 {
 	/* a settings change still waiting (a burst) */
 	sysconf_tick(now_ms());
+	safestart_tick(state != ST_LOCK);
 	/* the OTG cable, once a second; the computer's hold on X7DATA while
 	 * there is one (it waits for x7-usb-transfer, so it stands here, after
 	 * the frame, and not in the middle of one) */
@@ -1244,5 +1246,6 @@ int main(void)
 	sec_play_flush();	/* the play counted since the last write */
 	sfx_release();
 	fb_close();
+	safestart_done();
 	return 0;
 }
