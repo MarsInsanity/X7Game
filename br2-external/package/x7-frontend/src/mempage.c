@@ -29,7 +29,6 @@
 #include "i18n.h"
 #include "input.h"
 #include "listkit.h"
-#include "main.h"
 #include "mempage.h"
 #include "memstat.h"
 #include "nav.h"

@@ -22,7 +22,7 @@
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "options.h"
 #include "ports.h"

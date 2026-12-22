@@ -27,6 +27,9 @@ draw ease.c ease.h layer.c layer.h blend.h spin.c spin.h
 draw r3d.c r3d.h scene.c scene.h binreader.c binreader.h
 draw setmodel.c setmodel.h foldermodel.c foldermodel.h frame3d.c frame3d.h
 draw tint.c tint.h perf.h x7alloc.h
+# frameclock.h: now_ms(). Each program's main file defines it (main.c,
+# x7ui_core.c): a link-time reach upwards, not an include.
+draw frameclock.h
 # input: the pad, the device below the widgets that read keys. It also
 # calls up into overlay, toast and main (test build), and weakly into
 # security, usbxfer and thumb.

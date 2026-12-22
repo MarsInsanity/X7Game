@@ -10,7 +10,7 @@
 #include "ease.h"
 #include "gfx.h"
 #include "layer.h"
-#include "main.h"
+#include "frameclock.h"
 #include "motion.h"
 #include "toast.h"
 

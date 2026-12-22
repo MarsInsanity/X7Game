@@ -21,9 +21,6 @@ theme.c -> bootfile.h
 theme.c -> games.h
 theme.c -> sysconf.h
 
-# draw -> shell
-input.c -> main.h
-
 # widgets -> services
 handheld.c -> games.h
 handheld.c -> sysconf.h
@@ -36,13 +33,6 @@ toast.c -> app.h
 wlist.c -> app.h
 x7ui_core.c -> games.h
 x7ui_core.c -> sysconf.h
-
-# widgets -> shell
-dialog.c -> main.h
-overlay.c -> main.h
-ripple.c -> main.h
-toast.c -> main.h
-x7ui_core.c -> main.h
 
 # services -> pages
 launch.c -> batpage.h
@@ -63,17 +53,10 @@ usbxfer.c -> syspage.h
 usbxfer.c -> views.h
 
 # services -> shell
-appstore.c -> main.h
-bioscheck.c -> main.h
-display.c -> main.h
 launch.c -> frame.h
 launch.c -> main.h
 launch.c -> ui.h
-memstat.c -> main.h
-sfx.c -> main.h
 sfx.c -> nav.h
-sysclock.c -> main.h
-sysinfo.c -> main.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
@@ -90,12 +73,9 @@ appperm.c -> frame.h
 appperm.c -> nav.h
 appperm.c -> ui.h
 appperm.h -> nav.h
-apps.c -> main.h
 apps.c -> nav.h
 apps.c -> ui.h
-appspage.c -> main.h
 appspage.h -> nav.h
-batpage.c -> main.h
 batpage.c -> nav.h
 batpage.c -> ui.h
 batpage.h -> nav.h
@@ -109,22 +89,16 @@ custpage.h -> nav.h
 dispage.c -> nav.h
 dispage.c -> ui.h
 dispage.h -> nav.h
-egg.c -> main.h
 egg.c -> nav.h
 egg.c -> ui.h
 emptyhome.c -> frame.h
-emptyhome.c -> main.h
 emptyhome.c -> ui.h
 ginfo.c -> ui.h
-ingame.c -> main.h
 legal.c -> nav.h
 legal.h -> nav.h
-listview.c -> main.h
 listview.c -> ui.h
-mempage.c -> main.h
 mempage.c -> nav.h
 mempage.c -> ui.h
-options.c -> main.h
 options.c -> ui.h
 pinpick.c -> nav.h
 radio.c -> nav.h
@@ -140,25 +114,19 @@ secpage.c -> ui.h
 secpage.h -> nav.h
 setpages.c -> nav.h
 setpages.h -> nav.h
-shelfview.c -> main.h
 shelfview.c -> ui.h
 sndpage.c -> nav.h
 sndpage.h -> nav.h
 storage.c -> frame.h
-storage.c -> main.h
 storage.c -> nav.h
 storage.c -> ui.h
 switcher.c -> frame.h
-switcher.c -> main.h
 syspage.c -> frametime.h
-syspage.c -> main.h
 syspage.c -> nav.h
 syspage.c -> ui.h
 syspage.h -> nav.h
-usage.c -> main.h
 usage.c -> ui.h
 viewcards.c -> ui.h
 viewcards.h -> nav.h
-views.c -> main.h
 views.c -> ui.h
 widgetdemo.h -> nav.h

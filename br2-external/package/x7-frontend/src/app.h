@@ -6,6 +6,8 @@
 #ifndef X7_APP_H
 #define X7_APP_H
 
+#include <signal.h>
+
 #include "games.h"
 #include "gfx.h"
 #include "theme.h"
@@ -33,6 +35,9 @@ enum {
 	ST_FOLDER_OUT,	/* a folder left: the page goes up, its parent
 			   comes up from below */
 };
+
+/* asked to stop (SIGTERM/SIGHUP) */
+extern volatile sig_atomic_t quit_sig;
 
 extern int state;			/* the enum above */
 extern double trans_t;		/* s since the transition started */

@@ -19,7 +19,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "listview.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "movelog.h"
