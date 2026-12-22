@@ -56,7 +56,7 @@ file, the line and the cell. What to do:
 | adds a second writer | Not taken: the owner does it, asked by a command or a request file |
 | takes a writer away | The *Writers* cell. For an exception `FROZEN` too; with one writer left the exception goes out of both |
 | removes a file from the console | The row goes |
-| adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `SH_WRITES`, `SH_READS`) in `check-paths.py` |
+| adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `script:function` in `SH_WRITES` or `SH_READS`) in `check-paths.py`. The test compares that with what the function does |
 | adds a function that puts a path into a buffer, or returns it | Its name in `FILLS` (always the same path), `INTO` (made of its arguments) or `RETURNS` |
 | writes a file that is not under `/run`, `/boot/x7game` or `/share/system`, in a folder the test cannot tell | Its name in `ELSEWHERE`, after a look at where it is |
 
@@ -102,7 +102,10 @@ Those writers and readers are in the table by hand. Programs that get a path tha
 
 The tables have only the first name. The files are in one folder (a script's
 parts are sourced by it, and by nothing else), their names begin like the
-program's (without `x7-`), and only one has a `main()`.
+program's (without `x7-`), and only one has a `main()`. The Makefile makes the
+same programs of each, and none has a header of its own (`appspage.c` has: it
+is a file others ask; what only the parts share is in one header of theirs). A
+file that `FROZEN` or `LIBRARIES` names is no part of another.
 
 <!-- parts:begin -->
 

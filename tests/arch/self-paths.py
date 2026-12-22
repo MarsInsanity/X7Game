@@ -376,8 +376,7 @@ def _(t):
 
 
 @case("script function: a library's, that writes",
-      "x7-two writes (or removes) /run/x7-one.state" if 0 else
-      "writes (or removes) /run/x7-one.state")
+      "x7-two:5 writes (or removes) /run/x7-one.state")
 def _(t):
     t.add(OVL + "usr/libexec/x7-lib.sh", 'lib_drop() {\n	rm -f "$1"\n}\n')
     t.add(OVL + "usr/bin/x7-two", "lib_drop /run/x7-one.state\n")
