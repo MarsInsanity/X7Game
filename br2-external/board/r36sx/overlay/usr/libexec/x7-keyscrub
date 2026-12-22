@@ -1,0 +1,8 @@
+#!/bin/sh
+# X7 Game: drop button presses from a log (stdin to stdout). Older systems
+# logged every button, and the PIN wheel moves one digit per press, so those
+# lines give the PIN away. POWER, volume and FN lines stay: diagnosis uses
+# them. The second rule takes the key code out of the Game Switcher log.
+exec sed -E \
+	-e '/\] BUTTON +/{/\] BUTTON +(POWER |VOL[+-] |FN[ +]|a button )/!d;}' \
+	-e 's/\(key [0-9]+ on /(on /g'

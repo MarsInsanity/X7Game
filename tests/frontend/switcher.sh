@@ -584,7 +584,7 @@ sw_ck "a snapshot is drawn with no missing glyphs" \
 	       test -s '$OUT/SW-dar.ppm'"
 # the other PSX core: the choice is per game, and must not change the shape
 sw_cfg "$(printf 'psx\t*\temulator\tpcsx_remipsed')"
-sw_run swDar2 "$SW_HOLD,w200,sSW-dar2,R,w200,R,w200,R,w200,R,w200,R,w200,q"
+sw_run swDar2 "$SW_HOLD,w200,sSW-dar-remipsed,R,w200,R,w200,R,w200,R,w200,R,w200,q"
 sw_ck "pcsx_remipsed frames its pictures 4:3 too" \
 	sh -c "test \"\$(grep -c 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swDar2.err')\" = 6"
 
@@ -635,12 +635,12 @@ sw_bands flat psx "Ridge Racer" 320 120 flat
 
 echo "== SW: Neo Geo sets in the Arcade folders are matched by core =="
 sw_fresh
-sw_pos fbneo mslug.zip 1700000000 320 224 >/dev/null
-sw_pos fbneo sf2ce.zip 1700000100 320 224 >/dev/null
+SW_NG=$(sw_pos fbneo mslug.zip 1700000000 320 224)
+SW_CPS=$(sw_pos fbneo sf2ce.zip 1700000100 320 224)
 sw_run swNeoArcade "$SW_HOLD,w200,sSW-neoarcade,R,w200,sSW-neoarcade2,q"
 sw_ck "a Neo Geo set in fbneo is 4:3 by core; a CPS2 set keeps its shape" \
-	sh -c "grep -q 'x7fe: switcher frame .* 3d aspect=1.333' '$LOG/swNeoArcade.err' &&
-	       grep -q 'x7fe: switcher frame .* 3d aspect=1.429' '$LOG/swNeoArcade.err'"
+	sh -c "grep -qF 'x7fe: switcher frame $SW_NG 3d aspect=1.333' '$LOG/swNeoArcade.err' &&
+	       grep -qF 'x7fe: switcher frame $SW_CPS 3d aspect=1.429' '$LOG/swNeoArcade.err'"
 
 echo "== SW: a retained Neo Geo set no longer in the Arcade list =="
 # The set has left the card, so find_game() finds no Games-tab index for the

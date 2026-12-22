@@ -21,6 +21,13 @@ LIBRETRO_FBALPHA2012_NEOGEO_MAKE_OPTS = \
 	CXX="$(TARGET_CXX) $(X7_LIBRETRO_CXX_FLAGS) -fsigned-char -fno-strict-aliasing -Wno-narrowing" \
 	GIT_VERSION='" $(shell echo $(LIBRETRO_FBALPHA2012_NEOGEO_VERSION) | cut -c1-7)"'
 
+# state.cpp has CRLF line ends and the repository's patches are LF
+# (.gitattributes), 0002's among them: its file is made LF first.
+define LIBRETRO_FBALPHA2012_NEOGEO_LF
+	$(SED) 's/\r$$//' $(@D)/src/burner/state.cpp
+endef
+LIBRETRO_FBALPHA2012_NEOGEO_PRE_PATCH_HOOKS += LIBRETRO_FBALPHA2012_NEOGEO_LF
+
 define LIBRETRO_FBALPHA2012_NEOGEO_BUILD_CMDS
 	$(call X7_LIBRETRO_MAKE,$(@D),makefile.libretro,$(LIBRETRO_FBALPHA2012_NEOGEO_MAKE_OPTS))
 endef

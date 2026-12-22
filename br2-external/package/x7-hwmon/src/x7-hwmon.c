@@ -7,8 +7,9 @@
  * line for every hardware event to /run/x7-events.log (watch it over the USB
  * shell with "tail -f /run/x7-events.log"; /run is in RAM, so the log is cut
  * to its newest 64 KiB whenever it passes 256 KiB):
- *   - every button press and release (D-pad, A, B, X, Y, L1, L2, R1, R2,
- *     SELECT, START, FN, VOL+, VOL-, POWER);
+ *   - FN, VOL+, VOL- and POWER presses. The D-pad, A, B, X, Y, L1, L2, R1,
+ *     R2, SELECT, START and unknown keys are never logged: the PIN wheel
+ *     moves one digit per press, so a bug report would give the PIN away;
  *   - headphone jack plugged / unplugged (the kernel switches the audio
  *     between speaker and headphones; we report it);
  *   - the DC port (charger) plugged / unplugged, and the battery percentage
@@ -2514,7 +2515,11 @@ static void handle_event(struct input *in, const struct input_event *ev)
 			power_woke = 1;
 			power_let_go = 0;
 		}
-		say(C_BTN, "%s pressed: waking up", name ? name : "a button");
+		/* only the keys below the PIN wheel does not use are named */
+		say(C_BTN, "%s pressed: waking up",
+		    ev->code == KEY_POWER || ev->code == KEY_VOLUMEUP ||
+		    ev->code == KEY_VOLUMEDOWN || ev->code == BTN_MODE ?
+		    name : "a button");
 		standby_wake(uptime(), "button");
 		return;
 	}
@@ -2568,10 +2573,11 @@ static void handle_event(struct input *in, const struct input_event *ev)
 		}
 		return;
 	}
-	if (name)
+	/* FN only: which game or navigation button was pressed is never
+	 * logged, nor that one was (the presses between two moves of the PIN
+	 * wheel would still count out the digit) */
+	if (ev->code == BTN_MODE)
 		say(C_BTN, "%s %s", name, ev->value ? "pressed" : "released");
-	else
-		say(C_BTN, "key %u %s (%s)", ev->code, ev->value ? "pressed" : "released", in->name);
 }
 
 /* --------------------------------------------------- battery and DC port */

@@ -131,7 +131,8 @@ So, for each change you want tested:
   - `x7-launch <emu> <file>`: start a game.
   - `x7-fbspeed`: measures how fast the screen can be written.
 - **Logs:**
-  - `/run/x7-events.log`: every button and hardware event.
+  - `/run/x7-events.log`: hardware events (of the buttons only FN, VOL and
+    POWER: never the others, which would give the PIN away).
   - `/share/system/logs/last-game.log`: the emulator's output.
   - `x7game/logs/boot.log` and `last-session.log`: on the card's boot
     partition.

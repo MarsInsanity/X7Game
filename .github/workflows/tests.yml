@@ -34,7 +34,7 @@ jobs:
           - os: ubuntu-latest
             mips: false
             # another Pillow may place a glyph pixel differently
-            skip_ok: "another Pillow/FreeType"
+            skip_ok: "other font library versions"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

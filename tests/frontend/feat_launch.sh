@@ -595,7 +595,7 @@ fl_pos child snes mario.smc 1772600000 >/dev/null
 run flResumeProf "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
     X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
 fl_ck "a child's position is not the main profile's: a fresh start" \
-	sh -c "! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+	sh -c "test -f '$PGROOT/run/game.log' && ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
 fl_fresh
 mkfifo "$PGROOT/run/x7-emu.cmd"
 fl_cfg game_switcher=0
@@ -603,7 +603,7 @@ fl_pos main snes mario.smc 1772600000 >/dev/null
 run flResumeOff "$PGROOT" "w300,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
     X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
 fl_ck "with the Game Switcher off a start is a fresh one" \
-	sh -c "! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+	sh -c "test -f '$PGROOT/run/game.log' && ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
 # child mode and its own position: resumed, and the profile is the child's
 fl_fresh
 mkfifo "$PGROOT/run/x7-emu.cmd"

@@ -13,7 +13,8 @@
 # under a temporary name and renamed into place, so a power cut never leaves
 # half a report with the final name.
 #
-# Never included: /boot/x7game/security (the PIN hash and salt). The values of
+# Never included: /boot/x7game/security (the PIN hash and salt), and which game
+# or menu buttons were pressed (x7-keyscrub: older logs have them). The values of
 # keys that can hold a secret (the same words x7-sandbox.c's secret_key()
 # strips) and the device name are replaced with <redacted>; everything else
 # in the settings files is kept (settings are what a bug report is for).
@@ -86,7 +87,8 @@ show_file() {
 	lines=${3:-1000}
 	section "$label ($file)"
 	if test -f "$file"; then
-		tail -n "$lines" "$file" 2>/dev/null | head -c 60000 >> "$OUT"
+		tail -n "$lines" "$file" 2>/dev/null | /usr/libexec/x7-keyscrub |
+			head -c 60000 >> "$OUT"
 	else
 		echo "(missing)" >> "$OUT"
 	fi
@@ -139,6 +141,7 @@ section "X7 Game bug report"
 	uname -a
 	echo "boot console: $(/usr/libexec/x7-devopts boot_console 2>/dev/null)"
 	echo "usb shell: $(/usr/libexec/x7-devopts usb_shell 2>/dev/null)"
+	echo "holds game names, settings and logs; never the PIN. Read it before posting it publicly."
 } >> "$OUT"
 
 show_cmd "system report (x7-report system)" /usr/sbin/x7-report system
@@ -225,7 +228,7 @@ section "state files in /run"
 		*.cmd) continue ;;	# a FIFO, never read here
 		esac
 		echo "--- $f"
-		head -c 4000 "$f" 2>/dev/null
+		/usr/libexec/x7-keyscrub < "$f" 2>/dev/null | redact | head -c 4000
 		echo
 	done
 } >> "$OUT"
