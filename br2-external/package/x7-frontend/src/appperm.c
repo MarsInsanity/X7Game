@@ -59,6 +59,8 @@ static void trace(const char *fmt, ...)
 #define GRANT_MAX	4096	/* as much as ua_grants() is asked to read */
 #define CONF_MAX	8192	/* as in phase A's read_user_app() */
 #define USER_APPS_DIR	"/share/apps"
+/* grant_read(): the file, or whose it is, could not be read */
+#define GRANT_UNREAD	(-2)
 
 /* x7-launch's --userapp id, re-checked at every write */
 static int valid_id(const char *s)
@@ -131,25 +133,31 @@ static int app_tag(char out[65], const char *id)
 	return 0;
 }
 
-int appperm_read(const char *id, struct appperm *g)
+static int grant_file(const char *id, struct appperm *g)
 {
 	char path[600], buf[GRANT_MAX + 1], line[600], owner[66], tag[65];
 	struct stat sb;
 	size_t n;
 	FILE *f;
-	int owned = 0;
+	int owned = 0, cut, bad;
 
 	grant_clear(g);
 	if (!valid_id(id))
 		return -1;
 	grant_full(path, sizeof(path), id);
-	if (lstat(path, &sb) || !S_ISREG(sb.st_mode))
+	if (lstat(path, &sb))
+		return errno == ENOENT || errno == ENOTDIR ? -1 : GRANT_UNREAD;
+	if (!S_ISREG(sb.st_mode))
 		return -1;
 	f = fopen(path, "re");
 	if (!f)
-		return -1;
+		return GRANT_UNREAD;
 	n = fread(buf, 1, GRANT_MAX, f);
+	cut = n == GRANT_MAX && fgetc(f) != EOF;
+	bad = ferror(f);
 	fclose(f);
+	if (bad)
+		return GRANT_UNREAD;
 	buf[n] = 0;
 	/* one Key=Value per line, the last one wins, as ua_grants() has it */
 	{
@@ -240,10 +248,14 @@ int appperm_read(const char *id, struct appperm *g)
 		if (!owned)
 			return 0;
 		grant_clear(g);
-		return -1;
+		return GRANT_UNREAD;
 	}
 	if (!owned) {
-		appperm_write(id, g);	/* rc1/rc2's: this app's from now on */
+		/* rc1/rc2's: this app's from now on. Not one past GRANT_MAX
+		 * (rc1/rc2 wrote none): writing its first part back would
+		 * drop the rest, which x7-launch reads */
+		if (!cut)
+			appperm_write(id, g);
 	} else if (strcmp(owner, tag)) {
 		/* another app's: child mode's allowance goes (a block stays),
 		 * then the file, so the new app is asked. A failed save
@@ -257,6 +269,31 @@ int appperm_read(const char *id, struct appperm *g)
 		return -1;
 	}
 	return 0;
+}
+
+/* 0 read, -1 none or refused, GRANT_UNREAD: nothing is known, so nothing is
+ * written, removed or taken back */
+static int grant_read(const char *id, struct appperm *g)
+{
+	int rc = grant_file(id, g);
+
+	if (rc == GRANT_UNREAD)
+		trace("unread %s", id);
+	return rc;
+}
+
+int appperm_read(const char *id, struct appperm *g)
+{
+	return grant_read(id, g) ? -1 : 0;
+}
+
+/* A switch, a grant or a revoke that did not reach the file: the caller's
+ * list is built again from the file, and this says why it shows the old
+ * state (or, the file still unread, no row at all) */
+static void not_saved(const char *id)
+{
+	trace("not saved %s", id);
+	set_toast(T("Could not save the setting"));
 }
 
 /* the inverse: only grant keys are written; an off switch has no key.
@@ -386,7 +423,7 @@ int appperm_conf(const char *id, struct ua_conf *c)
 	struct stat sb;
 	size_t n;
 	FILE *f;
-	int entry = 0, cut_a = 0, cut_e = 0, cut_v = 0;
+	int entry = 0, cut_a = 0, cut_e = 0, cut_v = 0, bad;
 
 	if (!valid_id(id) || !c)
 		return -1;
@@ -402,7 +439,10 @@ int appperm_conf(const char *id, struct ua_conf *c)
 	if (!f)
 		return -1;
 	n = fread(buf, 1, CONF_MAX, f);
+	bad = ferror(f);
 	fclose(f);
+	if (bad)
+		return -1;	/* a part of it would name another owner */
 	buf[n] = 0;
 	{
 		char *p = buf;
@@ -721,11 +761,12 @@ int appperm_load(const char *id, struct appperm *g, struct ua_perms *asked)
 {
 	struct ua_conf c;
 	char raw[sizeof(c.perms)], *p;
-	int i;
+	int i, got = grant_read(id, g);
 
-	appperm_read(id, g);
 	memset(asked, 0, sizeof(*asked));
-	if (appperm_conf(id, &c))
+	/* unread: nothing asked either, so that no row shows the cleared
+	 * grant as the app's */
+	if (got == GRANT_UNREAD || appperm_conf(id, &c))
 		return -1;
 	/* the commas below become NULs: keep c.perms whole for the notes */
 	snprintf(raw, sizeof(raw), "%s", c.perms);
@@ -964,7 +1005,11 @@ static void rows_apply(const struct wlist *l, const char *id)
 	struct ua_perms asked;
 	int i, k, on[7] = { 0 };
 
-	appperm_load(id, &g, &asked);
+	/* not read: a write from the cleared grant would take the rest */
+	if (appperm_load(id, &g, &asked)) {
+		not_saved(id);
+		return;
+	}
 	/* toggles first: a storage switch turned off drops its area even
 	 * though the chooser row under it is still in this old list */
 	for (i = 0; i < l->n; i++) {
@@ -1000,7 +1045,8 @@ static void rows_apply(const struct wlist *l, const char *id)
 			snprintf(g.storage[k], sizeof(g.storage[k]), "%s",
 				 r->pos ? "rw" : "ro");
 	}
-	appperm_write(id, &g);
+	if (appperm_write(id, &g))
+		not_saved(id);
 }
 
 /* the id is explicit: the Settings confirm page grants the page's app
@@ -1012,8 +1058,7 @@ static void root_grant(int ok, const char *id)
 	struct ua_perms asked;
 	struct ua_conf c;
 	char fp[65];
-
-	appperm_load(id, &g, &asked);
+	int unread = appperm_load(id, &g, &asked);	/* then nothing is written */
 	/* the modal bits belong to the first-start prompt only; the
 	 * Settings path has no sheet to reset or rebuild */
 	if (modal_on) {
@@ -1029,7 +1074,8 @@ static void root_grant(int ok, const char *id)
 		g.root = 2;
 		g.root_author[0] = 0;
 	}
-	appperm_write(id, &g);
+	if (unread || appperm_write(id, &g))
+		not_saved(id);
 	if (modal_on)
 		modal_build();
 }
@@ -1123,7 +1169,21 @@ static void modal_cancel(void)
 	    asked.asked[AP_ROOT])
 		g.root = 2;
 	g.asked = 1;
-	appperm_write(modal_id, &g);
+	/* a switch in the prompt wrote at once, and what it turned on stays
+	 * granted if this does not reach the file. Then the file goes, which
+	 * needs no room on the card, and the next press asks again. Not
+	 * another app's file (-1): it is kept while child mode's Allow entry
+	 * cannot be taken back (grant_read()) */
+	if (appperm_write(modal_id, &g) &&
+	    grant_read(modal_id, &scratch) != -1) {
+		char path[600];
+
+		grant_path(path, sizeof(path), modal_id);
+		if (bootfile_remove(path))
+			not_saved(modal_id);
+		else
+			trace("removed %s", modal_id);
+	}
 	modal_on = 0;
 	modal_root = ROOT_NONE;
 	ui_seq++;
@@ -1179,9 +1239,15 @@ int appperm_gate(const char *id)
 	}
 	/* read before child mode's answer: another app's file takes the
 	 * allowance with it, and start_app() then refuses */
-	got = appperm_read(id, &g);
+	got = grant_read(id, &g);
 	if (sec_child_on()) {
 		trace("gate %s child", id);
+		return 1;
+	}
+	/* whether the prompt was answered is not known, and either button
+	 * would write: the app starts, x7-launch reads the file itself */
+	if (got == GRANT_UNREAD) {
+		trace("gate %s unread", id);
 		return 1;
 	}
 	/* a file means the prompt has been answered (Allow wrote grants,
@@ -1421,10 +1487,15 @@ static void perms_act(struct page *p, int ev, int id)
 				break;
 			}
 		if (!on) {		/* revocation: no second gate */
-			appperm_load(page_id, &g, &asked);
-			g.root = 0;
-			g.root_author[0] = 0;
-			appperm_write(page_id, &g);
+			/* not read: nothing is written, and it stays on */
+			if (appperm_load(page_id, &g, &asked)) {
+				not_saved(page_id);
+			} else {
+				g.root = 0;
+				g.root_author[0] = 0;
+				if (appperm_write(page_id, &g))
+					not_saved(page_id);
+			}
 			nav_refresh();
 			return;
 		}

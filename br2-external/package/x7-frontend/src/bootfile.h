@@ -15,6 +15,10 @@
  * any, is left as it was). */
 int bootfile_write(const char *path, const char *text);
 
+/* remove it, the removal on the card as a write is: 0 gone or was not there,
+ * -1 it is still there */
+int bootfile_remove(const char *path);
+
 /* Read at most n - 1 bytes of the file into buf, NUL-terminated.
  * The number of bytes read, or -1 when there is no file to read. */
 int bootfile_read(const char *path, char *buf, size_t n);
