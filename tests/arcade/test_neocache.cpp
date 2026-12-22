@@ -1,5 +1,7 @@
-// The Neo Geo core's ROM cache (package patch 0001): a cache is kept only
-// when every sprite and sample ROM loaded. The core's own NeoLoadSprites(),
+// The Neo Geo core's ROM cache (package patch 0001): after a sprite or
+// sample ROM failed to load the cache is built again at the next launch; if
+// one fails in that build too, the file is used as it is instead of being
+// rebuilt for ever. The core's own NeoLoadSprites(),
 // NeoLoadADPCM() and neo_romcache.cpp, linked with stubs for the rest of
 // FB Alpha, build a small cache; BurnLoadRom() fails on demand.
 //   test_neocache <cache dir>
@@ -16,7 +18,9 @@ UINT8* NeoSpriteROM[MAX_SLOT];
 UINT8* YM2610ADPCMAROM[MAX_SLOT];
 UINT8* YM2610ADPCMBROM[MAX_SLOT];
 
+extern UINT32 nNeoCacheExtraKey;	// from the ROM zips' size and time
 static INT32 nFail = -1;		// the ROM that does not load
+static bool bGiveUp = false;		// a loader runs out of memory
 
 // two sprite ROMs, then one sample ROM
 INT32 BurnDrvGetRomInfo(struct BurnRomInfo* ri, UINT32 i)
@@ -59,6 +63,7 @@ static INT32 Launch(INT32 nFailRom)
 	if (nMode == NEO_CACHE_BUILD) {
 		NeoLoadSprites(0, 2, NeoCacheSpriteROM(), SPRITE);
 		NeoLoadADPCM(2, 1, NeoCacheADPCMAROM());
+		NeoCacheCheckBuild(bGiveUp);
 		NeoCacheFinish();
 	}
 	NeoCacheExit();
@@ -87,5 +92,24 @@ int main(int, char** argv)
 		check(Launch(-1) == NEO_CACHE_BUILD, what);
 		check(Launch(-1) == NEO_CACHE_HIT, "a build with every ROM loaded is kept");
 	}
+
+	remove(path);
+	check(Launch(2) == NEO_CACHE_BUILD && Launch(2) == NEO_CACHE_BUILD,
+		"a ROM that fails twice: two builds");
+	check(Launch(-1) == NEO_CACHE_HIT, "... and no third: the file is used");
+	nNeoCacheExtraKey++;
+	check(Launch(2) == NEO_CACHE_BUILD, "other ROM files: built again");
+	check(Launch(-1) == NEO_CACHE_BUILD,
+		"... and one failure with them does not count the old ones");
+	remove(path);		// "Delete Neo Geo cache"
+	check(Launch(2) == NEO_CACHE_BUILD, "after a delete: built");
+	nNeoCacheExtraKey++;
+	check(Launch(2) == NEO_CACHE_BUILD, "a failure before the ROM files changed");
+	check(Launch(-1) == NEO_CACHE_BUILD, "... does not count against the new ones");
+	remove(path);
+	bGiveUp = true;
+	check(Launch(-1) == NEO_CACHE_BUILD && Launch(-1) == NEO_CACHE_BUILD &&
+		Launch(-1) == NEO_CACHE_BUILD,
+		"a loader out of memory never leaves a kept file");
 	return fails != 0;
 }

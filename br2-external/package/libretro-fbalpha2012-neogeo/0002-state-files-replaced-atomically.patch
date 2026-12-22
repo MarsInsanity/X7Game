@@ -1,0 +1,52 @@
+The state files are written beside and renamed over the old ones
+
+BurnStateSave() opened the file with "wb" and checked no write: the Neo
+Geo memory card and NVRAM (<game>.fs), written as the game is closed,
+were lost to a full card or a power cut during it.
+
+diff --git a/src/burner/state.cpp b/src/burner/state.cpp
+--- a/src/burner/state.cpp
++++ b/src/burner/state.cpp
+@@ -1,5 +1,6 @@
+ // Driver Save State module
+ #include <stdio.h>
++#include <unistd.h>
+ #include "burner.h"
+ 
+ UINT32 nReplayCurrentFrame;
+@@ -341,7 +342,14 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
+ 	}
+ #endif
+ 
+-	FILE* fp = _tfopen(szName, _T("wb"));
++	// X7 Game: beside the file, synced, then renamed over it, so that a full
++	// card or a power cut keeps the old one
++	TCHAR szTmp[1100];
++	if (snprintf(szTmp, sizeof(szTmp), "%s.tmp", szName) >= (int)sizeof(szTmp)) {
++		return 1;
++	}
++
++	FILE* fp = _tfopen(szTmp, _T("wb"));
+ 	if (fp == NULL) {
+ 		return 1;
+ 	}
+@@ -349,10 +357,17 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
+ 	fwrite(&szHeader, 1, 4, fp);
+ 	nRet = BurnStateSaveEmbed(fp, -1, bAll);
+ 
+-	fclose(fp);
++	if (ferror(fp) || fflush(fp) || fsync(fileno(fp))) {
++		nRet = -1;
++	}
++	if (fclose(fp)) {
++		nRet = -1;
++	}
+ 
+-	if (nRet < 0)
++	if (nRet < 0 || rename(szTmp, szName)) {
++		remove(szTmp);
+ 		return 1;
++	}
+ 
+    return 0;
+ }
