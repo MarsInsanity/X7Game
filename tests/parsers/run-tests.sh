@@ -41,7 +41,8 @@ python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" \
 SAN="-g -fsanitize=address,undefined -fno-sanitize-recover=all"
 export ASAN_OPTIONS=detect_leaks=0
 # a whole program source in one helper: only what main() reaches is linked
-ONLY="-ffunction-sections -fdata-sections -Wl,--gc-sections"
+# (asan-globals=0: ASan's table of globals would keep every page of the file)
+ONLY="-ffunction-sections -fdata-sections -Wl,--gc-sections --param asan-globals=0"
 CC="gcc -std=gnu11 -O1 -DX7_HEADLESS $SAN"
 LIBSRC=$(make -s --no-print-directory -C "$SRC" -f Makefile \
 	-f <(printf 'p:\n\t@echo $(X7UI_LIB_SOURCES)\n') p | tr ' ' '\n' |
@@ -76,7 +77,7 @@ build() {	# build <name> <gcc words...>
 	build apps $CC $ONLY -I"$SRC" "$HERE/h_apps.c"
 	build perm $CC $ONLY -I"$SRC" "$HERE/h_perm.c" "$SRC/security.c" \
 		"$SRC/bootfile.c"
-	build batname $CC $ONLY -I"$SRC" "$HERE/h_batname.c"
+	build batname $CC $ONLY -I"$SRC" "$HERE/h_batname.c" -lm
 	build pid_fe $CC $ONLY -I"$SRC" "$HERE/h_pid_fe.c"
 	build pid_hw $CC $ONLY -I"$W/gen" -I"$(dirname "$HWMON")" "$HERE/h_pid_hw.c"
 	build remoted gcc -std=gnu11 -O0 $SAN "$REMOTE/x7-remoted.c" "$REMOTE/inject.c"
