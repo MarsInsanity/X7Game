@@ -999,8 +999,9 @@ update never turns it on: it stays on only if the settings file
 `x7game/devopts` says so. A console updated from 0.3.1 or older, where the
 shell was on by default, may now have it off; switch it on again if you use it.
 The test versions 0.4.0-rc1 to 0.5.0-rc2 switched it on by themselves when
-updating such a console, and this update keeps that: switch it off here if you
-do not use it. Switching it on or off works without a restart. It is
+updating such a console. This update switches that off again, once, where it
+can tell that nobody has changed it since; it cannot always tell, so check
+here, and switch it off if you do not use it. Switching it on or off works without a restart. It is
 switched off automatically when a Security PIN is set, and turning it on then
 asks for the PIN. If you cannot reach the menu, put `usb_shell=on` in
 `x7game/devopts` on the console's SD card from a PC (the file is plain text;

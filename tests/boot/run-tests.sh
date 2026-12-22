@@ -2959,6 +2959,66 @@ t_usbdefault() {
 	done
 	rm -f "$S" "$D"
 
+	# DEF-7: what 0.4.0-rc1 to 0.5.0-rc2 switched on by themselves is switched
+	# off once. Their step wrote the one line and the marker before the clock
+	# was set, so both read 1980-01-01 00:00:00 UTC from FAT
+	local C=$T/boot/x7game/usb-shell-checked
+	old_card() {	# old_card <devopts text> [devopts date] [marker date]
+		rm -f "$C" "$D" "$f"
+		printf "$1" > "$D"
+		echo off > "$f"
+		touch -d "${2:-@315532800}" "$D"
+		touch -d "${3:-@315532800}" "$f"
+		cp -p "$D" "$T/devopts.before"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+	}
+	old_card 'usb_shell=on\n'
+	check "DEF-7 the file the old step wrote: the shell is switched off" eval \
+		'[ "$lrc" = 0 ] && [ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ] && [ -e "$C" ]'
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...once: switched on again, it stays, whatever it looks like" \
+		[ "$(dv usb_shell)" = on ]
+	kept() {	# kept <what>
+		check "DEF-7 $1: left as it was, still on" eval \
+			'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ] && [ -e "$C" ]'
+	}
+	old_card 'usb_shell=on\n' '2026-12-20 10:00:00'
+	kept "the one line made on a computer (a real date)"
+	old_card 'usb_shell=on\n' @315532802
+	kept "a date two seconds after FAT's first"
+	old_card 'usb_shell=on\nboot_console=off\n'
+	kept "a file the menu wrote"
+	old_card 'usb_shell=on\r\n'
+	kept "the one line with a CR"
+	old_card 'usb_shell=on'
+	kept "the one line without its end"
+	old_card 'usb_shell=on\n' @315532800 '2026-11-01 10:00:00'
+	kept "a card whose marker came with its image"
+	rm -f "$C" "$f"
+	printf 'usb_shell=on\n' > "$D"
+	touch -d @315532800 "$D"
+	cp -p "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	kept "a card without the marker"
+	# a write that fails is tried again at the next start
+	mkdir "$D.x7new"
+	old_card 'usb_shell=on\n'
+	check "DEF-7 a failed write: not marked done, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$C" ] && cmp -s "$D" "$T/devopts.before"'
+	rmdir "$D.x7new"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-7 ...and the next start does it" eval '[ "$(cat "$D")" = usb_shell=off ] && [ -e "$C" ]'
+	check "DEF-7 a new card's image ships the done marker" \
+		grep -q 'echo checked > "$fs/x7game/usb-shell-checked"' \
+		"$ROOT/br2-external/board/r36sx/post-image.sh"
+	rm -f "$D" "$f" "$C"
+
 	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
 	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
 	chmod +x "$T/stub/devopts"

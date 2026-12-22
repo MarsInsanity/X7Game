@@ -38,7 +38,8 @@ default** (a new console, a reset, a missing or invalid `usb_shell` line in
 `x7game/devopts`): switch it on first (Developer options appears after
 pressing A seven times on Build number in About), or put `usb_shell=on` in
 `x7game/devopts` on the SD card from a PC. An update never turns it on (a
-`usb_shell=on` already in the file stays). Setting a first Security
+`usb_shell=on` already in the file stays, except an untouched one that
+0.4.0-rc1 to 0.5.0-rc2 wrote by themselves). Setting a first Security
 PIN, or turning child mode on, turns it off (and the shell scripts refuse it
 while child mode is on), and turning it back on asks for the PIN. Open it with any speed, flow control none, press Enter:
 a root `/bin/sh -l` answers. The network function appears on the same cable
