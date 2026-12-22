@@ -5381,6 +5381,7 @@ for SHN in $SHELLS; do
 	t_usbnet
 	t_usbxfer
 	t_cardstates
+	t_cardlib
 	t_remote_wake
 	t_paddlog
 	t_festart

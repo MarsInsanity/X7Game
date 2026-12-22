@@ -4,21 +4,19 @@
 # holds the file system type) and the user chose to repair it. X7DATA is
 # unmounted while the check runs and mounted again afterwards.
 # Exit: 0 no problems, 1 problems repaired, 2 problems left, 3 could not run.
-PART=/dev/mmcblk0p4
-MNT=/share
-LOCK=/run/x7-datarepair.lock
 fs=
-# One check (x7-datarepair or the transfer check x7-usb-transfer runs)
-# at a time: a second fsck on the same FAT would interleave its writes
-# with the first (x7-lock.sh holds the protocol, with x7-update and
-# x7-usb-transfer).
 . /usr/libexec/x7-lock.sh ||
 	{ echo "The system is incomplete (/usr/libexec/x7-lock.sh is missing): X7DATA was left alone."; exit 3; }
-x7_lock_take "$LOCK" "x7-datarepair|x7-usb-transfer" ||
+# the guard, the marker, the repair lock and the mount (it says what each is)
+X7DATA_LIB=
+test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh
+test "$X7DATA_LIB" = ok ||
+	{ echo "The system is incomplete (/usr/libexec/x7-data.sh is missing): X7DATA was left alone."; exit 3; }
+x7_data_lock ||
 	{ echo "X7DATA: another check is running, left alone for now."; exit 3; }
-trap 'x7_lock_drop "$LOCK"' EXIT
+trap 'x7_data_unlock' EXIT
 # the PC has X7DATA as a USB drive (x7-usb-transfer): not ours to check
-if test -e /run/x7-usb-transfer; then
+if test -e "$GUARD"; then
 	echo "X7DATA is on the computer (Transfer files): eject it there first."
 	exit 3
 fi
@@ -29,7 +27,7 @@ probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) ||
 	{ echo "The card could not be read: X7DATA was left alone."; exit 3; }
 fs=$(printf '%s\n' "$probe" | sed -n 's/^fs=//p')
 marked=
-test -f /run/x7-data.dirty && read -r marked < /run/x7-data.dirty
+test -f "$DIRTY" && read -r marked < "$DIRTY"
 if test -n "$marked" && test "$marked" != "$fs"; then
 	echo "X7DATA now reads as $fs, not $marked: left alone, check it on a PC."
 	exit 3
@@ -74,14 +72,14 @@ fi
 # checker inherits this. (Power-off waits for us: S90x7games.)
 trap '' HUP INT TERM PIPE
 sync
-if mountpoint -q "$MNT" && ! umount "$MNT"; then
+if x7_data_mounted && ! x7_data_unmount; then
 	echo "X7DATA is in use and can't be checked now."
 	exit 3
 fi
 # again, right before the check: Transfer files may have begun between the
 # first look and the unmount (it writes its guard before it looks at this
 # lock); its storage-on waits for nothing we do
-if test -e /run/x7-usb-transfer; then
+if test -e "$GUARD"; then
 	echo "X7DATA is on the computer (Transfer files): eject it there first."
 	exit 3
 fi
@@ -98,12 +96,12 @@ case $rc in
 *) result=2; msg="problems could not all be repaired (fsck exit $rc): check the card on a PC" ;;
 esac
 echo "<5>x7game: X7DATA check: $msg" > /dev/kmsg
-rm -f /run/x7-data.dirty
+x7_data_clean
 # "mount", not "start": only mount what is there. start's first-start
 # branches would format a partition whose boot sector reads as nothing
 # after the check.
-/etc/init.d/S05x7data mount > /dev/null 2>&1
-if mountpoint -q "$MNT"; then
+x7_data_mount > /dev/null 2>&1
+if x7_data_mounted; then
 	echo "X7DATA: $msg."
 else
 	echo "X7DATA: $msg. It still can't be mounted: check it on a PC and copy your files off first. Format it only if that fails."
