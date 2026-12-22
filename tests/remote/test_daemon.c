@@ -427,6 +427,20 @@ static void test_gate(void)
 	check(child_mode() == 1, "CRLF lines, the last child= wins");
 	wtext(p, "child=1\r\nchild=0\r\n");
 	check(child_mode() == 0, "the last child= wins, 0 last");
+	wtext(p, "version=1\nboot_lock=1\r\nchild=1\n");
+	check(child_mode() == 1, "an LF line before a CRLF one: all are read");
+	wtext(p, "version=1\nmode=block\nboot_lock=1\r\nx=1\nchild=1\n");
+	check(child_mode() == 1, "a CR further down does not end the file");
+	wtext(p, "");
+	check(child_mode() == 1, "an empty security file is child mode");
+	wtext(p, "pin_len=4\nchild=0\n");
+	check(child_mode() == 1, "pin_ lines with no salt and hash");
+	wtext(p, "pin_salt=00112233445566778899aabbccddeeff\npin_hash=zz\n");
+	check(child_mode() == 1, "a pin_hash that does not decode");
+	wtext(p, "pin_salt=00112233445566778899aabbccddeeff\n"
+		 "pin_hash=00000000000000000000000000000000"
+		 "00000000000000000000000000000007\nchild=0\n");
+	check(child_mode() == 0, "a whole salt and hash, child=0");
 	{
 		/* the whole file is read (a child= past the old 4095-byte
 		 * buffer is still found), a file with a NUL in it is
