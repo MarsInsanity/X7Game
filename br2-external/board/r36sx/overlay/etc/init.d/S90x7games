@@ -21,8 +21,8 @@
 # (/share/system/x7-settings.cfg, a change still settling for 600 ms) and
 # the play time (/boot/x7game/playtime, up to 30 s since the last write).
 # Stopped here, while both cards are still mounted, it flushes them. After
-# the games above, so it does not pass a second SIGTERM to a game that is
-# already on its way out.
+# the games above: they are gone by then, and the frontend's own stopping
+# has no game left to signal.
 test "$1" = stop || exit 0
 EMUS="retroarch pcsx4all x7-files"
 pids=$(pidof $EMUS)
