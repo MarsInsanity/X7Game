@@ -22,14 +22,6 @@ theme.c -> sysconf.h
 handheld.c -> sysconf.h
 x7ui_core.c -> sysconf.h
 
-# widgets -> pages
-lift.c -> app.h
-overlay.c -> app.h
-slide.c -> app.h
-themecards.c -> app.h
-toast.c -> app.h
-wlist.c -> app.h
-
 # services -> pages
 launch.c -> app.h
 launch.c -> batpage.h
