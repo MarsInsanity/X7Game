@@ -344,16 +344,27 @@ echo "== the gate readers: x7-devopts and x7-remoted agree =="
 RD=$W/rd
 RR=$W/rr
 XDEV=$W/x7-devopts
+# x7-uptime.sh reading a fake /proc/uptime, one copy for each reader's state
+uptime_lib() {	# uptime_lib <dir>: the copy's path
+	sed "s|/proc/uptime|$1/uptime|g" \
+		"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-uptime.sh" \
+		>"$1.uptime.sh"
+	grep -qF -- "$1/uptime" "$1.uptime.sh" ||
+		bad "the x7-uptime.sh copy did not take $1/uptime"
+	echo "$1.uptime.sh"
+}
+RD_UP=$(uptime_lib "$RD")
 sed -e "s|^FILE=.*|FILE=$RD/devopts|" \
 	-e "s|^CHARGE=.*|CHARGE=$RD/usb-charge|" \
 	-e "s|^AWAY=.*|AWAY=$RD/usb-charge.away|" \
 	-e "s|^BOUND=.*|BOUND=$RD/usb-bound|" \
-	-e "s|/proc/uptime|$RD/uptime|g" \
+	-e "s|/usr/libexec/x7-uptime.sh|$RD_UP|g" \
 	-e "s|/sys/class/udc|$RD/udc|g" \
 	-e "s|/sys/kernel/config|$RD/cfg|g" \
 	"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-devopts" >"$XDEV"
 chmod +x "$XDEV"
-grep -q "FILE=$RD/devopts" "$XDEV" && grep -q "CHARGE=$RD/usb-charge" "$XDEV" ||
+grep -q "FILE=$RD/devopts" "$XDEV" && grep -q "CHARGE=$RD/usb-charge" "$XDEV" &&
+	grep -qF -- "$RD_UP" "$XDEV" ||
 	bad "the x7-devopts reader copy did not take its paths"
 NOW=1000000
 NOWTXT=10000.00
@@ -400,16 +411,17 @@ XFER=$W/x7-usb-transfer
 XTOLD=$W/xfer-told
 printf '#!/bin/sh\necho "$*" >>"%s"\n' "$XTOLD" >"$W/bin/fake-usb-shell"
 chmod +x "$W/bin/fake-usb-shell"
+RT_UP=$(uptime_lib "$RT")
 sed -e "s|^CHARGE=.*|CHARGE=$RT/usb-charge|" \
 	-e "s|^AWAY=.*|AWAY=$RT/usb-charge.away|" \
 	-e "s|^BOUND=.*|BOUND=$RT/usb-bound|" \
 	-e "s|^USBSHELL=.*|USBSHELL=$W/bin/fake-usb-shell|" \
-	-e "s|/proc/uptime|$RT/uptime|g" \
+	-e "s|/usr/libexec/x7-uptime.sh|$RT_UP|g" \
 	-e "s|/sys/class/udc|$RT/udc|g" \
 	-e "s|/sys/kernel/config|$RT/cfg|g" \
 	"$REPO/br2-external/board/r36sx/overlay/usr/sbin/x7-usb-transfer" >"$XFER"
 for w in "CHARGE=$RT/usb-charge" "AWAY=$RT/usb-charge.away" \
-	"BOUND=$RT/usb-bound" "USBSHELL=$W/bin/fake-usb-shell" "$RT/uptime" \
+	"BOUND=$RT/usb-bound" "USBSHELL=$W/bin/fake-usb-shell" "$RT_UP" \
 	"$RT/udc/*/state" "$RT/cfg/usb_gadget/x7game2/UDC"; do
 	grep -qF -- "$w" "$XFER" || bad "the x7-usb-transfer reader copy did not take $w"
 done
