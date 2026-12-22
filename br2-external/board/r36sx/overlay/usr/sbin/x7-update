@@ -626,20 +626,14 @@ status() {
 	fi
 	p=$(find_update)
 	echo "update file waiting: ${p:-none}"
-	# A power cut between the two kernel renames (install_boot_files) leaves
-	# one file new and one old. Both are written from the same kernel, so a
-	# difference means damage: warn, but leave recovery to the next --boot,
-	# which rewrites the pair (the A/B slots keep a bootable system). Do not
-	# try to switch slots here. What to do depends on what is waiting: an
-	# update file is installed again at the next start; with none, the
-	# previous system is the way back (docs/USER-GUIDE.md).
+	# A power cut or a failed copy between the two kernel writes (an install
+	# or a rollback) leaves one file new and one old, each for its own slot.
+	# Only warn: which of the two starts isn't known here, so neither going
+	# back nor a waiting file (renamed, not installed, when its system runs
+	# already) is right in every case.
 	if test -f "$CUBE/advapi32.dll" && test -f "$CUBE/vmlinux.uImage" &&
 	   ! cmp -s "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
-		if test -n "$p"; then
-			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); $(basename "$p") is waiting: reboot installs it and rewrites both"
-		else
-			echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update?); no update file is waiting: x7-update --rollback (then reboot) puts the previous system back, or copy x7game/previous/* into cubegm/ on a PC"
-		fi
+		echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update or rollback?): the next completed update writes both again"
 	fi
 }
 
