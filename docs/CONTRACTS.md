@@ -13,8 +13,12 @@ and compares them with the code, so they cannot fall behind. It fails when
   reader of,
 - a row lists a program that does not name the path any more,
 - a path gets a second writer, or one of the exceptions another one,
+- a library that writes one of the paths gets another user,
+- a program writes a file in a folder the test cannot tell, and no row can be
+  that file,
 - an exception, an `unclear:` or a `soon:` is not needed any more,
-- a function it does not know is given one of the paths.
+- a function it does not know is given one of the paths, puts one into its
+  caller's buffer, or returns one.
 
 ## The rules
 
@@ -44,22 +48,28 @@ file, the line and the cell. What to do:
 |---|---|
 | splits a program into more files | One line in "Programs with more than one file". No row changes |
 | moves a writer to another file of the same program | Nothing |
-| moves code to a library (`br2-external/common`, a sourced `/usr/libexec/*.sh`) | The library takes the place of the programs in the cells it now does the work for. Its users: one line in "Libraries" |
+| moves code to a library (`br2-external/common`, a sourced `/usr/libexec/*.sh`) | The library takes the place of the programs in the cells it now does the work for. Its users: one line in "Libraries", and in `LIBRARIES` in `check-paths.py` when it writes |
+| uses a library that writes, from one more program | Not taken, as a second writer is not. When it only reads with it: its name in the line and in `LIBRARIES`, and a word in the review |
 | moves a writer to another program | The new name in the *Writers* cell in place of the old one, and as *Owner*. For an exception also in `FROZEN` |
 | adds a path | A row, with one writer and every reader |
 | adds a reader | Its name in the *Readers* cell |
 | adds a second writer | Not taken: the owner does it, asked by a command or a request file |
 | takes a writer away | The *Writers* cell. For an exception `FROZEN` too; with one writer left the exception goes out of both |
 | removes a file from the console | The row goes |
-| adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `SH_WRITES`, `SH_READS`) in `check-paths.py` |
+| adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `script:function` in `SH_WRITES` or `SH_READS`) in `check-paths.py`. The test compares that with what the function does |
+| adds a function that puts a path into a buffer, or returns it | Its name in `FILLS` (always the same path), `INTO` (made of its arguments) or `RETURNS` |
+| writes a file that is not under `/run`, `/boot/x7game` or `/share/system`, in a folder the test cannot tell | Its name in `ELSEWHERE`, after a look at where it is |
 
 1. Merge, run the test, and go through its lines from the top: one missing line
    in "Programs" or "Libraries" can be the reason for many of them.
 2. "does not name it (any more)": first find out where the work went. A row or
    a name goes only when the console does not do it any more.
-3. `FROZEN`, `UNCLEAR`, `OUTSIDE` and `SOON` in `check-paths.py` only lose
-   lines. `check-paths.py --frozen` prints them as the tables are now; a
-   review looks at any line that is new there.
+3. `FROZEN`, `LIBRARIES`, `UNCLEAR`, `OUTSIDE` and `SOON` in `check-paths.py`
+   only lose lines and names (a new library brings its line, with the programs
+   that wrote before). `check-paths.py --frozen` prints them as the tables are
+   now. `check-lists.py` compares them with the base branch's: a new line fails,
+   and one in `OUTSIDE` or `ELSEWHERE`, or another user of a library, is a
+   warning that a review looks at.
 4. Run it again until it says `ok`.
 
 ## How the tables are read
@@ -85,16 +95,19 @@ file, the line and the cell. What to do:
 - `check-paths.py --list` prints what the test sees in the code.
 
 What the test cannot see: a file reached through a descriptor, standard input
-or an argument; a path another function returned, unless its last part is
-written out (`"boot-resume"`, `".pos"`). Those writers and readers are in the
-table by hand. Programs that get a path that way and do not name it are in the
+or a program's argument; a path in a variable that two C files share, or that
+a script's function prints; a file whose whole name comes from somewhere else.
+Those writers and readers are in the table by hand. Programs that get a path that way and do not name it are in the
 *Format* text.
 
 ### Programs with more than one file
 
 The tables have only the first name. The files are in one folder (a script's
 parts are sourced by it, and by nothing else), their names begin like the
-program's (without `x7-`), and only one has a `main()`. The layer check
+program's (without `x7-`), and only one has a `main()`. The Makefile makes the
+same programs of each, and none has a header of its own (`appspage.c` has: it
+is a file others ask; what only the parts share is in one header of theirs). A
+file that `FROZEN` or `LIBRARIES` names is no part of another. The layer check
 (`tests/arch/check-layers.py`) reads this table too: a frontend program's
 parts are in one layer and share their lines of `layers.allow`.
 
@@ -174,7 +187,7 @@ real one.
 |---|---|---|---|---|---|
 | `/share/system/positions` | x7-position.c | x7-position.c | positions.c | The folder. `<key>`: 16 hex digits, FNV-1a 64 of profile, folder and entry with newlines between; made in both files | Missing: no places |
 | `/share/system/positions/<key>.pos` | x7-position.c | x7-position.c, positions.c (removes) | - | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game. Removed before the mark and the picture: when it cannot be removed, positions.c keeps those too |
-| `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, positions.c (removes) | - | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
+| `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, positions.c (removes) | switcher.c | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
 | `/share/system/positions/<key>.stale` | positions.c | positions.c (makes and removes), x7-position.c (removes, at a save and with `clear`) | - | `1`. The place may be older than the game's own saves (it was loaded, or a start did not load it): it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too. The card cannot say: a load takes it for marked, a removal for not marked, so an old state is never loaded. Without a record it means nothing |
 | `/share/system/positions/boot-resume` | unclear: x7-position.c or positions.c | x7-position.c (`save --boot` makes it, `clear` removes it when it names the game), positions.c (makes, takes and removes) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
 | `/share/system/logs/switcher.log` | unclear: launch.c or x7-position.c | launch.c, x7-position.c | x7-bugreport | Log lines. Over 48 KiB either writer cuts it to 32 KiB | Every error is ignored |

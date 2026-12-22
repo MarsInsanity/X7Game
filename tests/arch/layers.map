@@ -4,8 +4,11 @@
 #
 #   common    br2-external/common, the code programs share: it knows nothing
 #             of the UI. The whole folder is this layer: no line here
-#   draw      pixels, text, 3D, animation curves, the screen and the pad,
-#             and the stored settings these are drawn by
+#   store     the stored settings (the card's, the boot partition's), which
+#             the drawing reads: they include no drawing. Only the files
+#             in check-layers.py's STORE_WRITERS write them from draw or
+#             widgets
+#   draw      pixels, text, 3D, animation curves, the screen and the pad
 #   widgets   things on a page that any page can use; libx7ui is mostly
 #             draw + widgets
 #   services  data and the outside world: the card, the boot partition, the
@@ -27,6 +30,15 @@
 # is made by the build and not committed.
 excluded stb_image.h font_roboto.h icons_data.h arcade_db.h i18n_data.h
 
+# ----------------------------------------------------------------- store
+# sysconf, cfgwrite, bootfile: they read and write the card and the boot
+# partition, call nothing above them but path_of(), and the drawing reads
+# them (theme, language, reduced motion), in libx7ui too.
+store sysconf.c sysconf.h cfgwrite.c cfgwrite.h bootfile.c bootfile.h
+# pathof.h: path_of(). games.c and x7ui_core.c define it: a link-time reach
+# upwards, not an include.
+store pathof.h
+
 # ------------------------------------------------------------------ draw
 draw gfx.c gfx.h fb.c fb.h textshape.c textshape.h cjkfont.c cjkfont.h
 draw mirror.c mirror.h i18n.c i18n.h theme.c theme.h motion.c motion.h
@@ -37,14 +49,6 @@ draw tint.c tint.h perf.h x7alloc.h
 # frameclock.h: now_ms(). Each program's main file defines it (main.c,
 # x7ui_core.c): a link-time reach upwards, not an include.
 draw frameclock.h
-# pathof.h: path_of(). games.c and x7ui_core.c define it: as
-# frameclock.h, a link-time reach upwards.
-draw pathof.h
-# sysconf, cfgwrite, bootfile: the stored settings. They read and
-# write the card and the boot partition, but call nothing above
-# them but path_of(), and the drawing reads them (theme, language,
-# reduced motion), in libx7ui too.
-draw sysconf.c sysconf.h cfgwrite.c cfgwrite.h bootfile.c bootfile.h
 # input: the pad, the device below the widgets that read keys. It also
 # calls up into overlay, toast and main (test build), and weakly into
 # security, usbxfer and thumb.

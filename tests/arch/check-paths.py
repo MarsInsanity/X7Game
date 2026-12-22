@@ -24,15 +24,20 @@ the program does not. Comments do not count.
 What it follows: shell variables, also over ". /usr/libexec/x.sh" in both
 directions; C string macros, also of the headers next to the file and of the
 ones it includes from common/; path_of(), snprintf() and the like into a
-buffer; pointers, arrays and structures' fields that are given a path in the
-same file; a variable x7-fe-start and the like export (X7FE_LOG). Of a path
-put together from a folder it does not know, the last part ("*/boot-resume",
-"*.pos") is looked up in the table.
+buffer; pointers and arrays that are given a path in the same file, and a
+structure's field, also from another file with the same header; a variable
+x7-fe-start and the like export (X7FE_LOG). Of a path put together from a
+folder it does not know, the last part ("*/boot-resume", "*.pos") is looked up
+in the table; one that is written and can be no row fails (ELSEWHERE).
 
 A writer is a file that makes, changes, renames or removes the path: what C
 functions and shell commands do that is in the tables WRITES and SH_WRITES. A
 C function or a script's function that is given a path and is in no table
-fails: somebody has to say which it is.
+fails: somebody has to say which it is. So does one that puts a path into its
+caller's buffer or returns it (FILLS, RETURNS): what the caller then does with
+it is seen. What is said there is compared with what the function does.
+
+self-paths.py is this test's own test: a case for each rule.
 """
 import ast
 import fnmatch
@@ -137,6 +142,26 @@ OUTSIDE = set([
 ])
 SOON = set([
 ])
+# The libraries that write, and who uses them: what a library writes, each of
+# its users writes. A program more here is one more writer.
+LIBRARIES = {
+    "x7-bootpage": "S07x7kexec, rcS",
+    "x7-initrun": "rcK, rcS",
+}
+# What a program writes in a folder the test does not know, and that is no
+# file of the table: somebody has looked where it is.
+ELSEWHERE = {
+    "post-image.sh": "*",			# it runs on the PC
+    "fileops.c": ".x7files-*-*.tmp",		# a copy, beside where it goes
+    "storscan.c": "*.png, .png",		# a game's picture, with the game
+    "x7-bench": "*/err.*",			# its own scratch folder
+    "x7-sandbox.c":				# in the app's box or folder
+        "*.x7-old, *.x7-old*, driver_sf3500.so, keymap.txt, "
+        "x7-xdg/retroarch/retroarch.cfg",
+    "x7-script.h": ".sh",			# a port's id, no file
+    "pcsx4all patches":				# save states, a test's pictures
+        "*/*.*.sav, .*.sav, ./shot-*.ppm",
+}
 
 OVERLAY = "br2-external/board/r36sx/overlay"
 PACKAGE = "br2-external/package"
@@ -197,22 +222,25 @@ WRITES = {
 # ... that only look at it, or only want its name
 READS = {
     "access", "faccessat", "stat", "lstat", "fstatat", "opendir",
-    "inotify_add_watch", "chmod", "execve", "execv", "execl",
+    "inotify_add_watch", "chmod", "execve", "execv", "execl", "dlopen",
+    "inet_pton",
     "strcmp", "strncmp", "strcasecmp", "strncasecmp", "strlen", "strchr",
-    "strrchr", "strstr", "strspn", "strcspn", "memcpy", "strcat",
+    "strrchr", "strstr", "strspn", "strcspn",
     # that print it
-    "printf", "fprintf", "T", "RARCH_WARN", "x7-position.c:plog",
+    "printf", "fprintf", "T", "OD_LINE", "RARCH_WARN", "x7-position.c:plog",
     "x7-position.c:why", "x7-sandbox.c:fail",
     # ours
     "bootfile_read", "cfgwrite_folder",
     "x7-hwmon.c:battlog_load_file", "x7-hwmon.c:fg_watch_changed",
     "x7-hwmon.c:for_each_key", "x7-hwmon.c:read_file",
-    "x7-position.c:first_line",
+    "x7-position.c:first_line", "x7-position.c:save_boot",
+    "x7-position.c:save_picture", "x7-position.c:save_record",
     "x7-remoted.c:read_cs_file", "x7-remoted.c:read_small",
     "x7-sandbox.c:cover", "x7-sandbox.c:open_dir_beneath",
     "batlog.c:changed", "batlog.c:open_file", "ingame.c:open_in",
     "security.c:read_retry", "security.c:read_whole",
-    "security.c:sync_dir_of", "storscan.c:abs_of", "theme.c:read_line",
+    "security.c:sync_dir_of", "storscan.c:abs_of", "switcher.c:pic_load",
+    "theme.c:read_line",
     "usbxfer.c:marker_exists",
     "retroarch patches:command_x7_file_is",
     # (the folder, or a name in it: what they do there is seen in them)
@@ -228,31 +256,48 @@ READS = {
 # functions that put a path into their first argument: which argument it is,
 # or "join" (dir, name), "file" (dir, key, extension), "suffix" (path,
 # suffix), "format"
-INTO = {"path_of": 2, "strcpy": 1, "strncpy": 1, "copy_str": 2,
-        "tmp_path": 2, "path_suffix": "suffix",
-        "x7_atomic_tmp_path": "suffix",
-        "snprintf": "format", "path_join": "join", "pjoin": "join",
-        "path_file": "file"}
+INTO = {"path_of": 2, "strcpy": 1, "strncpy": 1, "strlcpy": 1, "stpcpy": 1,
+        "memcpy": 1, "copy_str": 2, "strcat": "append", "strncat": "append",
+        "strlcat": "append", "tmp_path": 2, "path_suffix": "suffix",
+        "x7_atomic_tmp_path": "suffix", "snprintf": "format",
+        "sprintf": "format1", "asprintf": "format1", "path_join": "join",
+        "pjoin": "join", "path_file": "file"}
+# functions of ours that put one path of the table into an argument: which
+# (from 0), and the path. The callers have it in their buffer then
+FILLS = {
+    "appperm.c:grant_path": (0, "/boot/x7game/apps/<id>.perms"),
+    "appperm.c:grant_full": (0, "/boot/x7game/apps/<id>.perms"),
+    "positions.c:mark_path": (0, "/share/system/positions/<key>.stale"),
+    "positions_thumb_path": (1, "/share/system/positions/<key>.x7th"),
+    "x7-position.c:positions_dir": (0, "/share/system/positions"),
+}
+# ... that return one
+RETURNS = {
+}
 # functions that give the path back: path_env("X7P_EMU_CMD", EMU_CMD)
 GIVES = {"path_env", "env_or", "strdup"}
 
-# shell: the commands, and the functions of our scripts, that make, change,
-# rename or remove: "all" their arguments, the "first", "second" or "last"
+# shell: the commands, and the functions of our scripts ("script:name", the
+# script that has it), that make, change, rename or remove: "all" their
+# arguments, the "first", "second" or "last"
 SH_WRITES = {
     "rm": "all", "rmdir": "all", "touch": "all", "mkdir": "all",
     "mkfifo": "all", "mknod": "first", "truncate": "all", "tee": "all",
     "mv": "all", "unlink": "all", "mktemp": "all", "cp": "last",
     "ln": "last", "install": "last",
-    "x7_lock_take": "first", "x7_lock_drop": "first",	# x7-lock.sh
-    "copy_checked": "second", "put": "second",		# x7-update
-    "ra_restart_config": "first",			# x7-launch
-    "scrub_report": "first",				# S99x7done
+    "x7-lock.sh:x7_lock_take": "first", "x7-lock.sh:x7_lock_drop": "first",
+    "x7-update:copy_checked": "second", "x7-update:put": "second",
+    "x7-launch:ra_restart_config": "first",
+    "S99x7done:scrub_report": "first",
 }
 # functions of our scripts that only look at the file, or say its name
 SH_READS = {
-    "die", "fail", "section", "bytes_of", "jesc", "redact", "show_file",
-    "cfg_ok", "reset_say", "ua_bootfile", "ua_grants", "ua_refuse",
-    "ua_setting",
+    "x7-bench:bytes_of", "x7-bench:fail", "x7-bench:jesc",
+    "x7-bugreport:die", "x7-bugreport:redact", "x7-bugreport:section",
+    "x7-bugreport:show_file",
+    "x7-launch:cfg_ok", "x7-launch:reset_say", "x7-launch:ua_bootfile",
+    "x7-launch:ua_grants", "x7-launch:ua_refuse", "x7-launch:ua_setting",
+    "x7-update:bytes_of", "x7pcsx-bench:fail",
 }
 # scripts that source a file whose name is only known when they run
 SOURCE_ANY = {"x7-initrun", "rcS", "rcK"}	# the start scripts named *.sh
@@ -268,6 +313,8 @@ TAIL_RE = re.compile(
 # file itself; "*.x7new" (what an update clears away) is not
 TEMP_RE = re.compile(
     r"(?<=[^*/])\.(?:tmp|x7new|new|taken|relay)(?:\.\*)?$")
+BESIDE_RE = re.compile(
+    r"\?/(?:\*/)*\.?\*?\.(?:tmp|x7new|new|taken|relay)(?:\.\*)?")
 
 
 def norm(path):
@@ -289,6 +336,17 @@ def tails_in(text):
             if telling(m.group(0)) and not PATH_RE.search(m.group(0))]
 
 
+def loose(value):
+    """The tail of a path that is written: also "*/index", whose last part
+    says less than telling() asks for."""
+    value = re.sub(r"\*+", "*", value)
+    if value.startswith("/") or not re.fullmatch("(?:%s|/)+" % NAME, value) or \
+            not re.search(r"[A-Za-z0-9]{2}", value.rsplit("/", 1)[-1]) or \
+            "/" not in value:
+        return []
+    return ["?/" + norm(value)]
+
+
 def telling(path):
     """Is the last part a name that says which file it is? "logs" is not,
     "boot-resume" and "*.pos" are."""
@@ -306,7 +364,21 @@ class Seen:
         self.unknown = set()	# (function, path, file, line, "C" or "shell")
         # (program, function, argument) that a function writes -> where
         self.helpers = {}
+        # (program, function, argument) that is handed on to another
+        # function: {(function, argument): where}
+        self.passes = {}
+        # (program, function, argument, or None: what it returns) that a
+        # function puts a path into -> {the path: where}
+        self.fills = {}
+        # (program, function) that puts one argument into another -> where
+        self.copies = {}
+        # (program, function) that writes a file whose name it makes of
+        # arguments ("%s/%s%s") -> (the arguments, where)
+        self.makes = {}
+        self.defs = {}		# (program, function) -> is it static?
+        self.sh_helpers = {}	# (script:function, argument) -> where
         self.users = {}		# a sourced or common/ file -> who uses it
+        self.makefiles = {}	# folder -> its Make
 
     def add(self, path, name, line, write=False):
         e = self.by_path.setdefault(path, {}).setdefault(
@@ -317,6 +389,9 @@ class Seen:
 
 
 # ----------------------------------------------------------------- shell
+# what an argument of a function holds, in the function's own lines: "\2" and
+# its number, "@" for any
+ARG_RE = re.compile("\2([0-9@])")
 ASSIGN_RE = re.compile(
     r"(?:^|[\s;(&|{])(?:local\s+|export\s+|readonly\s+)?"
     r"([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"]*\"|'[^']*'|[^\s;|&()]*)")
@@ -416,11 +491,20 @@ class Script:
                             for x in more for w in words]
             self.lines += [(n, x) for x in more]
         self.assigns = {}	# variable -> [(line, raw value, indentation)]
-        self.funcs = set()
+        self.funcs = {}		# function -> its first and last line
+        self.mark = None	# the function whose arguments are told apart
+        todo = []
         for n, line in self.lines:
             m = FUNC_RE.match(line)
+            depth = len(line) - len(line.lstrip())
             if m:
-                self.funcs.add(m.group(1))
+                self.funcs[m.group(1)] = (n, n)
+                if not re.search(r"[})]\s*$", line):
+                    todo.append((m.group(1), n, depth))
+            elif todo and re.match(r"\s*[})]", line) and \
+                    depth <= todo[-1][2]:
+                f, at, _ = todo.pop()
+                self.funcs[f] = (at, n)
             for m in ASSIGN_RE.finditer(line):
                 val = m.group(2)
                 if val[:1] in "\"'":
@@ -466,6 +550,8 @@ class Script:
             at, val, _ = got[i]
             own = self.expand(val, at - 1 if var in val else at, depth + 1,
                               other)
+            if self.mark and not self.mark[0] <= at <= self.mark[1]:
+                own = ARG_RE.sub("*", own)
             if own:
                 return own
             # (empty first, set for real later: not known here)
@@ -484,6 +570,10 @@ class Script:
             var = m.group(1) or m.group(2)
             v = self.value(var, n, depth, other) if var[0].isalpha() or \
                 var[0] == "_" else None
+            if self.mark and (var in "@*" or var.isdigit() and var != "0"):
+                # (after a "shift", nobody knows which)
+                return "\2" + (var if var.isdigit() and not self.mark[2]
+                               else "@")
             if v is None:
                 v = m.group(3)
                 if v is not None:
@@ -503,10 +593,90 @@ class Script:
                     yield n, words[1]
 
 
-def written(words):
-    """The arguments a command changes."""
+def shell_key(script, func, program):
+    """The names the lists have for a function a script calls: of the script
+    that has it. None: no function, a command."""
+    if func in script.funcs:
+        return [program(script.name) + ":" + func]
+    return sorted({program(o.name) + ":" + func for o in script.linked()
+                   if func in o.funcs}) or None
+
+
+def shell_args(script, func, program, does):
+    """Which of its arguments (from 1, "@": any) a script's function writes.
+    does: what is known of the others, {name in the lists: arguments}."""
+    a, b = script.funcs[func]
+    body = [(n, line) for n, line in script.lines if a <= n <= b]
+    shift = any(re.search(r"(?:^|[\s;&|{])shift\b", line) for _, line in body)
+    out = {}
+    script.mark = (a, b, shift)
+    try:
+        for n, line in body:
+            line = FUNC_RE.sub("", line)
+            if "$" not in line:
+                continue
+            full = script.expand(line, n)
+            words = [m.group(1) for m in REDIR_RE.finditer(full)]
+            for cmd in re.split(r"[;|&(){}`]", REDIR_RE.sub(" ", full)):
+                cmd = command(cmd)
+                if not cmd:
+                    continue
+                keys = shell_key(script, cmd[0], program)
+                if not keys:
+                    words += written(cmd)
+                for k in keys or []:
+                    got = does.get(k, set())
+                    words += cmd[1:] if "@" in got else \
+                        [cmd[i] for i in got if i < len(cmd)]
+            for w in words:
+                # the last part of the path: "$1", "$1.new", "$dir/$1"
+                for i in ARG_RE.findall(w.rstrip("/").rsplit("/", 1)[-1]):
+                    out.setdefault(i if i == "@" else int(i), n)
+    finally:
+        script.mark = None
+    return out
+
+
+def check_shell_functions(scripts, program, seen, errors):
+    """What somebody has said about a script's function, against what it
+    does with its arguments."""
+    does, more = {}, True
+    while more:
+        more = False
+        for s in scripts.values():
+            for f in s.funcs:
+                k = program(s.name) + ":" + f
+                got = shell_args(s, f, program, does)
+                if set(got) - does.get(k, set()):
+                    does.setdefault(k, set()).update(got)
+                    more = True
+                for i, n in sorted(got.items(), key=str):
+                    seen.sh_helpers.setdefault((k, i), (s.name, n))
+    have = {program(s.name) + ":" + f for s in scripts.values()
+            for f in s.funcs}
+    for (k, i), (name, n) in sorted(seen.sh_helpers.items(), key=str):
+        what = SH_WRITES.get(k)
+        which = "one of its arguments" if i == "@" else "its argument %d" % i
+        if k in SH_READS or what and i != "@" and not (
+                what in ("all", "last") or
+                i == {"first": 1, "second": 2}[what]):
+            errors.append(
+                "%s:%d: %s() writes the file that is %s, but in %s it is in "
+                "%s: put it right there."
+                % (seen.where[name], n, k, which, SELF,
+                   "SH_WRITES as \"%s\"" % what if what else "SH_READS"))
+    for k in sorted((SH_READS | {k for k in SH_WRITES if ":" in k}) - have):
+        errors.append("%s in %s has %s, and there is no such function (any "
+                      "more): take it out" % (
+                          "SH_READS" if k in SH_READS else "SH_WRITES",
+                          SELF, k))
+
+
+def written(words, what=None):
+    """The arguments a command changes; what: SH_WRITES' word for a function
+    of a script."""
     args = [w for w in words[1:] if not w.startswith("-")]
-    what = SH_WRITES.get(words[0])
+    what = what or SH_WRITES.get(words[0])
     if what == "all":
         return args
     if what:
@@ -521,9 +691,8 @@ def written(words):
     return []
 
 
-def scan_shell(script, seen, env):
+def scan_shell(script, seen, env, program=str):
     name = script.name
-    funcs = set(script.funcs).union(*[s.funcs for s in script.linked()])
 
     def names(text):
         return paths_in(text) + tails_in(text)
@@ -554,15 +723,19 @@ def scan_shell(script, seen, env):
             words = command(cmd)
             if not words:
                 continue
-            for w in written(words):
-                for p in names(w):
-                    seen.add(p, name, n, True)
-            if words[0] in funcs and words[0] not in SH_WRITES and \
-                    words[0] not in SH_READS:
+            keys = shell_key(script, words[0], program)
+            for what in {SH_WRITES.get(k) for k in keys} - {None} \
+                    if keys else [None]:
+                for w in written(words, what):
+                    for p in names(w):
+                        seen.add(p, name, n, True)
+            for k in keys or []:
+                if k in SH_WRITES or k in SH_READS:
+                    continue
                 for w in words[1:]:
                     if PATH_RE.fullmatch(w) or TAIL_RE.fullmatch(w):
                         for p in names(w):
-                            seen.unknown.add((words[0], p, name, n, "shell"))
+                            seen.unknown.add((k, p, name, n, "shell"))
 
 
 # --------------------------------------------------------------------- C
@@ -697,6 +870,9 @@ class CFile:
         self.fields = self.structs()
         self.outer, self.names_outer = {}, self.file_names()
         self.inner = {}
+        self.members = {}		# field -> what any structure has in it
+        self.others = {}		# ... from the files with the same header
+        self.func, self.params = "", {}
 
     def macro(self, m, depth=0):
         """The string a macro is, None when it is something else."""
@@ -738,7 +914,11 @@ class CFile:
 
     # --- the values of variables: sets of strings, "*" for what is unknown
     def put(self, key, vals):
-        if key.split(".")[0] in self.names_outer:
+        if "." in key and vals:
+            self.members.setdefault(key.split(".")[-1], set()).update(
+                {PARAM_RE.sub("*", v) for v in vals})
+        if key.split(".")[0] in self.names_outer and \
+                key.split(".")[0] not in self.params:
             self.outer.setdefault(key, set()).update(vals)
             return
         had = self.inner.get(key)
@@ -754,7 +934,12 @@ class CFile:
         if key in self.inner:
             self.inner[key][1] = True
             return self.inner[key][0]
-        return self.outer.get(key, set())
+        if key in self.outer:
+            return self.outer[key]
+        # s->cache, filled by another function of the file
+        f = key.split(".")[-1]
+        return self.members.get(f, set()) | self.others.get(f, set()) \
+            if "." in key else set()
 
     @staticmethod
     def clean(s):
@@ -807,7 +992,9 @@ class CFile:
             if arg[0][2] == "getenv" and args[0]:
                 p = self.env.get(args[0][0][2])
                 return {p} if p else set()
-            return set()
+            got = RETURNS.get(self.program + ":" + arg[0][2],
+                              RETURNS.get(arg[0][2]))
+            return {got} if got else set()
         key = self.key(arg)
         return set(self.get(key)) if key else set()
 
@@ -815,6 +1002,12 @@ class CFile:
         """What INTO's functions put into their buffer."""
         if isinstance(how, int):
             return self.values(args[how]) if len(args) > how else set()
+        if how == "append":
+            old = self.values(args[0]) or {"*"}
+            return {a + b for a, b in itertools.islice(itertools.product(
+                old, self.values(args[1])), 16)}
+        if how == "format1":
+            how, args = "format", args[:1] + args[:1] + args[1:]
         vals = [self.values(a) or {"*"} for a in args[2:]]
         if how == "format" and vals:
             out = set()
@@ -891,10 +1084,31 @@ class CFile:
         got = self.values(it[j + 1:end])
         if got:
             self.put(key, got)
+            # *out = path, out->file = path
+            if start and it[start - 1][1:] == ("p", "*") and \
+                    it[start - 2][1] != "i" or "." in key:
+                self.gives(key, got, it[i][0])
+
+    def gives(self, key, vals, line):
+        """The function puts them into what a parameter points to. (A field
+        of it: every file with the structure's header knows, see others.)"""
+        n = self.params.get(key) if key else None
+        if self.seen and n is not None and self.func not in INTO:
+            self.given(n, vals, line)
+
+    def given(self, n, vals, line):
+        for v in vals:
+            if any(int(m.group(2)) != n for m in PARAM_RE.finditer(v)):
+                self.seen.copies.setdefault((self.program, self.func),
+                                            (self.name, line))
+            for p in self.named(v) or loose(PARAM_RE.sub("*", v)):
+                self.seen.fills.setdefault(
+                    (self.program, self.func, n), {}).setdefault(
+                        p, (self.name, line))
 
     def scan(self, seen):
         # twice: a variable of the file may be set below where it is used
-        self.walk(None)
+        # (scan() below has done the first one)
         self.walk(seen)
         for line, v in self.unused:
             for p in paths_in(self.clean(v)):
@@ -902,7 +1116,7 @@ class CFile:
 
     def walk(self, seen):
         name, it, depth = self.name, self.items, 0
-        self.inner = {}
+        self.inner, self.seen = {}, seen
         for i, (line, k, t) in enumerate(it):
             if k == "S":
                 if seen:
@@ -913,9 +1127,12 @@ class CFile:
                 depth += (t == "{") - (t == "}")
                 if t == "}" and depth <= 0:
                     depth = 0
-                    self.inner = {}
+                    self.inner, self.params = {}, {}
                 continue
             self.assign(i)
+            if t == "return" and seen and depth and self.func not in GIVES:
+                back = splits(it[i + 1:i + 60], ";")[0]
+                self.given(None, self.values(back), line)
             if t in KEYWORDS or i + 1 not in self.close or \
                     it[i + 1][2] != "(":
                 continue
@@ -923,17 +1140,37 @@ class CFile:
             end = self.close[i + 1]
             if depth == 0 and end + 1 < len(it) and it[end + 1][2] == "{":
                 # a function: its parameters
+                self.func, self.params = t, {}
+                if seen:
+                    b = i
+                    while b and it[b - 1][2] not in (";", "}", ")"):
+                        b -= 1
+                    seen.defs[(self.program, t)] = \
+                        "static" in [x[2] for x in it[b:i]]
                 for n, a in enumerate(args):
                     ids = [x[2] for x in splits(a, "[")[0] if x[1] == "i"]
                     if ids:
+                        self.params[ids[-1]] = n
                         self.inner[ids[-1]] = [
                             {"\1%s:%d\1" % (t, n)}, True]
                 continue
-            if t in INTO:
-                key = self.key(args[0]) or self.key(args[0][-1:])
-                got = self.filled(INTO[t], args)
+            fills = FILLS.get(self.program + ":" + t, FILLS.get(t))
+            if fills and not depth:
+                continue			# its declaration
+            if t in INTO or fills:
+                to = args[fills[0]] if fills and fills[0] < len(args) \
+                    else args[0]
+                key = self.key(to)
+                got = {re.sub("<[^<>]*>", "*", fills[1])} if fills else \
+                    self.filled(INTO[t], args)
                 if key:
                     self.put(key, got)
+                elif to:
+                    # behind what is there: path + len
+                    key = self.key(splits(to, "+")[0]) or self.key(to[-1:])
+                    if key and got:
+                        self.put(key, got | set(self.get(key)))
+                self.gives(key, got, line)
                 if seen:
                     for v in got:
                         for p in self.named(v):
@@ -964,11 +1201,106 @@ class CFile:
                         seen.helpers.setdefault(
                             (self.program, m.group(1), int(m.group(2))),
                             (name, line))
+                    elif m and v == m.group(0):
+                        seen.passes.setdefault(
+                            (self.program, m.group(1), int(m.group(2))),
+                            {}).setdefault((t, n), (name, line))
+                    elif write and n in write and re.fullmatch(
+                            "(?:%s)+" % PARAM_RE.pattern.replace("(", "(?:"),
+                            v.rsplit("/", 1)[-1]):
+                        own = PARAM_RE.findall(v)
+                        seen.makes.setdefault(
+                            (self.program, own[0][0]),
+                            ({int(x) for _, x in own}, (name, line)))
+                    if write and n in write:
+                        for p in self.named(v) or \
+                                loose(PARAM_RE.sub("*", v)):
+                            seen.add(p, name, line, True)
+                        continue
                     for p in self.named(v):
                         if write and n in write:
-                            seen.add(p, name, line, True)
+                            pass
                         elif not known and " " not in v:
                             seen.unknown.add((t, p, name, line, "C"))
+
+
+# ------------------------------------------------------------- Makefiles
+class Make:
+    """What a src/Makefile builds, and of which files. It reads variables
+    ($(X), $(X:.c=.o)), rules, the names in their commands and "%: %.c";
+    not the "if"s (both arms count) and not make's functions."""
+
+    def __init__(self, text, files):
+        self.vars, self.needs, rule = {}, {}, []
+        phony = {"all", "install", "clean"}
+        text = re.sub(r"\\\r?\n[ \t]*", " ", text)
+        self.any = bool(re.search(r"(?m)^%:\s*%\.c\b", text))
+        lines = []
+        for line in text.split("\n"):
+            if line.startswith("\t"):
+                lines.append(line)
+                continue
+            line = re.sub(r"(^|\s)#.*", "", line)
+            m = re.match(r"\s*(?:override\s+|export\s+)*([\w.-]+)\s*"
+                         r"(\?|\+|:{1,3})?=(.*)", line)
+            if m and m.group(2) == "+":
+                self.vars[m.group(1)] = self.vars.get(m.group(1), "") + \
+                    " " + m.group(3)
+            elif m and not (m.group(2) == "?" and m.group(1) in self.vars):
+                self.vars[m.group(1)] = m.group(3)
+            elif not m:
+                lines.append(line)
+        for line in lines:
+            line = line[:1] + self.expand(line[1:]) \
+                if line.startswith("\t") else self.expand(line)
+            m = re.match(r"([^\t:=#][^:=]*)::?([^=]*)$", line)
+            if line.startswith("\t"):
+                got = [w for w in line.split() if re.search(r"\.[co]$", w)]
+            elif m:
+                rule = m.group(1).split()
+                got = m.group(2).replace("|", " ").split()
+                if ".PHONY" in rule:
+                    phony |= set(got)
+            else:
+                continue
+            for t in rule:
+                self.needs.setdefault(t, set()).update(got)
+        self.programs = {}		# file.c -> what is made of it
+        for t in set(self.needs).union(*self.needs.values()) - phony:
+            if re.search(r"^[.%]|\.[och]$|/", t):
+                continue
+            for f in self.sources(t, files):
+                self.programs.setdefault(f, set()).add(t)
+
+    def expand(self, s, depth=0):
+        def sub(m):
+            v = self.vars.get(m.group(1), "")
+            v = self.expand(v, depth + 1) if depth < 8 else ""
+            if m.group(2) is not None:
+                a, b = m.group(2), m.group(3)
+                v = " ".join(w[:-len(a)] + b if a and w.endswith(a) else w
+                             for w in v.split())
+            return v
+        s = re.sub(r"\$\(([\w.-]+)(?::%?([^=()%]*)=%?([^()]*))?\)", sub, s)
+        return re.sub(r"\$\([^()]*\)|\$.", " ", s)
+
+    def sources(self, target, files):
+        out, had, todo = set(), set(), [target]
+        while todo:
+            t = todo.pop()
+            if t in had:
+                continue
+            had.add(t)
+            base = t.rsplit("/", 1)[-1]
+            if t.endswith(".c"):
+                out.add(base)
+            elif t.endswith(".o") and base[:-2] + ".c" in files and not any(
+                    n.endswith(".c") for n in self.needs.get(t, ())):
+                out.add(base[:-2] + ".c")
+            elif self.any and t == target and t + ".c" in files:
+                out.add(t + ".c")
+            todo += self.needs.get(t, ())
+        return out
 
 
 # --------------------------------------------------- python and patches
@@ -1011,13 +1343,19 @@ def scan_patches(repo, folder, name, seen, env):
         if f.endswith((".c", ".h", ".cpp", ".cc", ".hpp")):
             tmp = Seen()
             # (the line numbers are of no file: 0)
-            CFile("\n".join(lines), name, {}, env).scan(tmp)
+            c = CFile("\n".join(lines), name, {}, env)
+            c.walk(None)
+            c.scan(tmp)
             for p, got in tmp.by_path.items():
                 for e in got.values():
                     seen.add(p, name, 0, bool(e["writes"]))
             seen.unknown |= {(t, p, n, 0, k) for t, p, n, _, k in tmp.unknown}
-            for k, (g, _) in tmp.helpers.items():
-                seen.helpers.setdefault(k, (g, 0))
+            for what in ("helpers", "copies", "passes", "fills", "defs",
+                         "makes"):
+                for k, v in getattr(tmp, what).items():
+                    if what == "fills":
+                        v = {p: (g, 0) for p, (g, _) in v.items()}
+                    getattr(seen, what).setdefault(k, v)
 
 
 BOX = "x7-sandbox.c"	# the one program that makes boxes
@@ -1071,12 +1409,17 @@ def link_scripts(scripts, seen, errors):
 def scan(repo, program):
     """program(file): its name in the table."""
     seen, errors, env = Seen(), [], {}
+    makes = seen.makefiles
     done, scripts, python, c_files, headers = set(), {}, [], [], {}
     for folder, pattern, kind in SOURCES:
         for f in walk(repo, folder, pattern):
             if f in done or f.endswith((".md", ".txt", ".png", ".o", ".d")):
                 continue
             base = os.path.basename(f)
+            if base == "Makefile":
+                makes[os.path.dirname(f)] = Make(
+                    read(os.path.join(repo, f)),
+                    set(os.listdir(os.path.dirname(os.path.join(repo, f)))))
             if kind == "script" and ("." in base and not base.endswith(".sh")
                                      or base == "Makefile"):
                 continue
@@ -1088,8 +1431,7 @@ def scan(repo, program):
                 c_files.append((f, base, text))
                 if base.endswith(".h"):
                     headers.setdefault(os.path.dirname(f), {})[base] = (
-                        c_macros(c_text(text)), INCLUDE_RE.findall(text),
-                        set(CALL_RE.findall(c_text(text))))
+                        c_macros(c_text(text)), INCLUDE_RE.findall(text))
             elif kind == "python":
                 python.append((f, base, text))
             elif base in scripts and ROOT_WORDS.search(text):
@@ -1100,7 +1442,16 @@ def scan(repo, program):
 
     link_scripts(scripts, seen, errors)
     for s in scripts.values():
-        scan_shell(s, seen, env)
+        # (what a script it sources sources, it has as well)
+        todo, had = list(s.sources), [s]
+        while todo:
+            o = todo.pop()
+            if o not in had:
+                had.append(o)
+                seen.users.setdefault(o.name, set()).add(s.name)
+                todo += o.sources
+        scan_shell(s, seen, env, program)
+    check_shell_functions(scripts, program, seen, errors)
     for f, base, text in python:
         scan_python(text, base, seen, env)
         seen.where.setdefault(base, f)
@@ -1109,6 +1460,16 @@ def scan(repo, program):
     for d, hs in headers.items():
         if (d + "/").startswith(COMMON + "/"):
             shared.update(hs)
+    # what each library can be asked: the functions its header declares and
+    # the ones its .c has for others
+    asked = {}
+    for f, base, text in c_files:
+        if (os.path.dirname(f) + "/").startswith(COMMON + "/"):
+            text = c_text(text)
+            asked.setdefault(base[:-2] + ".h", set()).update(
+                CALL_RE.findall(text) if base.endswith(".h") else
+                [n for st, n in DEF_RE.findall(text) if "static" not in st])
+    files, fields = [], {}
     for f, base, text in c_files:
         d = os.path.dirname(f)
         macros = {}
@@ -1123,18 +1484,38 @@ def scan(repo, program):
                 todo += here[1]
                 if h in shared:
                     macros.update(shared[h][0])
-        # a user of a library includes its header, or calls it with the
-        # header coming through another one (positions.h)
-        for h in got & set(shared) if not base.endswith(".h") else ():
-            if h != base[:-2] + ".h" and (h in direct or shared[h][2] &
-                                          set(CALL_RE.findall(c_text(text)))):
+        # a user of a library includes its header, or calls it (the header
+        # came through another one, or the name is written out by hand)
+        plain = c_text(text)
+        calls = set(CALL_RE.findall(plain)) - \
+            {n for _, n in DEF_RE.findall(plain)}
+        for h in asked if not base.endswith(".h") else ():
+            if h != base[:-2] + ".h" and (h in direct or asked[h] & calls):
                 lib = h[:-2] + ".c"
                 lib = lib if any(b == lib for _, b, _ in c_files) else h
                 seen.users.setdefault(lib, set()).add(base)
         for h in sorted(headers.get(d, {})):
             macros.update(headers[d][h][0])
+        c = CFile(text, base, macros, env, program(base))
+        c.walk(None)
+        c.has = got | {base}
+        files.append((f, base, c))
+        if base.endswith(".h"):
+            fields[base] = {x for v in c.fields.values() for x in v}
+    # what one file puts into a structure's field, the others with the
+    # structure's header find there
+    held = {}
+    for _, _, c in files:
+        for h in c.has:
+            for x in fields.get(h, set()) & set(c.members):
+                held.setdefault((h, x), set()).update(
+                    v for v in c.members[x] if c.named(v))
+    for f, base, c in files:
+        for (h, x), v in held.items():
+            if h in c.has:
+                c.others.setdefault(x, set()).update(v)
         before = sum(map(len, seen.by_path.values()))
-        CFile(text, base, macros, env, program(base)).scan(seen)
+        c.scan(seen)
         if before != sum(map(len, seen.by_path.values())) and \
                 seen.where.setdefault(base, f) != f:
             errors.append(TWICE % (seen.where[base], f))
@@ -1158,6 +1539,7 @@ def scan(repo, program):
 INCLUDE_RE = re.compile(r"(?m)^[ \t]*#[ \t]*include[ \t]*[\"<](?:[^\">]*/)?"
                         r"([^\"/>]+)[\">]")
 CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+DEF_RE = re.compile(r"(?m)^([A-Za-z_][^;(){}=]*?)\b(\w+)\s*\([^;{}]*\)\s*\{")
 ROOT_WORDS = re.compile("/run|/boot/x7game|/share/system|/tmp/x7")
 TWICE = "%s and %s have the same name, and the table goes by file names: " \
     "rename one"
@@ -1259,7 +1641,8 @@ class Parts:
                 self.of[f] = main
                 if f == main:
                     continue
-                why = self.stranger(f, main, files, stem, seen, repo)
+                why = self.frozen(f) or \
+                    self.stranger(f, main, files, stem, seen, repo)
                 if why:
                     errors.append(
                         "%s: %s cannot be a part of %s: %s. The files of one "
@@ -1267,6 +1650,15 @@ class Parts:
                         "changes nothing in the tables; two programs that "
                         "write one file are two writers."
                         % (at, f, main, why))
+
+    @staticmethod
+    def frozen(f):
+        for table, what in ((FROZEN, "FROZEN"), (LIBRARIES, "LIBRARIES")):
+            for p, w in table.items():
+                if f in names(w):
+                    return "it is a program of its own in %s in %s (%s)" % (
+                        what, SELF, p)
+        return ""
 
     @staticmethod
     def stranger(f, main, files, stem, seen, repo):
@@ -1279,6 +1671,19 @@ class Parts:
             if re.search(r"(?m)^(?:int\s+)?main\s*\(",
                          c_text(read(os.path.join(repo, seen.where[f])))):
                 return "it has a main() of its own"
+            own = f[:-2] + ".h"
+            d = os.path.dirname(seen.where[f])
+            if f.endswith(".c") and own not in files and \
+                    os.path.exists(os.path.join(repo, d, own)):
+                return "%s says what others may ask it: it is a file of its " \
+                    "own (what only the parts share is in one header of " \
+                    "theirs)" % own
+            made = seen.makefiles[d].programs if d in seen.makefiles else {}
+            a, b = made.get(main, set()), made.get(f, set())
+            if f.endswith(".c") and main.endswith(".c") and (a != b or not a):
+                return "%s/Makefile makes %s of it, and %s of %s" % (
+                    d, " and ".join(sorted(b)) or "nothing",
+                    " and ".join(sorted(a)) or "nothing", main)
             return ""
         users = seen.users.get(f, set())
         if not users:
@@ -1336,6 +1741,162 @@ def check_libraries(rows, seen, parts, in_table, errors):
                 % (seen.where.get(lib, lib), ", ".join(sorted(users[lib])),
                    DOC))
     return users
+
+
+def check_library_users(rows, code, libs, errors):
+    """A library that writes: its users are its writers' names, and as frozen
+    as they are."""
+    writes = {w for r in rows for w in r.writers} | {
+        f for files in code.values() for f, u in files.items() if u["writes"]}
+    for lib in sorted(set(libs) & writes):
+        was = set(names(LIBRARIES.get(lib, "")))
+        new, gone = libs[lib] - was, was - libs[lib]
+        if lib not in LIBRARIES:
+            errors.append(
+                "%s is a library now and writes files of the table: put "
+                "\"%s\": \"%s\" into LIBRARIES in %s. Only programs that "
+                "wrote those files themselves before are to be there."
+                % (lib, lib, ", ".join(sorted(new)), SELF))
+        elif new:
+            errors.append(
+                "%s is a new user of %s, which writes files of the table for "
+                "%s: that is one more writer of them. Let one of those do it "
+                "(a command, a request file). When it only reads with it, say "
+                "so in the review and add it to LIBRARIES in %s."
+                % (", ".join(sorted(new)), lib, ", ".join(sorted(was)), SELF))
+        if gone and lib in LIBRARIES:
+            errors.append("%s does not use %s any more, good: take it out of "
+                          "LIBRARIES in %s, so that it stays so"
+                          % (", ".join(sorted(gone)), lib, SELF))
+    for lib in sorted(set(LIBRARIES) - (set(libs) & writes)):
+        errors.append("LIBRARIES in %s still has %s, which is no library that "
+                      "writes: take it out" % (SELF, lib))
+
+
+def follow(seen):
+    """A function that hands its argument to one that writes the file writes
+    it too, over any number of them."""
+    more = True
+    while more:
+        more = False
+        for (prog, func, n), to in seen.passes.items():
+            if (prog, func, n) in seen.helpers:
+                continue
+            for (t, m), where in to.items():
+                progs = [prog] if (prog, t) in seen.defs else \
+                    [q for (q, f), static in seen.defs.items()
+                     if f == t and not static]
+                if any((q, t, m) in seen.helpers for q in progs):
+                    seen.helpers[(prog, func, n)] = where
+                    more = True
+                    break
+
+
+def check_functions(seen, parts, tail_of, at, errors):
+    """What somebody has said about a function, against what it does."""
+    def key(prog, func, table):
+        return prog + ":" + func if prog + ":" + func in table else func
+
+    for (prog, func, n), where in sorted(seen.helpers.items()):
+        write = WRITES.get(key(prog, func, WRITES))
+        if n not in write if write is not None else \
+                key(prog, func, READS) in READS:
+            errors.append(
+                "%s: %s() writes the file its argument %d names (from 0), but "
+                "in %s it is in %s: put it right there."
+                % (at([where]), func, n, SELF, "READS" if write is None else
+                   "WRITES with only %s" % ", ".join(map(str, write))))
+    for (prog, func), (args, where) in sorted(seen.makes.items()):
+        if key(prog, func, READS) in READS:
+            errors.append(
+                "%s: %s() writes a file whose name it makes of its arguments, "
+                "but in %s it is in READS: put it into WRITES, with the "
+                "argument that says which file" % (at([where]), func, SELF))
+    for (prog, func), where in sorted(seen.copies.items()):
+        for table, what in ((READS, "READS"), (WRITES, "WRITES")):
+            if key(prog, func, table) in table and func not in INTO:
+                errors.append(
+                    "%s: %s() puts a path it is given into another argument, "
+                    "but in %s it is only in %s: its callers have the path "
+                    "then. Put it into INTO." % (at([where]), func, SELF,
+                                                 what))
+
+    # the ones that put a path of the table into an argument, or return it
+    done = set()
+    for (prog, func, n), got in sorted(seen.fills.items(), key=str):
+        table, what = (RETURNS, "RETURNS") if n is None else (FILLS, "FILLS")
+        k = key(prog, func, table)
+        said = table.get(k)
+        done.add((what, k))
+        for p, where in sorted(got.items()):
+            p = tail_of.get(p, p)
+            if p.startswith("?/"):
+                continue		# (check_tails has it)
+            if said and (said == p if n is None else said[0] == n) and \
+                    norm(said if n is None else said[1]) == p:
+                continue
+            how = "%s it" % ("returns" if n is None else
+                             "puts it into its argument %d, and the callers "
+                             "have" % n)
+            errors.append(
+                "%s: %s() makes the path %s and %s: what they do with it "
+                "nobody would see. Put \"%s%s\": %s into %s in %s%s."
+                % (at([where]), func, p, how,
+                   prog + ":" if seen.defs.get((prog, func)) else "", func,
+                   "\"%s\"" % p if n is None else "(%d, \"%s\")" % (n, p),
+                   what, SELF, " (it is there for another one)" if said
+                   else ""))
+    for table, what in ((FILLS, "FILLS"), (RETURNS, "RETURNS")):
+        for k in sorted(table):
+            if (what, k) not in done:
+                errors.append("%s in %s has %s, which puts no path anywhere "
+                              "(any more): take it out" % (what, SELF, k))
+
+
+def check_tails(lost, seen, parts, at, errors):
+    """A file that is written, given to a function nobody has looked at, or
+    put into a caller's buffer, in a folder the test does not know, and that
+    is no row: it may be a new one."""
+    found = {}
+    for t, files in lost.items():
+        for f, u in files.items():
+            if u["writes"]:
+                found.setdefault((parts.name(f), t), set()).update(u["writes"])
+    for got in seen.fills.values():
+        for p, where in got.items():
+            if p in lost:
+                found.setdefault((parts.name(where[0]), p), set()).add(where)
+    # (a function whose body is here writes it or not: follow() knows)
+    writes = {(q, f) for q, f, _ in seen.helpers} | set(seen.makes)
+    here = {f for _, f in seen.defs}
+    for func, p, f, line, kind in seen.unknown:
+        if p in lost and (kind == "shell" or func not in here and
+                          not f.endswith(" patches") or
+                          (parts.name(f), func) in writes or
+                          any(g == func and not seen.defs.get((q, g))
+                              for q, g in writes)):
+            found.setdefault((parts.name(f), p), set()).add((f, line))
+    used = set()
+    for (f, t), lines in sorted(found.items()):
+        # "%s.tmp": beside the file the function was given
+        if BESIDE_RE.fullmatch(t):
+            continue
+        ok = [p for p in names(ELSEWHERE.get(f, ""))
+              if fnmatch.fnmatchcase(t[2:], p)]
+        used |= {(f, p) for p in ok}
+        if not ok:
+            errors.append(
+                "%s writes %s in a folder the test does not know, and no row "
+                "(or more than one) can be that. Under /run, /boot/x7game or "
+                "/share/system it needs a row in %s; when it is elsewhere, "
+                "add it to ELSEWHERE in %s."
+                % (at(lines), t[2:], DOC, SELF))
+    for f in sorted(ELSEWHERE):
+        for p in names(ELSEWHERE[f]):
+            if (f, p) not in used:
+                errors.append("ELSEWHERE in %s has %s for %s, which does not "
+                              "write it (any more): take it out"
+                              % (SELF, p, f))
 
 
 def check_list(what, listed, frozen, errors, how):
@@ -1414,7 +1975,7 @@ def check_frozen(rows, exc, libs, errors):
                 % (DOC, r.line, r.shown, ", ".join(many(r)), SELF))
 
 
-def print_frozen(rows, exc):
+def print_frozen(rows, exc, libs):
     excepted = {norm(c[0]) for _, c in exc}
     print("FROZEN = {")
     for r in rows:
@@ -1429,6 +1990,11 @@ def print_frozen(rows, exc):
         for r in got:
             print("    \"%s\"," % r.shown)
         print("])")
+    print("LIBRARIES = {")
+    for _, c in libs:
+        if any(c[0] in r.writers for r in rows):
+            print("    \"%s\": \"%s\"," % (c[0], ", ".join(names(c[1]))))
+    print("}")
 
 
 def main(argv):
@@ -1464,7 +2030,7 @@ def main(argv):
     exc = tables["exceptions"]
     rows = [Row(n, c) for n, c in tables["paths"]]
     if "--frozen" in argv:
-        print_frozen(rows, exc)
+        print_frozen(rows, exc, tables["libraries"])
         return 0
     by_path = {}
     for r in rows:
@@ -1474,7 +2040,7 @@ def main(argv):
         by_path[r.path] = r
 
     # the paths below an unknown folder: the one row they can be
-    tail_of = {}
+    tail_of, lost = {}, {}
     for t in [p for p in seen.by_path if p.startswith("?/")]:
         files = seen.by_path.pop(t)
         want = t[2:].split("/")[::-1]
@@ -1493,6 +2059,7 @@ def main(argv):
             # "x7-new.state" for openat() in a folder held open: /run's
             path = "/run/" + want[0]
         else:
+            lost[t] = files
             continue
         tail_of[t] = path
         for f, u in files.items():
@@ -1569,6 +2136,10 @@ def main(argv):
                     "Then let the owner, %s, do it.)"
                     % (at(u["lines"]), p, DOC, row.line, f, row.owner))
 
+    follow(seen)
+    check_tails(lost, seen, parts, at, errors)
+    check_functions(seen, parts, tail_of, at, errors)
+
     # a function that is given a path, and nobody has said what it does
     told = set()
     for func, p, f, line, kind in sorted(seen.unknown):
@@ -1581,21 +2152,13 @@ def main(argv):
         errors.append(
             "%s: %s() is given %s, and the test does not know what it does "
             "with it. Add it to %s in %s when it makes, changes, renames or "
-            "removes the file, else to %s%s."
-            % (at([(f, line)]), func, p, lists[0], SELF, lists[1],
+            "removes the file, %selse to %s%s."
+            % (at([(f, line)]), func, p, lists[0], SELF,
+               "to INTO when it puts it into another argument, "
+               if kind == "C" else "", lists[1] + (
+                   "" if kind == "C" else " as \"%s\"" % func),
                " (\"%s:%s\" for a static one)" % (parts.name(f), func)
                if kind == "C" else ""))
-    # ... or somebody has said it wrong
-    for (prog, func, n), where in sorted(seen.helpers.items()):
-        write = WRITES.get(prog + ":" + func, WRITES.get(func))
-        key = prog + ":" + func if prog + ":" + func in READS else func
-        if n not in write if write is not None else key in READS:
-            errors.append(
-                "%s: %s() writes the file its argument %d names (from 0), but "
-                "in %s it is in %s: put it right there."
-                % (at([where]), func, n, SELF, "READS" if write is None else
-                   "WRITES with only %s" % ", ".join(map(str, write))))
-
     # the table says nothing the code does not: a listed file names the
     # path, a pattern of it, a folder it is in, or a file in that folder
     def named(f, r):
@@ -1651,6 +2214,7 @@ def main(argv):
                 "writers: name the one that is" % (DOC, r.line, r.shown,
                                                    r.owner))
 
+    check_library_users([r for r in rows if not r.soon], code, libs, errors)
     check_frozen(rows, exc, libs, errors)
     check_list("unclear:", [r for r in rows if r.unclear], UNCLEAR, errors,
                "one program owns a file: decide which")
