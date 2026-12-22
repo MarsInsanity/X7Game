@@ -469,7 +469,12 @@ prep() {	# prep <source> <dest>
 t_prepnames() {
 	local SHN=host W=$WORK/prepnames
 	mkdir -p "$W/src"
-	cp "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL"/usr/bin/* "$W/src/"
+	# (with no scripts the comparisons below would find empty equal to empty)
+	if ! cp "$OVL"/etc/init.d/* "$OVL"/usr/sbin/* "$OVL"/usr/libexec/* "$OVL"/usr/bin/* "$W/src/" ||
+		! [ -f "$W/src/S41x7zram" ]; then
+		bad "PREP: the overlay's scripts are not all there to check ($OVL)"
+		return
+	fi
 	# prep_as <dir> <work folder> <checkout> <shell>: every script into $W/<dir>
 	prep_as() {
 		local -x T=$2/initscripts/sh.prep EV=$2/initscripts/sh.prep/events SH=$4 \
@@ -479,6 +484,10 @@ t_prepnames() {
 		mkdir -p "$W/$1"
 		for s in "$W"/src/*; do
 			prep "$s" "$W/$1/${s##*/}" || return 1
+			if [ -s "$s" ] && ! [ -s "$W/$1/${s##*/}" ]; then
+				echo "  ${s##*/}: prep() wrote nothing"
+				return 1
+			fi
 		done
 		# the names out again, in one pass, so that none is read twice
 		perl -pi -e 'BEGIN {
