@@ -1,0 +1,515 @@
+From 192d2c60e5b102b52abb2b5bf7778d4dedcfb12b Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:00:17 -0800
+Subject: [PATCH 44/44] gpu_unai: 'Hi-res width' half, polygons two columns at
+ a time in 512-wide modes
+
+A setting for the games that are still short of full speed in the 512-
+and 640-wide video modes (GPU settings > Hi-res width: full / half,
+'halfwidth' in the settings file, off by default).
+
+With it on, shaded and textured polygon spans are drawn as [one pixel,
+if the span starts on an odd VRAM column] [pairs: the texel is looked up
+and lit once and stored in two columns] [one pixel, if one is left].
+Every pixel that was written before is still written, edges included,
+so VRAM stays whole: the video output, sprites, text, screenshots and
+games that read the frame back need to know nothing. Blending and the
+mask bit are still worked out per column, and the single pixels go
+through the normal loop.
+
+Pairs are only used where the texture is stretched (less than a texel a
+column, in u and in v). Text and 2D art drawn texel for pixel, and
+small or far polygons, keep every column: a pair there would drop
+texels (a first version without this rule garbled Bloody Roar II's HUD
+lettering, which is textured polygons). In that game's fight 84% of the
+textured polygon pixels are in pairs. Flat untextured polygons, sprites
+and fills are not touched.
+
+It replaces gpu_unai's old pixel skip, which did not draw the columns a
+320-wide screen's downscaler dropped (unused here: X7's screen shows
+every column) and shares its switch, config field and driver-table half.
+
+On screen, frame skip off, no frame limit, 1200 frames:
+
+  Bloody Roar II             59.53 -> 63.03 fps  +5.9%
+  Bloody Roar II, real BIOS  57.02 -> 61.72      +8.3%
+  Crash Bandicoot 3          80.09 -> 84.08      +5.0%
+  WipEout 3                  76.17 -> 79.75      +4.7%
+  WipEout 3, real BIOS       78.01 -> 81.04      +3.9%
+  CTR                        90.25 -> 93.50      +3.6%
+  the 5 scenes in other modes                    -0.6% to +0.4%
+
+(Street Fighter EX Plus Alpha is among those 5: it executes 17% fewer
+instructions per frame with the setting but is held at 60 fps on screen
+by the display flip.)
+
+The gain is smaller than the pixel count suggests: instructions per
+frame fall 11% in Bloody Roar II and cycles 6%. What is saved is the
+arithmetic; the cache misses of the texel loads stay.
+
+In real time with sound and frame skip on auto, Bloody Roar II's fight
+shows 572 and 571 of its 600 pictures instead of 542 and 539.
+
+Checks: with the setting off, RAM and VRAM hashes of the 11 scenes are
+the same as before this change. With it on, the RAM hashes are still the
+same in all 11 (the game computes the same things); the pictures differ
+in 10% of the pixels of a fight, by texel position.
+
+The benchmark takes X7_HALFWIDTH=0/1, and halfwidth=0|1 in
+X7_BENCH_MENU_SET.
+---
+ src/gpu/gpu_unai/gpu.h         |  16 +--
+ src/gpu/gpu_unai/gpu_inner.h   | 214 +++++++++++++++++++++++++++++++--
+ src/gpu/gpu_unai/gpu_unai.h    |   7 +-
+ src/gpu/gpu_unai/gpulib_if.cpp |  19 +--
+ src/port/common/frontend.c     |  24 ++++
+ src/port/r36sx/port.c          |   8 ++
+ src/port/r36sx/x7_bench.c      |   4 +-
+ 7 files changed, 257 insertions(+), 35 deletions(-)
+
+diff --git a/src/gpu/gpu_unai/gpu.h b/src/gpu/gpu_unai/gpu.h
+index b366073..2b488a0 100644
+--- a/src/gpu/gpu_unai/gpu.h
++++ b/src/gpu/gpu_unai/gpu.h
+@@ -28,14 +28,14 @@ extern uint32_t new_height;
+ #endif
+ 
+ struct gpu_unai_config_t {
+-	uint8_t pixel_skip:1;     // If 1, allows skipping rendering pixels that
+-	                          //  would not be visible when a high horizontal
+-	                          //  resolution PS1 video mode is set.
+-	                          //  Only applies to devices with low resolutions
+-	                          //  like 320x240. Should not be used if a
+-	                          //  down-scaling framebuffer blitter is in use.
+-	                          //  Can cause gfx artifacts if game reads VRAM
+-	                          //  to do framebuffer effects.
++	uint8_t pixel_skip:1;     // X7 Game 'half-width': in the 512- and
++	                          //  640-wide video modes, shaded and textured
++	                          //  polygons work out one pixel for two
++	                          //  columns where the texture is stretched.
++	                          //  Every pixel is still written, so nothing
++	                          //  that reads VRAM changes. (It used to skip
++	                          //  the pixels a 320-wide screen's simple
++	                          //  downscaler would drop.)
+ 
+ 	uint8_t ilace_force:3;    // Option to force skipping rendering of lines,
+ 	                          //  for very slow platforms. Value will be
+diff --git a/src/gpu/gpu_unai/gpu_inner.h b/src/gpu/gpu_unai/gpu_inner.h
+index 88fba23..aeaa739 100644
+--- a/src/gpu/gpu_unai/gpu_inner.h
++++ b/src/gpu/gpu_unai/gpu_inner.h
+@@ -37,9 +37,10 @@
+ #define  CF_GOURAUD   ((CF>> 7)&1) // Gouraud shading
+ #define  CF_MASKSET   ((CF>> 8)&1) // Mask bit set
+ #define  CF_DITHER    ((CF>> 9)&1) // Dithering
+-#define  CF_BLITMASK  ((CF>>10)&1) // blit_mask check (skip rendering pixels
+-                                   //  that wouldn't end up displayed on
+-                                   //  low-res screen using simple downscaler)
++#define  CF_BLITMASK  ((CF>>10)&1) // X7 Game half-width: one pixel is worked
++                                   //  out for two columns (it was the
++                                   //  blit_mask check: pixels that a simple
++                                   //  downscaler drops were not drawn)
+ 
+ #ifdef __arm__
+ #ifndef ENABLE_GPU_ARMV7
+@@ -520,7 +521,15 @@ static void gpuPolySpanFn(const gpu_unai_t &gpu_unai, uint16_t *pDst, uint32_t c
+ 	//  Untextured prims can always skip this (src color MSB is always 0).
+ 	//  For textured prims, lighting funcs always return it unset. (bonus!)
+ 	const uint_fast8_t skip_uSrc_mask = (!CF_TEXTMODE) || CF_LIGHT;
+-	uint32_t bMsk; if (CF_BLITMASK) bMsk = gpu_unai.blit_mask;
++
++	// X7 Game half-width (CF_BLITMASK): a shaded or textured span is drawn as
++	// [one pixel, if it starts on an odd VRAM column] [pairs: one pixel
++	// worked out, stored in two columns] [one pixel, if one is left]. The
++	// single pixels go through the plain loops below, so the pixels written
++	// are the same as without the mode, edges included, and VRAM stays whole
++	// for the output, for sprites and for games that read it back. Blending
++	// and the mask bit are still worked out per column.
++	uint32_t n_pair = 0, n_tail = 0;
+ 
+ 	if (!CF_TEXTMODE)
+ 	{
+@@ -557,12 +566,18 @@ endpolynotextnogou:
+ 			uint32_t l_gCol = gpu_unai.gCol;
+ 			uint32_t l_gInc = gpu_unai.gInc;
+ 
++			if (CF_BLITMASK) {
++				const uint32_t head = (pDst - gpu_unai.vram) & 1;
++				const uint32_t rest = count - head;
++				n_pair = rest >> 1;
++				n_tail = rest & 1;
++				count = head;
++				if (!head) goto pairsnotextgou;
++			}
++againnotextgou:
+ 			do {
+ 				uint16_t uDst, uSrc;
+ 
+-				// See note in above loop regarding CF_BLITMASK
+-				//if (CF_BLITMASK) { if ((bMsk>>((((uintptr_t)pDst)>>1)&7))&1) goto endpolynotextgou; }
+-
+ 				if (CF_BLEND || CF_MASKCHECK) uDst = *pDst;
+ 				if (CF_MASKCHECK) { if (uDst&0x8000) goto endpolynotextgou; }
+ 
+@@ -590,6 +605,49 @@ endpolynotextgou:
+ 				l_gCol += l_gInc;
+ 			}
+ 			while (--count);
++
++			if (CF_BLITMASK)
++			{
++pairsnotextgou:
++				if (n_pair) {
++					const uint32_t l_gInc2 = l_gInc * 2;
++					do {
++						uint16_t uDst = 0, uDst1 = 0, uSrc, uSrc1;
++
++						if (CF_BLEND || CF_MASKCHECK) { uDst = pDst[0]; uDst1 = pDst[1]; }
++						if (CF_MASKCHECK) { if (uDst & uDst1 & 0x8000) goto endpairnotextgou; }
++
++						if (CF_DITHER) {
++							uint32_t uSrc24 = gpuLightingRGB24(l_gCol);
++							uint32_t t24 = uSrc24;
++							if (CF_BLEND) {
++								t24 = gpuBlending24<CF_BLENDMODE>(t24, uDst1);
++								uSrc24 = gpuBlending24<CF_BLENDMODE>(uSrc24, uDst);
++							}
++							uSrc1 = gpuColorQuantization24<CF_DITHER>(t24, pDst + 1);
++							uSrc = gpuColorQuantization24<CF_DITHER>(uSrc24, pDst);
++						} else {
++							uSrc = gpuLightingRGB(l_gCol);
++							uSrc1 = uSrc;
++							if (CF_BLEND) {
++								uSrc1 = gpuBlending<CF_BLENDMODE, skip_uSrc_mask>(uSrc, uDst1);
++								uSrc = gpuBlending<CF_BLENDMODE, skip_uSrc_mask>(uSrc, uDst);
++							}
++						}
++
++						{
++							const uint16_t msb = CF_MASKSET ? 0x8000 : 0;
++							if (!CF_MASKCHECK || !(uDst & 0x8000))  pDst[0] = uSrc | msb;
++							if (!CF_MASKCHECK || !(uDst1 & 0x8000)) pDst[1] = uSrc1 | msb;
++						}
++endpairnotextgou:
++						pDst += 2;
++						l_gCol += l_gInc2;
++					}
++					while (--n_pair);
++				}
++				if (n_tail) { n_tail = 0; count = 1; goto againnotextgou; }
++			}
+ 		}
+ 	}
+ 	else
+@@ -655,9 +713,25 @@ endpolynotextgou:
+ 		const uint8_t* TBA4pf_; if (CF_TEXTMODE==1) TBA4pf_ = TBA4_ + pf_d;
+ #endif
+ 
++		if (CF_BLITMASK) {
++			// Pairs only where the texture is stretched (less than a texel
++			// a column, in u and in v). Text and 2D art drawn texel for
++			// pixel, and surfaces far away, keep every column: there a pair
++			// would drop texels.
++			const uint32_t au = l_u_inc < 0 ? -l_u_inc : l_u_inc;
++			const uint32_t av = l_v_inc < 0 ? -l_v_inc : l_v_inc;
++			if (au < (1u << 10) && av < (1u << 10)) {
++				const uint32_t head = (pDst - gpu_unai.vram) & 1;
++				const uint32_t rest = count - head;
++				n_pair = rest >> 1;
++				n_tail = rest & 1;
++				count = head;
++				if (!head) goto pairstext;
++			}
++		}
++againtext:
+ 		do
+ 		{
+-			if (CF_BLITMASK) { if ((bMsk>>((((uintptr_t)pDst)>>1)&7))&1) goto endpolytext; }
+ 			if (CF_MASKCHECK || CF_BLEND) { uDst = *pDst; }
+ 			if (CF_MASKCHECK) if (uDst&0x8000) { goto endpolytext; }
+ 
+@@ -749,6 +823,130 @@ endpolytext:
+ 			if (CF_LIGHT && CF_GOURAUD) l_gCol += l_gInc;
+ 		}
+ 		while (--count);
++
++		if (CF_BLITMASK)
++		{
++pairstext:
++			if (n_pair) {
++				const int32_t l_u_inc2 = l_u_inc * 2, l_v_inc2 = l_v_inc * 2;
++				uint32_t l_gInc2 = 0;
++				if (CF_LIGHT && CF_GOURAUD) l_gInc2 = l_gInc * 2;
++				// A pair is two columns: prefetch as many pairs ahead as the
++				// plain loop does pixels, or the texels arrive too late
++				if (PF) {
++					const int32_t du = l_u_inc2 * PF, dv = l_v_inc2 * PF;
++					pf_d = (dv >> 10) * 2048;
++					if (CF_TEXTMODE==1) pf_d = (dv >> 10) * (int32_t)(1u << rs4) + (du >> 11);
++					if (CF_TEXTMODE==2) pf_d += du >> 10;
++					if (CF_TEXTMODE==3) pf_d += (du >> 10) * 2;
++#if defined(__mips_dsp) && (__mips_isa_rev >= 2)
++					if (CF_TEXTMODE==1) TBA4pf_ = TBA4_ + pf_d;
++#endif
++				}
++				do
++				{
++					uint16_t uDst1 = 0, uSrc1;
++					if (CF_MASKCHECK || CF_BLEND) { uDst = pDst[0]; uDst1 = pDst[1]; }
++					if (CF_MASKCHECK) { if (uDst & uDst1 & 0x8000) goto endpairtext; }
++
++					// (the texel fetch is the plain loop's)
++
++					//senquack - adapted to work with new 22.10 fixed point routines:
++					//           (UNAI originally used 16.16)
++					if (CF_TEXTMODE==1) {  //  4bpp (CLUT)
++						uint32_t tu=(l_u>>10);
++						uint32_t tv=(l_v>>10)<<rs4;  // l_v stays below 256<<10 (v_msk)
++#if defined(__mips_dsp) && (__mips_isa_rev >= 2)
++						// The DSP ASE's indexed loads take base + index without
++						// an add: lbux for the texel byte, lhx for the CLUT entry.
++						// lhx sign-extends, so the zero test is on the 32-bit value
++						// (zero only if the entry is) and uSrc keeps the low half.
++						const uint32_t off = tv + (tu>>1);
++						uint32_t rgb, c;
++						if (PF) __asm__ ("prefx 6, %0(%1)" : : "r" (off), "r" (TBA4pf_));
++						// what each load reads, so stores can't move across it:
++						// a 4-bit page (packed or VRAM) and a 16-entry CLUT
++						__asm__ ("lbux %0, %1(%2)" : "=r" (rgb)
++						         : "r" (off), "r" (TBA4_),
++						           "m" (*(const uint8_t (*)[256 * 2048])TBA4_));
++						const uint32_t ci = ((rgb>>((tu&1)<<2))&0xf) << 1;
++						__asm__ ("lhx %0, %1(%2)" : "=r" (c)
++						         : "r" (ci), "r" (CBA_),
++						           "m" (*(const uint16_t (*)[16])CBA_));
++						if (!c) goto endpairtext;
++						uSrc = c;
++#else
++						const uint8_t *tp = TBA4_ + tv + (tu>>1);
++						if (PF) __builtin_prefetch(tp + pf_d);
++						uint8_t rgb=*tp;
++						uSrc=CBA_[(rgb>>((tu&1)<<2))&0xf];
++						if (!uSrc) goto endpairtext;
++#endif
++					}
++					if (CF_TEXTMODE==2) {  //  8bpp (CLUT)
++						const uint8_t *tp = (const uint8_t*)TBA_ + (l_u>>10) + ((l_v<<1)&(0xff<<11));
++						if (PF) __builtin_prefetch(tp + pf_d);
++						uSrc = CBA_[*tp];
++						if (!uSrc) goto endpairtext;
++					}
++					if (CF_TEXTMODE==3) {  // 16bpp
++						const uint16_t *tp = TBA_ + (l_u>>10) + ((l_v)&(0xff<<10));
++						if (PF) __builtin_prefetch((const uint8_t*)tp + pf_d);
++						uSrc = *tp;
++						if (!uSrc) goto endpairtext;
++					}
++
++					// Save source MSB, as blending or lighting will not (Silent Hill)
++					if (CF_BLEND || CF_LIGHT) srcMSB = uSrc & 0x8000;
++
++					if (CF_DITHER && CF_LIGHT) {
++						uint32_t uSrc24, t24;
++						if ( CF_GOURAUD)
++							uSrc24 = gpuLightingTXT24Gouraud(uSrc, l_gCol);
++						if (!CF_GOURAUD)
++							uSrc24 = gpuLightingTXT24(uSrc, r8, g8, b8);
++
++						t24 = uSrc24;
++						if (CF_BLEND && srcMSB) {
++							t24 = gpuBlending24<CF_BLENDMODE>(t24, uDst1);
++							uSrc24 = gpuBlending24<CF_BLENDMODE>(uSrc24, uDst);
++						}
++
++						uSrc1 = gpuColorQuantization24<CF_DITHER>(t24, pDst + 1);
++						uSrc = gpuColorQuantization24<CF_DITHER>(uSrc24, pDst);
++					} else
++					{
++						if (CF_LIGHT) {
++							if ( CF_GOURAUD)
++								uSrc = gpuLightingTXTGouraud(uSrc, l_gCol);
++							if (!CF_GOURAUD)
++								uSrc = gpuLightingTXT(uSrc, r5, g5, b5);
++						}
++
++						uSrc1 = uSrc;
++						if (CF_BLEND && srcMSB) {
++							uSrc1 = gpuBlending<CF_BLENDMODE, skip_uSrc_mask>(uSrc, uDst1);
++							uSrc = gpuBlending<CF_BLENDMODE, skip_uSrc_mask>(uSrc, uDst);
++						}
++					}
++
++					{
++						uint16_t msb = 0;
++						if (CF_MASKSET)                msb = 0x8000;
++						else if (CF_BLEND || CF_LIGHT) msb = srcMSB;
++						if (!CF_MASKCHECK || !(uDst & 0x8000))  pDst[0] = uSrc | msb;
++						if (!CF_MASKCHECK || !(uDst1 & 0x8000)) pDst[1] = uSrc1 | msb;
++					}
++endpairtext:
++					pDst += 2;
++					l_u = (l_u + l_u_inc2) & l_u_msk;
++					l_v = (l_v + l_v_inc2) & l_v_msk;
++					if (CF_LIGHT && CF_GOURAUD) l_gCol += l_gInc2;
++				}
++				while (--n_pair);
++			}
++			if (n_tail) { n_tail = 0; count = 1; goto againtext; }
++		}
+ 	}
+ }
+ 
+diff --git a/src/gpu/gpu_unai/gpu_unai.h b/src/gpu/gpu_unai/gpu_unai.h
+index b242fe9..2dd879a 100644
+--- a/src/gpu/gpu_unai/gpu_unai.h
++++ b/src/gpu/gpu_unai/gpu_unai.h
+@@ -231,10 +231,9 @@ struct gpu_unai_t {
+ 	////////////////////////////////////////////////////////////////////////////
+ 
+ 
+-	uint8_t blit_mask;           // Determines what pixels to skip when rendering.
+-	                        //  Only useful on low-resolution devices using
+-	                        //  a simple pixel-dropping downscaler for PS1
+-	                        //  high-res modes. See 'pixel_skip' option.
++	uint8_t blit_mask;           // Not 0: polygons are drawn half-width (the
++	                        //  'pixel_skip' option, in a 512- or 640-wide
++	                        //  video mode). See CF_BLITMASK in gpu_inner.h.
+ 
+ 	uint8_t ilace_mask;          // Determines what lines to skip when rendering.
+ 	                        //  Normally 0 when PS1 240 vertical res is in
+diff --git a/src/gpu/gpu_unai/gpulib_if.cpp b/src/gpu/gpu_unai/gpulib_if.cpp
+index 68adf7b..933484e 100644
+--- a/src/gpu/gpu_unai/gpulib_if.cpp
++++ b/src/gpu/gpu_unai/gpulib_if.cpp
+@@ -111,20 +111,11 @@ void renderer_finish(void)
+ 
+ void renderer_notify_res_change(void)
+ {
+-  if (PixelSkipEnabled()) {
+-    // Set blit_mask for high horizontal resolutions. This allows skipping
+-    //  rendering pixels that would never get displayed on low-resolution
+-    //  platforms that use simple pixel-dropping scaler.
+-
+-    switch (gpu.screen.hres)
+-    {
+-      case 512: gpu_unai.blit_mask = 0xa4; break; // GPU_BlitWWSWWSWS
+-      case 640: gpu_unai.blit_mask = 0xaa; break; // GPU_BlitWS
+-      default:  gpu_unai.blit_mask = 0;    break;
+-    }
+-  } else {
+-    gpu_unai.blit_mask = 0;
+-  }
++  // X7 Game half-width ('pixel_skip'): in the 512- and 640-wide video modes
++  //  shaded and textured polygons work out one pixel for two columns
++  //  (CF_BLITMASK in gpu_inner.h). Every pixel is still written, so the
++  //  output and everything else that reads VRAM stay as they are.
++  gpu_unai.blit_mask = (PixelSkipEnabled() && gpu.screen.hres >= 512) ? 1 : 0;
+ 
+   if (LineSkipEnabled()) {
+     // Set rendering line-skip (only render every other line in high-res
+diff --git a/src/port/common/frontend.c b/src/port/common/frontend.c
+index e972302..2a0c7e4 100755
+--- a/src/port/common/frontend.c
++++ b/src/port/common/frontend.c
+@@ -1639,6 +1639,29 @@ static void half480_hint()
+ {
+ 	port_printf(2 * 8, 10 * 8, "Faster 480-line games, less detail");
+ }
++
++/* X7 Game: in the 512- and 640-wide video modes, shaded and textured
++ * polygons with stretched textures are drawn two columns at a time */
++static int halfwidth_alter(uint32_t keys)
++{
++	if (keys & KEY_RIGHT)
++		gpu_unai_config_ext.pixel_skip = 1;
++	else if (keys & KEY_LEFT)
++		gpu_unai_config_ext.pixel_skip = 0;
++	return 0;
++}
++
++static char *halfwidth_show()
++{
++	static char buf[16];
++	sprintf(buf, "%s", gpu_unai_config_ext.pixel_skip ? "half" : "full");
++	return buf;
++}
++
++static void halfwidth_hint()
++{
++	port_printf(2 * 8, 10 * 8, "Faster 512-wide games, softer 3D");
++}
+ #endif
+ 
+ static int dithering_alter(uint32_t keys)
+@@ -1784,6 +1807,7 @@ static MENUITEM gui_GPUSettingsItems[] = {
+ 	{(char *)"Interlace            ", NULL, &interlace_alter, &interlace_show, NULL},
+ #ifdef USE_GPULIB
+ 	{(char *)"Hi-res lines         ", NULL, &half480_alter, &half480_show, half480_hint},
++	{(char *)"Hi-res width         ", NULL, &halfwidth_alter, &halfwidth_show, halfwidth_hint},
+ #endif
+ 	{(char *)"Dithering            ", NULL, &dithering_alter, &dithering_show, NULL},
+ 	{(char *)"Lighting             ", NULL, &lighting_alter, &lighting_show, NULL},
+diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
+index 85caba3..316a8e0 100644
+--- a/src/port/r36sx/port.c
++++ b/src/port/r36sx/port.c
+@@ -505,6 +505,9 @@ void config_load()
+ 		} else if (!strcmp(line, "half480")) {
+ 			sscanf(arg, "%d", &value);
+ 			gpu_unai_config_ext.half480 = value != 0;
++		} else if (!strcmp(line, "halfwidth")) {
++			sscanf(arg, "%d", &value);
++			gpu_unai_config_ext.pixel_skip = value != 0;
+ 		}
+ #endif
+ 	}
+@@ -580,12 +583,14 @@ void config_save()
+ #ifdef GPU_UNAI
+ 	fprintf(f, "interlace %d\n"
+ 		   "half480 %d\n"
++		   "halfwidth %d\n"
+ 		   "lighting %d\n"
+ 		   "fast_lighting %d\n"
+ 		   "blending %d\n"
+ 		   "dithering %d\n",
+ 		   gpu_unai_config_ext.ilace_force,
+ 		   gpu_unai_config_ext.half480,
++		   gpu_unai_config_ext.pixel_skip,
+ 		   gpu_unai_config_ext.lighting,
+ 		   gpu_unai_config_ext.fast_lighting,
+ 		   gpu_unai_config_ext.blending,
+@@ -1290,6 +1295,9 @@ int main (int argc, char **argv)
+ 		const char *e = getenv("X7_HALF480");
+ 		if (e && *e)
+ 			gpu_unai_config_ext.half480 = atoi(e) != 0;
++		e = getenv("X7_HALFWIDTH");	/* and the half-width setting */
++		if (e && *e)
++			gpu_unai_config_ext.pixel_skip = atoi(e) != 0;
+ 	}
+ #endif
+ 
+diff --git a/src/port/r36sx/x7_bench.c b/src/port/r36sx/x7_bench.c
+index 424b070..d605203 100644
+--- a/src/port/r36sx/x7_bench.c
++++ b/src/port/r36sx/x7_bench.c
+@@ -31,7 +31,7 @@
+  *                         (a scene for X7_BENCH_STATE)
+  *   X7_BENCH_MENU_AT=F    at frame F, change GPU settings the way the
+  *   X7_BENCH_MENU_SET=..  emulator's menu does, and go on with the game:
+- *                         half480=0|1 (more can follow, comma-separated)
++ *                         half480=0|1 and halfwidth=0|1, comma-separated
+  *
+  * The input script: items separated by commas, spaces or new lines, '#' to
+  * the end of a line is a comment. Each item is FRAMES:KEYS[:LEN]:
+@@ -779,6 +779,8 @@ static void menu_change(void)
+ 	while (p && *p) {
+ 		if (!strncmp(p, "half480=", 8))
+ 			gpu_unai_config_ext.half480 = p[8] != '0';
++		else if (!strncmp(p, "halfwidth=", 10))
++			gpu_unai_config_ext.pixel_skip = p[10] != '0';
+ 		p = strchr(p, ',');
+ 		if (p)
+ 			p++;
+-- 
+2.55.0.windows.5
+

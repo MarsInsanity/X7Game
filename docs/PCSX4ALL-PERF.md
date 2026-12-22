@@ -7,7 +7,7 @@ TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (gameblabla's
 pcsx4all_rs97_rg350 at 3fa93ee plus X7's patches 0001-0009) with the MIPS
 dynarec, gpu_unai through gpulib and the HLE BIOS.
 
-The changes are patches 0010-0035 and 0042 in X7 Game's
+The changes are patches 0010-0035 and 0042-0044 in X7 Game's
 `br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
 X7Game `main` since `958ae13`; 0036-0041 are the frontend's in-game
 commands, not speed work). They apply with `git am` to branch `x7` of the fork
@@ -552,10 +552,86 @@ with frame skip on auto, X7's default. (Every on-screen number earlier in
 this file was measured with frame skip off, so in the 480-line scenes it
 includes the outputs that 0042 removes.)
 
+### 2.19 GPU settings changed in the menu apply when the game goes on (0043): a fix
+
+gpu_unai read its settings (`gpu_unai_config_ext`) once, in
+`renderer_init()`. A GPU setting changed in the emulator's menu during a
+game only took effect the next time the game was started. For "Hi-res
+lines" (2.8) that was a bug, not a delay: the video output reads the
+setting itself, so the two disagreed. Switched from half to full, the
+renderer went on drawing only the even lines of a 480-line frame while
+the output showed all 480, and the odd lines were whatever was in VRAM.
+
+`pl_resume()`, which the port calls when the menu closes, now hands the
+settings to the renderer again, and gpu_unai's `renderer_set_config()`
+copies them and works the mode's settings out again. "Restore defaults"
+set `pixel_skip` to 1, which nothing read; it now sets 0.
+
+The benchmark can do what the menu does: `X7_BENCH_MENU_AT=F` with
+`X7_BENCH_MENU_SET=half480=0` changes the setting at frame F and calls
+`pl_resume()`. Bloody Roar II's fight, Hi-res lines switched to full at
+frame 3000, the picture 100 frames later: before, the odd lines differ
+from the even lines above them by 192 on average (the sum of the three
+colour differences, 0-765: noise); with 0043 by 29, a picture.
+
+### 2.20 "Hi-res width" half: polygons two columns at a time in 512-wide modes (0044): +3.6% to +8.3%, off by default
+
+A setting for the games that are still short of full speed in the 512-
+and 640-wide video modes: GPU settings > Hi-res width (full / half),
+`halfwidth` in the settings file, `X7_HALFWIDTH=0/1` for benchmarks.
+
+With it on, a shaded or textured polygon span is drawn as [one pixel, if
+the span starts on an odd VRAM column] [pairs: the texel is looked up and
+lit once, and stored in two columns] [one pixel, if one is left]:
+
+- **Every pixel that was written before is still written**, edges
+  included. VRAM stays whole, so the video output, sprites, text,
+  screenshots and games that read the frame back need to know nothing.
+  (gpu_unai's old pixel skip, which this replaces, did not draw the
+  columns a 320-wide screen would drop.)
+- **Blending and the mask bit are still worked out per column.**
+- **Pairs only where the texture is stretched** (less than a texel a
+  column, in u and in v). Text and 2D art drawn texel for pixel, and
+  small or far polygons, keep every column; a pair there would drop
+  texels. A first version without this rule garbled Bloody Roar II's HUD
+  lettering, which is made of textured polygons. In that game's fight
+  84% of the textured polygon pixels are still in pairs (56% of the
+  spans are left whole, but they are short).
+- Flat untextured polygons, sprites and fills are not touched.
+
+| On screen, frame skip off, no frame limit, 1200 frames | full | half | |
+|---|---|---|---|
+| Bloody Roar II | 59.53 | 63.03 | +5.9% |
+| Bloody Roar II, real BIOS | 57.02 | 61.72 | +8.3% |
+| Crash Bandicoot 3 | 80.09 | 84.08 | +5.0% |
+| WipEout 3 | 76.17 | 79.75 | +4.7% |
+| WipEout 3, real BIOS | 78.01 | 81.04 | +3.9% |
+| CTR | 90.25 | 93.50 | +3.6% |
+| The 5 scenes in other video modes | | | -0.6% to +0.4% |
+
+(Street Fighter EX Plus Alpha is one of the 5: it executes 17% fewer
+instructions per frame with the setting, but on screen it is held at
+60 fps by the display flip.)
+
+In real time with sound and frame skip on auto, Bloody Roar II's fight
+shows 572 and 571 of its 600 pictures, against 542 and 539 with the
+setting off.
+
+**Why not more, with half the pixels worked out:** instructions per
+frame fall 11% in Bloody Roar II (9.44 M to 8.39 M) but cycles only 6%.
+What a pair saves is arithmetic; the cache misses of the texel loads
+stay, and they are most of a textured pixel's time on this CPU (no L2).
+Prefetching twice as far ahead in the pair loop was worth 0.5%.
+
+Checks: with the setting off, RAM and VRAM hashes of the 11 scenes are
+the same as before the change. With it on, the RAM hashes are still the
+same in all 11; the picture of a fight differs in about 10% of its
+pixels, by the position of a texel's edge.
+
 ## 3. Taking these into another PCSX4ALL (or gpu_unai) build
 
 Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`
-and `0042-*.patch`
+and `0042-*.patch` to `0044-*.patch`
 with `git am` (or as Buildroot package patches) on top of X7's 0001-0009, or
 port by hand:
 
@@ -585,6 +661,8 @@ port by hand:
 | 0033 output without spills | 0024 | `x7_line15.h` works in any MIPS32r2 output path; the DSP part needs `-mdspr2` and a DSP r2 CPU (else the plain C conversion is used) |
 | 0034 4-bit sprites | nothing | the DSP part needs `-mdspr2` on the file that includes `gpu_inner.h` (`gpulib_if.o` here), else the plain C index loads are used |
 | 0042 frame skip off: one output per flip | nothing | any PCSX4ALL with gpulib; it pays where an output is expensive (a picture that is converted or scaled in software) |
+| 0043 GPU settings apply when the menu closes | 0022 (it names half480); the bench part needs 0011 | gpulib builds of gpu_unai: the settings were only read in `renderer_init()` |
+| 0044 Hi-res width: polygons in pairs | 0043, and 0012/0021/0025-0027 for the loop it copies | any gpu_unai; it only pays in 512- and 640-wide modes |
 | 0035 bench: commands first | 0011 | the r36sx port's bench mode: X7's frontend commands are read before bench mode returns from `pad_update()` |
 
 Before enabling the DSP or PREF 30 parts on another console, check the CPU:
