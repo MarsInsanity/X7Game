@@ -3,69 +3,270 @@
 
 Every name under /run, /boot/x7game and /share/system (and /tmp/x7*) that our
 C and shell use must be a row of the table in docs/CONTRACTS.md, with every
-file that names it as a writer or a reader. A row with more than one writer
-must be in the exceptions table there, with a reason; that table may only
-shrink (EXCEPTIONS_MAX below).
+file that names it as a writer or a reader. A row has one writer; the ones
+that have more are in the exceptions table there, with a reason, and in
+FROZEN below, with their writers: neither may get a path or a writer more.
 
     check-paths.py [--repo DIR]           check
     check-paths.py [--repo DIR] --list    what the code names, by path
     check-paths.py [--repo DIR] --counts  the numbers of the table
+    check-paths.py [--repo DIR] --frozen  the lists below, as the table is now
+
+"My branch added a path, a writer, a file": the steps are in
+docs/CONTRACTS.md, "When a branch changes something".
 
 What is read (SOURCES below): the overlay's text files, our packages' src/,
-the tools whose commands run on the console, and the lines our patches add to
-RetroArch, PCSX4All and the kernel. A package's patches count as one program
-("pcsx4all patches"): the numbers of the patches change, the program does not.
-Comments do not count.
+br2-external/common, post-image.sh, the tools whose commands run on the
+console, and the lines the patches of any package add. A package's patches
+count as one program ("pcsx4all patches"): the numbers of the patches change,
+the program does not. Comments do not count.
 
-What it follows: shell variables (X=/run/x; "$X.tmp"), C string macros (also
-of the headers next to the file), path_of()/snprintf() into a buffer of the
-same function. What it cannot see: a name put together from a folder another
-function found (x7-position.c's path_file()), a structure's fields
-(x7-remoted.c's P.charge). A file that names only the folder may be listed in
-the rows below it, and must be when it writes there: that part is by hand.
+What it follows: shell variables, also over ". /usr/libexec/x.sh" in both
+directions; C string macros, also of the headers next to the file and of the
+ones it includes from common/; path_of(), snprintf() and the like into a
+buffer; pointers, arrays and structures' fields that are given a path in the
+same file; a variable x7-fe-start and the like export (X7FE_LOG). Of a path
+put together from a folder it does not know, the last part ("*/boot-resume",
+"*.pos") is looked up in the table.
 
-A writer is a file that makes, changes, renames or removes the path. A file
-listed only as a reader is also failed when a write by it is plain to see:
-"> path", rm, mv, open(O_CREAT), fopen("w"), unlink(), bootfile_write() ...
+A writer is a file that makes, changes, renames or removes the path: what C
+functions and shell commands do that is in the tables WRITES and SH_WRITES. A
+C function or a script's function that is given a path and is in no table
+fails: somebody has to say which it is.
 """
 import ast
 import fnmatch
+import itertools
 import os
 import re
 import sys
 
 DOC = "docs/CONTRACTS.md"
-# The exceptions the table has now. Only ever lower it: a row that has got
-# one writer leaves the exceptions table, and this number goes down with it.
-EXCEPTIONS_MAX = 32
+SELF = "tests/arch/check-paths.py"
+
+# The paths that have more than one writer, and which. Only ever take away
+# from it: a row that has got one writer leaves the exceptions table and this
+# list. (--frozen prints it as the table is now.)
+FROZEN = {
+    "/run/x7-usb-transfer.check":
+        "x7-usb-transfer, usbxfer.c",
+    "/run/x7-data.dirty":
+        "S05x7data, x7-usb-transfer, x7-datarepair",
+    "/run/x7-datarepair.lock/":
+        "x7-datarepair, x7-usb-transfer",
+    "/run/x7-emu.cmd":
+        "x7-launch, ingame.c, launch.c, x7-hwmon.c, x7-position.c",
+    "/run/x7-emu.info":
+        "retroarch patches, pcsx4all patches, x7-sandbox.c, x7-launch",
+    "/run/x7-emu.cheats":
+        "retroarch patches, pcsx4all patches, x7-sandbox.c, x7-launch",
+    "/run/x7-emu.app":
+        "x7-launch, launch.c",
+    "/run/x7-emu.port":
+        "x7-launch, launch.c",
+    "/run/x7-app.pid":
+        "x7-launch, x7-sandbox.c, launch.c",
+    "/share/system/positions/<key>.pos":
+        "x7-position.c, positions.c",
+    "/share/system/positions/<key>.x7th":
+        "x7-position.c, positions.c",
+    "/share/system/positions/<key>.stale":
+        "positions.c, x7-position.c",
+    "/share/system/positions/boot-resume":
+        "x7-position.c, positions.c",
+    "/share/system/logs/switcher.log":
+        "launch.c, x7-position.c",
+    "/run/x7-boot.state":
+        "S00x7boot, S07x7kexec",
+    "/boot/x7game/apps/<id>.perms":
+        "appperm.c, apps.c, appspage.c",
+    "/boot/x7game/devopts":
+        "devopts.c, S00x7boot",
+    "/share/system/logs":
+        "x7-launch, launch.c, x7-position.c",
+    "/share/system/retroarch/cache":
+        "x7-launch, storscan.c",
+    "/share/system/retroarch/logs":
+        "x7-launch, storscan.c",
+    "/run/x7-display.req":
+        "display.c, x7-hwmon.c",
+    "/run/x7-display.req.app":
+        "x7-sandbox.c, x7-hwmon.c, x7-launch",
+    "/boot/x7game/clock":
+        "x7-clock, sysclock.c",
+    "/run/x7-bootpage":
+        "x7-bootpage, x7-say",
+    "/run/x7-boot-console.log":
+        "x7-initrun, x7-say",
+    "/run/x7-asound.conf":
+        "S30x7audio, audiomono.c",
+    "/run/x7-audio.mode":
+        "S30x7audio, audiomono.c",
+    "/run/x7-fe-start.count":
+        "x7-fe-start, safestart.c",
+    "/run/x7-frontend.log":
+        "x7-fe-start, safestart.c",
+    "/run/x7-usb-charge":
+        "x7-usb-transfer, x7-devopts, x7-remoted.c",
+    "/run/x7-usb-charge.away":
+        "x7-devopts, x7-remoted.c, x7-usb-transfer",
+    "/run/x7-bench.lock/":
+        "x7-bench, x7pcsx-bench",
+    "/boot/x7game/logs":
+        "S00x7boot, x7-bugreport",
+    "/boot/x7game/logs/bugreport-<date>":
+        "x7-bugreport, S99x7done",
+}
+# The rows whose owner is "unclear: ..." and "outside: ...", and the ones
+# marked "soon:". Only ever take away from them, too.
+UNCLEAR = set([
+    "/run/x7-data.dirty",
+    "/run/x7-emu.info",
+    "/run/x7-emu.cheats",
+    "/share/system/positions/boot-resume",
+    "/share/system/logs/switcher.log",
+    "/boot/x7game/clock",
+    "/run/x7-usb-charge.away",
+])
+OUTSIDE = set([
+    "/run/x7-emu.log",
+    "/share/system",
+    "/run",
+    "/boot/x7game/usb-net",
+    "/run/x7-*",
+])
+SOON = set([
+    "/run/x7-old-reports",
+    "/tmp/x7-old-report",
+])
 
 OVERLAY = "br2-external/board/r36sx/overlay"
 PACKAGE = "br2-external/package"
-# (the files of the console; how to read them)
+COMMON = "br2-external/common"
+IMAGE = "post-image.sh"
+# (the files of the console; how to read them); "**": the folders below too
 SOURCES = [
     (OVERLAY, "**", "shell"),
+    (COMMON, "**.c", "c"),
+    (COMMON, "**.h", "c"),
+    (COMMON, "**.sh", "shell"),
     (PACKAGE + "/x7-*/src", "*.c", "c"),
     (PACKAGE + "/x7-*/src", "*.h", "c"),
     (PACKAGE + "/x7-*/src", "*", "script"),
+    ("br2-external/board/r36sx", IMAGE, "shell"),
     ("tools/emu-perf/device", "*", "shell"),
     # these run on the PC, but the commands in their strings on the console
     ("tools/emu-perf", "*.py", "python"),
     ("tools/perf", "*.py", "python"),
     ("tools/remote", "*.py", "python"),
 ]
-PATCHES = [
-    (PACKAGE + "/retroarch", "retroarch patches"),
-    (PACKAGE + "/pcsx4all", "pcsx4all patches"),
-    ("br2-external/board/r36sx/patches/linux", "kernel patches"),
-]
+# what a variable of a script is on the console: post-image.sh's $fs is the
+# boot partition it fills
+PRESET = {IMAGE: {"fs": "/boot"}}
+# folders of folders with patches, and the names that are not the folder's
+PATCHES = [PACKAGE, "br2-external/board/r36sx/patches"]
+PATCH_NAMES = {"linux": "kernel patches"}
+
+# C functions that make, change, rename or remove the file an argument names:
+# which arguments (from 0). A static one is "file.c:name", with the program's
+# name in the table when it is more than one file.
+WRITES = {
+    "unlink": (0,), "remove": (0,), "rmdir": (0,), "mkdir": (0,),
+    "mkfifo": (0,), "mknod": (0,), "truncate": (0,), "creat": (0,),
+    "rename": (0, 1), "link": (1,), "symlink": (1,), "mkstemp": (0,),
+    "mkostemp": (0,), "mkdtemp": (0,),
+    "unlinkat": (1,), "mkdirat": (1,), "mknodat": (1,), "mkfifoat": (1,),
+    "renameat": (1, 3), "renameat2": (1, 3), "linkat": (3,),
+    "symlinkat": (2,),
+    # ours
+    "bootfile_write": (0,), "cfgwrite_file": (0,),
+    "x7-hwmon.c:write_atomic": (0, 1), "x7-hwmon.c:battlog_write": (0, 1),
+    "x7-hwmon.c:display_request_file": (1, 2),
+    "x7-position.c:write_atomic": (0,), "x7-position.c:log_trim": (0,),
+    "x7-position.c:make_dir": (0,),
+    "positions.c:put_small": (0,), "positions.c:drop": (0,),
+    "security.c:write_whole": (0,), "security.c:take_tmp_copy": (0,),
+    "launch.c:swlog_trim": (0,),
+    "storscan.c:clear_walk": (1,),
+    "x7-sandbox.c:write_at": (1,), "x7-sandbox.c:put_run_file": (0,),
+    "x7-sandbox.c:put_real_run": (0,), "x7-sandbox.c:relay_emu_file": (0,),
+    "x7-sandbox.c:mkdir_p": (0,),
+    "retroarch patches:command_x7_close": (1, 2),
+    "pcsx4all patches:make_dirs": (0,),
+    "pcsx4all patches:x7_cmd_write_info": (0,),
+    "pcsx4all patches:x7_cmd_write_cheats": (0,),
+}
+# ... that only look at it, or only want its name
+READS = {
+    "access", "faccessat", "stat", "lstat", "fstatat", "opendir",
+    "inotify_add_watch", "chmod", "execve", "execv", "execl",
+    "strcmp", "strncmp", "strcasecmp", "strncasecmp", "strlen", "strchr",
+    "strrchr", "strstr", "strspn", "strcspn", "memcpy", "strcat",
+    # that print it
+    "printf", "fprintf", "T", "RARCH_WARN", "x7-position.c:plog",
+    "x7-position.c:why", "x7-sandbox.c:fail",
+    # ours
+    "bootfile_read", "cfgwrite_folder",
+    "x7-hwmon.c:battlog_load_file", "x7-hwmon.c:fg_watch_changed",
+    "x7-hwmon.c:for_each_key", "x7-hwmon.c:read_file",
+    "x7-position.c:first_line",
+    "x7-remoted.c:read_cs_file", "x7-remoted.c:read_small",
+    "x7-sandbox.c:cover", "x7-sandbox.c:open_dir_beneath",
+    "batlog.c:changed", "batlog.c:open_file", "ingame.c:open_in",
+    "security.c:read_retry", "security.c:read_whole",
+    "security.c:sync_dir_of", "storscan.c:abs_of", "theme.c:read_line",
+    "usbxfer.c:marker_exists",
+    "retroarch patches:command_x7_file_is",
+    # (the folder, or a name in it: what they do there is seen in them)
+    "positions.c:drop_mark_failed", "positions.c:drop_marker",
+    "positions.c:is_stale", "positions.c:mark_exact",
+    "positions.c:read_small", "positions.c:rec_id", "positions.c:rec_read",
+    "positions.c:sync_parent",
+}
+# (open, openat, fopen, freopen: by their flags or mode)
+
+# functions that put a path into their first argument: which argument it is,
+# or "join" (dir, name), "file" (dir, key, extension), "suffix" (path,
+# suffix), "format"
+INTO = {"path_of": 2, "strcpy": 1, "strncpy": 1, "copy_str": 2,
+        "tmp_path": 2, "path_suffix": "suffix",
+        "x7_atomic_tmp_path": "suffix",
+        "snprintf": "format", "path_join": "join", "pjoin": "join",
+        "path_file": "file"}
+# functions that give the path back: path_env("X7P_EMU_CMD", EMU_CMD)
+GIVES = {"path_env", "env_or", "strdup"}
+
+# shell: the commands, and the functions of our scripts, that make, change,
+# rename or remove: "all" their arguments, the "first", "second" or "last"
+SH_WRITES = {
+    "rm": "all", "rmdir": "all", "touch": "all", "mkdir": "all",
+    "mkfifo": "all", "mknod": "first", "truncate": "all", "tee": "all",
+    "mv": "all", "unlink": "all", "mktemp": "all", "cp": "last",
+    "ln": "last", "install": "last",
+    "x7_lock_take": "first", "x7_lock_drop": "first",	# x7-lock.sh
+    "copy_checked": "second", "put": "second",		# x7-update
+    "ra_restart_config": "first",			# x7-launch
+}
+# functions of our scripts that only look at the file, or say its name
+SH_READS = {
+    "die", "fail", "section", "bytes_of", "jesc", "redact", "show_file",
+    "cfg_ok", "reset_say", "ua_bootfile", "ua_grants", "ua_refuse",
+    "ua_setting",
+}
+# scripts that source a file whose name is only known when they run
+SOURCE_ANY = {"x7-initrun", "rcS", "rcK"}	# the start scripts named *.sh
 
 NAME = r"[A-Za-z0-9_.*?+@-]"
 PATH_RE = re.compile(
-    r"(?<![A-Za-z0-9_.*}/-])(?:/run|/boot/x7game|/share/system|/tmp(?=/x7))"
+    r"(?<![A-Za-z0-9_./-])(?:/run|/boot/x7game|/share/system|/tmp(?=/x7))"
     r"(?:/" + NAME + r"+)*/?(?![A-Za-z0-9_])")
+# a path below a folder the test does not know: "*/x7-emu.cmd"
+TAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9_./*-])\*(?:/" + NAME + r"+)+(?![A-Za-z0-9_/])")
 # a writer's temporary name (and the one a request is taken under) is the
 # file itself; "*.x7new" (what an update clears away) is not
-TEMP_RE = re.compile(r"(?<=[^*/])\.(?:tmp|x7new|new|taken)(?:\.\*)?$")
+TEMP_RE = re.compile(
+    r"(?<=[^*/])\.(?:tmp|x7new|new|taken|relay)(?:\.\*)?$")
 
 
 def norm(path):
@@ -81,19 +282,37 @@ def paths_in(text):
     return [norm(m.group(0)) for m in PATH_RE.finditer(text)]
 
 
+def tails_in(text):
+    """The unknown folder's "*/x": as "?/*/x" """
+    return ["?/" + norm(m.group(0)) for m in TAIL_RE.finditer(text)
+            if telling(m.group(0)) and not PATH_RE.search(m.group(0))]
+
+
+def telling(path):
+    """Is the last part a name that says which file it is? "logs" is not,
+    "boot-resume" and "*.pos" are."""
+    last = path.rsplit("/", 1)[-1]
+    return bool(re.search(r"[a-z0-9]{2}", last) and re.search(r"[-.]", last))
+
+
 class Seen:
-    """What the code names: {path: {file: {"lines": set, "writes": set}}}."""
+    """What the code names: {path: {file: {"lines": set, "writes": set}}},
+    the lines as (file, number)."""
 
     def __init__(self):
         self.by_path = {}
         self.where = {}		# short name -> path in the repo
+        self.unknown = set()	# (function, path, file, line, "C" or "shell")
+        # (program, function, argument) that a function writes -> where
+        self.helpers = {}
+        self.users = {}		# a sourced or common/ file -> who uses it
 
     def add(self, path, name, line, write=False):
         e = self.by_path.setdefault(path, {}).setdefault(
             name, {"lines": set(), "writes": set()})
-        e["lines"].add(line)
+        e["lines"].add((name, line))
         if write:
-            e["writes"].add(line)
+            e["writes"].add((name, line))
 
 
 # ----------------------------------------------------------------- shell
@@ -104,10 +323,14 @@ VAR_RE = re.compile(
     r"\$(?:([A-Za-z_][A-Za-z0-9_]*|[0-9#?!$@*])|"
     r"\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(?::?-([^}]*)|[#%][^}]*)?\})")
 REDIR_RE = re.compile(r"(?<![<&=-])>{1,2}\|?\s*[\"']?([^\s\"';|&()]+)")
-ALL_ARGS = {"rm", "rmdir", "touch", "mkdir", "mkfifo", "truncate", "tee", "mv"}
-LAST_ARG = {"cp", "ln", "install"}
-FIRST_ARG = {"x7_lock_take", "x7_lock_drop"}	# x7-lock.sh: the lock's folder
 FOR_RE = re.compile(r"\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;]*)")
+FUNC_RE = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)")
+# words before the command: "if ! rm -f x", "elif mv", "trap 'rm x' EXIT"
+LEAD = {"!", "if", "then", "elif", "else", "while", "until", "do", "time",
+        "trap", "eval", "exec", "command", "builtin", "nohup", "busybox",
+        "env", "setsid"}
+LEAD_ARGS = {"nice", "ionice", "timeout", "xargs", "chrt"}
+SHELLS = {"sh", "ash", "dash", "bash"}
 
 
 def strip_shell_comment(line):
@@ -151,98 +374,194 @@ def shell_lines(text):
     return out
 
 
-def scan_shell(text, name, seen):
-    lines = shell_lines(text)
-    # "for f in a b": each line that uses $f, once for each word
-    out, loops = [], {}
-    for n, line in lines:
-        m = FOR_RE.search(line)
-        if m:
-            loops[m.group(1)] = m.group(2).split()
-        for m in ASSIGN_RE.finditer(line):
-            loops.pop(m.group(1), None)
-        more = [line]
-        for var, words in loops.items():
-            use = re.compile(r"\$(?:%s\b|\{%s\})" % (var, var))
-            if use.search(line) and len(words) <= 16:
-                more = [use.sub(lambda _: w.strip("\"'"), x)
-                        for x in more for w in words]
-        out += [(n, x) for x in more]
-    lines = out
-    assigns = {}		# variable -> [(line, raw value, indentation)]
-    for n, line in lines:
-        for m in ASSIGN_RE.finditer(line):
-            val = m.group(2)
-            if val[:1] in "\"'":
-                val = val[1:-1]
-            assigns.setdefault(m.group(1), []).append(
-                (n, val, len(line) - len(line.lstrip())))
+def command(text):
+    """The words of a command, without what stands before it."""
+    words = text.replace('"', "").replace("'", "").split()
+    while words:
+        w = words[0]
+        if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w) or w in LEAD:
+            words.pop(0)
+        elif w in LEAD_ARGS:
+            words.pop(0)
+            while words and re.match(r"-|[0-9]+[smh]?$", words[0]):
+                words.pop(0)
+        elif w in SHELLS and words[1:2] == ["-c"]:
+            del words[:2]
+        else:
+            break
+    return words
 
-    def value(var, n, depth, other):
+
+class Script:
+    """A shell file, and the ones it sources or is sourced by."""
+
+    def __init__(self, text, name):
+        self.name = name
+        self.sources, self.users = [], []
+        self.preset = PRESET.get(name, {})
+        # "for f in a b": each line that uses $f, once for each word
+        self.lines, loops = [], {}
+        for n, line in shell_lines(text):
+            m = FOR_RE.search(line)
+            if m:
+                loops[m.group(1)] = m.group(2).split()
+            for m in ASSIGN_RE.finditer(line):
+                loops.pop(m.group(1), None)
+            more = [line]
+            for var, words in loops.items():
+                use = re.compile(r"\$(?:%s\b|\{%s\})" % (var, var))
+                if use.search(line) and len(words) <= 16:
+                    more = [use.sub(lambda _: w.strip("\"'"), x)
+                            for x in more for w in words]
+            self.lines += [(n, x) for x in more]
+        self.assigns = {}	# variable -> [(line, raw value, indentation)]
+        self.funcs = set()
+        for n, line in self.lines:
+            m = FUNC_RE.match(line)
+            if m:
+                self.funcs.add(m.group(1))
+            for m in ASSIGN_RE.finditer(line):
+                val = m.group(2)
+                if val[:1] in "\"'":
+                    val = val[1:-1]
+                self.assigns.setdefault(m.group(1), []).append(
+                    (n, val, len(line) - len(line.lstrip())))
+
+    def linked(self):
+        """The scripts whose variables and functions this one has too: what
+        it sources, who sources it, and what those source."""
+        out = []
+
+        def down(s):
+            for o in s.sources:
+                if o is not self and o not in out:
+                    out.append(o)
+                    down(o)
+
+        def up(s):
+            for o in s.users:
+                if o is not self and o not in out:
+                    out.append(o)
+                    up(o)
+                    down(o)
+        down(self)
+        up(self)
+        return out
+
+    def value(self, var, n, depth, other):
         """The assignment before line n, else the first one after it. other:
         the one before that, when the two are the arms of an "if" (SYS is
         /share/system, or /tmp/x7-system without a card)."""
-        got = assigns.get(var)
-        if not got or depth > 8:
+        if var in self.preset:
+            return self.preset[var]
+        if depth > 8:
             return None
-        i = max([i for i, a in enumerate(got) if a[0] <= n] or [0])
-        if other and i and got[i][2] and got[i - 1][2] == got[i][2] and \
-                got[i][0] - got[i - 1][0] <= 6:
-            i -= 1
-        at, val, _ = got[i]
-        got = expand(val, at - 1 if var in val else at, depth + 1, other)
-        # (empty first, set for real later: not known here)
-        return got if got or not any(a[1] for a in assigns[var]
-                                     if var not in a[1]) else None
+        got, own = self.assigns.get(var), None
+        if got:
+            i = max([i for i, a in enumerate(got) if a[0] <= n] or [0])
+            if other and i and got[i][2] and got[i - 1][2] == got[i][2] and \
+                    got[i][0] - got[i - 1][0] <= 6:
+                i -= 1
+            at, val, _ = got[i]
+            own = self.expand(val, at - 1 if var in val else at, depth + 1,
+                              other)
+            if own:
+                return own
+            # (empty first, set for real later: not known here)
+            if any(a[1] for a in got if var not in a[1]):
+                own = None
+        for s in self.linked():
+            vals = [a for a in s.assigns.get(var, []) if a[1] and
+                    var not in a[1]]
+            if vals:
+                at, val, _ = vals[min(int(other), len(vals) - 1)]
+                return s.expand(val, at, depth + 1, other)
+        return own
 
-    def expand(s, n, depth=0, other=False):
+    def expand(self, s, n, depth=0, other=False):
         def sub(m):
             var = m.group(1) or m.group(2)
-            v = value(var, n, depth, other) if var[0].isalpha() or \
+            v = self.value(var, n, depth, other) if var[0].isalpha() or \
                 var[0] == "_" else None
             if v is None:
                 v = m.group(3)
                 if v is not None:
-                    v = expand(v, n, depth + 1, other) if depth < 8 else v
+                    v = self.expand(v, n, depth + 1, other) \
+                        if depth < 8 else v
             return "*" if v is None else v
         return VAR_RE.sub(sub, s)
 
-    both = [(n, expand(line, n), expand(line, n, 0, True))
-            for n, line in lines]
+    def sourced(self):
+        """The arguments of the "." commands, as far as they are known."""
+        for n, line in self.lines:
+            if not re.search(r"(?:^|[\s;&|({])(?:\.|source)\s", line):
+                continue
+            for cmd in re.split(r"[;|&(){}]", self.expand(line, n)):
+                words = command(cmd)
+                if len(words) > 1 and words[0] in (".", "source"):
+                    yield n, words[1]
+
+
+def written(words):
+    """The arguments a command changes."""
+    args = [w for w in words[1:] if not w.startswith("-")]
+    what = SH_WRITES.get(words[0])
+    if what == "all":
+        return args
+    if what:
+        return {"first": args[:1], "second": args[1:2],
+                "last": args[-1:]}[what]
+    if words[0] == "find" and {"-delete", "rm"} & set(words):
+        return args
+    if words[0] == "sed" and any(re.match(r"-[a-zA-Z]*i", w) for w in words):
+        return args
+    if words[0] == "dd":
+        return [w[3:] for w in args if w.startswith("of=")]
+    return []
+
+
+def scan_shell(script, seen, env):
+    name = script.name
+    funcs = set(script.funcs).union(*[s.funcs for s in script.linked()])
+
+    def names(text):
+        return paths_in(text) + tails_in(text)
+
+    both = [(n, script.expand(line, n), script.expand(line, n, 0, True))
+            for n, line in script.lines]
     for n, full in [(n, a) for n, a, _ in both] + \
             [(n, b) for n, a, b in both if a != b]:
         plain = full.replace('"', "").replace("'", "")
         # a folder kept in a variable (RUN=/run) is what the uses of the
         # variable say; the bare folder is no name of its own there
-        bare = {norm(m.group(2).strip("\"'")) for m in
-                ASSIGN_RE.finditer(full)}
-        found = paths_in(plain)
+        bare = set()
+        for m in ASSIGN_RE.finditer(full):
+            val = m.group(2).strip("\"'")
+            bare.add(norm(val))
+            if m.group(1).startswith("X7") and PATH_RE.fullmatch(val):
+                env.setdefault(m.group(1), norm(val))
+        found = names(plain)
         for p in found:
-            if p in ROOTS and p in bare:
-                continue
-            seen.add(p, name, n)
+            if not (p in ROOTS and p in bare):
+                seen.add(p, name, n)
         if not found:
             continue
         for m in REDIR_RE.finditer(full):
-            for p in paths_in(m.group(1)):
+            for p in names(m.group(1)):
                 seen.add(p, name, n, True)
-        for cmd in re.split(r"[;|&(){}`]|\b(?:then|else|do|if|while|until|!)\s",
-                            REDIR_RE.sub(" ", full)):
-            words = cmd.replace('"', "").replace("'", "").split()
-            while words and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", words[0]):
-                words.pop(0)
+        for cmd in re.split(r"[;|&(){}`]", REDIR_RE.sub(" ", full)):
+            words = command(cmd)
             if not words:
                 continue
-            args = [w for w in words[1:] if not w.startswith("-")]
-            if words[0] in LAST_ARG:
-                args = args[-1:]
-            elif words[0] in FIRST_ARG:
-                args = args[:1]
-            elif words[0] not in ALL_ARGS:
-                continue
-            for w in args:
-                for p in paths_in(w):
+            for w in written(words):
+                for p in names(w):
                     seen.add(p, name, n, True)
+            if words[0] in funcs and words[0] not in SH_WRITES and \
+                    words[0] not in SH_READS:
+                for w in words[1:]:
+                    if PATH_RE.fullmatch(w) or TAIL_RE.fullmatch(w):
+                        for p in names(w):
+                            seen.unknown.add((words[0], p, name, n, "shell"))
 
 
 # --------------------------------------------------------------------- C
@@ -252,11 +571,10 @@ C_TOKEN = re.compile(
 DEFINE_RE = re.compile(
     r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?![(A-Za-z0-9_])"
     r"((?:[^\n\\]|\\.|\\\n)*)", re.M | re.S)
-# the functions that change the path of an argument (which one)
-WRITES = {"unlink": 0, "remove": 0, "rmdir": 0, "mkdir": 0, "mkfifo": 0,
-          "truncate": 0, "creat": 0, "symlink": 1, "bootfile_write": 0,
-          "write_atomic": 0, "battlog_write": 0}
-INTO = {"path_of", "snprintf", "strcpy"}	# (buffer, ..., the path)
+# what a parameter holds, for a function's own body: its name and number
+PARAM_RE = re.compile("\1(\\w+):([0-9]+)\1")
+KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof", "defined",
+            "else", "do", "case"}
 
 
 def c_tokens(text):
@@ -320,153 +638,340 @@ def c_macros(text):
     return out
 
 
-def scan_c(text, name, seen, header_macros):
-    text = c_text(text)
-    own = c_macros(text)
-    macros = dict(header_macros)
-    macros.update(own)
+def splits(toks, sep):
+    """The tokens between the sep that are in no brackets."""
+    depth, out = 0, [[]]
+    for t in toks:
+        if t[1] == "p":
+            depth += (t[2] in "([{") - (t[2] in ")]}")
+            if t[2] == sep and depth == 0:
+                out.append([])
+                continue
+        out[-1].append(t)
+    return out
 
-    def macro(m, depth=0):
+
+class CFile:
+    def __init__(self, text, name, header_macros, env, program=None):
+        self.name, self.env = name, env
+        self.program = program or name
+        text = c_text(text)
+        own = c_macros(text)
+        self.macros = dict(header_macros)
+        self.macros.update(own)
+        used = set()
+        # the #define lines go: what counts is who uses the macro
+        body = DEFINE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+        # strings and string macros side by side are one string
+        self.items = []			# (line, kind, text), kind also "S"
+        for line, k, t in c_tokens(body):
+            v = t if k == "s" else self.macro(t) if k == "i" else None
+            if v is None:
+                self.items.append((line, k, t))
+                continue
+            if k == "i":
+                used.add(t)
+            if self.items and self.items[-1][1] == "S":
+                self.items[-1] = (self.items[-1][0], "S",
+                                  self.items[-1][2] + v)
+            else:
+                self.items.append((line, "S", v))
+        # a macro nothing uses still names the path (not in a header: there
+        # the files that use it do)
+        self.unused = []
+        if name.endswith(".c"):
+            rest = DEFINE_RE.sub("", text)
+            for m, (line, _) in own.items():
+                if m not in used and not re.search(r"\b%s\b" % m, rest) and \
+                        not any(("i", m) in v[1]
+                                for v in self.macros.values()):
+                    self.unused.append((line, self.macro(m) or ""))
+        # the closing bracket of each opening one
+        self.close, stack = {}, []
+        for i, (_, k, t) in enumerate(self.items):
+            if k == "p" and t in "([{":
+                stack.append(i)
+            elif k == "p" and t in ")]}" and stack:
+                self.close[stack.pop()] = i
+        self.fields = self.structs()
+        self.outer, self.names_outer = {}, self.file_names()
+        self.inner = {}
+
+    def macro(self, m, depth=0):
         """The string a macro is, None when it is something else."""
-        if m not in macros or depth > 8:
+        if m not in self.macros or depth > 8:
             return None
         out = ""
-        for k, t in macros[m][1]:
-            v = t if k == "s" else macro(t, depth + 1)
+        for k, t in self.macros[m][1]:
+            v = t if k == "s" else self.macro(t, depth + 1)
             if v is None:
                 return None
             out += v
         return out
 
-    used = set()
-    # the #define lines go: what counts is who uses the macro
-    body = DEFINE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
-    toks = c_tokens(body)
-    # strings and string macros side by side are one string
-    items = []			# (line, kind, text), kind also "S"
-    for line, k, t in toks:
-        v = t if k == "s" else macro(t) if k == "i" else None
-        if v is None:
-            items.append((line, k, t))
-            continue
-        if k == "i":
-            used.add(t)
-        if items and items[-1][1] == "S":
-            items[-1] = (items[-1][0], "S", items[-1][2] + v)
-        else:
-            items.append((line, "S", v))
+    def structs(self):
+        """{struct: its fields in order}."""
+        out, it = {}, self.items
+        for i in range(len(it) - 2):
+            if it[i][2] == "struct" and it[i + 1][1] == "i" and \
+                    it[i + 2][1:] == ("p", "{") and i + 2 in self.close:
+                f = []
+                for part in splits(it[i + 3:self.close[i + 2]], ";"):
+                    ids = [t[2] for t in splits(part, "[")[0] if t[1] == "i"]
+                    if ids:
+                        f.append(ids[-1])
+                out[it[i + 1][2]] = f
+        return out
 
+    def file_names(self):
+        """The variables outside the functions: they keep their values."""
+        out, i, it = set(), 0, self.items
+        while i < len(it):
+            if it[i][1] == "p" and it[i][2] in "{(":
+                i = self.close.get(i, i)
+            elif it[i][1] == "i" and i + 1 < len(it) and \
+                    it[i + 1][1] == "p" and it[i + 1][2] in "[=;,":
+                out.add(it[i][2])
+            i += 1
+        return out
+
+    # --- the values of variables: sets of strings, "*" for what is unknown
+    def put(self, key, vals):
+        if key.split(".")[0] in self.names_outer:
+            self.outer.setdefault(key, set()).update(vals)
+            return
+        had = self.inner.get(key)
+        # not used yet: the other arm of an "if"
+        if had and not had[1]:
+            had[0].update(vals)
+        elif vals:
+            self.inner[key] = [set(vals), False]
+        else:
+            self.inner.pop(key, None)
+
+    def get(self, key):
+        if key in self.inner:
+            self.inner[key][1] = True
+            return self.inner[key][0]
+        return self.outer.get(key, set())
+
+    @staticmethod
     def clean(s):
         s = re.sub(r"%[-+ 0#]*[0-9*]*(?:\.[0-9*]+)?(?:hh|h|ll|l|z|j)?"
                    r"[diuxXscp]", "*", s)
         # "system/positions": under /share, which the caller puts before it
         return re.sub(r"^system/", "/share/system/", s)
 
-    def call_args(i):
-        """The arguments of the call whose "(" is items[i]."""
-        depth, args, cur = 0, [], []
-        for j in range(i, min(i + 400, len(items))):
-            t = items[j]
-            if t[1] == "p" and t[2] in "([{":
-                depth += 1
-                if depth == 1:
-                    continue
-            elif t[1] == "p" and t[2] in ")]}":
-                depth -= 1
-                if depth == 0:
-                    args.append(cur)
-                    return args
-            if depth == 1 and t[1] == "p" and t[2] == ",":
-                args.append(cur)
-                cur = []
+    @staticmethod
+    def key(arg):
+        """a, &a, *a, a[..], a.b and a->b as the name of a value."""
+        t = [x[2] for x in arg]
+        while t and t[0] in ("&", "*"):
+            t.pop(0)
+        if t and t[-1] == "]" and "[" in t:
+            t = t[:t.index("[")]
+        t = "".join(t).replace("->", ".")
+        return t if re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+)*", t) else None
+
+    def values(self, arg, depth=0):
+        """What strings an expression may be."""
+        while len(arg) > 1 and arg[0][1:] == ("p", "("):
+            inside = splits(arg, "\0")[0]
+            d = 0
+            for j, t in enumerate(inside):
+                if t[1] == "p":
+                    d += (t[2] in "([{") - (t[2] in ")]}")
+                    if d == 0:
+                        break
+            if j == len(arg) - 1:
+                arg = arg[1:-1]			# (x)
+            elif all(t[1] == "i" or t[2] == "*" for t in arg[1:j]):
+                arg = arg[j + 1:]		# (char *)x
             else:
-                cur.append(t)
-        return args
+                break
+        if not arg or depth > 4:
+            return set()
+        if arg[0][1] == "S" and len(arg) == 1:
+            return {self.clean(arg[0][2])}
+        arms = splits(arg, "?")
+        if len(arms) > 1:
+            out = set()
+            for a in splits([t for x in arms[1:] for t in x], ":"):
+                out |= self.values(a, depth + 1)
+            return out
+        if arg[0][1] == "i" and len(arg) > 2 and arg[1][1:] == ("p", "("):
+            args = splits(arg[2:-1], ",")
+            if arg[0][2] in GIVES:
+                return self.values(args[-1], depth + 1)
+            if arg[0][2] == "getenv" and args[0]:
+                p = self.env.get(args[0][0][2])
+                return {p} if p else set()
+            return set()
+        key = self.key(arg)
+        return set(self.get(key)) if key else set()
 
-    buffers = {}		# a buffer of this function -> the path in it
+    def filled(self, how, args):
+        """What INTO's functions put into their buffer."""
+        if isinstance(how, int):
+            return self.values(args[how]) if len(args) > how else set()
+        vals = [self.values(a) or {"*"} for a in args[2:]]
+        if how == "format" and vals:
+            out = set()
+            if not (len(args[2]) == 1 and args[2][0][1] == "S"):
+                return vals[0] - {"*"}
+            for pick in itertools.islice(itertools.product(*vals), 16):
+                s = pick[0]
+                for v in pick[1:]:
+                    s = s.replace("*", v.replace("*", "\0"), 1)
+                out.add(s.replace("\0", "*"))
+            return out
+        if how != "format" and len(vals) >= 2:
+            slash = "" if how == "suffix" else "/"
+            return {p[0] + slash + "".join(p[1:]) for p in
+                    itertools.islice(itertools.product(*vals), 16)}
+        return set()
 
-    def arg_path(arg):
-        if len(arg) == 1 and arg[0][1] == "S":
-            return clean(arg[0][2])
-        if arg and arg[0][1] == "i":
-            if len(arg) == 1:
-                return buffers.get(arg[0][2])
-            # path_env("X7P_EMU_CMD", EMU_CMD): the last string of it
-            last = [t for t in arg if t[1] == "S"]
-            if last and arg[1][2] == "(":
-                return clean(last[-1][2])
-        return None
+    @staticmethod
+    def named(value):
+        """The paths a value is or holds, "?/..." below an unknown folder."""
+        value = PARAM_RE.sub("*", value)
+        # a folder and "system/x", which clean() put /share before
+        value = re.sub(r"^.*//(?=share/system/)", "/", value)
+        got = paths_in(value)
+        if got or value.startswith("/") or re.search(r"[^\w.*/+@-]", value):
+            return got
+        # (a bare word needs its dot: "x7-bench" is a program)
+        return ["?/" + norm(value)] if telling(value) and \
+            ("/" in value or "." in value) else []
 
-    depth = 0
-    for i, (line, k, t) in enumerate(items):
-        if k == "S":
-            for p in paths_in(clean(t)):
-                seen.add(p, name, line)
-            # "x7-emu.info": a name for openat() in a folder held open
-            if re.fullmatch(r"x7-[a-z0-9-]+\.[a-z0-9.]+", t):
-                seen.add("?/" + norm(t), name, line)
-            continue
-        if k == "p":
-            depth += (t == "{") - (t == "}")
-            if t == "}" and depth <= 0:
-                depth = 0
-                buffers = {}
-            continue
-        if i + 1 >= len(items) or items[i + 1][2] != "(" or \
-                items[i + 1][1] != "p":
-            continue
-        args = call_args(i + 1)
-        if t in INTO and len(args) >= 2 and args[0] and \
-                args[0][-1][1] == "i":
-            buf = args[0][-1][2]
-            if t != "snprintf":
-                got = arg_path(args[-1])
-            elif len(args) > 2:
-                got = arg_path(args[2])
-                vals = [arg_path(a) for a in args[3:]]
-                if got and args[2][0][1] == "S":
-                    for v in vals:
-                        got = got.replace("*", v or "\0", 1)
-                    got = got.replace("\0", "*")
-                    if got.startswith(ROOTS):
-                        for p in paths_in(got):
-                            seen.add(p, name, line)
-            else:
-                got = None
-            buffers[buf] = got
-            continue
-        write = []
-        if t in WRITES and len(args) > WRITES[t]:
-            write = [args[WRITES[t]]]
-        elif t == "rename":
-            write = args[:2]
-        elif t in ("open", "openat"):
-            if any(x[2] in ("O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC",
-                            "O_APPEND") for a in args for x in a):
-                write = args[:2]
-        elif t == "fopen" and len(args) == 2:
-            mode = args[1][0][2] if args[1] else ""
-            if mode[:1] in "wa" or "+" in mode:
-                write = args[:1]
-        for a in write:
-            for p in paths_in(arg_path(a) or ""):
-                seen.add(p, name, line, True)
+    def assign(self, i):
+        """items[i] is a name: when it is given a value here, keep it."""
+        it = self.items
+        j = i + 1
+        while j < len(it) and it[j][1:] == ("p", "[") and j in self.close:
+            j = self.close[j] + 1
+        if j + 1 >= len(it) or it[j][1:] != ("p", "=") or \
+                it[j + 1][1:] == ("p", "="):
+            return
+        start = i
+        while start >= 2 and it[start - 1][1:] == ("p", ".") and \
+                it[start - 2][1] == "i":
+            start -= 2
+        while start >= 3 and it[start - 1][2] == ">" and \
+                it[start - 2][2] == "-" and it[start - 3][1] == "i":
+            start -= 3
+        key = self.key(it[start:i + 1])
+        if key is None:
+            return
+        if it[j + 1][1:] == ("p", "{") and j + 1 in self.close:
+            parts = splits(it[j + 2:self.close[j + 1]], ",")
+            fields = self.fields.get(it[i - 1][2], []) if i > 1 and \
+                it[i - 2][2] == "struct" and it[i + 1][2] != "[" else None
+            if fields is None:
+                self.put(key, {self.clean(t[2]) for p in parts for t in p
+                               if t[1] == "S"})
+                return
+            for n, p in enumerate(parts):
+                f = fields[n] if n < len(fields) else ""
+                if len(p) > 3 and p[0][2] == "." and p[2][2] == "=":
+                    f, p = p[1][2], p[3:]
+                got = self.values(p)
+                if f and got:
+                    self.put(key + "." + f, got)
+            return
+        end, d = j + 1, 0
+        while end < len(it):
+            t = it[end]
+            if t[1] == "p":
+                if t[2] in ")]}" and d == 0 or t[2] in ";," and d == 0:
+                    break
+                d += (t[2] in "([{") - (t[2] in ")]}")
+            end += 1
+        got = self.values(it[j + 1:end])
+        if got:
+            self.put(key, got)
 
-    # a macro nothing uses still names the path (not in a header: there the
-    # files that use it do)
-    if name.endswith(".c"):
-        for m, (line, _) in own.items():
-            if m not in used and not re.search(r"\b%s\b" % m,
-                                               DEFINE_RE.sub("", text)):
-                chained = any(("i", m) in macros[o][1] for o in macros)
-                v = macro(m)
-                if v and not chained:
-                    for p in paths_in(clean(v)):
+    def scan(self, seen):
+        # twice: a variable of the file may be set below where it is used
+        self.walk(None)
+        self.walk(seen)
+        for line, v in self.unused:
+            for p in paths_in(self.clean(v)):
+                seen.add(p, self.name, line)
+
+    def walk(self, seen):
+        name, it, depth = self.name, self.items, 0
+        self.inner = {}
+        for i, (line, k, t) in enumerate(it):
+            if k == "S":
+                if seen:
+                    for p in self.named(self.clean(t)):
                         seen.add(p, name, line)
+                continue
+            if k == "p":
+                depth += (t == "{") - (t == "}")
+                if t == "}" and depth <= 0:
+                    depth = 0
+                    self.inner = {}
+                continue
+            self.assign(i)
+            if t in KEYWORDS or i + 1 not in self.close or \
+                    it[i + 1][2] != "(":
+                continue
+            args = splits(it[i + 2:self.close[i + 1]], ",")
+            end = self.close[i + 1]
+            if depth == 0 and end + 1 < len(it) and it[end + 1][2] == "{":
+                # a function: its parameters
+                for n, a in enumerate(args):
+                    ids = [x[2] for x in splits(a, "[")[0] if x[1] == "i"]
+                    if ids:
+                        self.inner[ids[-1]] = [
+                            {"\1%s:%d\1" % (t, n)}, True]
+                continue
+            if t in INTO:
+                key = self.key(args[0]) or self.key(args[0][-1:])
+                got = self.filled(INTO[t], args)
+                if key:
+                    self.put(key, got)
+                if seen:
+                    for v in got:
+                        for p in self.named(v):
+                            seen.add(p, name, line)
+                continue
+            if t == "getenv" and seen:
+                for v in self.values(it[i:self.close[i + 1] + 1]):
+                    seen.add(v, name, line)
+                continue
+            if not seen:
+                continue
+            write = WRITES.get(self.program + ":" + t, WRITES.get(t))
+            if t in ("open", "openat"):
+                flags = {x[2] for a in args for x in a}
+                write = ((t == "openat"),) if flags & {
+                    "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "O_APPEND"} \
+                    or not flags & {"O_RDONLY", "O_PATH"} else ()
+            elif t in ("fopen", "freopen") and len(args) > 1:
+                mode = args[1][0][2] if args[1] else "w"
+                write = (0,) if mode[:1] != "r" or "+" in mode else ()
+            known = write is not None or t in READS or \
+                t in GIVES or self.program + ":" + t in READS
+            for n, a in enumerate(args):
+                for v in self.values(a):
+                    # a function that writes the file its parameter names
+                    m = PARAM_RE.match(v)
+                    if write and n in write and m and "/" not in v:
+                        seen.helpers.setdefault(
+                            (self.program, m.group(1), int(m.group(2))),
+                            (name, line))
+                    for p in self.named(v):
+                        if write and n in write:
+                            seen.add(p, name, line, True)
+                        elif not known and " " not in v:
+                            seen.unknown.add((t, p, name, line, "C"))
 
 
 # --------------------------------------------------- python and patches
-def scan_python(text, name, seen):
+def scan_python(text, name, seen, env):
     tree = ast.parse(text)
     docs = set()
     for node in ast.walk(tree):
@@ -477,13 +982,13 @@ def scan_python(text, name, seen):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) \
                 and id(node) not in docs:
             tmp = Seen()
-            scan_shell(node.value, name, tmp)
+            scan_shell(Script(node.value, name), tmp, env)
             for p, files in tmp.by_path.items():
                 for e in files.values():
                     seen.add(p, name, node.lineno, bool(e["writes"]))
 
 
-def scan_patches(repo, folder, name, seen):
+def scan_patches(repo, folder, name, seen, env):
     """The added lines of a package's patches, less the ones a later patch
     takes away again, read as one C file for each file they change."""
     files = {}
@@ -502,14 +1007,16 @@ def scan_patches(repo, folder, name, seen):
                 if line[1:] in cur:
                     cur.remove(line[1:])
     for f, lines in files.items():
-        text = "\n".join(lines)
-        if f.endswith((".c", ".h")):
+        if f.endswith((".c", ".h", ".cpp", ".cc", ".hpp")):
             tmp = Seen()
-            scan_c(text, "x.c", tmp, {})
+            # (the line numbers are of no file: 0)
+            CFile("\n".join(lines), name, {}, env).scan(tmp)
             for p, got in tmp.by_path.items():
                 for e in got.values():
-                    # (the line numbers are of no file: 0)
                     seen.add(p, name, 0, bool(e["writes"]))
+            seen.unknown |= {(t, p, n, 0, k) for t, p, n, _, k in tmp.unknown}
+            for k, (g, _) in tmp.helpers.items():
+                seen.helpers.setdefault(k, (g, 0))
 
 
 BOX = "x7-sandbox.c"	# the one program that makes boxes
@@ -528,35 +1035,44 @@ def is_text(path):
 
 def walk(repo, folder, pattern):
     """The files of a SOURCES line, sorted, paths from the repo's top."""
+    deep = pattern.startswith("**")
+    pattern = pattern[1:] if deep else pattern
     top = folder.split("*")[0].rsplit("/", 1)[0] if "*" in folder else folder
     out = []
-    for d, _, files in os.walk(os.path.join(repo, top)):
+    for d, dirs, files in os.walk(os.path.join(repo, top)):
         rel = os.path.relpath(d, repo).replace(os.sep, "/")
-        inside = (rel == folder or rel.startswith(folder + "/")) \
-            if "*" not in folder else fnmatch.fnmatch(rel, folder)
-        if not inside or (pattern != "**" and "*" not in folder and
-                          rel != folder):
+        if "*" not in folder and not deep:
+            dirs[:] = []
+        elif "*" in folder and not fnmatch.fnmatch(rel, folder):
             continue
-        out += [rel + "/" + f for f in files
-                if pattern == "**" or fnmatch.fnmatch(f, pattern)]
+        out += [rel + "/" + f for f in files if fnmatch.fnmatch(f, pattern)]
     return sorted(out)
 
 
-def scan(repo):
-    seen, done, errors = Seen(), set(), []
+def link_scripts(scripts, seen, errors):
+    """Who sources whom."""
+    for s in scripts.values():
+        for n, arg in s.sourced():
+            base = arg.rsplit("/", 1)[-1]
+            o = scripts.get(base)
+            if o and o is not s:
+                if o not in s.sources:
+                    s.sources.append(o)
+                    o.users.append(s)
+                    seen.users.setdefault(base, set()).add(s.name)
+            elif "*" in base and s.name not in SOURCE_ANY:
+                errors.append(
+                    "%s:%d sources a file whose name the test cannot tell "
+                    "(%s): write the name out, or add the script to "
+                    "SOURCE_ANY in %s" % (seen.where[s.name], n, arg, SELF))
+
+
+def scan(repo, program):
+    """program(file): its name in the table."""
+    seen, errors, env = Seen(), [], {}
+    done, scripts, python, c_files, headers = set(), {}, [], [], {}
     for folder, pattern, kind in SOURCES:
-        files = walk(repo, folder, pattern)
-        macros = {}
-        if kind == "c":
-            for f in files:
-                d = os.path.dirname(f)
-                if d not in macros:
-                    macros[d] = {}
-                    for h in sorted(os.listdir(os.path.join(repo, d))):
-                        if h.endswith(".h"):
-                            macros[d].update(c_macros(c_text(
-                                read(os.path.join(repo, d, h)))))
-        for f in files:
+        for f in walk(repo, folder, pattern):
             if f in done or f.endswith((".md", ".txt", ".png", ".o", ".d")):
                 continue
             base = os.path.basename(f)
@@ -566,26 +1082,79 @@ def scan(repo):
             if not is_text(os.path.join(repo, f)):
                 continue
             done.add(f)
-            before = len(seen.by_path), sum(map(len, seen.by_path.values()))
             text = read(os.path.join(repo, f))
             if kind == "c":
-                scan_c(text, base, seen, macros[os.path.dirname(f)])
+                c_files.append((f, base, text))
+                if base.endswith(".h"):
+                    headers.setdefault(os.path.dirname(f), {})[base] = (
+                        c_macros(c_text(text)), INCLUDE_RE.findall(text))
             elif kind == "python":
-                scan_python(text, base, seen)
-            else:
-                scan_shell(text, base, seen)
-            if before != (len(seen.by_path),
-                          sum(map(len, seen.by_path.values()))):
-                if seen.where.setdefault(base, f) != f:
-                    errors.append(
-                        "%s and %s have the same name, and the table goes by "
-                        "file names: rename one" % (seen.where[base], f))
-    for folder, name in PATCHES:
-        scan_patches(repo, folder, name, seen)
-        seen.where[name] = folder
+                python.append((f, base, text))
+            elif base in scripts and ROOT_WORDS.search(text):
+                errors.append(TWICE % (seen.where[base], f))
+            elif base not in scripts:
+                scripts[base] = Script(text, base)
+                seen.where[base] = f
+
+    link_scripts(scripts, seen, errors)
+    for s in scripts.values():
+        scan_shell(s, seen, env)
+    for f, base, text in python:
+        scan_python(text, base, seen, env)
+        seen.where.setdefault(base, f)
+
+    shared = {}			# the headers of common/, by name
+    for d, hs in headers.items():
+        if (d + "/").startswith(COMMON + "/"):
+            shared.update(hs)
+    for f, base, text in c_files:
+        d = os.path.dirname(f)
+        macros = {}
+        # the common/ headers it includes, also through others, then its own
+        todo, got = INCLUDE_RE.findall(text), set()
+        if not base.endswith(".h"):
+            stem = base[:-2] + ".h"
+            for h in {x for x in todo if x in shared and x != stem}:
+                lib = h[:-2] + ".c"
+                lib = lib if any(b == lib for _, b, _ in c_files) else h
+                seen.users.setdefault(lib, set()).add(base)
+        while todo:
+            h = todo.pop()
+            here = headers.get(d, {}).get(h) or shared.get(h)
+            if here and h not in got:
+                got.add(h)
+                todo += here[1]
+                if h in shared:
+                    macros.update(shared[h][0])
+        for h in sorted(headers.get(d, {})):
+            macros.update(headers[d][h][0])
+        before = sum(map(len, seen.by_path.values()))
+        CFile(text, base, macros, env, program(base)).scan(seen)
+        if before != sum(map(len, seen.by_path.values())) and \
+                seen.where.setdefault(base, f) != f:
+            errors.append(TWICE % (seen.where[base], f))
+        seen.where.setdefault(base, f)
+
+    for top in PATCHES:
+        for folder in sorted(os.listdir(os.path.join(repo, top))) \
+                if os.path.isdir(os.path.join(repo, top)) else []:
+            f = top + "/" + folder
+            if os.path.isdir(os.path.join(repo, f)) and any(
+                    x.endswith(".patch")
+                    for x in os.listdir(os.path.join(repo, f))):
+                name = PATCH_NAMES.get(folder, folder + " patches")
+                seen.where[name] = f
+                scan_patches(repo, f, name, seen, env)
     if not seen.by_path:
         errors.append("no paths found under %s: is --repo right?" % repo)
     return seen, errors
+
+
+INCLUDE_RE = re.compile(r"(?m)^[ \t]*#[ \t]*include[ \t]*[\"<](?:[^\">]*/)?"
+                        r"([^\"/>]+)[\">]")
+ROOT_WORDS = re.compile("/run|/boot/x7game|/share/system|/tmp/x7")
+TWICE = "%s and %s have the same name, and the table goes by file names: " \
+    "rename one"
 
 
 # -------------------------------------------------------------- the table
@@ -614,11 +1183,13 @@ def block(text, which, columns):
         line = line.strip()
         if line == "<!-- %s:begin -->" % which:
             inside = found = True
+            head = True
         elif line == "<!-- %s:end -->" % which:
             inside = False
         elif inside and line.startswith("|"):
             c = cells(line)
-            if set("".join(c)) <= set("-: ") or c[0] == "Path":
+            if head or set("".join(c)) <= set("-: "):
+                head = False		# the titles, the line under them
                 continue
             if len(c) != columns or not all(c):
                 errors.append("%s:%d: %d cells, not %d filled ones (an empty "
@@ -626,6 +1197,8 @@ def block(text, which, columns):
                                                     c[0] if c else ""))
                 continue
             rows.append((n, c))
+        elif inside:
+            head = True
     if not found or inside:
         errors.append("%s: no \"%s:begin\" ... \"%s:end\" block"
                       % (DOC, which, which))
@@ -642,6 +1215,8 @@ class Row:
         self.files = self.writers + self.readers
         self.copies = box_copies(c[3])
         self.soon = c[4].startswith("soon:")
+        self.unclear = self.owner.startswith("unclear")
+        self.outside = self.owner.startswith("outside")
 
 
 def covers(row, path):
@@ -651,32 +1226,240 @@ def covers(row, path):
          fnmatch.fnmatch(path, row.path))
 
 
+class Parts:
+    """The programs that are more than one file: the table names the first."""
+
+    def __init__(self, rows, seen, repo, errors):
+        self.of = {}			# file -> the name in the table
+        for n, c in rows:
+            at, main = "%s:%d" % (DOC, n), c[0]
+            files = []
+            for pat in names(c[1]):
+                got = [f for f in seen.where if fnmatch.fnmatch(f, pat)]
+                if not got:
+                    errors.append("%s: there is no %s: take it out of the "
+                                  "files of %s" % (at, pat, main))
+                files += [f for f in got if f not in files]
+            if main not in files:
+                errors.append("%s: the name of a program is one of its files, "
+                              "and %s is not among them" % (at, main))
+                continue
+            stem = re.sub(r"^x7-|\.[a-z]+$", "", main)
+            stem = re.sub(r"\.[a-z]+$", "", stem)
+            for f in files:
+                if f in self.of:
+                    errors.append("%s: %s is a part of %s already"
+                                  % (at, f, self.of[f]))
+                self.of[f] = main
+                if f == main:
+                    continue
+                why = self.stranger(f, main, files, stem, seen, repo)
+                if why:
+                    errors.append(
+                        "%s: %s cannot be a part of %s: %s. The files of one "
+                        "line are one program, so that a move between them "
+                        "changes nothing in the tables; two programs that "
+                        "write one file are two writers."
+                        % (at, f, main, why))
+
+    @staticmethod
+    def stranger(f, main, files, stem, seen, repo):
+        if not re.sub(r"^x7-", "", f).startswith(stem):
+            return "its name does not begin with \"%s\"" % stem
+        if f.endswith((".c", ".h")):
+            if os.path.dirname(seen.where[f]) != \
+                    os.path.dirname(seen.where[main]):
+                return "it is in another folder"
+            if re.search(r"(?m)^(?:int\s+)?main\s*\(",
+                         c_text(read(os.path.join(repo, seen.where[f])))):
+                return "it has a main() of its own"
+            return ""
+        users = seen.users.get(f, set())
+        if not users:
+            return "no script sources it"
+        if users - set(files):
+            return "%s sources it too: it is a library" % \
+                ", ".join(sorted(users - set(files)))
+        return ""
+
+    def name(self, f):
+        return self.of.get(f, f)
+
+
+def merged(files, parts):
+    """The files of a path, the parts of a program as one."""
+    out = {}
+    for f, u in files.items():
+        e = out.setdefault(parts.name(f), {"lines": set(), "writes": set()})
+        e["lines"] |= u["lines"]
+        e["writes"] |= u["writes"]
+    return out
+
+
+def check_libraries(rows, seen, parts, in_table, errors):
+    """The sourced files and the ones of common/: who uses them is written
+    down once. Returns {library: its users}."""
+    users = {}
+    for f, us in seen.users.items():
+        lib = parts.name(f)
+        us = {parts.name(u) for u in us} - {lib}
+        if us:
+            users.setdefault(lib, set()).update(us)
+    listed = {}
+    for n, c in rows:
+        lib = c[0]
+        listed[lib] = set(names(c[1]))
+        if lib not in users:
+            errors.append("%s:%d: nothing sources or includes %s: take it out"
+                          % (DOC, n, lib))
+            continue
+        for u in sorted(users[lib] - listed[lib]):
+            errors.append("%s:%d: %s uses %s now: add it to the line, and "
+                          "think of the rows of %s: they are what %s does, too"
+                          % (DOC, n, u, lib, lib, u))
+        for u in sorted(listed[lib] - users[lib]):
+            errors.append("%s:%d: %s does not use %s (any more): take it out"
+                          % (DOC, n, u, lib))
+    for lib in sorted(users):
+        if lib in in_table and lib not in listed:
+            errors.append(
+                "%s names contract paths and is part of %s: add it between "
+                "\"libraries:begin\" and \"libraries:end\" in %s with those as "
+                "its users (or, when it is only a piece of that one program, "
+                "to its line between \"parts:begin\" and \"parts:end\")"
+                % (seen.where.get(lib, lib), ", ".join(sorted(users[lib])),
+                   DOC))
+    return users
+
+
+def check_list(what, listed, frozen, errors, how):
+    """A list that may only get shorter: UNCLEAR, OUTSIDE, SOON."""
+    for r in listed:
+        if r.shown not in frozen:
+            errors.append("%s:%d: %s is a new row with \"%s\": %s"
+                          % (DOC, r.line, r.shown, what, how))
+    for p in sorted(frozen - {r.shown for r in listed}):
+        errors.append("%s is not \"%s\" any more: take it out of the list in "
+                      "%s, so that it does not come back" % (p, what, SELF))
+
+
+def check_frozen(rows, exc, libs, errors):
+    """(b) one writer, or an exception with a reason and with the writers it
+    had. The image's first copy, made on the PC, is no second writer."""
+    def many(r):
+        return [w for w in r.writers if w != IMAGE]
+
+    by_path = {r.path: r for r in rows}
+    frozen = {norm(p): (p, set(names(w))) for p, w in FROZEN.items()}
+    excepted = {}
+    for n, c in exc:
+        p = norm(c[0])
+        if p in excepted:
+            errors.append("%s:%d: the exception %s is there twice"
+                          % (DOC, n, c[0]))
+        excepted[p] = n
+        r = by_path.get(p)
+        gone = "take the exception out, and its line in FROZEN in %s" % SELF
+        if r is None:
+            errors.append("%s:%d: the exception %s has no row any more: %s"
+                          % (DOC, n, c[0], gone))
+        elif len(many(r)) < 2:
+            errors.append("%s:%d: %s has one writer now: %s"
+                          % (DOC, n, c[0], gone))
+        elif p not in frozen:
+            errors.append(
+                "%s:%d: %s is a new exception. The list may only get shorter: "
+                "let the owner (%s) do the writing" % (DOC, n, c[0], r.owner))
+        if len(c[1]) < 15:
+            errors.append("%s:%d: the exception %s needs a reason"
+                          % (DOC, n, c[0]))
+    for p, (shown, _) in sorted(frozen.items()):
+        if p not in excepted:
+            errors.append("FROZEN in %s still has %s, which is no exception "
+                          "any more: take it out" % (SELF, shown))
+    for r in rows:
+        have = set(many(r))
+        if len(have) < 2:
+            continue
+        if r.path not in excepted:
+            errors.append(
+                "%s:%d: %s has %d writers (%s). One program owns a path: let "
+                "%s do the writing. The exceptions are the ones there were "
+                "when this test came, and may only get fewer."
+                % (DOC, r.line, r.shown, len(have), ", ".join(many(r)),
+                   r.owner))
+        if r.path not in frozen:
+            continue
+        was = frozen[r.path][1]
+        new, gone = have - was, was - have
+        # a library that took the place of writers that use it
+        libs_new = {w for w in new if gone & libs.get(w, set())}
+        if new - libs_new:
+            errors.append(
+                "%s:%d: %s is a new writer of %s, which has more than one "
+                "already (%s). That may only get better: let one of those do "
+                "it (a command, a request file)."
+                % (DOC, r.line, ", ".join(sorted(new - libs_new)), r.shown,
+                   ", ".join(sorted(was))))
+        elif new or gone:
+            errors.append(
+                "%s:%d: %s has fewer writers now, good: write \"%s\" for it in "
+                "FROZEN in %s, so that it stays so"
+                % (DOC, r.line, r.shown, ", ".join(many(r)), SELF))
+
+
+def print_frozen(rows, exc):
+    excepted = {norm(c[0]) for _, c in exc}
+    print("FROZEN = {")
+    for r in rows:
+        if r.path in excepted:
+            print("    \"%s\":\n        \"%s\"," % (
+                r.shown, ", ".join(w for w in r.writers if w != IMAGE)))
+    print("}")
+    for what, got in (("UNCLEAR", [r for r in rows if r.unclear]),
+                      ("OUTSIDE", [r for r in rows if r.outside]),
+                      ("SOON", [r for r in rows if r.soon])):
+        print("%s = set([" % what)
+        for r in got:
+            print("    \"%s\"," % r.shown)
+        print("])")
+
+
 def main(argv):
     repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
     if "--repo" in argv:
         repo = argv[argv.index("--repo") + 1]
     repo = os.path.normpath(repo)
-    seen, errors = scan(repo)
+    text = read(os.path.join(repo, DOC))
+    tables, wrong = {}, []
+    for which, columns in (("parts", 2), ("libraries", 2), ("paths", 6),
+                           ("exceptions", 3)):
+        tables[which], e = block(text, which, columns)
+        wrong += e
+
+    def program(f):
+        return next((c[0] for _, c in tables["parts"]
+                     if any(fnmatch.fnmatch(f, p) for p in names(c[1]))), f)
+
+    seen, errors = scan(repo, program)
+    errors += wrong
     if "--list" in argv:
         for p in sorted(seen.by_path):
-            print(p.replace("?/", "(a folder held open)/"))
+            print(p.replace("?/", "(an unknown folder)/"))
             for f, e in sorted(seen.by_path[p].items()):
                 print("    %-20s %s%s" % (
-                    f, ",".join(map(str, sorted(e["lines"]))),
-                    "  WRITES " + ",".join(map(str, sorted(e["writes"])))
+                    f, ",".join(str(n) for _, n in sorted(e["lines"])),
+                    "  WRITES " + ",".join(
+                        str(n) for _, n in sorted(e["writes"]))
                     if e["writes"] else ""))
         return 0
 
-    text = read(os.path.join(repo, DOC))
-    # the names without a folder: the ones of a row in /run
-    in_run = {}
-    for p in [p for p in seen.by_path if p.startswith("?/")]:
-        in_run[p] = seen.by_path.pop(p)
-    raw, e = block(text, "paths", 6)
-    errors += e
-    exc, e = block(text, "exceptions", 3)
-    errors += e
-    rows = [Row(n, c) for n, c in raw]
+    parts = Parts(tables["parts"], seen, repo, errors)
+    exc = tables["exceptions"]
+    rows = [Row(n, c) for n, c in tables["paths"]]
+    if "--frozen" in argv:
+        print_frozen(rows, exc)
+        return 0
     by_path = {}
     for r in rows:
         if r.path in by_path:
@@ -684,25 +1467,51 @@ def main(argv):
                           % (DOC, r.line, r.shown, by_path[r.path].line))
         by_path[r.path] = r
 
-    for p, files in in_run.items():
-        if "/run/" + p[2:] in by_path:
-            for f, u in files.items():
-                for n in u["lines"]:
-                    seen.add("/run/" + p[2:], f, n)
+    # the paths below an unknown folder: the one row they can be
+    tail_of = {}
+    for t in [p for p in seen.by_path if p.startswith("?/")]:
+        files = seen.by_path.pop(t)
+        want = t[2:].split("/")[::-1]
+        hit = []
+        for r in rows:
+            have = r.path.split("/")[::-1]
+            if telling(r.path) and len(want) <= len(have) and (
+                    want[0] == have[0] or have[0] == "*" + want[0]) and \
+                    all(a in ("*", b) for a, b in
+                        zip(want[1:], have[1:])):
+                hit.append(r)
+        if len(hit) == 1:
+            path = hit[0].path
+        elif not hit and re.fullmatch(r"x7-[a-z0-9-]+\.[a-z0-9.]+", want[0]) \
+                and not re.search(r"\.(?:so|sh|c|h|py|cfg\.in)$", want[0]):
+            # "x7-new.state" for openat() in a folder held open: /run's
+            path = "/run/" + want[0]
+        else:
+            continue
+        tail_of[t] = path
+        for f, u in files.items():
+            for w in ("lines", "writes"):
+                for g, n in u[w]:
+                    seen.add(path, g, n, w == "writes")
+    code = {p: merged(files, parts) for p, files in seen.by_path.items()}
 
     def row_of(path):
         got = [r for r in rows if covers(r, path)]
         return max(got, key=lambda r: (r.path == path, len(r.path))) \
             if got else None
 
-    def at(name, lines):
-        w = seen.where.get(name, name)
-        n = min(lines)
+    def at(lines):
+        f, n = min(lines)
+        w = seen.where.get(f, f)
         return "%s:%d" % (w, n) if n else w
 
+    in_table = {f for r in rows for f in r.files} | \
+        {f for files in code.values() for f in files}
+    libs = check_libraries(tables["libraries"], seen, parts, in_table, errors)
+
     # (a) every path is a row, every file that names it is in the row
-    for p in sorted(seen.by_path):
-        files = seen.by_path[p]
+    for p in sorted(code):
+        files = code[p]
         row = row_of(p)
         # "rm -f /run/x7-emu.*" removes every one of them
         hit = [r for r in rows if "*" in p and r is not row and
@@ -713,7 +1522,7 @@ def main(argv):
                     errors.append(
                         "%s changes %s, so also %s, but %s:%d does not "
                         "have %s among its writers."
-                        % (at(f, u["writes"]), p, r.path, DOC, r.line, f))
+                        % (at(u["writes"]), p, r.path, DOC, r.line, f))
         if hit and row is None and all(u["writes"] for u in files.values()):
             continue
         if row is None:
@@ -723,113 +1532,137 @@ def main(argv):
                     "\"paths:begin\" and \"paths:end\": its owner, %s as a %s, "
                     "every other writer and reader, the format, and what a "
                     "reader does when it is missing or broken."
-                    % (at(f, u["lines"]), p, DOC, f,
+                    % (at(u["lines"]), p, DOC, f,
                        "writer" if u["writes"] else "writer or a reader"))
             continue
         for f, u in sorted(files.items()):
             if u["writes"] and f in row.copies and f == BOX:
                 continue
             if u["writes"] and f not in row.writers:
+                if set(row.writers) & libs.get(f, set()):
+                    how = "It is a library: when the work of %s moved there, " \
+                        "put it in the cell in their place (in place of each " \
+                        "that does not do it by itself any more)." % ", ".join(
+                            sorted(set(row.writers) & libs[f]))
+                elif row.writers and f != IMAGE:
+                    how = "Its owner is %s: let that program do it (a " \
+                        "command, a request file). A second writer is not " \
+                        "taken, also when it is written down." % row.owner
+                else:
+                    how = "Add it to the Writers cell."
                 errors.append(
                     "%s writes (or removes) %s, but %s:%d does not have %s "
-                    "among its writers%s. Its owner is %s: let that program do "
-                    "it, or, when it really must be this one, add %s to the "
-                    "Writers cell%s."
-                    % (at(f, u["writes"]), p, DOC, row.line, f,
+                    "among its writers%s. %s"
+                    % (at(u["writes"]), p, DOC, row.line, f,
                        " (only among its readers)" if f in row.readers else "",
-                       row.owner, f,
-                       "" if not row.writers else
-                       " and the path, with the reason, to the exceptions "
-                       "(a second writer)"))
+                       how))
             elif f not in row.files:
                 errors.append(
                     "%s names %s, but %s:%d does not list %s. Add it to the "
-                    "Readers cell, or to the Writers when it makes, changes or "
-                    "removes the file (then it is a second writer: see the "
-                    "exceptions)."
-                    % (at(f, u["lines"]), p, DOC, row.line, f))
+                    "Readers cell. (Does it make, change or remove the file? "
+                    "Then let the owner, %s, do it.)"
+                    % (at(u["lines"]), p, DOC, row.line, f, row.owner))
+
+    # a function that is given a path, and nobody has said what it does
+    told = set()
+    for func, p, f, line, kind in sorted(seen.unknown):
+        p = tail_of.get(p, p)
+        if p.startswith("?/") or (func, f) in told:
+            continue
+        told.add((func, f))
+        lists = ("WRITES", "READS") if kind == "C" else \
+            ("SH_WRITES", "SH_READS")
+        errors.append(
+            "%s: %s() is given %s, and the test does not know what it does "
+            "with it. Add it to %s in %s when it makes, changes, renames or "
+            "removes the file, else to %s%s."
+            % (at([(f, line)]), func, p, lists[0], SELF, lists[1],
+               " (\"%s:%s\" for a static one)" % (parts.name(f), func)
+               if kind == "C" else ""))
+    # ... or somebody has said it wrong
+    for (prog, func, n), where in sorted(seen.helpers.items()):
+        write = WRITES.get(prog + ":" + func, WRITES.get(func))
+        key = prog + ":" + func if prog + ":" + func in READS else func
+        if n not in write if write is not None else key in READS:
+            errors.append(
+                "%s: %s() writes the file its argument %d names (from 0), but "
+                "in %s it is in %s: put it right there."
+                % (at([where]), func, n, SELF, "READS" if write is None else
+                   "WRITES with only %s" % ", ".join(map(str, write))))
 
     # the table says nothing the code does not: a listed file names the
-    # path, a pattern of it, or a folder it is in
+    # path, a pattern of it, a folder it is in, or a file in that folder
     def named(f, r):
-        for p, files in seen.by_path.items():
+        for p, files in code.items():
             if f in files and (covers(r, p) or r.path.startswith(p + "/")
                                and p not in ROOTS
+                               or p.startswith(r.path + "/")
+                               and r.path not in ROOTS
                                or "*" in p and fnmatch.fnmatch(r.path, p)):
                 return True
         return False
 
     for r in rows:
-        if r.soon:
-            # agreed, but not in the code yet: no reason to fail
-            left = [f for f in r.files if not named(f, r)]
-            print("note: %s:%d: %s is marked \"soon:\", %s" % (
-                DOC, r.line, r.shown, "and %s does not name it yet" %
-                ", ".join(left) if left else "but it is there: take the "
-                "mark away"))
-        for f in r.files:
-            if not r.soon and not named(f, r):
-                errors.append(
-                    "%s:%d: %s is listed for %s, but does not name it (any "
-                    "more). Take it out%s."
-                    % (DOC, r.line, f, r.shown,
-                       "" if len(r.files) > 1 else ", and the row with it"))
-        twice = {f for f in r.files if r.files.count(f) > 1}
-        for f in sorted(twice):
+        left = [f for f in r.files if not named(f, r)]
+        if r.soon and not left:
+            errors.append("%s:%d: %s is marked \"soon:\", but it is there: "
+                          "take the mark away, and its line in SOON in %s"
+                          % (DOC, r.line, r.shown, SELF))
+        elif r.soon:
+            print("note: %s:%d: %s is marked \"soon:\", and %s does not name "
+                  "it yet" % (DOC, r.line, r.shown, ", ".join(left)))
+        for f in left if not r.soon else []:
+            # where has it gone? a library this file uses, another file
+            now = sorted({g for p, files in code.items() if covers(r, p)
+                          for g in files} - set(r.files))
+            took = [g for g in now if f in libs.get(g, set())]
+            if took:
+                how = "%s, which it uses, names it now: put that in the cell " \
+                    "in its place" % " and ".join(took)
+            elif now:
+                how = "%s does now. Has the work moved there? Then put that " \
+                    "in its place, else take %s out" % (", ".join(now), f)
+            else:
+                how = "Take it out only when %s does not touch the file any " \
+                    "more: when it still does, by a way the test does not " \
+                    "see (a new helper, a file that is not scanned), teach " \
+                    "the test that way%s" % (f, "" if len(left) <
+                                             len(r.files) else
+                                             ". Nothing else names it: a row "
+                                             "goes when its file is gone from "
+                                             "the console, not before")
+            errors.append("%s:%d: %s is listed for %s, but does not name it "
+                          "(any more). %s." % (DOC, r.line, f, r.shown, how))
+        for f in sorted({f for f in r.files if r.files.count(f) > 1}):
             errors.append("%s:%d: %s is listed twice for %s (a writer that "
                           "also reads is a writer)" % (DOC, r.line, f, r.shown))
-        if r.owner not in r.writers and \
-                not re.match(r"unclear\b|outside\b", r.owner):
+        for f in sorted({f for f in r.files if parts.name(f) != f}):
+            errors.append("%s:%d: %s is a part of %s: the table has only that "
+                          "name" % (DOC, r.line, f, parts.name(f)))
+        if r.owner not in r.writers and not r.unclear and not r.outside:
             errors.append(
                 "%s:%d: the owner of %s is \"%s\", which is not one of its "
-                "writers: name the one that is, or \"unclear: ...\" with the "
-                "candidates, or \"outside: ...\" for a file no program here "
-                "writes" % (DOC, r.line, r.shown, r.owner))
+                "writers: name the one that is" % (DOC, r.line, r.shown,
+                                                   r.owner))
 
-    # (b) one writer, or an exception with a reason; the exceptions shrink
-    excepted = {}
-    for n, c in exc:
-        p = norm(c[0])
-        if p in excepted:
-            errors.append("%s:%d: the exception %s is there twice"
-                          % (DOC, n, c[0]))
-        excepted[p] = n
-        r = by_path.get(p)
-        if r is None:
-            errors.append("%s:%d: the exception %s has no row any more: take "
-                          "it out and lower EXCEPTIONS_MAX in "
-                          "tests/arch/check-paths.py" % (DOC, n, c[0]))
-        elif len(r.writers) < 2:
-            errors.append("%s:%d: %s has one writer now: take the exception "
-                          "out and lower EXCEPTIONS_MAX in "
-                          "tests/arch/check-paths.py" % (DOC, n, c[0]))
-        if len(c[1]) < 15:
-            errors.append("%s:%d: the exception %s needs a reason"
-                          % (DOC, n, c[0]))
-    for r in rows:
-        if len(r.writers) > 1 and r.path not in excepted:
-            errors.append(
-                "%s:%d: %s has %d writers (%s). One program owns a path: let "
-                "%s do the writing. The exceptions are the ones there were "
-                "when this test came, and may only get fewer."
-                % (DOC, r.line, r.shown, len(r.writers), ", ".join(r.writers),
-                   r.owner))
-    if len(exc) > EXCEPTIONS_MAX:
-        errors.append("%d exceptions, %d allowed (EXCEPTIONS_MAX in "
-                      "tests/arch/check-paths.py): the list may only shrink"
-                      % (len(exc), EXCEPTIONS_MAX))
-    elif len(exc) < EXCEPTIONS_MAX:
-        errors.append("%d exceptions: lower EXCEPTIONS_MAX in "
-                      "tests/arch/check-paths.py from %d to that, so that "
-                      "none comes back" % (len(exc), EXCEPTIONS_MAX))
+    check_frozen(rows, exc, libs, errors)
+    check_list("unclear:", [r for r in rows if r.unclear], UNCLEAR, errors,
+               "one program owns a file: decide which")
+    check_list("outside:", [r for r in rows if r.outside], OUTSIDE, errors,
+               "that is for a file none of our programs makes. When that is "
+               "so, add it to OUTSIDE in %s, and say it in the review" % SELF)
+    check_list("soon:", [r for r in rows if r.soon], SOON, errors,
+               "a row comes with the code that uses it")
 
     if "--counts" in argv:
         print("%d paths, %d writers and %d readers listed (%d different "
-              "files), %d exceptions, %d with an unclear owner" % (
+              "programs or files), %d exceptions, %d with an unclear owner, "
+              "%d from outside, %d soon" % (
                   len(rows), sum(len(r.writers) for r in rows),
                   sum(len(r.readers) for r in rows),
                   len({f for r in rows for f in r.files}), len(exc),
-                  sum(r.owner.startswith("unclear") for r in rows)))
+                  sum(r.unclear for r in rows), sum(r.outside for r in rows),
+                  sum(r.soon for r in rows)))
         return 0
     for e in errors:
         print("FAIL: " + e)
