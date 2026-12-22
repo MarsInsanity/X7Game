@@ -355,9 +355,12 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	*out = NULL;
 	if (skips)
 		*skips = 0;
-	if (!d)
+	if (!d) {
+		if (skips && errno != ENOENT)
+			*skips = 1;	/* what is in it is not known */
 		return 0;
-	while ((de = readdir(d))) {
+	}
+	while ((errno = 0, de = readdir(d))) {
 		int dir, lnk = 0;
 
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
@@ -418,6 +421,8 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 		if (!dir && ext_is_image(de->d_name))
 			*cd = 1;
 	}
+	if (errno && skips)
+		(*skips)++;	/* the listing stopped short */
 	closedir(d);
 	if (n > 1)
 		qsort(e, n, sizeof(*e), by_ent);
@@ -1799,6 +1804,7 @@ struct sctx {
 	int nested;		/* of them, in folders two or more deep */
 	int oom;
 	int skips;		/* entries left out: a path too long, a cap */
+	int cut;		/* folders below G_MAX_DEPTH not looked into */
 };
 
 static int ctx_grow(struct sctx *c)
@@ -2135,8 +2141,12 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 
 		if (!in[i].dir)
 			continue;
-		if (nodescend || depth >= G_MAX_DEPTH)
+		if (nodescend)
 			continue;
+		if (depth >= G_MAX_DEPTH) {
+			c->cut++;
+			continue;
+		}
 		l = snprintf(sub, sizeof(sub), "%s/%s", path, in[i].name);
 		l2 = snprintf(subrel, sizeof(subrel), "%s/%s", rel,
 			      in[i].name);
@@ -2541,7 +2551,9 @@ static int folder_kind(const char *path, int md, const char *key,
 	c.md = md;
 	c.collect = 1;
 	k = analyze_folder(&c, path, key, key_depth(key), 0, NULL);
-	if (k != F_GAME || c.oom || c.n != 1) {
+	/* the whole folder goes with this answer: not when the scan left
+	 * something in it unseen (it may still show as one game) */
+	if (k != F_GAME || c.oom || c.skips || c.cut || c.n != 1) {
 		free(c.g);
 		return -1;
 	}
