@@ -2114,6 +2114,23 @@ int sec_app_forget(const char *id)
 	return snap_commit(&s);
 }
 
+/* another app took this id (appperm.c): the Allow entry was not for it, a
+ * block stays. Not 0 either while the file was not read whole: the entry may
+ * be in what was lost. */
+int sec_app_unallow(const char *id)
+{
+	struct sec_snap s;
+
+	if (!writable || !id || !*id || strlen(id) >= APP_ID_MAX)
+		return -1;
+	if (list_find(&l_allow_app, id) < 0)
+		return 0;
+	if (snap_take(&s, SNAP_ALLOW_APP))
+		return SEC_IO;
+	list_del(&l_allow_app, id);
+	return snap_commit(&s);
+}
+
 /* ------------------------------------------------------- the lists */
 
 int sec_list_count(int kind)

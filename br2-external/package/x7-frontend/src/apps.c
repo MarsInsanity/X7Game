@@ -562,6 +562,7 @@ void apps_init(void)
 	char dir[600], path[900];
 	struct dirent *de;
 	DIR *d;
+	int i;
 
 	napps = 0;
 	path_of(dir, sizeof(dir), APPS_DIR);
@@ -601,6 +602,15 @@ void apps_init(void)
 	apps_resort();
 	if (focus >= napps)
 		focus = napps ? napps - 1 : 0;
+	/* read every card app's grant file now, not only at a first start: an
+	 * rc1/rc2 one gets its app= line, another app's goes. Writes nothing
+	 * when nothing changed */
+	for (i = 0; i < napps; i++)
+		if (apps[i].user) {
+			struct appperm g;
+
+			appperm_read(apps[i].id, &g);
+		}
 }
 
 int apps_count(void)

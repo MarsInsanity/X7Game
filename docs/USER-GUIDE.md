@@ -724,9 +724,13 @@ default. **Integer Scale** and **Bilinear Filtering** without an override
 apply to the running game only: x7-launch puts the console's default back
 at the next start. **Filter Type** is saved in RetroArch's own config when
 the game quits (Save configuration on exit is on), and nothing x7-launch
-writes sets it, so a choice made in the menu without an override stays for
-every later game until you change it or remove the config. An override
-still wins over that saved value.
+writes sets it, so a choice made in the menu stays for every later game
+until you change it or remove the config. Three cases differ. A game that
+runs with an override (one you saved, or the one X7 Game ships for
+PCSX-ReMIPSed, so its PlayStation games too), a libretro port, and child
+mode: there a choice made in the menu ends with the game. With an override
+or in a port, save an override to keep it. An override that sets **Filter
+Type** wins over the saved value.
 
 ### PlayStation (PCSX4All) buttons
 
@@ -974,6 +978,18 @@ Your games, saves and settings are not touched.
 --rollback` then `reboot` (see below), or on a PC copy the files from
 `x7game/previous/` into `cubegm/`.
 
+A new version that hangs or doesn't come up is **not** rolled back by
+itself: go back from a PC (see
+[Troubleshooting](#the-console-doesnt-start-after-an-update)).
+
+After going back, copying the same update file again doesn't install it.
+To try it again, first delete the file `x7game/update-installed` on a PC,
+then copy the update file into X7DATA.
+
+Update files are **not signed**: the console can tell that a file is
+damaged, but not who made it. Only use update files from the project's
+release page.
+
 From version 0.2 or older, flash the 0.3 image once first (X7DATA is
 kept); the update slots came with 0.3.
 
@@ -992,18 +1008,28 @@ command list are in the project **README.md** ("USB serial shell").
 options > **USB debug shell** (Developer options appears after you press **A**
 seven times on *Build number* in About handheld). Until then the COM port still
 appears on the PC but nothing answers, and there is no USB network either.
-A new console, an update from a console that already had the shell on, and
-**Reset all settings** all follow this: new and reset consoles start with it
-off, and a console that had it on keeps it on when it is updated to this
-version. Switching it on or off works without a restart. It is switched off
-automatically when a Security PIN is set, and turning it on then asks for the
-PIN. If you cannot reach the menu, put `usb_shell=on` in `x7game/devopts` on
-the console's SD card from a PC (the file is plain text; create it if it is
-missing), and if the file also has `usb_connect=charge` (or an unknown
-value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
+**The same switch allows remote view and control**: a PC on the cable can then
+see the screen, press the buttons and start games ([Remote](REMOTE.md)).
+New and reset consoles (**Reset all settings**) start with it off, and an
+update never turns it on: it stays on only if the settings file
+`x7game/devopts` says so. A console updated from 0.3.1 or older, where the
+shell was on by default, may now have it off; switch it on again if you use it.
+The test versions 0.4.0-rc1 to 0.5.0-rc2 switched it on by themselves when
+updating such a console. This update switches that off again, once, where it
+can tell that nobody has changed it since; it cannot always tell, so check
+here, and switch it off if you do not use it. Switching it on or off works without a restart. It is
+switched off automatically when a Security PIN is set, and turning it on then
+asks for the PIN. If you cannot reach the menu, put `usb_shell=on` in
+`x7game/devopts` on the console's SD card from a PC (the file is plain text;
+create it if it is missing), and if the file also has `usb_connect=charge` (or
+an unknown value), change that line to `usb_connect=debug` or remove it. The same pages hold **Boot/shutdown console
 text** (hidden by default) and **Create bug report**, which writes one file
-to `X7GAME/x7game/logs/` for a bug report (its PIN hash and salt are never
-included, and the device name is removed).
+to `X7GAME/x7game/logs/` for a bug report. It includes the names of your games,
+your settings and the system's logs. It never includes your PIN (or its hash
+and salt) or which game or menu buttons you pressed; passwords, user names and
+keys in the settings, and the device name, are replaced with `<redacted>`.
+Read the file before you post it publicly. A report made by an older version
+can give your PIN away: delete those.
 
 **Running another operating system (for developers).** If X7DATA holds a
 folder `os/` with a file `kernel` in it, the console starts that kernel
@@ -1070,8 +1096,9 @@ game, or when X7DATA is not ready. Copy games into the folders from
 ### The console doesn't start after an update
 
 An update switches the console to its other system slot and keeps the
-previous version on the card. If the new version doesn't come up (black
-screen, or it keeps restarting), you can put the old one back from a PC:
+previous version on the card. If the new version hangs or doesn't come up
+(black screen, or it keeps restarting), the console doesn't go back by
+itself, but you can put the old one back from a PC:
 
 1. Open the **X7GAME** drive on the PC.
 2. In `x7game/previous/` are the old version's boot files. Copy all of

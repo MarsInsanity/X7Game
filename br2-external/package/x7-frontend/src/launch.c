@@ -1556,10 +1556,11 @@ static void fn_describe(char *buf, size_t n)
 
 	fn_scan(&sc);
 	watch_fn_info(&down, &eother, &since, &code, &dev);
-	snprintf(buf, n, "events: fn_down=%d other=%d(key %d on '%s'); "
-		 "key state: fn on '%s', other %d(key %d on '%s')",
-		 down, eother, eother ? code : 0, eother ? dev : "",
-		 sc.fn ? sc.fn_dev : "-", sc.other, sc.ocode,
+	/* which key it was is not logged: the log goes into bug reports */
+	snprintf(buf, n, "events: fn_down=%d other=%d(on '%s'); "
+		 "key state: fn on '%s', other %d(on '%s')",
+		 down, eother, eother ? dev : "",
+		 sc.fn ? sc.fn_dev : "-", sc.other,
 		 sc.other ? sc.odev : "");
 #endif
 }

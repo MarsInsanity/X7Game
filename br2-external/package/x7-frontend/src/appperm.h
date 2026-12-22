@@ -4,9 +4,11 @@
  * asked for: the Apps tab's first-start prompt and Settings > Apps >
  * Permissions (docs/APP-PLATFORM.md 2.5/2.6).
  *
- * The file /boot/x7game/apps/<id>.perms is the one x7-launch reads. Its
- * keys are exactly the ones ua_grants() knows, plus two of the frontend's
- * own that the launcher ignores: asked (the prompt was answered "no") and
+ * The file /boot/x7game/apps/<id>.perms is the one x7-launch reads. app=
+ * says which app got the grants (a hash of its Name and Author): for any
+ * other app in that folder they do not count. The other keys are exactly
+ * the ones ua_grants() knows, plus two of the frontend's own that the
+ * launcher ignores: asked (the prompt was answered "no") and
  * root_at (when full control was granted). Writing is read-modify-write:
  * the caller loads the whole file, changes the fields it owns and writes
  * the whole file back, so one switch never drops the others. A switch that
@@ -45,8 +47,9 @@ struct appperm {
 	int asked;		/* 1: the first-start prompt was answered "no" */
 };
 
-/* the manifest fields the fingerprint hashes, read on demand */
+/* the manifest fields the grants and the fingerprint hash, read on demand */
 struct ua_conf {
+	char name[65];		/* Name=, not Name.<lang>: it only tags grants */
 	char id[32], author[64], entry[121], ver[32];	/* x7-launch's limits:
 				   Author 63, Entry 120, Version 31 bytes */
 	char args[4][257];
@@ -59,6 +62,9 @@ struct ua_conf {
 };
 
 /* read/write the whole grant file: 0 ok, -1 none/unreadable/refused.
+ * appperm_read() records app= in a file from before it. For another app's it
+ * takes back child mode's allowance for the id and, once that is saved,
+ * removes the file. apps_init() reads every card app's.
  * appperm_write() re-checks the id, refuses a link and uses bootfile_write(). */
 int  appperm_read(const char *id, struct appperm *g);
 int  appperm_write(const char *id, const struct appperm *g);
