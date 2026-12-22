@@ -19,13 +19,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "app.h"
 #include "gfx.h"
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
 #include "lift.h"
 #include "mirror.h"
+#include "theme.h"
 #include "themecards.h"
 #include "wlist.h"
 

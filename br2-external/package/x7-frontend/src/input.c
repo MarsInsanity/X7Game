@@ -25,10 +25,10 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "games.h"
+#include "pathof.h"
 #include "input.h"
 #ifdef X7_HEADLESS
-#include "main.h"	/* now_ms(): the test build's virtual clock */
+#include "frameclock.h"	/* now_ms(): the test build's virtual clock */
 #include "overlay.h"
 #include "toast.h"
 /* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
