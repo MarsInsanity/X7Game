@@ -2657,6 +2657,59 @@ static const char *long_path(const char *fmt, const char *stem)
 	return p[i];
 }
 
+static int dry_and_real(struct storscan *s, const struct stors_game *c,
+			int what, const char *gone, unsigned files,
+			unsigned kept);
+
+/* the folder game roms/nes/snes, started by <stem>.nes, and another game of
+ * the name at twin (a path with %s for other): the save stays. late: the
+ * other game comes after the scan, so only the card's own check knows it */
+static void long_twin(const char *msg, const char *dir, const char *stem,
+		      const char *twin, const char *other, int late)
+{
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES, ok;
+	struct stors_game c;
+	struct storscan *s;
+	char start[300];
+
+	snprintf(start, sizeof(start), "%s.nes", stem);
+	use_root(dir);
+	file(long_path("roms/nes/snes/%s.nes", stem), 100, 0);
+	if (!late)
+		file(long_path(twin, other), 100, 0);
+	file(long_path("saves/snes/%s.srm", stem), 10, 0);
+	s = storscan_open(root);
+	ok = s && !scan(s, 1000000) &&
+	     row_of(s, "roms/nes/snes", start, &c);
+	if (late)
+		file(long_path(twin, other), 100, 0);
+	ck_ok(msg, ok && dry_and_real(s, &c, all, NULL, 0, 1) &&
+		   exists(long_path("saves/snes/%s.srm", stem)));
+	storscan_close(s);
+}
+
+static void test_long_twins(void)
+{
+	char a[256], b[256];
+	int i;
+
+	for (i = 0; i < 150; i++) {
+		a[i] = i % 2 ? 'n' : 'N';
+		b[i] = i % 2 ? 'N' : 'n';
+	}
+	a[150] = b[150] = 0;
+	long_twin("long: names that differ only in case share the save",
+		  "long-case", a, "roms/snes/%s.smc", b, 0);
+	/* 255 bytes with the extension: no name of a file is longer */
+	memset(a, 'n', 251);
+	a[251] = 0;
+	long_twin("long 251: the longest name: the shared save stays",
+		  "long-max", a, "roms/snes/%s.smc", a, 0);
+	a[150] = 0;
+	long_twin("long: a twin in another system's folder of that name keeps "
+		  "the save", "long-sub", a, "roms/gb/snes/%s.gb", a, 1);
+}
+
 /* what a dry run counts is what the delete then removes and keeps */
 static int dry_and_real(struct storscan *s, const struct stors_game *c,
 			int what, const char *gone, unsigned files,
@@ -2845,6 +2898,7 @@ int main(int argc, char **argv)
 	test_rmdir();
 	test_thumb_gone();
 	test_long_start();
+	test_long_twins();
 	test_named_root_files();
 	test_case_aliases();
 	{
