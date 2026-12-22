@@ -141,12 +141,16 @@ make_folders() {
 # (formatting, the partition table). A check that leaves the boot sector
 # unreadable, or a torn one on a re-flashed card without partition 2, must
 # not end in a format. Never while the PC has X7DATA as a USB drive (the
-# guard): two file system drivers on one partition wreck it. The gadget's
-# drive itself is asked too: its partition set means the PC has it, guard or
-# not. Always 0: whether it is mounted is x7_data_mounted's to say. (A
-# subshell: its exit, fs and probe are not the caller's.)
-x7_data_mount() (
-	if test -e "$GUARD" ||
+# guard): two file system drivers on one partition wreck it. "mine": a
+# transfer that never gave the drive away mounts under its own guard (our
+# pid in it, nobody else's). The gadget's drive itself is asked too:
+# its partition set means the PC has it, whatever the guard says. Always 0:
+# whether it is mounted is x7_data_mounted's to say. (A subshell: its exit,
+# fs and probe are not the caller's.)
+x7_data_mount() (	# x7_data_mount [mine]
+	_gp=
+	test "${1:-}" = mine && test -r "$GUARD" && read -r _gp _gf < "$GUARD"
+	if { test -e "$GUARD" && test "$_gp" != "$$"; } ||
 		test -n "$(cat /sys/kernel/config/usb_gadget/x7game2/functions/mass_storage.usb0/lun.0/file 2>/dev/null)"; then
 		echo "<4>x7game: X7DATA not mounted: the PC has it (Transfer files)" > /dev/kmsg 2>/dev/null
 		exit 0
@@ -173,22 +177,12 @@ x7_data_mount() (
 	exit 0
 )
 
-# x7_data_mount for a transfer that ends before the PC had the drive (it
-# refuses while the guard is there: the guard goes just before and is
-# written back exactly as it was). 1 when X7DATA is not mounted after the try.
+# x7_data_mount for a transfer that ends before the PC had the drive, under
+# its own guard: the guard stays as it is, so nobody takes X7DATA for free
+# meanwhile, and a transfer killed here is still there for "stop" to finish.
+# 1 when X7DATA is not mounted after the try.
 x7_data_mount_back() {
-	_had=0; _g=
-	if test -e "$GUARD"; then
-		_had=1
-		_g=$(cat "$GUARD" 2>/dev/null)
-		rm -f "$GUARD"
-	fi
-	x7_data_mount > /dev/null 2>&1
-	if test "$_had" = 1; then
-		if test -n "$_g"; then printf '%s\n' "$_g" > "$GUARD"
-		else : > "$GUARD"
-		fi
-	fi
+	x7_data_mount mine > /dev/null 2>&1
 	x7_data_mounted
 }
 
