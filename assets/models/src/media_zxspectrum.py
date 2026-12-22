@@ -30,8 +30,9 @@ the open edge first towards the front of the computer, where the heads
 are; the cassette rides in the deck's door. Laid flat (rot [-90, 0, 0])
 the head edge is at the front and the label faces up.
 
-The same cassette goes into both computers: this writes media/zxspectrum
-and media/amstradcpc.
+The same cassette goes into both computers, and into the recorder beside
+the ZX81 and the COSMAC VIP: this writes media/zxspectrum,
+media/amstradcpc, media/zx81 and media/chip8.
 """
 import math
 import os
@@ -157,3 +158,5 @@ if __name__ == '__main__':
     print(m.save())
     m.name = 'amstradcpc'          # the same tape for the CPC 464
     print(m.save())
+    for m.name in ('zx81', 'chip8'):   # and for the recorders beside the ZX81 and the COSMAC VIP
+        print(m.save())

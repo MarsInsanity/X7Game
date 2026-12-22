@@ -4,30 +4,60 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 39 consoles. Two are upright arcade
+- `consoles/<id>.obj` + `.mtl`: the 65 consoles. Three are upright arcade
   cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
   of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
-  logo), and `fbneo` a classic single-game one. `ports`, for games ported
+  logo), `fbneo` a classic single-game one, and `openbor` a wide four-player
+  one, for its beat 'em ups. `ports`, for games ported
   to the handheld itself, is the R36S in transparent purple: a glass shell
   over its insides (see "Glass and glow")
   - The home computers are the keyboard units: `msx1` a Philips VG-8020,
     `msx2` a red Panasonic FS-A1, `zxspectrum` the grey ZX Spectrum +2 and
     `amstradcpc` the CPC 464, the last two with their built-in cassette
-    decks, whose lids open for the tape
+    decks, whose lids open for the tape. `c64` and `vic20` share the
+    breadbin case (`src/console_c64.py` writes both), `atari800` is the
+    first Atari 800, `atarist` a 1040STF, `amiga600` an Amiga 500 (the folder
+    is RecalBox's, for the A500's and the A600's games) and `thomson` a
+    TO7/70
+  - The computers with a separate keyboard have it in front of them: `x1` a
+    rose red Sharp X1F, `pc88` a PC-8801mkIISR, `dos` the IBM PC 5150 with
+    its monitor and `scummvm` a multimedia PC of about 1995. ScummVM is a
+    program; that PC is what its adventures were sold for
+  - `zx81` and `chip8` (an RCA COSMAC VIP, the computer CHIP-8 was written
+    for) had no slot of their own: a cassette recorder stands beside them
+    (`recorder()` in `src/console_zx81.py`)
+  - `pocketstation` is a PS one: a PocketStation gets its programs through
+    the memory card slot, so it is the medium. A second, clear one is docked
+    beside the free slot
+  - `nds` is the first DS, open, and `psp` the PSP-1000; `gw` is a Wide
+    Screen Game & Watch on its wire stand, `supervision` the model with the
+    bending neck, `j2me` a Sony Ericsson K750i
   - `vectrex` has its own vector screen (glowing lines), `virtualboy`
     stands on its bipod, and `pico` (the Japanese yellow-and-navy Sega
     Pico) is modelled open
-  - `pico8` is made up: PICO-8 is a fantasy console with no hardware. It is
-    a small home console in PICO-8 palette colours, its cartridge standing
-    face-forward in a slot on top
-- `media/<id>.obj` + `.mtl`: the 39 cartridges/media. The disc systems (segacd,
-  pcenginecd, psx) are bare discs, `fds` is a disk card, `arcade` and
-  `fbneo` are the same game board (`src/media_arcade.py` writes both), and
-  `ports` is a microSD card, which goes into the R36S's TF1 slot.
-  `msx1` and `msx2` share one MSX cartridge (`src/media_msx1.py` writes
-  both), `zxspectrum` and `amstradcpc` one compact cassette
-  (`src/media_zxspectrum.py`), `pico` is a Storyware book, and `pico8`'s
-  cartridge is a `.p8.png` made solid (see "The game's picture")
+  - Four are made up, because the system is a fantasy console with no
+    hardware. `pico8` is a small home console in PICO-8 palette colours, its
+    cartridge standing face-forward in a slot on top. `tic80` is a tiny blue
+    all-in-one computer in the colours of TIC-80's palette. `lowresnx` is
+    built to its manual's own words: a handheld with a pad, two buttons and
+    a little rubber keyboard below a touchscreen that slides. `vaporspec` is
+    a console of the 1980s with a striped sunset on it
+- `media/<id>.obj` + `.mtl`: the 65 cartridges/media. The disc systems (segacd,
+  pcenginecd, psx, pcfx, scummvm) are bare discs, `fds` is a disk card, and
+  `ports` is a microSD card, which goes into the R36S's TF1 slot. `pico` is
+  a Storyware book, and `pico8`'s cartridge is a `.p8.png` made solid (see
+  "The game's picture"). `gw` is the LCD panel of a Game & Watch,
+  `pocketstation` the PocketStation itself, `j2me` a Memory Stick, and
+  `arduboy` the flash cartridge its community made. One script writes
+  several where the medium is the same:
+  - `media_arcade.py`: the game board of `arcade`, `fbneo` and `openbor`
+  - `media_msx1.py`: the MSX cartridge of `msx1` and `msx2`
+  - `media_zxspectrum.py`: the cassette of `zxspectrum`, `amstradcpc`,
+    `zx81` and `chip8`
+  - `media_pcenginecd.py`: the silver disc of `pcenginecd`, `pcfx` and
+    `scummvm`
+  - `media_atarist.py`: the 3.5" floppy of `atarist` and `amiga600`
+  - `media_dos.py`: the 5.25" floppy of `dos`, `pc88` and `x1`
 - `systems/<id>.json`: how that system's media goes into its console (see below)
 - `settings/<id>.obj` + `.mtl` + `.json`: the settings-page models (the R36S,
   the storage block, the battery), drawn to follow live values (see
@@ -45,8 +75,8 @@ media moves into the console, while lids, doors and trays open and close.
 - `previews/`: renders at the frontend's 320x240 in RGB565, doubled to 640x480:
   - `console_*` and `media_*`, one per model
   - `system_*`, a four-frame insertion strip per system
-  - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_6`
-    (`_3`, `_4` and `_6` have seven systems, the others six)
+  - contact sheets: `sheet_console`, `sheet_media`, and `sheet_system_1` to `_10`
+    (`_3`, `_4`, `_6`, `_7` and `_8` have seven systems, the others six)
   - `settings_*`, the settings-page models in several states, on a flat grey
     (`404040`), because glass shows the background
   - `switcher_frame`, the picture frame at 4:3, 3:2, 10:9, 16:9, 1:2 and 2:1,
@@ -60,7 +90,11 @@ Ids are the ROM folder names: nes, fds, snes, gb, gbc, gba, mastersystem,
 megadrive, gamegear, sg1000, segacd, sega32x, pcengine, pcenginecd, ngp, ngpc,
 wswan, wswanc, atari2600, atari7800, lynx, psx, neogeo, fbneo, arcade, ports,
 colecovision, intellivision, vectrex, o2em, pokemini, virtualboy, atari5200,
-pico, msx1, msx2, zxspectrum, amstradcpc, pico8.
+pico, msx1, msx2, zxspectrum, amstradcpc, pico8, supergrafx, pcfx, c64, vic20,
+atari800, atarist, amiga600, x1, pc88, dos, zx81, thomson, channelf,
+supervision, gw, arduboy, pocketstation, j2me, nds, psp, chip8, scummvm,
+openbor, tic80, lowresnx, vaporspec. They are RecalBox's names; it has none
+for pocketstation, j2me, chip8 and vaporspec.
 
 ## Conventions
 
@@ -80,9 +114,10 @@ pico, msx1, msx2, zxspectrum, amstradcpc, pico8.
   or the Lynx's `drop_undersides()`): every frontend camera looks from
   above, at a pitch of 8 to 30 degrees.
 - No text, logos or trademarks.
-- The shapes and proportions are taken from photos of the real hardware on
-  Wikimedia Commons. The exception is `pico8`, which has no hardware (see
-  `src/console_pico8.py`).
+- The shapes and proportions are taken from photos of the real hardware, on
+  Wikimedia Commons but for `x1` and `pc88` (each script names its photos).
+  The exceptions are the four with no hardware: `pico8`, `tic80`, `lowresnx`
+  and `vaporspec` (see their scripts).
 
 ## The game's picture
 
@@ -96,6 +131,14 @@ box art or label:
   the picture's outline and the frontend draws the game file there,
   uncropped (`image_aspect` 0.7805 is 160/205). A `.p8` text cart has no
   picture and shows the fallback, the picture's grey.
+
+- **TIC-80, LowRes NX and VaporSpec cartridges:** a label in the shape of the
+  system's own screen (240 x 136, 160 x 128 and 768 x 576), so a cover or a
+  screenshot shows uncropped.
+- **The Game & Watch and the PocketStation:** the LCD.
+- **5.25" floppies:** a label at the top edge. These disks go in with that
+  edge towards the player, so in the insertion the picture is upside down,
+  as on a real one.
 
 How the picture area is defined:
 - Its triangles use the material `image`, and they carry texture coordinates
@@ -320,6 +363,11 @@ it and renders its previews (`python tools/models/folder.py --previews`).
     `Model`; saving writes the `# shell` header line (see
     `tools/frontend/README.md`).
   - `glass(rgb, opacity)` and `glow(rgb)` go wherever a colour goes.
+- **`x7shapes.py`:** shapes several scripts share, on top of `x7model`: work
+  on a plane at any slope (`Plane`: panels with openings, raised blocks, wells,
+  rows of keys), a side profile run across a console (`body`), a skin
+  between two outlines (`loft`), a 5.25" drive, desk keyboards, and
+  `save_system()`, which writes `systems/<id>.json`.
 - **`settings.py`:** loads a settings-page JSON file, and gives the model as
   drawn in a state (`SettingsModel(path).scene(state)`): a charge such as
   `"0.6,charging"`, shares such as `"games:0.3,music:0.05"`, or a shell preset
