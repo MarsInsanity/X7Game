@@ -897,7 +897,22 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	run "$T/initd/S00x7boot" start
 	check "PIN ...and leaves a clean one unwritten" eval \
 		'cmp -s "$T/scrubbed" "$L/last-session.log" && ! grep -q "mv .*last-session" "$EV" &&
-		[ ! -e "$L/last-session.log.x7new" ]'
+		[ ! -e "$L/last-session.log.x7new" ] && [ ! -e "$T/tmp/x7-last-session" ]'
+
+	# it cannot be cleaned (the copy back, then the filter): deleted
+	old_pin_log > "$L/last-session.log"
+	stub cp 'exit 1'
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN a report that cannot be written clean is deleted, the start goes on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ] && [ ! -e "$L/last-session.log.x7new" ]'
+	make_stubs
+	old_pin_log > "$L/last-session.log"
+	echo 'exit 1' > "$T/libexec/x7-keyscrub"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "PIN ...and so is one the filter fails on" eval \
+		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ]'
 }
 
 t_oldreports() {	# reports an older system left on the card are cleaned once
