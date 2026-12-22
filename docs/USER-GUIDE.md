@@ -750,6 +750,12 @@ II) are drawn at half the lines, each shown twice: about 30% faster, a
 little less sharp. To draw every line instead, set **Hi-res lines** to
 **full** in the emulator's GPU settings.
 
+A game in a 512-wide picture that still falls short of full speed
+(Bloody Roar II) can also draw its 3D two columns at a time: set
+**Hi-res width** to **half** in the same menu. It is 4 to 8% faster;
+text and 2D art stay as sharp, 3D surfaces get a little softer. It is
+off unless you turn it on.
+
 In PCSX-ReMIPSed (X on a PlayStation game picks it), a game that cannot
 keep full speed skips pictures so that it keeps its speed and its sound:
 Bloody Roar II's fights draw about 25 pictures a second this way, against

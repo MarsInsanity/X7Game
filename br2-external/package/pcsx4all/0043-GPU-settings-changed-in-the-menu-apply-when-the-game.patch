@@ -1,0 +1,168 @@
+From 11d45f0096b3f684c313854f48fcfb27fe5c6803 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:55:48 -0800
+Subject: [PATCH 43/44] GPU settings changed in the menu apply when the game
+ goes on
+
+gpu_unai read gpu_unai_config_ext once, in renderer_init(), so a GPU
+setting changed in the emulator's menu while a game was running only
+took effect the next time the game was started. For 'Hi-res lines' that
+was more than a delay: the video output (vout_x7.c) reads
+gpu_unai_config_ext itself, so the two disagreed until then. Switched
+from half to full, the renderer went on drawing only the even lines of
+a 480-line frame while the output showed all 480: the odd lines were
+whatever had been in VRAM.
+
+plugin_lib's pl_resume(), which port.c calls when the menu closes, now
+hands the settings to the renderer again (gpulib_set_config()), and
+gpu_unai's renderer_set_config() copies them and works the mode's
+settings out again.
+
+'Restore defaults' in the GPU menu set pixel_skip to 1. Nothing read it
+after renderer_init(), and the port starts with 0; with this change it
+would have switched the old pixel skip on, so it restores 0.
+
+The benchmark can do what the menu does: X7_BENCH_MENU_AT=F and
+X7_BENCH_MENU_SET=half480=0 change the setting at frame F and call
+pl_resume(). Bloody Roar II's fight (512x480), Hi-res lines switched to
+full at frame 3000, the picture 100 frames later: before, the odd lines
+differ from the even lines above them by 192 on average (the sum of the
+three colour differences, 0-765: noise); now by 29, a picture. The 600
+timed frames around the change ran at 55.0 fps before and at 46.4 now,
+since from the change on all 480 lines are drawn.
+---
+ src/gpu/gpu_unai/gpulib_if.cpp |  7 +++++++
+ src/plugin_lib/plugin_lib.c    |  3 +++
+ src/port/common/frontend.c     |  2 +-
+ src/port/r36sx/x7_bench.c      | 35 ++++++++++++++++++++++++++++++++++
+ 4 files changed, 46 insertions(+), 1 deletion(-)
+
+diff --git a/src/gpu/gpu_unai/gpulib_if.cpp b/src/gpu/gpu_unai/gpulib_if.cpp
+index 0674938..68adf7b 100644
+--- a/src/gpu/gpu_unai/gpulib_if.cpp
++++ b/src/gpu/gpu_unai/gpulib_if.cpp
+@@ -816,6 +816,13 @@ void renderer_set_config(const struct gpulib_config_t *config)
+ {
+   gpu_unai.vram = (uint16_t*)gpu.vram;
+   tex4_valid = 0;
++  // X7 Game: plugin_lib also calls this when the emulator's menu closes, so
++  //  a setting changed there applies at once. They used to be read only in
++  //  renderer_init(), and the video output reads gpu_unai_config_ext
++  //  itself: 'Hi-res lines' switched to full in the menu left the odd lines
++  //  undrawn until the game was started again.
++  gpu_unai.config = gpu_unai_config_ext;
++  renderer_notify_res_change();
+ }
+ 
+ 
+diff --git a/src/plugin_lib/plugin_lib.c b/src/plugin_lib/plugin_lib.c
+index 42d50cf..70302f1 100644
+--- a/src/plugin_lib/plugin_lib.c
++++ b/src/plugin_lib/plugin_lib.c
+@@ -199,6 +199,9 @@ void pl_resume(void)
+ {
+ 	pmonResume();
+ 	pl_frameskip_prepare();
++#ifdef USE_GPULIB
++	gpulib_set_config(&gpulib_config);	// the menu's GPU settings (X7 Game)
++#endif
+ 	GPU_requestScreenRedraw(); // GPU plugin should redraw screen
+ }
+ 
+diff --git a/src/port/common/frontend.c b/src/port/common/frontend.c
+index c5062f1..e972302 100755
+--- a/src/port/common/frontend.c
++++ b/src/port/common/frontend.c
+@@ -1756,7 +1756,7 @@ static int gpu_settings_defaults()
+ #endif
+ 	gpu_unai_config_ext.ilace_force = 0;
+ 	gpu_unai_config_ext.half480 = 1;
+-	gpu_unai_config_ext.pixel_skip = 1;
++	gpu_unai_config_ext.pixel_skip = 0;
+ 	gpu_unai_config_ext.lighting = 1;
+ 	gpu_unai_config_ext.fast_lighting = 1;
+ 	gpu_unai_config_ext.blending = 1;
+diff --git a/src/port/r36sx/x7_bench.c b/src/port/r36sx/x7_bench.c
+index 85a12a7..424b070 100644
+--- a/src/port/r36sx/x7_bench.c
++++ b/src/port/r36sx/x7_bench.c
+@@ -29,6 +29,9 @@
+  *   X7_BENCH_RAM_DUMP=F   write PS1 RAM (2 MB) to F at the end
+  *   X7_BENCH_STATE_SAVE=F save a state of this emulator to F at the end
+  *                         (a scene for X7_BENCH_STATE)
++ *   X7_BENCH_MENU_AT=F    at frame F, change GPU settings the way the
++ *   X7_BENCH_MENU_SET=..  emulator's menu does, and go on with the game:
++ *                         half480=0|1 (more can follow, comma-separated)
+  *
+  * The input script: items separated by commas, spaces or new lines, '#' to
+  * the end of a line is a comment. Each item is FRAMES:KEYS[:LEN]:
+@@ -82,6 +85,10 @@
+ #include "gpu/gpulib/gpu.h"
+ #include "x7_bench.h"
+ #include "x7_hw.h"
++#ifdef GPU_UNAI
++#include "gpu/gpu_unai/gpu.h"
++#endif
++#include "plugin_lib/plugin_lib.h"
+ 
+ int x7_bench_on = 0;
+ int x7_bench_present = 0;
+@@ -91,6 +98,8 @@ static int bench_realtime = 0;	/* X7_BENCH_REALTIME=1: the frame limit and
+ 
+ static long bench_frames, bench_warmup = 60;
+ static long bench_load_at = 1, load_wait;	/* X7_BENCH_LOAD_AT */
++static long menu_at;			/* X7_BENCH_MENU_AT */
++static const char *menu_set;		/* X7_BENCH_MENU_SET */
+ static long hash_every;			/* X7_BENCH_HASH_EVERY */
+ static long seg_every;			/* X7_BENCH_SEG */
+ 
+@@ -595,6 +604,9 @@ void x7_bench_init(void)
+ 	prof_hz = env_long("X7_BENCH_PROFILE_HZ", 1000, 10, 20000);
+ 	v = getenv("X7_BENCH_STATE");
+ 	bench_state = (v && *v) ? v : NULL;
++	menu_at = env_long("X7_BENCH_MENU_AT", 0, 0, 1000000);
++	v = getenv("X7_BENCH_MENU_SET");
++	menu_set = (v && *v) ? v : NULL;
+ 	v = getenv("X7_BENCH_PROFILE");
+ 	prof_path = (v && *v) ? v : NULL;
+ 	input_init();
+@@ -756,6 +768,27 @@ static void hash_checkpoint(void)
+ 		x7_spu_hash(), fnv1a(psxH, 0x400), fnv1a(psxH + 0x1000, 0x2000));
+ }
+ 
++/* X7_BENCH_MENU_AT: the settings change as in the emulator's menu (its
++ * *_alter() functions write gpu_unai_config_ext), then pl_resume() as
++ * port.c calls it when the menu closes */
++static void menu_change(void)
++{
++#ifdef GPU_UNAI
++	const char *p = menu_set;
++
++	while (p && *p) {
++		if (!strncmp(p, "half480=", 8))
++			gpu_unai_config_ext.half480 = p[8] != '0';
++		p = strchr(p, ',');
++		if (p)
++			p++;
++	}
++#endif
++	pl_resume();
++	fprintf(stderr, "[X7 bench] settings changed at frame %ld: %s\n",
++		frame_no, menu_set ? menu_set : "");
++}
++
+ /* frame_no == bench_warmup: W frames are done, the next N are timed */
+ void x7_bench_frame(void)
+ {
+@@ -766,6 +799,8 @@ void x7_bench_frame(void)
+ 	if (bench_state)
+ 		return;
+ 	frame_no++;
++	if (menu_at && frame_no == menu_at)
++		menu_change();
+ 	if (hash_every && frame_no % hash_every == 0)
+ 		hash_checkpoint();
+ 	if (!timing && frame_no >= bench_warmup) {
+-- 
+2.55.0.windows.5
+
