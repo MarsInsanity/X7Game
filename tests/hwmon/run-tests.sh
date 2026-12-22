@@ -8,8 +8,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 # x7_work_init, X7_BUSYBOX, have_mips, x7_skip
 . "$REPO/tests/lib/common.sh"
-# X7_HWMON_SRC: another copy of x7-hwmon.c (to see a test fail without its fix)
-SRC=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-hwmon.c}
+# X7_HWMON_SRC: another copy of x7-hwmon's folder (to see a test fail without
+# its fix)
+SRC=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src}
+# x7-hwmon's files: the header first, the test build joins them into one
+HWMON=("$SRC"/hwmon.h "$SRC"/hwmon-*.c "$SRC"/x7-hwmon.c)
 x7_work_init
 # the host builds: no warning, and every memory or undefined-behaviour
 # error ends the run (the children _exit, so no leak report)
@@ -83,7 +86,8 @@ sed \
 	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
 	-e "s|ioctl(in->fd, EVIOCGKEY(|test_getkey(in->fd, EVIOCGKEY(|g" \
 	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);\nint test_getkey(int fd, unsigned long req, void *bits);\nint test_ctl(int fd, unsigned long req, void *arg);\nvoid test_claimed(void);|" \
-	"$SRC" > "$WORK/x7-hwmon-test.c"
+	-e '/^#include "hwmon.h"$/d' \
+	"${HWMON[@]}" > "$WORK/x7-hwmon-test.c"
 # no real system path may be left in the test build (a test must never
 # write the PC's /run or /boot); these few are read-only or only names
 left=$(grep -nE '"/(run|boot|share|etc)/' "$WORK/x7-hwmon-test.c" |
@@ -295,8 +299,8 @@ fi
 # the position step of the power-off is bounded under 5 s in the real
 # source (the tests above shorten POSITION_WAIT to 1)
 echo "== x7-hwmon: the position step's bound =="
-wait_s=$(sed -n 's/^#define POSITION_WAIT[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$SRC")
-wait_ms=$(sed -n 's/^#define POSITION_WAIT_MS[[:space:]]*"\([0-9][0-9]*\)".*/\1/p' "$SRC")
+wait_s=$(sed -n 's/^#define POSITION_WAIT[[:space:]]*\([0-9][0-9]*\).*/\1/p' "${HWMON[@]}")
+wait_ms=$(sed -n 's/^#define POSITION_WAIT_MS[[:space:]]*"\([0-9][0-9]*\)".*/\1/p' "${HWMON[@]}")
 if [ -n "$wait_s" ] && [ -n "$wait_ms" ] && [ "$wait_s" -lt 5 ] &&
    [ "$wait_ms" -lt $((wait_s * 1000)) ]; then
 	echo "POSITION_WAIT ${wait_s} s, x7-position told ${wait_ms} ms: ok"
@@ -307,7 +311,7 @@ fi
 
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
-	for f in "$SRC" "$PADD" "$POSITION" "$KEYHELD"; do
+	for f in "${HWMON[@]:1}" "$PADD" "$POSITION" "$KEYHELD"; do
 		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
 			-o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"
