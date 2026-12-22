@@ -100,7 +100,7 @@ grep '^x7fe: settings ' "$LOG/p4.err" >"$LOG/p4.settings"
 echo "== P4b: cancel with SELECT, then an empty name gives the default back =="
 fresh
 printf '# my settings\nfoo=bar\ndevice_name=Keep\n' >"$PGROOT/share/system/x7-settings.cfg"
-run p4b "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,D,A,w600,sren09-about-start,D,w600,sren09b-name-row,A,w600,B,SE,w600,sren10-cancelled,A,w600,B,B,B,B,ST,w600,sren11-default,q'
+run p4b "$PGROOT" 'R1,w500,R1,w600,D,D,D,D,D,D,D,D,D,A,w600,sren09-about-start,D,w600,sren09b-name-row,A,w600,B,SE,w600,sren10-cancelled,A,w600,B,B,B,B,ST,w600,sren11-default,q' $SZCARD
 cp "$PGROOT/share/system/x7-settings.cfg" "$LOG/p4b.cfg"
 ls -A "$PGROOT/share/system" >"$LOG/p4b.ls"
 grep '^x7fe: about ' "$LOG/p4b.err" >"$LOG/p4b.about"
