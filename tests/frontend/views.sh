@@ -181,11 +181,15 @@ vw_run vwheld "w300,D,A,w900,D,D,D,D,D,D,w20,sVW-held-moving,w400,sVW-held-rest,
 vw_run vwheldsys "w300,D,D,D,D,D,w20,sVW-heldsys-moving,w400,sVW-heldsys-rest,w1000,q"
 
 # One move to a game with a label (Aladdin -> Axelay): the card is read in a
-# frame that is not drawn whole
-echo "== VW: the card read of one move =="
+# frame that is not drawn whole. With the timing on (a development build's),
+# every frame of the Games page is "slow" from 0 ms: the line it writes
+echo "== VW: the card read of one move, the slow-frame line =="
 vw_fresh
 vw_cfg games_view=list
 vw_run vwone "w300,R,w600,A,w1200,D,w2500,D,w3000,q"
+vw_fresh
+vw_cfg games_view=list
+vw_run vwslow "w300,R,w600,A,w1200,D,w600,q" X7FE_MOVELOG=0
 
 echo "== VW: Customization: the card, the rows, saved and used at once =="
 vw_fresh

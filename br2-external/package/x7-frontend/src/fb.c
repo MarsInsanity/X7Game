@@ -29,6 +29,7 @@
 #include "fb.h"
 #include "games.h"
 #include "gfx.h"
+#include "movelog.h"
 #include "perf.h"
 
 #define SCALE_SYSFS \
@@ -285,7 +286,11 @@ void fb_present(const uint16_t *hi, int y0, int y1)
 	if (pending) {
 		/* the last pan may not have scanned out yet: wait for the
 		 * vsync, then the page we are about to write is hidden */
+		long long t = mv_us();
+
 		ioctl(fb_fd, FBIO_WAITFORVSYNC, &v);
+		if (x7mv.on)
+			x7mv.vsync_us += (long)(mv_us() - t);
 		pending = 0;
 	}
 	for (i = y0; i < y1; i++) {
