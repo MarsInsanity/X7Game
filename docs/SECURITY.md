@@ -37,8 +37,9 @@ cable. Every part of this lives on the same SD card the games live on:
   Developer options > USB debug shell, which also allows **remote view and
   control** over the cable (REMOTE.md); a missing devopts file or line means
   off (an update never turns it on; 0.4.0-rc1 to 0.5.0-rc2 did, when updating
-  from an older version, and such a line stays), as does Reset all settings,
-  and setting a first PIN or turning child
+  from an older version: such a line is switched off once if the file and its
+  date show nobody touched it since, and stays otherwise), as does Reset all
+  settings, and setting a first PIN or turning child
   mode on turns it off - turning it back on asks for the PIN, and the shell
   scripts refuse it while child mode is on). Once it is on, it gives a root
   login (and the USB network) to anyone who plugs the cable in, except while

@@ -47,6 +47,33 @@ check_boot_fat() {
 	esac
 }
 
+# 0.4.0-rc1 to 0.5.0-rc2 switched the USB shell on when they first started a
+# card made by an older system. Once, switch it off again, but only where the
+# card shows that it was that step and not the owner:
+#   - devopts is the one line the step writes on a card without the file
+#     (the menu always writes two or more), and
+#   - it, and the marker the step left, are dated 1980-01-01 00:00:00 UTC.
+#     The step ran before anything set the clock, which starts in 1970 (no
+#     clock battery), and FAT stores such a time as its earliest one. A file
+#     made on a computer, as the guide describes, has a real date.
+# Anything else stays as it is.
+usb_shell_once() {
+	d=/boot/x7game/devopts
+	m=/boot/x7game/usb-shell-default
+	c=/boot/x7game/usb-shell-checked
+	test -e "$c" && return 0
+	if test -e "$m" && echo usb_shell=on | cmp -s - "$d" &&
+	   test "$(date -u -r "$d" +%s 2>/dev/null)" = 315532800 &&
+	   test "$(date -u -r "$m" +%s 2>/dev/null)" = 315532800; then
+		echo usb_shell=off > "$d.x7new" && mv -f "$d.x7new" "$d" ||
+			{ rm -f "$d.x7new"; return 1; }
+		echo "<5>x7game: the USB shell an older update switched on is off again" > /dev/kmsg 2>/dev/null
+	fi
+	echo checked > "$c.x7new" && mv -f "$c.x7new" "$c" ||
+		{ rm -f "$c.x7new"; return 1; }
+	sync
+}
+
 # Older systems logged every button press, and the last session's report on
 # this partition carries those lines (they give the PIN away): drop them. The
 # clean copy is made in RAM, so the card is written only when it differs; a
@@ -84,6 +111,7 @@ start)
 	if mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		echo ok > "$BOOTSTATE"
 		mkdir -p /boot/x7game/logs 2>/dev/null
+		usb_shell_once
 		scrub_last_session
 		# No clock battery: put back the time saved at the last switch-off.
 		# Only when this start did not get a time from somewhere else (the

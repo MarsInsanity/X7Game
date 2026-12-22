@@ -134,6 +134,8 @@ make_card() {
 	# not read by this system: without it, going back to 0.5.0-rc2 or
 	# older would switch the USB shell on (their update step)
 	echo off > "$fs/x7game/usb-shell-default"
+	# nothing to undo on a new card (S00x7boot's usb_shell_once)
+	echo checked > "$fs/x7game/usb-shell-checked"
 	# FAT32 like a PC formats it: hidden sectors = partition start (LBA 2048)
 	"$MKFS" -F 32 -s 1 -S 512 -h 2048 -n X7GAME -i 58374741 -C "$fat" $((FAT_MIB * 1024)) > /dev/null
 	"$MCOPY" -i "$fat" -s -p -m "$fs/cubegm" "$fs/x7game" ::/
