@@ -904,6 +904,7 @@ View	查看
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	这是主机正在运行的系统，不是存储的文件。这里不能更改、复制或测量。
 These files start the console. If you change them, it might not start any more. Go on?	这些文件用于启动主机。如果更改它们，主机可能无法再启动。要继续吗？
 The security settings cannot be saved, so the PIN is not asked here.	无法保存安全设置，因此这里不会询问 PIN。
+This game cannot be deleted here. Delete it on a PC.	无法在此删除这个游戏。请在电脑上删除。
 This folder is read-only	此文件夹为只读
 Ask	询问
 When connected to a computer	连接到电脑时

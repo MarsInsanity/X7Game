@@ -904,6 +904,7 @@ View	Afficher
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ceci est le système en cours d'exécution de la console, pas des fichiers stockés. Il ne peut pas être modifié, copié ni mesuré ici.
 These files start the console. If you change them, it might not start any more. Go on?	Ces fichiers démarrent la console. Si tu les modifies, elle risque de ne plus démarrer. Continuer ?
 The security settings cannot be saved, so the PIN is not asked here.	Les réglages de sécurité ne peuvent pas être enregistrés, le code PIN n'est donc pas demandé ici.
+This game cannot be deleted here. Delete it on a PC.	Ce jeu ne peut pas être supprimé ici. Supprimez-le sur un PC.
 This folder is read-only	Ce dossier est en lecture seule
 Ask	Demander
 When connected to a computer	Lors d'une connexion à un ordinateur

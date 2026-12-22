@@ -904,6 +904,7 @@ View	表示
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	これは本体の動作中のシステムで、保存されたファイルではありません。ここでは変更・コピー・サイズ計測はできません。
 These files start the console. If you change them, it might not start any more. Go on?	これらのファイルは本体を起動します。変更すると、起動しなくなるかもしれません。続けますか？
 The security settings cannot be saved, so the PIN is not asked here.	セキュリティ設定を保存できないため、ここではPINを尋ねません。
+This game cannot be deleted here. Delete it on a PC.	このゲームはここでは削除できません。PCで削除してください。
 This folder is read-only	このフォルダは読み取り専用です
 Ask	確認する
 When connected to a computer	パソコンに接続したとき

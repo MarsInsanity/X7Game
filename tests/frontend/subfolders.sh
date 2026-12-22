@@ -758,12 +758,16 @@ sf_put "$P8" 'L1/L2/b.sfc'
 sf_put "$P8" 'L1/L2/L3/c.sfc'
 sf_put "$P8" 'L1/L2/L3/game/game.sfc'
 sf_put "$P8" 'L1/L2/L3/game/more/other.sfc'
-sf_run sf8r "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+sf_run sf8r "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w800,R,A,w800,q"
 ck "SF8 delete: the folder at the depth limit shows as its one game, as before" \
    grep -qF 'view folder psx "L1/L2/L3" sel=0 n=2: [c] [game]' "$LOG/sf8r.err"
 ck "SF8 delete: but a delete leaves the folder below the limit" \
    test -e "$P8/share/roms/psx/L1/L2/L3/game/more/other.sfc" -a \
 	-e "$P8/share/roms/psx/L1/L2/L3/game/game.sfc"
+ck "SF8 delete: a folder that cannot go is not offered Delete, and it is said" \
+   grep -q 'x7fe: dialog title=\[game\] rows=0 buttons=\[OK\]' "$LOG/sf8r.err"
+ck "SF8 delete: and no delete is tried" \
+   bash -c '! grep -q "Could not delete" "$0"' "$LOG/sf8r.err"
 rm -r "$P8/share/roms/psx/L1/L2/L3/game/more"
 sf_run sf8s "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
 ck "SF8 delete: with nothing left out, the one-game folder goes" \

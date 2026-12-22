@@ -807,6 +807,7 @@ Third party licenses	about.c:195
 This app may not open that folder	x7ui_main.c:487
 This arcade game needs another emulator; see last-game.log.	launch.c:2531
 This file is too big to view	x7files.c:1467; x7files.c:1486
+This game cannot be deleted here. Delete it on a PC.	options.c:315
 This folder is read-only	x7files.c:357
 This game is no longer on the card	launch.c:638; launch.c:2675; storage.c:953; switcher.c:1465; switcher.c:1481
 This is not a text file	x7files.c:1446; x7files.c:1460; x7files.c:1491
