@@ -83,6 +83,9 @@ struct stors_item {
 struct stors_free {
 	uint64_t bytes;
 	uint32_t files;
+	/* storscan_delete_game_saves(): saves and states left alone, as they
+	 * cannot be shown to be this game's only */
+	uint32_t kept;
 };
 
 struct storscan;
@@ -183,8 +186,9 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 
 /* One game's save files (STORS_DEL_SAVES) and save states with their
  * pictures (STORS_DEL_STATES), found by the same rules the scan uses to
- * give them to the game (so what the page shows is what goes). g is a
- * game of this scan's result. 0 done, -1 partly or not at all. */
+ * give them to the game. g is a game of this scan's result. What another
+ * scanned game saves under too is left and counted in kept.
+ * 0 done, -1 partly or not at all. */
 #define STORS_DEL_SAVES		1
 #define STORS_DEL_STATES	2
 /* with either: child mode's copies under saves-child/ instead (never

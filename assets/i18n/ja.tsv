@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s"：%d 個のステートセーブを削除します（%s）。ゲーム、セーブ、子供モードのセーブは残ります。
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：ゲームファイルとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：ゲームファイル、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
+%d save file or save state stays: it may belong to another game.	セーブまたはステートセーブ %d 個は残ります（別のゲームのものかもしれません）。
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s"：すべてのディスクを含むゲームフォルダー、画像、%d 個のセーブまたはステートセーブ（%s）が X7DATA から削除されます。子供モードのセーブは残ります。元に戻せません。
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s"：すべてのディスクとファイルを含むゲームフォルダーとその画像が X7DATA から削除されます。セーブとステートセーブは残ります。子供モードのセーブも残ります。
 %d files	%d 個のファイル

@@ -2033,6 +2033,98 @@ static const char *tmp_base(void)
 	return b;
 }
 
+/* a delete takes only what can be shown to be the chosen game's: two games
+ * may share one save name */
+static void test_kept(void)
+{
+	const struct stors_game *g;
+	struct stors_game c;
+	struct storscan *s;
+	struct stors_free f;
+
+	use_root("kept");
+	/* one save name, two games */
+	file("roms/snes/Zelda.sfc", 100, 0);
+	file("roms/snes/Zelda.zip", 100, 0);
+	file("saves/snes/Zelda.srm", 20, 0);
+	file("saves/snes/Zelda.state", 21, 0);
+	/* a soft patch and a read-me have rows, but are no games */
+	file("roms/snes/Hack.sfc", 100, 0);
+	file("roms/snes/Hack.ips", 5, 0);
+	file("roms/snes/Hack.md", 5, 0);
+	file("saves/snes/Hack.srm", 22, 0);
+	/* one folder name, two systems: saves/Same/ is both's */
+	file("roms/snes/Same/g.sfc", 100, 0);
+	file("roms/gb/Same/h.gb", 100, 0);
+	file("saves/Same/Same.srm", 30, 0);
+	file("saves/Same/g.srm", 31, 0);
+	file("saves/.folders/snes/Same/g.srm", 32, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("kept: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_game(s, "Zelda");
+	if (g) {
+		c = *g;
+	}
+	ck_ok("kept: a save name two games share stays, and is said",
+	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					      STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 2 &&
+	      exists("saves/snes/Zelda.srm") &&
+	      exists("saves/snes/Zelda.state"));
+	{
+		int i;
+
+		g = NULL;
+		for (i = 0; i < storscan_ngames(s); i++)
+			if (!strcmp(storscan_game(s, i)->file,
+				    "roms/snes/Hack.sfc"))
+				g = storscan_game(s, i);
+		if (g)
+			c = *g;
+		ck_ok("kept: a patch or a read-me of the game's name shares "
+		      "nothing",
+		      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES,
+						      0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0 &&
+		      !exists("saves/snes/Hack.srm"));
+	}
+	g = find_in(s, "snes", "Same");
+	if (g) {
+		c = *g;
+	}
+	ck_ok("kept: saves/<folder>/ of two systems' folders stays, each one's "
+	      "own goes",
+	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES, 0,
+					      &f) == 0 &&
+	      f.files == 1 && f.kept == 1 &&
+	      exists("saves/Same/Same.srm") && exists("saves/Same/g.srm") &&
+	      !exists("saves/.folders/snes/Same/g.srm"));
+	/* the twin is gone from the card: nothing shares the name any more */
+	{
+		char path[700];
+
+		snprintf(path, sizeof(path), "%s/roms/snes/Zelda.zip", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/snes/Zelda.sfc", root);
+		g = find_game(s, "Zelda");
+		if (g) {
+			c = *g;
+				if (!strcmp(c.file, "roms/snes/Zelda.zip"))
+				unlink(path), file("roms/snes/Zelda.zip", 1, 0);
+		}
+		ck_ok("kept: a twin gone from the card holds nothing back",
+		      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES,
+						      0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0 &&
+		      !exists("saves/snes/Zelda.srm"));
+	}
+	storscan_close(s);
+}
+
 /* --fat: only the FAT alias test (the Makefile runs it as root) */
 int main(int argc, char **argv)
 {
@@ -2067,6 +2159,7 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_kept();
 	test_named_root_files();
 	test_case_aliases();
 	{

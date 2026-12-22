@@ -23,6 +23,7 @@
 %d minutes ago	switcher.c:841
 %d old save state deleted: %s freed	storage.c:1107
 %d processes	mempage.c:290; mempage.c:492
+%d save file or save state stays: it may belong to another game.	storage.c:790
 %d save states	storage.c:2197; storage.c:2407
 %d saves	storage.c:2195; storage.c:2404
 %d%% now	aboutcards.c:436

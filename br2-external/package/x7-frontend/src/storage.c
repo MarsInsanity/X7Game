@@ -757,6 +757,21 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 		*yes = N_("Delete");
 		break;
 	}
+	/* what the dry run found that cannot be told to be this game's */
+	{
+		uint32_t kept = P.action >= A_CDEL_SAVES ? P.cdry.kept :
+				P.action == A_DEL_STATES ||
+				P.action == A_DEL_ALL ? P.gdry.kept : 0;
+		size_t l = strlen(para);
+
+		if (kept && l + 1 < pn) {
+			para[l++] = '\n';
+			snprintf(para + l, pn - l,
+				 i18n_ntr("%d save file or save state stays: it "
+					  "may belong to another game.",
+					  (long)kept), (int)kept);
+		}
+	}
 }
 
 /* ---------------------------------------------------- the dialogs */
@@ -1196,8 +1211,10 @@ static int busy_tick(void)
 					   STORS_DEL_STATES, 1, &P.gdry);
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage dry action=%d files=%u "
-			"bytes=%llu\n", P.action, (unsigned)P.gdry.files,
-			(unsigned long long)P.gdry.bytes);
+			"bytes=%llu kept=%u\n", P.action,
+			(unsigned)P.gdry.files,
+			(unsigned long long)P.gdry.bytes,
+			(unsigned)P.gdry.kept);
 #endif
 		break;
 	case B_CHILD_DRY:
@@ -1212,7 +1229,7 @@ static int busy_tick(void)
 							 STORS_DEL_SAVES :
 							 STORS_DEL_STATES), 1,
 							&P.cdry);
-		if (rc || !P.cdry.files) {
+		if (rc || (!P.cdry.files && !P.cdry.kept)) {
 			char msg[240];
 
 			snprintf(msg, sizeof(msg), T("Could not delete %s"),
@@ -1222,9 +1239,10 @@ static int busy_tick(void)
 		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage child dry action=%d rc=%d "
-			"files=%u bytes=%llu\n", P.action, rc,
+			"files=%u bytes=%llu kept=%u\n", P.action, rc,
 			(unsigned)P.cdry.files,
-			(unsigned long long)P.cdry.bytes);
+			(unsigned long long)P.cdry.bytes,
+			(unsigned)P.cdry.kept);
 #endif
 		break;
 	case B_FILE_DRY:
