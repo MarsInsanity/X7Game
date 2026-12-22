@@ -475,6 +475,19 @@ its last column names the reason (`agree.sh` explains each; a `finding-` one
 is a known difference still to be fixed). `X7AGREE_RECORD=<file>` writes a
 run's answers.
 
+### parsers (`tests/parsers/`)
+
+Differential tests for the formats and rules more than one program reads:
+the settings file and the boot copies of theme, language and accent, the
+developer options, a card app's manifest, grants and folder fingerprint,
+`up_cs()` and the running-app pid rule. One corpus per family goes to every
+reader (the C sources built for the PC; the shell functions taken out of
+their scripts, under sh, dash and BusyBox ash). Each difference is written
+beside its case with a reason tag: `I-...` intended, `F...` a difference the
+code gives no reason for, pinned as it is today. A change that makes readers
+agree again fails there too: take the entry out. The charge-unplug rule is in
+`tests/remote/test_gate.sh`.
+
 ### input (`tests/input/`)
 
 `test_watch.c` (ASan + UBSan): input.c's `watch_*` (the console's build, not
@@ -590,17 +603,26 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
   the code names is a row of `docs/CONTRACTS.md`, with each file that names
   it as its reader or writer. A new path or a new writer fails, and says
   which row to add. A path with more than one writer has to be a named
-  exception, and that list can only get shorter.
+  exception, and that list can only get shorter. `self-paths.py` is its own
+  test: a small tree, and one mistake for each rule.
+- `check-lists.py`: the exception lists of `check-paths.py` have not grown
+  since the base branch (`X7_ARCH_BASE`, else `origin/main`; a SKIP where
+  there is none, or it has no lists). `self-lists.py` is its own test.
 - `check-constants.sh`: the constants copied between programs agree (the
   save-state slots, `x7-launch`'s exit codes, the language ids and their
   order, the file names and command words that C, shell and the emulators'
   patches each spell out). A family with no copy found fails.
-- `check-sdk.sh`: every function `x7ui.h` names is declared, not only
-  named in a comment.
+- `check-sdk.sh`: `x7ui.h`'s prototypes, function-pointer typedefs,
+  structs, enum values and `#define` values match `sdk-api.txt`, and every
+  function the header names is declared, not only named in a comment.
 - `check-layers.py`: every file of the frontend has a layer in
-  `layers.map` (draw, widgets, services, pages, shell), and a lower layer
-  includes no higher one, except the lines of `layers.allow`: today's
-  list, which can only get shorter.
+  `layers.map` (store, draw, widgets, services, pages, shell, with
+  `br2-external/common` below them), and a lower layer includes no higher
+  one, except the lines of `layers.allow`: today's list, which can only get
+  shorter. A `.c` file declares none of another's names by hand, a
+  program's parts (`docs/CONTRACTS.md`) count as one file, and draw and
+  widgets write the stored settings only where `STORE_WRITERS` says.
+  `self-layers.sh` is its own test.
 - `check-weak.sh`: on the built frontends (the work directory of
   `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
   unresolved, and the strong hooks win over the weak ones.

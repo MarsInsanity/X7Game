@@ -243,6 +243,7 @@ fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
+suite_bg parsers bash "$HERE/parsers/run-tests.sh"
 suite_bg files bash "$HERE/files/run-tests.sh"
 # the in-game menu's way to the buttons (input.c's watch_*) over fake devices
 suite_bg input bash "$HERE/input/run-tests.sh"
@@ -303,6 +304,9 @@ ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial|no pygame|no tkinter|
 have_mips || ok_re="$ok_re|mipsel|MIPS"
 # the size budget's baseline is one compiler's; another one's sizes say nothing
 ok_re="$ok_re|baseline is from another compiler"
+# the lists that may only get shorter are compared with the base branch:
+# not where git or that branch is missing, or while it has no lists yet
+ok_re="$ok_re|lists against the base branch"
 [ -n "${X7TEST_SKIP_OK:-}" ] && ok_re="$ok_re|$X7TEST_SKIP_OK"
 bad_skips=0
 echo
