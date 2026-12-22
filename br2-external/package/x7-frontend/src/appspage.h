@@ -13,7 +13,7 @@
 #ifndef X7_APPSPAGE_H
 #define X7_APPSPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 /* setpages.c's Apps entry opens the list; A on a row opens the app page */
 extern const struct page_def pd_apps;

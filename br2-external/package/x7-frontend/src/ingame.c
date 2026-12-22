@@ -49,7 +49,7 @@
 #include "ingame.h"
 #include "input.h"
 #include "launch.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "overlay.h"
 #include "positions.h"

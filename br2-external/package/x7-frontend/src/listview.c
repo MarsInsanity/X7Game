@@ -22,7 +22,7 @@
 #include "input.h"
 #include "listkit.h"
 #include "listview.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "movelog.h"
@@ -32,7 +32,6 @@
 #include "spin.h"
 #include "stars.h"
 #include "theme.h"
-#include "ui.h"
 #include "viewcards.h"
 #include "views.h"
 
