@@ -28,6 +28,10 @@ struct game {
 				   position: Exit Game clears it); NULL for
 				   an app */
 	const char *entry;
+	int place_pending;	/* a saved place or the time's-up state is
+				   still to be loaded: Exit Game keeps the
+				   position */
+	const char *notice;	/* said as the menu opens, or NULL */
 	long long term_at;	/* when the SIGTERM went (game_quit()) */
 	int killed;		/* and the SIGKILL after it (game_reap()) */
 	sigset_t wait_mask;	/* for ppoll(): what may wake it */

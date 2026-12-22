@@ -38,6 +38,15 @@ while True:
             log.write('command: %s\n' % line)
             if line == 'LOAD_STATE_SLOT 99' and not saved:
                 saved = True
+                # x7-hwmon saves only with the frontend's run file, which
+                # is published once the load is done with
+                for _ in range(500):
+                    if os.path.exists(root + '/run/x7-power-resume'):
+                        break
+                    time.sleep(0.01)
+                else:
+                    log.write('power: no run file\n')
+                    continue
                 tool = root + '/run/fakebin/x7-position'
                 rc = subprocess.call([tool, 'save', '--profile', 'main',
                                       folder, entry, '--boot'],

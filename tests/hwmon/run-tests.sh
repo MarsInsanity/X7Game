@@ -76,6 +76,7 @@ sed \
 	-e "s|^#define EMU_APP[[:space:]].*|#define EMU_APP \"$T/x7-emu.app\"|" \
 	-e "s|^#define POWER_RESUME[[:space:]].*|#define POWER_RESUME \"$T/x7-power-resume\"|" \
 	-e "s|^#define POSITION_BIN[[:space:]].*|#define POSITION_BIN \"$T/x7-position\"|" \
+	-e "s|^#define POWER_OFF_MARK[[:space:]].*|#define POWER_OFF_MARK \"$T/x7-power-off\"|" \
 	-e "s|^#define POSITION_WAIT[[:space:]].*|#define POSITION_WAIT 1|" \
 	-e "s|^#define POWER_OFF_WATCH[[:space:]].*|#define POWER_OFF_WATCH 2|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
