@@ -1557,14 +1557,16 @@ static char *sheet_field(char **pp)
 /* add the track files of the sheet <sheet> of <base> to *t: the FILE
  * lines of a .cue, the fifth field of the lines of a .gdi (after its
  * first line, the track count), the lines of a .m3u, the same-stem .img
- * and .sub of a .ccd. A sheet that cannot be read names nothing. 0 ok, -1
- * out of memory, 1 the sheet is bigger than SHEET_MAX or names more than
- * SHEET_REFS files: it is not read (nothing of it is added) */
+ * and .sub of a .ccd. A sheet that is gone (or a folder with its name)
+ * names nothing. 0 ok, -1 out of memory, 1 the sheet is bigger than
+ * SHEET_MAX or names more than SHEET_REFS files: it is not read (nothing of
+ * it is added), -2 it cannot be opened or read through: what it names is
+ * not known, so a delete must not go on (the scan takes what it got) */
 static int sheet_tracks(const char *base, const char *sheet,
 			struct tracks *t)
 {
 	char path[1400], line[1200], name[300];
-	int cue = ext_is(sheet, "cue"), first = 1, rc = 0;
+	int cue = ext_is(sheet, "cue"), first = 1, rc = 0, unread;
 	size_t seen = 0, n0 = t->n;
 	FILE *f;
 
@@ -1581,7 +1583,7 @@ static int sheet_tracks(const char *base, const char *sheet,
 	snprintf(path, sizeof(path), "%s/%s", base, sheet);
 	f = fopen(path, "re");
 	if (!f)
-		return 0;
+		return errno == ENOENT ? 0 : -2;
 	if (ext_is(sheet, "m3u")) {
 		/* a playlist: every line names a file (or a path in a
 		 * folder); only the scan's rule reads one (loose) */
@@ -1597,12 +1599,13 @@ static int sheet_tracks(const char *base, const char *sheet,
 			if (p)
 				rc = track_add(t, p);
 		}
+		unread = ferror(f) && errno != EISDIR;
 		fclose(f);
 		if (rc > 0 || t->n - n0 > SHEET_REFS) {
 			t->n = n0;
 			rc = 1;
 		}
-		return rc;
+		return !rc && unread ? -2 : rc;
 	}
 	while (!rc && fgets(line, sizeof(line), f)) {
 		char *p = line, *w;
@@ -1634,12 +1637,13 @@ static int sheet_tracks(const char *base, const char *sheet,
 		if (w)
 			rc = track_add(t, w);
 	}
+	unread = ferror(f) && errno != EISDIR;
 	fclose(f);
 	if (rc > 0 || t->n - n0 > SHEET_REFS) {
 		t->n = n0;
 		rc = 1;
 	}
-	return rc;
+	return !rc && unread ? -2 : rc;
 }
 
 /* the track files of the CD image sheet <entry> of <base> that no other
@@ -1672,13 +1676,15 @@ static int cd_rm_tracks(const char *base, const char *entry,
 		rc = -1;
 		goto out;
 	}
-	while (!rc && (de = readdir(d))) {
+	while (!rc && (errno = 0, de = readdir(d))) {
 		if (de->d_name[0] == '.' || !ext_is_image(de->d_name) ||
 		    ext_is(de->d_name, "m3u") ||
 		    !strcasecmp(de->d_name, entry))
 			continue;
 		rc = sheet_tracks(base, de->d_name, &others);
 	}
+	if (!rc && errno)
+		rc = -1;	/* a sheet may be unseen */
 	closedir(d);
 	if (rc)
 		goto out;
@@ -2090,7 +2096,7 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 			if (in[i].dir || !ext_is_image(in[i].name))
 				continue;
 			r = sheet_tracks(path, in[i].name, &refs);
-			if (r < 0) {
+			if (r == -1) {
 				c->oom = 1;
 				goto out;
 			}
@@ -2698,7 +2704,7 @@ static int rm_unit(const char *path, dev_t root_dev)
 			bad = 1;
 			break;
 		}
-		while (!bad && (de = readdir(d))) {
+		while (!bad && (errno = 0, de = readdir(d))) {
 			char rel[512];
 
 			if (de->d_name[0] == '.' || !ext_is_image(de->d_name))
@@ -2715,6 +2721,8 @@ static int rm_unit(const char *path, dev_t root_dev)
 			for (j = 0; j < refs.n && !bad; j++)
 				bad = unit_add(&others, dirs.v[i], refs.v[j]);
 		}
+		if (!bad && errno)
+			bad = 1;	/* a sheet may be unseen */
 		closedir(d);
 	}
 	/* a file of the game that another index names stays, and then so
