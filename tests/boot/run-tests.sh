@@ -2798,10 +2798,8 @@ EOF
 
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
 # or value means off everywhere it is read (x7-devopts, x7-usb-shell,
-# x7-usb-gadget). A card image carries x7game/usb-shell-default; a console
-# updated from the old system (the default was on) has none, and its first
-# start keeps what it had: a missing or invalid usb_shell line becomes
-# usb_shell=on, a valid one is left alone.
+# x7-usb-gadget). An update writes nothing: a console that never chose has
+# the shell off, and a chosen line stays.
 t_usbdefault() {
 	local f D v S
 	new_env usbdef
@@ -2866,96 +2864,39 @@ t_usbdefault() {
 	run "$T/initd/S00x7boot" start
 	check "DEF-2 a fresh image: devopts is not created" test ! -e "$D"
 	check "DEF-2 ...the shell is off" [ "$(dv usb_shell)" = off ]
-	check "DEF-2 ...with the marker, a missing line is not touched either" eval '
-		printf "boot_console=on\n" > "$D"; : > "$T/mounted"
-		run "$T/initd/S00x7boot" start; [ "$(cat "$D")" = boot_console=on ]'
 
-	# an update from the old system: no marker
+	# an update: no marker (an older system's card)
 	rm -f "$f" "$D"
 	: > "$T/mounted"
 	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, no devopts file: usb_shell=on is written, so the shell stays on" \
-		eval '[ "$(cat "$D")" = usb_shell=on ] && [ "$(dv usb_shell)" = on ]'
-	check "DEF-3 ...and the marker is written, no temporary left" \
-		eval '[ "$(cat "$f")" = off ] && [ -z "$(ls "$T/boot/x7game" | grep x7new)" ]'
-	printf 'boot_console=on\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, a file with other lines only: they stay, usb_shell=on is added" \
-		eval '[ "$(sort "$D" | tr "\n" " ")" = "boot_console=on usb_shell=on " ] && [ "$(dv usb_shell)" = on ]'
-	printf 'usb_shell=maybe\nboot_console=off\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-3 an update, an invalid value (the old default read it as on): becomes usb_shell=on" \
-		eval '[ "$(grep -c usb_shell "$D")" = 1 ] && [ "$(dv usb_shell)" = on ] && grep -qx boot_console=off "$D"'
-	printf 'usb_shell=off\nboot_console=on\n' > "$D"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with usb_shell=off: left alone" \
-		eval '[ "$(cat "$D")" = "$(printf "usb_shell=off\nboot_console=on")" ] && [ "$(dv usb_shell)" = off ]'
-	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
-	cp "$D" "$T/devopts.before"
-	rm -f "$f"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 an update with a valid usb_shell=on (CRLF file): byte for byte as it was" \
-		cmp -s "$D" "$T/devopts.before"
-	check "DEF-4 ...and it is done once: the next start (marker there) changes nothing" \
-		eval 'rm -f "$D"; : > "$T/mounted"; run "$T/initd/S00x7boot" start; test ! -e "$D"'
-	# a card whose FAT cannot be written does not stop the start
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	mkdir "$D.x7new"
-	run "$T/initd/S00x7boot" start
-	check "DEF-4 a failed write: the start goes on (exit 0)" [ "$lrc" = 0 ]
-	rmdir "$D.x7new"
-
-	# an update whose card already has a PIN (the security file's pin_hash
-	# line): the migration writes usb_shell=off, not on - a PIN closes the
-	# shell (docs/SECURITY.md), and the shell starts before the frontend,
-	# whose own start-up close is the second lock. A security file that
-	# cannot be read counts as having one (as sec_pin_set() takes it)
-	S=$T/boot/x7game/security
-	rm -f "$f" "$D"
-	printf 'version=1\npin_len=4\npin_hash=0123abcd\n' > "$S"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 an update with a PIN on the card: usb_shell=off is written, not on" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$(dv usb_shell)" = off ]'
-	check "DEF-6 ...the marker is written as always" \
-		eval '[ "$(cat "$f")" = off ]'
-	# the PIN line is looked for as the migration looks for usb_shell: blanks
-	# and a PC editor's CR are tolerated, and the security file itself is
-	# not touched
-	printf 'pin_hash = 0123abcd\r\nchild=0\r\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a PIN line with blanks and CRLF counts too, the file is left alone" \
-		eval '[ "$(cat "$D")" = usb_shell=off ] &&
-		       [ "$(cat "$S")" = "$(printf "pin_hash = 0123abcd\r\nchild=0\r")" ]'
-	# no PIN line: the migration is as before, on
-	printf 'version=1\nchild=0\n' > "$S"
-	rm -f "$f" "$D"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "DEF-6 a security file without a PIN line: usb_shell=on as before" \
-		eval '[ "$(cat "$D")" = usb_shell=on ]'
-	# an unreadable file counts as having one (fail closed)
-	if [ "$(id -u)" != 0 ]; then
-		printf 'pin_hash=0123abcd\n' > "$S"
-		chmod 000 "$S"
-		rm -f "$f" "$D"
+	check "DEF-3 an update, no devopts file: nothing is written, the shell is off" \
+		eval '[ "$lrc" = 0 ] && [ ! -e "$D" ] && [ "$(dv usb_shell)" = off ]'
+	for v in 'boot_console=on' 'usb_shell=maybe' 'usb_shell=off'; do
+		printf '%s\n' "$v" > "$D"
 		: > "$T/mounted"
 		run "$T/initd/S00x7boot" start
-		chmod 600 "$S"
-		check "DEF-6 an unreadable security file counts as a PIN: usb_shell=off, the start goes on" \
-			eval '[ "$(cat "$D")" = usb_shell=off ] && [ "$lrc" = 0 ]'
-	fi
-	rm -f "$S" "$f" "$D"
+		check "DEF-3 an update with '$v': left as it was, the shell off" \
+			eval '[ "$(cat "$D")" = "$v" ] && [ "$(dv usb_shell)" = off ]'
+	done
+	printf 'usb_shell = on\r\nboot_console=on\r\n' > "$D"
+	cp "$D" "$T/devopts.before"
+	: > "$T/mounted"
+	run "$T/initd/S00x7boot" start
+	check "DEF-4 an update with usb_shell=on: byte for byte as it was, still on" \
+		eval 'cmp -s "$D" "$T/devopts.before" && [ "$(dv usb_shell)" = on ]'
+
+	# a PIN, or child mode: the start writes nothing either
+	S=$T/boot/x7game/security
+	for v in 'pin_hash=0123abcd' 'child=1'; do
+		printf 'version=1\n%s\n' "$v" > "$S"
+		rm -f "$D"
+		: > "$T/mounted"
+		run "$T/initd/S00x7boot" start
+		check "DEF-6 an update with $v: no devopts written, the shell off" \
+			eval '[ ! -e "$D" ] && [ "$(dv usb_shell)" = off ] &&
+			[ "$(cat "$S")" = "$(printf "version=1\n%s" "$v")" ]'
+	done
+	rm -f "$S" "$D"
 
 	# the shell and the network follow: x7-usb-shell idles, x7-usb-gadget adds no network
 	printf '#!/bin/sh\nexec %s %s "$@"\n' "$SHC" "$T/libexec/x7-devopts" > "$T/stub/devopts"
