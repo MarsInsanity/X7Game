@@ -1872,7 +1872,7 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 	 * in the game from here is newer. Marked now, as a crash or a flat
 	 * battery never gets to the end; the switcher still offers it */
 	if (getenv("X7FE_SAFE") && !p.pos_pending && folder && entry &&
-	    positions_has(folder, entry)) {
+	    positions_unmarked(folder, entry)) {
 		positions_boot_drop(folder, entry);
 		place_mark_older(&p, NULL);
 	}
