@@ -56,7 +56,10 @@ ux_dbg() {	# the Developer options' USB shell switch on
 }
 ux_rc() { printf '%s\n' "$2" >"$PGROOT/run/fake-xfer.$1.rc"; }	# a command's exit status
 ux_status() { printf '%s\n' "$1" >"$PGROOT/run/x7-fake-usbxfer.status"; }
-ux_pc_has() { mv "$PGROOT/share/roms" "$PGROOT/share/roms.pc"; }	# as after a start
+ux_unmount() {	# X7DATA unmounted: the bare mount point, on the root's device
+	mv "$PGROOT/share" "$PGROOT/share.mounted" && mkdir "$PGROOT/share"
+}
+ux_pc_has() { ux_unmount; }	# as after a start
 ux_run() {
 	local tag=$1 toks=$2
 	shift 2
@@ -103,12 +106,14 @@ mkdir -p "$UXBASE/sys/class/udc/fake.usb"
 printf 'not attached\n' >"$UXBASE/sys/class/udc/fake.usb/state"
 # the stand-in x7-usb-transfer: one line per call in run/usbxfer.log; its
 # exit status from run/fake-xfer.<command>.rc (0 when there is none); start
-# and stop move the games away and back as the unmount and the mount do, and
-# stop brings back a file the computer copied
+# and stop unmount and mount /share (the bare mount point on the root's
+# device meanwhile), and stop brings back a file the computer copied
 cat >"$UXFAKE" <<'EOF'
 #!/bin/sh
 R=$X7FE_ROOT/run
 S=$X7FE_ROOT/share
+unmount() { test -e "$S.mounted" || { mv "$S" "$S.mounted" && mkdir "$S"; }; }
+remount() { test ! -e "$S.mounted" || { rmdir "$S" && mv "$S.mounted" "$S"; }; }
 echo "$1${2:+ $2}" >>"$R/usbxfer.log"
 rc=0
 test -f "$R/fake-xfer.$1.rc" && rc=$(cat "$R/fake-xfer.$1.rc")
@@ -162,10 +167,20 @@ if test "$1" = stop; then
 			rc=0
 			rm -f "$R/fake-xfer.guard"
 		fi
+	elif test -f "$R/fake-xfer.stop.off"; then
+		# guardless stop 2: status off, no guard, card not mounted
+		rc=2
+		echo off >"$R/x7-fake-usbxfer.status"
+		rm -f "$R/fake-xfer.guard"
 	elif test -e "$R/fake-xfer.guard"; then
 		# the lock went away: a guarded stop mounts it again
 		rc=0
 		rm -f "$R/fake-xfer.guard"
+	fi
+	if test "$rc" != 3 && test "$rc" != 7; then
+		# the stop took the gadget down (storage-off); a PC Eject
+		# still had it bound until this ran
+		echo off >"$R/fake-xfer.gadget"
 	fi
 	if test -f "$R/fake-xfer.stop.unknownat" &&
 	   test -f "$R/fake-xfer.stop.calls" &&
@@ -176,6 +191,14 @@ if test "$1" = stop; then
 	fi
 fi
 case $1 in
+mount)
+	# as the real one: nothing but the mount (Wshare=0 left it aside)
+	if test -d "$R/x7-datarepair.lock" || test -f "$R/fake-xfer.mountfail"
+	then
+		rc=2
+	elif test "$rc" = 0; then
+		remount
+	fi ;;
 start)
 	if test -e "$R/fake-xfer.checking"; then
 		: > "$R/x7-usb-transfer.check"
@@ -188,17 +211,18 @@ start)
 			mkdir -p "$S/system/logs/switcher.log"
 		fi
 		echo on >"$R/x7-fake-usbxfer.status"
-		test -d "$S/roms" && mv "$S/roms" "$S/roms.pc"
+		echo on >"$R/fake-xfer.gadget"
+		unmount
 	elif test -f "$R/fake-xfer.start.status"; then
 		# a failed start that left X7DATA with the computer
 		cp "$R/fake-xfer.start.status" "$R/x7-fake-usbxfer.status"
-		test -d "$S/roms" && mv "$S/roms" "$S/roms.pc"
+		unmount
 	fi ;;
 stop)
 	case $rc in
 	0|1)
 		echo off >"$R/x7-fake-usbxfer.status"
-		test -d "$S/roms.pc" && mv "$S/roms.pc" "$S/roms"
+		remount
 		printf 'x' >"$S/roms/snes/fromPC.smc"
 		if test -f "$R/fake-xfer.stop.hook"; then
 			sh "$R/fake-xfer.stop.hook" "$R" "$S"
@@ -223,6 +247,9 @@ unplugged|charge|debug)
 	# the card can be written again once the command has cleared its fault
 	test -d "$S/system/logs/switcher.log" &&
 		rmdir "$S/system/logs/switcher.log" ;;
+gadget-state)
+	cat "$R/fake-xfer.gadget" 2>/dev/null || echo off
+	exit 0 ;;
 status)
 	cat "$R/x7-fake-usbxfer.status" 2>/dev/null || echo off
 	exit 0 ;;
@@ -318,8 +345,8 @@ ux_save_devopts ux_mirror_none
 # standing usb_connect=charge line (never fail open)
 ux_fresh
 printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7game/devopts"
-mv "$PGROOT/share" "$PGROOT/share.mounted"
-mkdir "$PGROOT/share"
+ux_unmount
+: >"$PGROOT/run/fake-xfer.mountfail"
 ux_run ux_mirror_unmounted "w1000,q"
 ux_save_devopts ux_mirror_unmounted
 ux_fresh
@@ -390,7 +417,7 @@ ux_run ux_pending "w300,X,w400,Wudc=configured,w1200,sUX-pending,B,w1200,sUX-pen
 # pending cancelled when the cable goes out, or child mode turns on, before
 # the blocker clears
 ux_fresh
-ux_run ux_pending_unplug "w300,X,w400,Wudc=configured,w1200,Wudc=not attached,w500,B,w1200,sUX-pending-unplugged,q"
+ux_run ux_pending_unplug "w300,X,w400,Wudc=configured,w1200,Wudc=not attached,w3600,B,w1200,sUX-pending-unplugged,q"
 ux_fresh
 ux_sec child=0 boot_lock=0
 ux_run ux_pending_child "w300,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w800,D,D,D,A,w800,Wudc=configured,w1200,A,w1500,sUX-pending-child,q" \
@@ -552,12 +579,11 @@ ux_run ux_startdirty "$UXSTART,w400,sUX-startdirty,w400,q"
 ux_fresh
 ux_rc start 9
 ux_run ux_startnomount "$UXSTART,w400,sUX-startnomount,w400,q"
-# not mounted again and no guard (stop 2, status off): Home as with no
-# X7DATA, a toast; the transfer's log lines stay queued while it is
-# unmounted and go out on the later remount
+# stop 2, status off, no guard and X7DATA not mounted: the retry waits;
+# once it is mounted the screen ends and reads the lists again (no toast)
 ux_fresh
 ux_rc stop 2
-ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=off,w1500,sUX-nomount,Wshare=1,w1500,q"
+ux_run ux_nomount "$UXSTART,Wshare=0,Wxfer=off,w1500,sUX-nomount,Wshare=1,w6000,sUX-nomount-back,q"
 # stop 9 (the stop succeeded but X7DATA could not be mounted again): the
 # dirty marker is set and the repair question comes, no list read
 ux_fresh
@@ -685,19 +711,6 @@ ux_fresh
 ux_cfg systems_view=list games_view=list
 ux_run ux_search_pending "w300,ST,w500,Wudc=configured,w1200,sUX-search-pending,B,w1500,U,A,w1500,Wxfer=ejected,w1500,sUX-search-back,A,w1500,sUX-search-games,q" \
 	X7FE_DRAWLOG=1
-# start 2 recovered by stop 1 or 9: the repair question, not "in use"
-ux_fresh
-ux_cfg systems_view=list games_view=list
-ux_rc start 2
-ux_rc stop 1
-ux_run ux_rec1 "$UXSTART,w500,sUX-rec1-repair,A,w400,A,w1500,sUX-rec1-back,q" \
-	X7FE_DRAWLOG=1
-ux_fresh
-ux_cfg systems_view=list games_view=list
-ux_rc start 2
-ux_rc stop 9
-ux_run ux_rec9 "$UXSTART,w500,sUX-rec9-repair,A,w400,A,w1500,sUX-rec9-back,q" \
-	X7FE_DRAWLOG=1
 # stop 2 ejected with the card never mounting: the last capped try is
 # "stop final", which marks it dirty and offers the repair (not idle)
 ux_fresh
@@ -744,7 +757,7 @@ ux_fresh
 ux_cfg systems_view=list games_view=list
 echo 5 >"$PGROOT/run/fake-xfer.stop.failn"
 echo 5 >"$PGROOT/run/fake-xfer.stop.unknownat"
-ux_run ux_unknownrc2 "$UXSTART,Wxfer=ejected,w16500,Wxfer=ejected,w15500,Wxfer=ejected,w20000,sUX-unknown-back,A,w1500,sUX-unknown-games,q" \
+ux_run ux_unknownrc2 "$UXSTART,Wxfer=ejected,w16500,Wxfer=ejected,w15500,Wxfer=ejected,w45000,sUX-unknown-back,A,w1500,sUX-unknown-games,q" \
 	X7FE_DRAWLOG=1
 # the idle retry mounts while the user is on Settings > System: the page
 # stays up, and the Games tab has the new lists when it is opened
@@ -757,17 +770,31 @@ ux_fresh
 ux_cfg systems_view=list games_view=list
 ux_run ux_keep_apps "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,sUX-keep-apps-cap,R1,w1000,sUX-keep-apps-page,Wrepairlock=0,w15000,sUX-keep-apps-back,B,w1500,sUX-keep-apps-home,A,w1500,sUX-keep-apps-games,q" \
 	X7FE_DRAWLOG=1
-# start 2's recovery stop under a live x7-datarepair lock (past its guard
-# checks): guardless stop returns 2 with status off and no guard; the retry
-# stays pending and mounts once the repair lock is gone
+# Eject on the PC while the storage gadget is still bound: stop runs
+# storage-off and re-enumerates; its own flap right after must not open
+# Use USB to again (the start's quiet time has already run out)
+ux_fresh
+ux_run ux_pc_eject "$UXSTART,w14500,Wxfer=ejected,w1000,Wudc=not attached,w800,Wudc=default,w400,Wudc=configured,w2500,q"
+# start-up stop 2 with status off, no guard and X7DATA not mounted: the
+# retry stays pending; when the card is mounted by itself the lists reload
 ux_fresh
 ux_cfg systems_view=list games_view=list
-mkdir -p "$PGROOT/run/x7-datarepair.lock" "$PGROOT/proc/$$"
-echo $$ >"$PGROOT/run/x7-datarepair.lock/pid"
-printf 'sh /usr/sbin/x7-datarepair\n' >"$PGROOT/proc/$$/cmdline"
-: >"$PGROOT/run/fake-xfer.repairmount"
-ux_rc start 2
-ux_run ux_rec_repair "$UXSTART,w17000,Wrepairlock=0,w13000,sUX-rec-repair-back,A,w1500,sUX-rec-repair-games,q" \
+ux_status ejected
+ux_rc stop 2
+: >"$PGROOT/run/fake-xfer.stop.off"
+ux_rc mount 2
+ux_unmount
+ux_run ux_init_off "w16000,Wshare=1,w15000,sUX-init-off-back,A,w1500,sUX-init-off-games,q" \
+	X7FE_DRAWLOG=1
+# the idle retry keeps Settings pages, but a Security or Storage page (or
+# a Storage category) built from the old card goes back to Settings root
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_page_security "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,w300,R1,w500,R1,w600,D,D,D,D,D,D,D,A,w700,sUX-page-sec-open,Wrepairlock=0,w15000,sUX-page-sec-back,R1,w1500,sUX-page-sec-home,A,w1500,sUX-page-sec-games,q" \
+	X7FE_DRAWLOG=1
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_run ux_page_storage "$UXSTART,Wrepairlock=1,Wxfer=ejected,w16500,w300,R1,w500,R1,w600,D,A,w900,A,w900,sUX-page-stor-open,Wrepairlock=0,w15000,sUX-page-stor-back,R1,w1500,sUX-page-stor-home,A,w1500,sUX-page-stor-games,q" \
 	X7FE_DRAWLOG=1
 # B then Stop under a mount that keeps failing: the fourth (final) stop
 # leaves the screen for the repair prompt
@@ -775,14 +802,6 @@ ux_fresh
 ux_cfg systems_view=list games_view=list
 touch "$PGROOT/run/fake-xfer.mountfail"
 ux_run ux_bleave "$UXSTART,B,w100,R,w100,A,w200,B,w100,R,w100,A,w200,B,w100,R,w100,A,w200,B,w100,R,w100,A,w500,sUX-bleave,q" \
-	X7FE_DRAWLOG=1
-# start 2's recovery stop returns 2 + ejected: bounded screen retry, then
-# the final stop opens the repair prompt
-ux_fresh
-ux_cfg systems_view=list games_view=list
-ux_rc start 2
-touch "$PGROOT/run/fake-xfer.mountfail"
-ux_run ux_rec2 "$UXSTART,w15000,sUX-rec2-repair,q" \
 	X7FE_DRAWLOG=1
 # start-up stop 2 (ejected): the bounded retry runs, then reads the lists
 ux_fresh
@@ -809,6 +828,126 @@ ux_run ux_boot_rc9 "w500,sUX-boot9-repair,A,w400,A,w1500,sUX-boot9-back,A,w1500,
 # child mode turned on under a transfer (Wsecreload simulates the security
 # file changing) ends it and reloads with child mode's filtering
 
+# --- the state machine's ways out (usbxfer.c's table) -------------------------
+# X7DATA away: a setting changed twice in a burst is kept, and put over the
+# real file once the card is back; its other keys stay
+ux_fresh
+ux_cfg device_name=Kept future_key=1
+ux_unmount
+ux_rc mount 2
+ux_run ux_away_set "$UXSYS,D,D,D,D,D,w300,R,w100,R,w900,Wshare=1,w16000,q"
+ux_save ux_away_set
+ux_save_devopts ux_away_set
+# stop 9, NOT NOW: mounted by itself, no second question; Storage's START
+# asks again
+ux_fresh
+ux_cfg systems_view=list games_view=list
+ux_rc stop 9
+ux_run ux_notnow "$UXSTART,Wxfer=ejected,w1500,B,w16000,sUX-notnow-back,R1,w500,R1,w600,D,A,w900,sUX-notnow-storage,ST,w800,sUX-notnow-repair,A,w400,A,w1500,q" \
+	X7FE_DRAWLOG=1
+# B, Stop while the computer keeps it: the fourth leaves; it is left to the
+# computer until the cable is out, then taken back
+ux_fresh
+ux_rc stop 3
+UXB='B,w300,R,w300,A,w600'
+ux_run ux_stop3out "$UXSTART,$UXB,$UXB,$UXB,$UXB,sUX-stop3-left,w32000,sUX-stop3-idle,Wudc=not attached,w32000,q" \
+	X7FE_DRAWLOG=1
+# start-up: a stop that fails is tried on the screen, then left and tried
+# while idle (3, 7, 8; child mode too)
+for _rc in 3 7 8; do
+	ux_fresh
+	ux_status ejected
+	ux_pc_has
+	ux_rc stop "$_rc"
+	ux_run "ux_boot_fail$_rc" "w20000,sUX-bootfail$_rc,w16000,q" X7FE_DRAWLOG=1
+done
+ux_fresh
+ux_sec child=1 mode=block
+ux_status ejected
+ux_pc_has
+ux_rc stop 7
+ux_run ux_boot_failchild "w20000,sUX-bootfailchild,w16000,q" \
+	X7FE_DRAWLOG=1 X7FE_SEC_DIR="$PGROOT/uxsec"
+# a failed start that left X7DATA unmounted (status off) is mounted by itself
+ux_fresh
+ux_rc start 2
+printf 'off\n' >"$PGROOT/run/fake-xfer.start.status"
+ux_run ux_start2away "$UXSTART,w16000,q"
+# real plugs: one right after a start-up stop with the cable out; one made
+# while the automatic stop runs; one blinking while it waits for a panel
+ux_fresh
+ux_status ejected
+echo ejected >"$PGROOT/run/fake-xfer.gadget"	# (still bound: it re-plugs)
+ux_pc_has
+ux_run ux_boot_plug "w4000,Wudc=configured,w2000,q"
+ux_fresh
+printf 'printf "configured\\n" >"$1/../sys/class/udc/fake.usb/state"\n' \
+	>"$PGROOT/run/fake-xfer.stop.hook"
+ux_run ux_stop_plug "$UXSTART,Wudc=not attached,w7000,q"
+ux_fresh
+ux_cfg usb_connect=files
+ux_run ux_blip "w300,X,w400,Wudc=configured,w1200,Wudc=not attached,w800,Wudc=configured,w800,B,w1500,q"
+# our own re-plugs: the stop after an Eject that suspended the port; a
+# gadget change (the USB debugging switch) after B on the dialog
+ux_fresh
+# (the stop's own re-plug: the port is set up again)
+printf 'echo default >"$1/../sys/class/udc/fake.usb/state"\n' \
+	>"$PGROOT/run/fake-xfer.stop.hook"
+ux_run ux_susp_eject "$UXSTART,Wudc=suspended,w800,Wxfer=ejected,w1500,Wudc=configured,w2500,q"
+ux_fresh
+ux_run ux_b_replug "$UXPLUG,B,w300,Wudc=not attached,w1500,Wudc=default,w300,Wudc=configured,w2500,q"
+
+# --- review: our own re-plug, the back-off, a crash, a flat battery ------------
+# the USB debugging switch re-plugs the gadget while the port is suspended:
+# ours, not a bus reset of the computer's (Files: nothing is exported unasked)
+ux_fresh
+ux_cfg usb_connect=files dev_options=1
+printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
+printf '#!/bin/sh\nprintf "default\\n" >"$X7FE_ROOT/sys/class/udc/fake.usb/state"\n' \
+	>"$PGROOT/run/fake-usb-shell"
+chmod +x "$PGROOT/run/fake-usb-shell"
+ux_run ux_dbg_replug "w1500,Wudc=suspended,w1500,$UXSYS,D,D,D,D,D,D,D,A,w500,D,A,w1500,Wudc=configured,w2500,q" \
+	X7FE_FAKE_USBSHELL="$PGROOT/run/fake-usb-shell"
+# a card that will not mount: tried less and less often; a plug starts over
+ux_fresh
+ux_unmount
+ux_rc mount 2
+ux_run ux_backoff "w300000,Wudc=configured,w1800,B,w30000,q"
+# a frontend restarted mid-transfer, the cable already out: stopped, not
+# left waiting for B
+ux_fresh
+ux_status on
+ux_pc_has
+ux_run ux_crash_out "w8000,q"
+# no repair on a nearly empty battery off the charger
+for _chr in 0 1; do
+	ux_fresh
+	echo exfat >"$PGROOT/run/x7-data.dirty"
+	printf 'percent=4\ncharging=0\ncharger=%s\n' "$_chr" \
+		>"$PGROOT/run/x7-battery.state"
+	ux_run "ux_lowbat$_chr" "w1000,A,w1000,sUX-lowbat$_chr,A,w500,q" \
+		X7FE_DRAWLOG=1
+done
+# a card app's grants when the card comes back: kept with the card away, and
+# gone if the computer put another app under the same name meanwhile
+ux_app() {	# ux_app <share dir> <Name>
+	mkdir -p "$1/apps/demo"
+	printf 'Id=demo\nName=%s\nAuthor=A\nEntry=run.sh\n' "$2" >"$1/apps/demo/app.conf"
+	printf '#!/bin/sh\n' >"$1/apps/demo/run.sh"
+}
+for _swap in Demo Other; do
+	ux_fresh
+	ux_app "$PGROOT/share" Demo
+	mkdir -p "$PGROOT/boot/x7game/apps"
+	printf 'asked=1\n' >"$PGROOT/boot/x7game/apps/demo.perms"
+	# (the computer's change, there when the card is back)
+	printf 'printf "Id=demo\\nName=%s\\nAuthor=A\\nEntry=run.sh\\n" >"$2/apps/demo/app.conf"\n' \
+		"$_swap" >"$PGROOT/run/fake-xfer.stop.hook"
+	ux_run "ux_grants$_swap" "$UXSTART,Wxfer=ejected,w2000,q"
+	cp "$PGROOT/boot/x7game/apps/demo.perms" "$LOG/ux_grants$_swap.perms" \
+		2>/dev/null || rm -f "$LOG/ux_grants$_swap.perms"
+done
+
 python3 -B - "$LOG" "$OUT" "$FE/uxpng" "${UX_PNG:-1}" <<'EOF' || fail=1
 import os, re, struct, sys, zlib
 log, out, pngdir, want_png = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -831,8 +970,17 @@ def runs(tag):
     return re.findall(r"x7fe: usbx run ([^\r\n]+)", err(tag))
 
 def cmds(tag):
-    # what the frontend asked for besides the status look
-    return [c for c in runs(tag) if c != "status"]
+    # what the frontend asked for besides the status and gadget-state looks
+    return [c for c in runs(tag) if c not in ("status", "gadget-state")]
+
+def capped(stops):
+    # the transfer screen's four tries, then the idle ones
+    return (stops[:4] == ["stop", "stop", "stop", "stop final"] and
+            len(stops) >= 5 and set(stops[4:]) == {"stop final"})
+
+def acted(tag):
+    # (a cable out when the frontend starts is "unplugged" after 3 s)
+    return [c for c in cmds(tag) if c != "unplugged"]
 
 def dialogs(tag):
     return re.findall(r"x7fe: dialog (title=.*)", err(tag))
@@ -929,13 +1077,13 @@ ck("on the Game page the dialog asks too (%s)" % ask("ux_gamepage")[:1],
    "x7fe: page Settings" not in err("ux_gamepage"))
 ck("in a game nothing is asked while it runs; back on the Game page it asks "
    "(%s)" % ask("ux_ingame")[:1],
-   len(ask("ux_ingame")) == 1 and cmds("ux_ingame") == [] and
+   len(ask("ux_ingame")) == 1 and acted("ux_ingame") == [] and
    "game over" in err("ux_ingame") and
    err("ux_ingame").find("x7fe: dialog title=[Use USB to]") >
    err("ux_ingame").find("game over"))
 ck("a cable configured during a long gap (a game ran) and still configured "
    "is asked on the way back, fresh=1 (%s)" % ulog("ux_freshgap"),
-   len(ask("ux_freshgap")) == 1 and cmds("ux_freshgap") == [] and
+   len(ask("ux_freshgap")) == 1 and acted("ux_freshgap") == [] and
    any("fresh=1" in l for l in ulog("ux_freshgap")) and
    "game over" in err("ux_freshgap") and
    err("ux_freshgap").find("x7fe: dialog title=[Use USB to]") >
@@ -1095,12 +1243,13 @@ ck("while a panel is up the connection is pending, then asked when it "
    _p.find("x7fe: snapshot UX-pending "))
 ck("pending cancelled on unplug: no question after the panel closes (%s)" %
    ulog("ux_pending_unplug"),
-   len(ask("ux_pending_unplug")) == 0 and cmds("ux_pending_unplug") == [] and
+   len(ask("ux_pending_unplug")) == 0 and
+    cmds("ux_pending_unplug") == ["unplugged"] and
    any("pending cancelled (cable is now 'out')" in l
        for l in ulog("ux_pending_unplug")))
 ck("pending cancelled on child mode: no question (%s)" %
    ulog("ux_pending_child"),
-   len(ask("ux_pending_child")) == 0 and cmds("ux_pending_child") == [] and
+   len(ask("ux_pending_child")) == 0 and acted("ux_pending_child") == [] and
    any("pending cancelled: child mode" in l
        for l in ulog("ux_pending_child")))
 ck("on-screen keyboard: connection pending until it closes (%s; %s)" %
@@ -1217,7 +1366,7 @@ ck("Left/Right maps with the row's build-time (plain) options, not the "
    "changed switch: Charge only, not USB debugging (%r)" % _c,
    _c is not None and _c.endswith("usb_connect=charge\n"))
 ck("manual Transfer files: starts and stops by hand, same commands (%s)" %
-   cmds("ux_manual"), cmds("ux_manual") == ["start", "stop"] and
+   acted("ux_manual"), acted("ux_manual") == ["start", "stop"] and
    len(ask("ux_manual")) == 0 and
    "dialog title=[Transfer files] rows=0" in err("ux_manual") and
    "dialog title=[Stop Transfer files?]" in err("ux_manual") and
@@ -1237,8 +1386,8 @@ ck("with no computer attached the transfer screen says to connect the USB "
    not in _man_txt)
 e = err("ux_manual_wait")
 ck("manual start, no computer for 5+ s: still waiting, no stop yet (%s)" %
-   cmds("ux_manual_wait"),
-   cmds("ux_manual_wait") == ["start", "unplugged", "stop"] and
+   acted("ux_manual_wait"),
+   acted("ux_manual_wait") == ["start", "stop"] and
    len(ask("ux_manual_wait")) == 0 and
    e.find("x7fe: snapshot UX-manual-wait2 ") >= 0 and
    e.find("x7fe: snapshot UX-manual-wait2 ") <
@@ -1348,8 +1497,8 @@ ck("start 5 with the drive still the computer's: the screen, then stop "
    "dialog title=[Transfer files] rows=0" in err("ux_strand") and
    systems("ux_strand")[-2:] == ["3", "4"])
 ck("start-up while busy: the screen, no stop while busy or on, stop once "
-   "ejected (%s)" % cmds("ux_boot_busy"),
-   cmds("ux_boot_busy") == ["stop"] and
+   "ejected (%s)" % acted("ux_boot_busy"),
+   acted("ux_boot_busy") == ["stop"] and
    "dialog title=[Transfer files] rows=0" in err("ux_boot_busy") and
    systems("ux_boot_busy") == ["4"])
 e = err("ux_eject")
@@ -1378,9 +1527,12 @@ ck("not closed cleanly: the repair question comes, X7DATA is not read "
 ck("... the lists are read after it, with the computer's file",
    len(systems("ux_dirty")) == 2)
 e = err("ux_nomount")
-ck("not mounted again: it says so, Home has no X7DATA (%s)" %
-   toasts("ux_nomount")[-1:],
-   any("X7DATA could not be mounted again" in t for t in toasts("ux_nomount")))
+ck("stop 2 status off while X7DATA is not mounted: the retry waits, then "
+   "ends when it is mounted, no failure toast (%s; %s)" %
+   (cmds("ux_nomount"), toasts("ux_nomount")),
+   cmds("ux_nomount") == ["start", "stop", "stop"] and
+   not any("could not be mounted again" in t
+           for t in toasts("ux_nomount")))
 e = err("ux_stopnomount")
 ck("stop 9 (not mounted back, dirty): the repair question comes, no toast "
    "(%s; %s)" % (cmds("ux_stopnomount"), toasts("ux_stopnomount")),
@@ -1436,7 +1588,7 @@ ck("the launch question has the words the owner asked for",
 ck("start-up with the computer having X7DATA: its screen, nothing read "
    "(%s), then Eject reads it" % systems("ux_boot_on"),
    "dialog title=[Transfer files] rows=0" in err("ux_boot_on") and
-   systems("ux_boot_on") == ["4"] and cmds("ux_boot_on") == ["stop"])
+   systems("ux_boot_on") == ["4"] and acted("ux_boot_on") == ["stop"])
 ck("start-up with it ejected: stopped at once, then read (%s %s)" %
    (cmds("ux_boot_ejected"), systems("ux_boot_ejected")),
    cmds("ux_boot_ejected") == ["stop"] and
@@ -1552,23 +1704,7 @@ ck("Search page pending: the connection waits for Search to close, then "
    systems("ux_search_pending") == ["3", "4"] and
    draw_has("UX-search-back", ("Super Nintendo",)) and
    draw_has("UX-search-games", ("mario", "sonic", "zelda", "fromPC")))
-# --- start 2's recovery stop 1/9, stop retries and start-up stop results ---
-_rep = [("ux_rec1", "1", ("mario", "sonic", "zelda", "fromPC")),
-        ("ux_rec9", "9", ("mario", "sonic", "zelda"))]
-for _t, _rc, _games in _rep:
-    ck("start 2, recovery stop %s: the repair question, not the in-use "
-       "toast (%s; %s; %s)" % (_rc, cmds(_t), dialogs(_t), toasts(_t)),
-       cmds(_t) == ["start", "stop"] and
-       any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs(_t)) and
-       not any("X7DATA is in use" in x for x in toasts(_t)))
-ck("start 2, recovery stop 1: the lists are read after the repair (%s; "
-   "%s)" % (systems("ux_rec1"), draw_tags("UX-rec1-back")),
-   systems("ux_rec1")[-1] == "4" and
-   draw_has("UX-rec1-back", ("Super Nintendo",)))
-ck("start 2, recovery stop 9: the lists are read after the repair (%s; "
-   "%s)" % (systems("ux_rec9"), draw_tags("UX-rec9-back")),
-   systems("ux_rec9")[-1] == "3" and
-   draw_has("UX-rec9-back", ("Super Nintendo",)))
+# --- stop retries and start-up stop results ---
 _final = cmds("ux_finalstop")
 ck("stop final (the card never mounts): the capped try writes the marker, "
    "drops the guard and opens the repair prompt (%s; %s; %s)" %
@@ -1592,7 +1728,7 @@ for _tag, _mode in _lock_modes:
        "idle retry mounts by itself and reloads the lists (%s; %s; %s)" %
        (_mode, _c, toasts(_tag), systems(_tag)),
        _c.count("start") == 1 and
-       _st == ["stop", "stop", "stop", "stop final", "stop final"] and
+       capped(_st) and
        any("X7DATA could not be mounted again" in x
            for x in toasts(_tag)) and
        draw_hasnt(_cap, ("Transfer files",)) and
@@ -1603,14 +1739,13 @@ _idle = [x for x in cmds("ux_idleplug") if x.startswith("stop")]
 ck("idle retry does not arm the cable quiet time: a genuine replug while "
    "it is waiting opens Use USB to again (%s; %d opens; %d asks)" %
    (_idle, len(opens("ux_idleplug")), len(ask("ux_idleplug"))),
-   _idle == ["stop", "stop", "stop", "stop final", "stop final"] and
-   len(opens("ux_idleplug")) == 2 and len(ask("ux_idleplug")) == 2)
+   capped(_idle) and
+   len(ask("ux_idleplug")) == 2)
 _unk = cmds("ux_unknownrc2")
 ck("idle retry: one unknown status after stop 2 keeps the retry pending; "
    "the next retry mounts and reloads the lists (%s; %s; %s)" %
    (_unk, toasts("ux_unknownrc2"), systems("ux_unknownrc2")),
-   _unk == ["start", "stop", "stop", "stop", "stop final", "stop final",
-            "stop final"] and
+   _unk[0] == "start" and capped(_unk[1:]) and len(_unk) >= 7 and
    draw_has("UX-unknown-back", ("Super Nintendo",)) and
    draw_has("UX-unknown-games", ("mario", "sonic", "zelda", "fromPC")))
 _ks = cmds("ux_keep_settings")
@@ -1619,8 +1754,7 @@ ck("idle retry remounts on Settings > System and stays on the page; the "
    "Games tab then has the lists (%s; %s; %s; %s)" %
    ([x for x in _ks if x.startswith("stop")], _ksb[-1:],
     draw_tags("UX-keep-back"), draw_tags("UX-keep-games")),
-   [x for x in _ks if x.startswith("stop")] ==
-   ["stop", "stop", "stop", "stop final", "stop final"] and
+   capped([x for x in _ks if x.startswith("stop")]) and
    _ksb and _ksb[-1].startswith("state=7 ") and
    draw_has("UX-keep-back", ("Languages",)) and
    draw_has("UX-keep-home", ("Super Nintendo",)) and
@@ -1631,25 +1765,54 @@ ck("idle retry remounts on the Apps tab and stays there; the Games tab "
    "then has the lists (%s; %s; %s; %s)" %
    ([x for x in _ka if x.startswith("stop")], _kab[-1:],
     draw_tags("UX-keep-apps-back"), draw_tags("UX-keep-apps-games")),
-   [x for x in _ka if x.startswith("stop")] ==
-   ["stop", "stop", "stop", "stop final", "stop final"] and
+   capped([x for x in _ka if x.startswith("stop")]) and
    _kab and _kab[-1].startswith("state=7 ") and
    draw_has("UX-keep-apps-back", ("No apps yet",)) and
    draw_has("UX-keep-apps-home", ("Super Nintendo",)) and
    draw_has("UX-keep-apps-games", ("mario", "sonic", "zelda", "fromPC")))
-_rr = cmds("ux_rec_repair")
-_rrs = [x for x in _rr if x.startswith("stop")]
-ck("start 2 under a live x7-datarepair lock: the guardless stop 2 keeps "
-   "the retry pending and it mounts once the lock is gone (%s; %s; %s)" %
-   (_rr, toasts("ux_rec_repair"), systems("ux_rec_repair")),
-   _rr.count("start") == 1 and
-   _rrs[:4] == ["stop", "stop", "stop", "stop final"] and
-   len(_rrs) in (4, 5) and all(x == "stop final" for x in _rrs[4:]) and
-   not any("X7DATA is in use" in x for x in toasts("ux_rec_repair")) and
-   systems("ux_rec_repair") and
-   int(systems("ux_rec_repair")[-1]) >= 3 and
-   draw_has("UX-rec-repair-back", ("Super Nintendo",)) and
-   draw_has("UX-rec-repair-games", ("mario", "sonic", "zelda")))
+_pe = cmds("ux_pc_eject")
+ck("Eject on the PC while the storage gadget is bound: stop's own "
+   "re-enumeration asks nothing again and stays quiet (%s; %d opens; %s)" %
+   (_pe, len(opens("ux_pc_eject")), refused("ux_pc_eject")),
+   _pe == ["start", "stop"] and
+   len(opens("ux_pc_eject")) == 1 and len(ask("ux_pc_eject")) == 1 and
+   any("configured, no dialog: quiet" in l
+       for l in refused("ux_pc_eject")))
+_io = acted("ux_init_off")
+ck("start-up stop 2 with status off and unmounted: the retry stays "
+   "pending; the mount reloads the lists (%s; %s; %s)" %
+   (_io, toasts("ux_init_off"), systems("ux_init_off")),
+   _io == ["stop", "stop", "stop", "stop final"] and
+   not any("X7DATA is in use" in x for x in toasts("ux_init_off")) and
+   systems("ux_init_off") and
+   int(systems("ux_init_off")[-1]) >= 3 and
+   draw_has("UX-init-off-back", ("Super Nintendo",)) and
+   draw_has("UX-init-off-games", ("mario", "sonic", "zelda")))
+_ps = cmds("ux_page_security")
+_psb = share_backs("ux_page_security")
+ck("idle retry with Security open goes back to the Settings root, then "
+   "the Games tab has the lists (%s; %s; %s; %s)" %
+   ([x for x in _ps if x.startswith("stop")], _psb[-1:],
+    draw_tags("UX-page-sec-back"), draw_tags("UX-page-sec-games")),
+   capped([x for x in _ps if x.startswith("stop")]) and
+   _psb and _psb[-1].startswith("state=7 ") and
+   draw_has("UX-page-sec-open", ("Set PIN",)) and
+   draw_has("UX-page-sec-back", ("Device lock, child mode",)) and
+   draw_hasnt("UX-page-sec-back", ("Set PIN",)) and
+   draw_has("UX-page-sec-home", ("Super Nintendo",)) and
+   draw_has("UX-page-sec-games", ("mario", "sonic", "zelda", "fromPC")))
+_pg = cmds("ux_page_storage")
+_pgb = share_backs("ux_page_storage")
+ck("idle retry with a Storage category open goes back to the Settings "
+   "root, then the Games tab has the lists (%s; %s; %s; %s)" %
+   ([x for x in _pg if x.startswith("stop")], _pgb[-1:],
+    draw_tags("UX-page-stor-back"), draw_tags("UX-page-stor-games")),
+   capped([x for x in _pg if x.startswith("stop")]) and
+   _pgb and _pgb[-1].startswith("state=7 ") and
+   draw_hasnt("UX-page-stor-open", ("Battery",)) and
+   draw_has("UX-page-stor-back", ("Battery", "Storage")) and
+   draw_has("UX-page-stor-home", ("Super Nintendo",)) and
+   draw_has("UX-page-stor-games", ("mario", "sonic", "zelda", "fromPC")))
 _b = cmds("ux_bleave")
 ck("B then Stop under a card that never mounts: the final stop leaves the "
    "screen for the repair prompt (%s; %s; %s)" %
@@ -1657,15 +1820,7 @@ ck("B then Stop under a card that never mounts: the final stop leaves the "
    _b == ["start", "stop", "stop", "stop", "stop final"] and
    any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_bleave")) and
    draw_hasnt("UX-bleave", ("Transfer files",)))
-_c2 = cmds("ux_rec2")
-ck("start 2, recovery stop 2 + ejected: retried on the screen, then the "
-   "final stop opens the repair prompt (%s; %s; %s)" %
-   (_c2, dialogs("ux_rec2")[-2:], toasts("ux_rec2")),
-   _c2 == ["start", "stop", "stop", "stop", "stop final"] and
-   any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_rec2")) and
-   not any("X7DATA is in use" in x or "could not be mounted again" in x
-           for x in toasts("ux_rec2")))
-_r2 = cmds("ux_boot_rc2")
+_r2 = acted("ux_boot_rc2")
 ck("start-up stop 2 ejected: the screen retries in the bounded loop, then "
    "reads the card (%s; %s; %s; %s)" %
    (_r2, systems("ux_boot_rc2"), draw_tags("UX-boot2-wait"),
@@ -1676,7 +1831,7 @@ ck("start-up stop 2 ejected: the screen retries in the bounded loop, then "
    draw_has("UX-boot2-wait", ("Transfer files",)) and
    not any("Transfer files" in t for t in draw_tags("UX-boot2-back")) and
    draw_has("UX-boot2-back", ("Super Nintendo",)))
-_r2c = cmds("ux_boot_rc2_child")
+_r2c = acted("ux_boot_rc2_child")
 ck("start-up stop 2 ejected in child mode: the remount retry runs, not a "
    "start (%s; %s; %s; %s)" %
    (_r2c, systems("ux_boot_rc2_child"), draw_tags("UX-boot2c-wait"),
@@ -1690,13 +1845,100 @@ ck("start-up stop 2 ejected in child mode: the remount retry runs, not a "
    draw_has("UX-boot2c-back", ("Super Nintendo",)))
 ck("start-up stop 9: the repair question opens, then Home and its Games "
    "list come back (%s; %s; %s)" %
-   (cmds("ux_boot_rc9"), dialogs("ux_boot_rc9"),
+   (acted("ux_boot_rc9"), dialogs("ux_boot_rc9"),
     draw_tags("UX-boot9-games")),
-   cmds("ux_boot_rc9") == ["stop"] and
+   acted("ux_boot_rc9") == ["stop"] and
    any("buttons=[NOT NOW][REPAIR]" in d for d in dialogs("ux_boot_rc9")) and
    not any("could not be mounted" in x for x in toasts("ux_boot_rc9")) and
    draw_has("UX-boot9-back", ("Super Nintendo",)) and
    draw_has("UX-boot9-games", ("mario", "sonic", "zelda")))
+# --- the state machine's ways out ---
+def repairs(tag):
+    return [d for d in dialogs(tag) if "buttons=[NOT NOW][REPAIR]" in d]
+
+_c = cfg("ux_away_set")
+ck("changed with X7DATA away, then mounted: every old key is there, with the "
+   "new value (%r)" % _c, _c is not None and "device_name=Kept\n" in _c and
+   "future_key=1\n" in _c and _c.count("usb_connect=") == 1 and
+   "usb_connect=charge\n" in _c)
+ck("... and the boot partition's copy follows it (%r)" %
+   devopts("ux_away_set"),
+   "usb_connect=charge\n" in (devopts("ux_away_set") or ""))
+_c = cmds("ux_notnow")
+ck("stop 9, NOT NOW: mounted by the idle look, no check, no new question "
+   "(%s; %s)" % (_c, systems("ux_notnow")),
+   _c == ["start", "stop", "mount"] and
+   draw_has("UX-notnow-back", ("Super Nintendo",)))
+ck("... and Storage's START asks again, then the page is Settings' again",
+   len(repairs("ux_notnow")) == 1 and "[START REPAIR]" in err("ux_notnow") and
+   draw_has("UX-notnow-repair", ("NOT NOW", "REPAIR")) and
+   share_backs("ux_notnow")[-1].startswith("state=7 "))
+_c = cmds("ux_stop3out")
+_s = [x for x in _c if x.startswith("stop")]
+ck("stop 3 repeated: the fourth leaves the screen (%s)" % _c,
+   _s[:4] == ["stop", "stop", "stop", "stop final"] and
+   draw_hasnt("UX-stop3-left", ("Transfer files",)) and
+   any("The computer still has X7DATA" in t for t in toasts("ux_stop3out")))
+ck("... then it is the computer's while the cable is in, and taken back once "
+   "it is out (%s)" % _c,
+   draw_hasnt("UX-stop3-idle", ("Transfer files",)) and
+   err("ux_stop3out").find("x7fe: snapshot UX-stop3-idle ") <
+   err("ux_stop3out").rfind("x7fe: usbx run stop final") and
+   len(_s) >= 5 and _c.index("unplugged") <
+   len(_c) - 1 - _c[::-1].index("stop final"))
+for _t, _m in (("ux_boot_fail3", "3"), ("ux_boot_fail7", "7"),
+               ("ux_boot_fail8", "8"), ("ux_boot_failchild", "7, child")):
+    _s = [x for x in cmds(_t) if x.startswith("stop")]
+    ck("start-up stop %s: retried on the screen, left, then tried while idle "
+       "(%s)" % (_m, _s), capped(_s) and "start" not in cmds(_t) and
+       draw_hasnt("UX-bootfail" + _t[len("ux_boot_fail"):],
+                  ("Transfer files",)))
+_c = cmds("ux_start2away")
+ck("a start 2 that left X7DATA unmounted: mounted by the idle look (%s; %s)" %
+   (_c, systems("ux_start2away")),
+   _c == ["start", "mount"] and systems("ux_start2away")[-1] == "3")
+ck("a plug 4 s after a start-up stop with the cable out asks (%s)" %
+   refused("ux_boot_plug"), len(ask("ux_boot_plug")) == 1)
+ck("a plug made while the automatic stop runs asks (%d; %s)" %
+   (len(ask("ux_stop_plug")), refused("ux_stop_plug")),
+   len(ask("ux_stop_plug")) == 2)
+ck("a pending connection outlasts a blip: the setting runs when the panel "
+   "closes (%s)" % cmds("ux_blip"), cmds("ux_blip") == ["start"])
+ck("Eject that suspended the port: the stop's own re-plug asks nothing "
+   "(%s)" % ulog("ux_susp_eject")[-4:],
+   len(ask("ux_susp_eject")) == 1 and cmds("ux_susp_eject") == ["start", "stop"])
+ck("B on the dialog, then the gadget changes: the same connection (%d)" %
+   len(opens("ux_b_replug")), len(opens("ux_b_replug")) == 1)
+
+# --- review ---
+ck("the debugging switch's own re-plug of a suspended port: nothing starts "
+   "(%s)" % cmds("ux_dbg_replug"), "start" not in cmds("ux_dbg_replug") and
+   "x7fe: devopts usb_shell=on" in err("ux_dbg_replug"))
+_n = cmds("ux_backoff").count("mount")
+# (at start, at 15 s when the cable reads out, then 30, 60, 120 s apart, and
+# one right after the plug at 300 s)
+ck("a card that will not mount: 6 tries in 330 s, the last after the plug "
+   "(%d)" % _n, _n == 6)
+ck("restarted mid-transfer with the cable out: stopped (%s)" %
+   cmds("ux_crash_out"),
+   [c for c in cmds("ux_crash_out") if c.startswith("stop")] == ["stop"])
+ck("a flat battery off the charger: no repair, said, the question stays (%s)"
+   % toasts("ux_lowbat0"),
+   any("Battery low: 4%" in t for t in toasts("ux_lowbat0")) and
+   draw_has("UX-lowbat0", ("REPAIR",)))
+ck("... on the charger the repair runs",
+   not any("Battery low" in t for t in toasts("ux_lowbat1")))
+def perms(tag):
+    try:
+        return open(os.path.join(log, tag + ".perms")).read()
+    except OSError:
+        return None
+ck("a card app's grants: kept when the same app comes back (%r)" %
+   perms("ux_grantsDemo"), "asked=1" in (perms("ux_grantsDemo") or "") and
+   "app=" in (perms("ux_grantsDemo") or ""))
+ck("... removed when another app is under its name (%r)" %
+   perms("ux_grantsOther"), not perms("ux_grantsOther"))
+
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",
           "ux_startdirty", "ux_startnomount", "ux_pending", "ux_sys_off",

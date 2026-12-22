@@ -29,6 +29,10 @@
 #                              it go, or a stop or start was cut short: stop
 #                              finishes it), busy (a start or stop at work:
 #                              ask again), off
+#   x7-usb-transfer gadget-state
+#                              the gadget's own storage-state (on, ejected,
+#                              off), without the guard's "ejected": ejected
+#                              here means the drive is still bound
 #   x7-usb-transfer stop [final]
 #                              the drive taken back from the PC and X7DATA
 #                              mounted here again. Exit 0 mounted and verified
@@ -53,7 +57,13 @@
 #                              dirty, drops the guard and returns 9. Nothing
 #                              to take back (X7DATA mounted, no guard): 0,
 #                              nothing done
-#   (8: start or stop killed part-way: ask "status")
+#   x7-usb-transfer mount      X7DATA mounted again and nothing else: no check,
+#                              no marker, no question (the card left unmounted
+#                              after the repair question was answered). Exit 0
+#                              mounted; 2 a repair check holds the lock, or the
+#                              mount failed; 3 the PC has it; 6 a guard: "stop"
+#                              first; 7 a start or stop runs
+#   (8: start, stop or mount killed part-way: ask "status")
 #   x7-usb-transfer charge     this connection only charges: the USB debug
 #                              shell (and its network) off until the cable is
 #                              out, whatever the switch says
@@ -338,10 +348,11 @@ mount_back() {
 stop() {
 	stop_final=0
 	test "${1:-}" = final && stop_final=1
-	# nothing to take back: X7DATA is ours and mounted (a mounted exFAT
-	# reads as dirty, so no probe either)
-	if test "$("$GADGET" storage-state)" = off && ! test -e "$GUARD" &&
-		mountpoint -q "$MNT"; then
+	# nothing to take back: X7DATA is mounted and the drive is off (a
+	# guard here is a start killed before its unmount). No probe: a
+	# mounted exFAT reads as dirty
+	if test "$("$GADGET" storage-state)" = off && mountpoint -q "$MNT"; then
+		rm -f "$GUARD"
 		return 0
 	fi
 	if test "$("$GADGET" storage-state)" != off; then
@@ -442,8 +453,20 @@ stop() {
 		return 2
 	fi
 	klog "X7DATA is back from the PC"
+	# verified clean: a marker from before is stale (it may even name the
+	# file system the PC has since replaced)
+	test "$rc" = 0 && rm -f /run/x7-data.dirty
 	x7_lock_drop "$REPAIRLOCK"
 	return $rc
+}
+
+mount_again() {
+	test "$("$GADGET" storage-state)" = off || return 3
+	test -e "$GUARD" && return 6
+	x7_lock_take "$REPAIRLOCK" "x7-datarepair|x7-usb-transfer" || return 2
+	mountpoint -q "$MNT" || /etc/init.d/S05x7data mount > /dev/null 2>&1
+	mountpoint -q "$MNT" || return 2
+	return 0
 }
 
 # One start or stop at a time: a frontend restarted while its start still
@@ -469,6 +492,7 @@ locked() {	# locked <function> [arg...]: 7 when another one runs
 case "$1" in
 start)	locked start; exit $? ;;
 stop)	locked stop "${2:-}"; exit $? ;;
+mount)	locked mount_again; exit $? ;;
 status)
 	# a start or stop at work: wait for it to say
 	p=$(cat "$LOCK/pid" 2>/dev/null)
@@ -488,6 +512,11 @@ status)
 	# still ours to finish
 	test "$s" = off && test -e "$GUARD" && s=ejected
 	echo "$s"
+	exit 0
+	;;
+gadget-state)
+	# the gadget's own word: the guard does not make "off" read ejected
+	"$GADGET" storage-state
 	exit 0
 	;;
 charge)
@@ -524,7 +553,7 @@ unplugged)
 	fi
 	;;
 *)
-	echo "usage: x7-usb-transfer start|status|stop [final]|charge|debug|unplugged" >&2
+	echo "usage: x7-usb-transfer start|status|gadget-state|stop [final]|mount|charge|debug|unplugged" >&2
 	exit 64
 	;;
 esac

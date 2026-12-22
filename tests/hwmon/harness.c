@@ -4034,6 +4034,29 @@ static void test_power_off_not_done(void)
 	power_off("again");
 	wait_powered_off();
 	CHECK(file_eq(MARKER, "off"));
+
+	/* rcK waits for a repair of X7DATA (S90x7games): not late, and the
+	 * mark that says the console goes off stays */
+	{
+		static const char repair[] = "/bin/sh\0/usr/sbin/x7-datarepair";
+
+		clean_files();
+		reset_state();
+		lit(200);
+		set_volume(0);
+		power_off("test");
+		wait_powered_off();
+		fake_proc(4242, "sh", 'S', repair, sizeof(repair));
+		power_off_watch(uptime() + POWER_OFF_WATCH + 5);
+		CHECK(powering_off);
+		CHECK(access(POWER_OFF_MARK, F_OK) == 0);
+		/* the repair over, the time runs again */
+		CHECK(unlink(PROC_DIR "/4242/cmdline") == 0);
+		power_off_watch(uptime() + POWER_OFF_WATCH + 5.5);
+		CHECK(powering_off);
+		power_off_watch(uptime() + 2 * POWER_OFF_WATCH + 7);
+		CHECK(!powering_off);
+	}
 }
 
 /* The power-off that did not happen continues the game x7-position stopped

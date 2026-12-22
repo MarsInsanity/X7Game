@@ -1029,10 +1029,11 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	fi
 	# x7-datarepair's remount: a partition that now probes as nothing (and
 	# no partition 2: a re-flashed card) is left alone, not formatted
-	rm -f "$T/sbin/x7-datapart"
+	rm -f "$T/sbin/x7-datapart" "$T/probed"
 	stub x7-datapart-stub 'case "$1" in
-probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
-entry1=ok entry2=absent entry2_sectors=0 fs=none fs_sectors=0 dirty=0" | tr " " "\n" ;;
+probe) fs=none; test -e "$T/probed" || fs=fat32; : > "$T/probed"
+echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=absent entry2_sectors=0 fs=$fs fs_sectors=0 dirty=0" | tr " " "\n" ;;
 *) exit 1 ;;
 esac'
 	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
@@ -1101,6 +1102,60 @@ esac'
 	: > "$T/dev/mmcblk0p4"
 	run "$T/sbin/x7-datarepair"
 	check "SYS-6 an unreadable FAT32 boot sector is left to fsck" has fsck.fat
+	# a marker from before a PC reformatted the card: nothing is written
+	echo exfat > "$T/run/x7-data.dirty"
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 marker exfat, card FAT32: exit 3, no fsck of either kind" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -qx "$T/share" "$T/mounted"'
+	check "SYS-6 ...saying what differs" \
+		grep -q "now reads as fat32, not exfat" "$T/out"
+	stub x7-datapart-stub 'exit 1'
+	: > "$EV"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-6 a marker but a card that cannot be probed: exit 3, no fsck" \
+		eval '[ "$lrc" = 3 ] && ! has fsck && grep -q "could not be read" "$T/out"'
+}
+
+t_sys15() {	# SYS-15: X7DATA that will not mount: the repair is offered
+	new_env sys15
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'case "$1" in
+probe) echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=$(cat "$T/entry2") entry2_sectors=0 fs=exfat fs_sectors=0 dirty=0" | tr " " "\n" ;;
+esac'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	stub fsck.exfat 'echo "fsck.exfat $*" >> "$EV"'
+	: > "$T/dev/mmcblk0p4"
+	touch "$T/fail.mount"
+	# a first format cut short: exFAT by its boot sector, no partition 2
+	local e
+	for e in absent ours; do
+		echo "$e" > "$T/entry2"
+		rm -f "$T/run/x7-data.dirty"
+		: > "$EV"
+		run "$T/initd/S05x7data" start
+		check "SYS-15 no mount (partition 2 $e): the repair is offered, nothing formatted or checked" \
+			eval '[ "$(cat "$T/run/x7-data.dirty")" = exfat ] && ! has mkfs && ! has fsck'
+	done
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 a check that cannot make it mount: exit 2, format it on a PC" \
+		eval '[ "$lrc" = 2 ] && has fsck.exfat && ! has mkfs &&
+		grep -q "needs formatting on a PC" "$T/out"'
+	echo exfat > "$T/run/x7-data.dirty"
+	rm -f "$T/fail.mount"
+	run "$T/sbin/x7-datarepair"
+	check "SYS-15 one that can: exit 0, nothing about formatting" \
+		eval '[ "$lrc" = 0 ] && ! grep -q "formatting" "$T/out"'
+	# a computer formatted it: "mount" makes the folders again (the
+	# settings changed meanwhile are written into one of them)
+	rm -rf "$T/share"
+	mkdir "$T/share"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	run "$T/initd/S05x7data" mount
+	check "SYS-15 mount makes the folders a formatted card is without" \
+		eval '[ -d "$T/share/system" ] && [ -f "$T/share/README.txt" ]'
 }
 
 t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
@@ -1120,6 +1175,82 @@ t_sys9() {	# SYS-9: X7DATA closed at power-off even when busy for a moment
 		eval '[ "$(grep -c "^umount" "$EV")" = 10 ] && has "remount,ro"'
 	check "SYS-9 ...and power-off does not wait long" [ $(($(date +%s) - t0)) -le 3 ]
 	check "SYS-9 ...said in the kernel log" grep -q "made read-only" "$T/dev/kmsg"
+}
+
+t_sys16() {	# SYS-16: power-off never cuts a repair of X7DATA short
+	new_env sys16
+	rm -f "$T/sbin/x7-datapart"
+	stub x7-datapart-stub 'echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
+entry1=ok entry2=ours entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=1" | tr " " "\n"'
+	ln -s "$T/stub/x7-datapart-stub" "$T/sbin/x7-datapart"
+	: > "$T/dev/mmcblk0p4"
+	stub fsck.exfat ': > "$T/fsck.started"; "$REAL/sleep" 2; echo "fsck.exfat done" >> "$EV"'
+	echo exfat > "$T/run/x7-data.dirty"
+	echo "$T/share" >> "$T/mounted"
+	# as from the frontend: the signals reach its whole process group
+	env -i PATH="$T/stub:$T/real" HOME="$T" setsid $SHC "$T/sbin/x7-datarepair" > "$T/out" 2>&1 &
+	local bg=$! i=0 pg
+	while [ ! -e "$T/fsck.started" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	pg=$(cat "$T/run/x7-datarepair.lock/pid" 2>/dev/null)
+	kill -HUP -- "-${pg:-x}" 2>/dev/null
+	kill -TERM -- "-${pg:-x}" 2>/dev/null
+	wait "$bg" 2>/dev/null
+	i=0
+	while [ -e "$T/run/x7-datarepair.lock" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	check "SYS-16 SIGHUP and SIGTERM during a repair: the checker finishes" has "fsck.exfat done"
+	check "SYS-16 ...then X7DATA is mounted again and the lock given back" \
+		eval 'grep -qx "$T/share" "$T/mounted" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+
+	# rcK waits, saying so
+	new_env sys16b
+	lock_holder x7-datarepair
+	local live=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$live" > "$T/run/x7-datarepair.lock/pid"
+	# the repair ends while power-off waits (a real wait: BusyBox ash runs
+	# its own sleep, not a stub)
+	rm -f "$T/stub/sleep"
+	( "$T/real/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) &
+	local ender=$! t0
+	t0=$(date +%s)
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 power-off during a repair: says it waits" has "say .*being repaired"
+	check "SYS-16 ...goes on once it has ended" \
+		eval '[ $(($(date +%s) - t0)) -ge 1 ] && [ $(($(date +%s) - t0)) -le 30 ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && ! grep -q "still runs" "$T/dev/kmsg" 2>/dev/null'
+	wait "$ender" 2> /dev/null
+	# the bound, counted with a stub where the shell uses it
+	if [ "$SHN" != busybox ]; then
+		mkdir "$T/run/x7-datarepair.lock"
+		echo "$live" > "$T/run/x7-datarepair.lock/pid"
+		stub sleep 'echo "sleep $*" >> "$EV"'
+		: > "$EV"
+		run "$T/initd/S90x7games" stop
+		check "SYS-16 one that never ends: 180 seconds, then on, noted" \
+			eval '[ "$(grep -c "^sleep 1" "$EV")" = 180 ] && grep -q "still runs" "$T/dev/kmsg"'
+	fi
+	# one that starts after the first look (as the frontend is stopped)
+	rm -rf "$T/run/x7-datarepair.lock"
+	rm -f "$T/stub/sleep"
+	echo "$live" > "$T/live.pid"
+	stub pidof 'case "$*" in
+x7-frontend) mkdir "$T/run/x7-datarepair.lock" && cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
+	( "$REAL/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) > /dev/null 2>&1 & ;;
+esac
+exit 1'
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a repair begun as power-off did: waited for too" \
+		eval 'has "say .*being repaired" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/stub/pidof"
+	mkdir -p "$T/run/x7-datarepair.lock"
+	cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
+	kill "$live" 2> /dev/null
+	wait "$live" 2> /dev/null
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a dead repair's lock: no wait, nothing said" eval '! has "^say"'
 }
 
 t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
@@ -2126,6 +2257,8 @@ EOF
 		eval '[ "$(cat "$G/configs/c.1/bmAttributes")" = 0xc0 ] && [ "$(cat "$G/configs/c.1/MaxPower")" = 2 ]'
 	xfer status
 	check "XFER-1 status: on" grep -qx on "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-1 gadget-state: on" grep -qx on "$T/xfer.out"
 
 	# nothing else may take it back meanwhile
 	usbnet_run net-sync
@@ -2143,6 +2276,9 @@ EOF
 	echo "" > "$MS/lun.0/file"
 	xfer status
 	check "XFER-5 the PC's Eject: status ejected" grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-5 ...gadget-state ejected (the storage function is still bound)" \
+		grep -qx ejected "$T/xfer.out"
 	xfer stop
 	rc=$?
 	check "XFER-6 stop: exit 0, X7DATA mounted here again" \
@@ -2454,6 +2590,9 @@ exit 0'
 	xfer status
 	check "XFER-11 a guard with the drive back: status ejected (stop finishes it)" \
 		grep -qx ejected "$T/xfer.out"
+	xfer gadget-state
+	check "XFER-11 ...gadget-state off (a guard does not make the gadget ejected)" \
+		grep -qx off "$T/xfer.out"
 	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
 	mv "$T/mounted.new" "$T/mounted"
 	xfer stop
@@ -2815,6 +2954,75 @@ exit 0'
 	check "XFER-14 ...then stop mounts X7DATA and clears the guard" \
 		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" &&
 		[ ! -e "$T/run/x7-usb-transfer" ]'
+
+	# "mount": the card left unmounted, mounted again and nothing else
+	echo 0 > "$T/probe.calls"
+	echo fat32 > "$T/fs"
+	echo 1 > "$T/dirty"
+	echo fat32 > "$T/run/x7-data.dirty"
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 mount: exit 0, mounted, no fsck, the marker kept, no guard" \
+		eval '[ "$rc" = 0 ] && grep -qx "$T/share" "$T/mounted" && ! grep -q fsck "$EV" &&
+		grep -qx fat32 "$T/run/x7-data.dirty" && [ ! -e "$T/run/x7-usb-transfer" ] &&
+		[ ! -e "$T/run/x7-datarepair.lock" ] && [ ! -e "$T/run/x7-usb-transfer.lock" ]'
+	: > "$EV"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with it mounted already: exit 0, no second mount" \
+		eval '[ "$rc" = 0 ] && ! grep -qE "^mount " "$EV"'
+	grep -vx "$T/share" "$T/mounted" > "$T/mounted.new"
+	mv "$T/mounted.new" "$T/mounted"
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...with a guard (a stop to finish): exit 6, not mounted" \
+		eval '[ "$rc" = 6 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/run/x7-usb-transfer"
+	lock_holder x7-datarepair
+	local mrep=$holder_pid
+	mkdir "$T/run/x7-datarepair.lock"
+	echo "$mrep" > "$T/run/x7-datarepair.lock/pid"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...under a running repair: exit 2, not mounted, its lock left" \
+		eval '[ "$rc" = 2 ] && ! grep -qx "$T/share" "$T/mounted" && [ -e "$T/run/x7-datarepair.lock/pid" ]'
+	kill "$mrep" 2> /dev/null
+	wait "$mrep" 2> /dev/null
+	rm -rf "$T/run/x7-datarepair.lock"
+	touch "$T/fail.mount"
+	rm -f "$T/run/x7-data.dirty"
+	xfer mount
+	rc=$?
+	check "XFER-21 ...a mount that fails: exit 2, no marker, no guard" \
+		eval '[ "$rc" = 2 ] && [ ! -e "$T/run/x7-data.dirty" ] && [ ! -e "$T/run/x7-usb-transfer" ]'
+	rm -f "$T/fail.mount" "$T/dirty"
+	xfer mount
+	# the PC has it
+	xfer start
+	xfer mount
+	rc=$?
+	check "XFER-21 ...while the PC has the drive: exit 3, not mounted" \
+		eval '[ "$rc" = 3 ] && ! grep -qx "$T/share" "$T/mounted"'
+	# a stop that verified it clean leaves no old marker behind
+	echo exfat > "$T/run/x7-data.dirty"
+	xfer stop
+	rc=$?
+	check "XFER-22 a clean stop removes a stale repair marker" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-data.dirty" ]'
+	# a start killed between its guard and its unmount
+	echo "1 fat32" > "$T/run/x7-usb-transfer"
+	echo 1 > "$T/dirty"
+	: > "$EV"
+	xfer stop
+	rc=$?
+	check "XFER-23 a guard over a mounted card, the drive off: exit 0, guard gone, nothing probed or marked" \
+		eval '[ "$rc" = 0 ] && [ ! -e "$T/run/x7-usb-transfer" ] && ! grep -q datapart "$EV" &&
+		[ ! -e "$T/run/x7-data.dirty" ] && grep -qx "$T/share" "$T/mounted"'
+	rm -f "$T/dirty" "$T/fs"
 
 	# a drive the gadget can neither plug in nor take back: X7DATA stays
 	# the PC's (never mounted here), and status sends the frontend to stop
@@ -5120,6 +5328,8 @@ for SHN in $SHELLS; do
 	t_oldreports
 	t_sys6
 	t_sys9
+	t_sys15
+	t_sys16
 	t_poff
 	t_sys8
 	t_sys13
