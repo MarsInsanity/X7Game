@@ -999,7 +999,7 @@ else
 	rc=1
 fi
 
-# 0044/0045: state requests around the game's start and the deferred Reset,
+# 0047/0048: state requests around the game's start and the deferred Reset,
 # run as they are against a stubbed console
 echo "== state commands at the start and around a Reset =="
 {
@@ -1026,7 +1026,7 @@ else
 	rc=1
 fi
 
-# 0037/0045: the dispatch loops' own asm, under qemu-mipsel user mode
+# 0037/0048: the dispatch loops' own asm, under qemu-mipsel user mode
 echo "== the recompiler's Reset exit keeps the PC (MIPS, qemu) =="
 if ! have_mips || ! command -v qemu-mipsel-static >/dev/null 2>&1; then
 	echo "SKIP: the dispatch loops: no mipsel compiler and qemu-mipsel"

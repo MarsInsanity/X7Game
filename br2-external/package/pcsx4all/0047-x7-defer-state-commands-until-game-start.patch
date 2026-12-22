@@ -71,7 +71,7 @@ diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -1777,6 +1777,9 @@
+@@ -1814,6 +1814,9 @@
  	 * started from the frontend) */
  	if (!x7_bench_on)
  		write_status_files();
