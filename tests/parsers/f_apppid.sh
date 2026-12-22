@@ -1,6 +1,6 @@
 # f_apppid.sh - "is the pid in /run/x7-app.pid really the running app?":
 # x7-launch app_running(), S90x7games, x7-bench game_running(), launch.c
-# app_running() and x7-hwmon app_pid_live(). The processes are real ones,
+# app_running() and x7-hwmon app_pid_live() (hwmon-standby.c). The processes are real ones,
 # looked up in the real /proc.
 
 reason I-comment "x7-hwmon's comment accepts the bare name x7-sandbox too"
