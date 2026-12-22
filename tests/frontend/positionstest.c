@@ -51,9 +51,25 @@ static int card_lstat(const char *path, struct stat *st)
 	return lstat(path, st);
 }
 
+/* and removing the file whose path ends in card_keep fails */
+static char card_keep[64];
+
+static int card_unlink(const char *path)
+{
+	size_t len = strlen(path), bad = strlen(card_keep);
+
+	if (bad && len >= bad && !strcmp(path + len - bad, card_keep)) {
+		errno = EIO;
+		return -1;
+	}
+	return unlink(path);
+}
+
 #define read card_read
 #define lstat(p, s) card_lstat(p, s)
+#define unlink(p) card_unlink(p)
 #include "positions.c"
+#undef unlink
 #undef lstat
 #undef read
 
@@ -1040,6 +1056,33 @@ int main(void)
 		   positions_unmarked("snes", "mario.smc"));
 		card_bad[0] = 0;
 		/* -- end safe start */
+
+		/* the record goes first: a drop that cannot remove it takes
+		 * neither its mark nor its picture */
+		{
+			char pic[KEY_LEN + 6];
+
+			snprintf(pic, sizeof(pic), "%s.x7th", key);
+			wipe();
+			rec("snes", "mario.smc", 100);
+			PUTS(pic, "X7TH....");
+			PUTS(stale, "1\n");
+			strcpy(card_unstat, stale);
+			strcpy(card_keep, name);
+			ck("a record that cannot be removed: the drop says so",
+			   positions_drop_unmarked("snes", "mario.smc", NULL) <
+				   0);
+			card_unstat[0] = card_keep[0] = 0;
+			ck("... and its mark and picture stay",
+			   exists(name) && exists(stale) && exists(pic) &&
+			   !positions_has("snes", "mario.smc"));
+			strcpy(card_unstat, stale);
+			ck("a record that goes takes its mark and picture",
+			   !positions_drop_unmarked("snes", "mario.smc",
+						    NULL) &&
+			   !exists(name) && !exists(stale) && !exists(pic));
+			card_unstat[0] = 0;
+		}
 	}
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);

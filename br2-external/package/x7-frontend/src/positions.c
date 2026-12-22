@@ -539,15 +539,21 @@ static int drop_mark_failed(const char *dir, const char *key,
 			return 0;	/* the next start resumes it */
 		drop(mark);
 	}
+	/* the record first, and through to the card: one that stays keeps
+	 * whatever mark it has. A mark left alone is cleared by the next
+	 * save of this key (x7-position) */
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
+	if (drop(path))
+		return -1;
+	sync_parent(path);
 	/* i18n: no */
 	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
 	drop(stale);
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
 	drop(path);
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
-	return drop(path);
+	return 0;
 }
 
 int positions_drop_unmarked(const char *folder, const char *entry,
