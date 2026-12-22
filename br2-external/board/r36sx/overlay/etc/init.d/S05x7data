@@ -19,8 +19,6 @@ START=2097152			# 1 GiB in 512-byte sectors (post-image.sh DATA_START_MIB)
 MNT=/share
 STATE=/run/x7-data.state
 FOLDERS=/usr/share/x7game/data-folders.txt
-# on X7GAME from before the first format until the first good mount
-MARK=/boot/x7game/x7data-formatting
 
 say() {
 	echo "X7 Game: $*"
@@ -64,23 +62,6 @@ entry_is_short() {
 	test $(((fs_sectors < cap ? fs_sectors : cap) > entry2_sectors)) = 1
 }
 
-# A first format the power cut short: mkfs writes the boot sector first, so
-# the card can read as exFAT with no root directory. Format again only when
-# the marker says so, partition 2 is still missing (it is written after a
-# finished mkfs) and nothing mounts with a file in it: a card that was ever
-# mounted holds the data folders. Never "unknown" (a damaged file system
-# with a good backup is somebody's data). The start of the partition, where
-# mkfs puts all it writes, must read first: a mount that then fails is not
-# a read error (and finds it in the cache).
-format_unfinished() {
-	test -e "$MARK" && test "$entry2" = absent || return 1
-	case "$fs" in none|exfat) ;; *) return 1 ;; esac
-	dd if="$PART" of=/dev/null bs=1M count=32 2>/dev/null || return 1
-	mount -t exfat -o ro "$PART" "$MNT" 2>/dev/null || return 0
-	files=$(ls -A "$MNT" 2>/dev/null) || files=unreadable
-	umount "$MNT" 2>/dev/null && test -z "$files"
-}
-
 case "$1" in
 start)
 	# The user's x7game.cfg lines end up in this file too (S00x7boot), so
@@ -108,10 +89,6 @@ start)
 	if test "$entry2" = other; then
 		say "partition 2 is already something else: data partition left alone"
 		exit 0
-	fi
-	if format_unfinished; then
-		echo "<4>x7game: the first format of X7DATA did not finish: formatting again" > /dev/kmsg
-		fs=none
 	fi
 	gib=$((data_sectors / 2097152))
 	# Format only a card that has neither a partition 2 nor any file system
@@ -142,8 +119,6 @@ start)
 		msg="first start: creating the data partition X7DATA (exFAT, $gib GiB)..."
 		echo "$msg" > "$STATE"
 		/usr/libexec/x7-say "X7 Game: $msg"
-		touch "$MARK" 2>/dev/null
-		sync
 		mkfs.exfat -L X7DATA "$PART" > /dev/null 2>&1 && fs=exfat && ptype=07
 		if test "$fs" = none; then
 			msg="formatting the data partition failed"
@@ -190,12 +165,12 @@ start)
 	fi
 	mount_data
 	if ! mountpoint -q "$MNT"; then
+		# also when it does not read as dirty (a first format cut short
+		# by a power cut): the list offers the repair, and nothing on
+		# the card is written before the user says so
+		echo "$fs" > /run/x7-data.dirty
 		say "could not mount the data partition ($fs)$note"
 		exit 0
-	fi
-	if test -e "$MARK"; then
-		rm -f "$MARK"
-		sync
 	fi
 	if test -n "$dirty_now"; then
 		echo "<4>x7game: X7DATA ($fs) was not closed cleanly" > /dev/kmsg
