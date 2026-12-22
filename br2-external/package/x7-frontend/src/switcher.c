@@ -685,7 +685,8 @@ static int pic_neogeo_game(const struct pic *p)
  * (256x224), Mega Drive / Genesis, PC Engine and Neo Geo (320x224) all
  * display as 4:3. Their frame is 4:3 and the whole raw picture is
  * stretched into it, not centre-cropped (docs/GAME-SWITCHER.md). Done
- * once per picture at open: the arcade lookup needs the game's list. */
+ * once per picture at open, from the position's folder and entry alone: a
+ * game no longer in the card's lists is still framed right. */
 static void pic_stretch_init(struct pic *p)
 {
 	static const char *const four3[] = {

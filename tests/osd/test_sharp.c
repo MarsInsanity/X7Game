@@ -385,6 +385,12 @@ int main(void)
 	x7fb_set_output(&vid, 320, 240, false, true);
 	want_line("menu", "320 240 640 480 sharp");
 	CHECK(vid.hw && vid.hw_s == 1 && vid.out_w == 640 && vid.out_h == 480);
+	/* also with Integer Scale on, where the filter would reach it */
+	setup(&vid, 640, 480, 240, 160, true, true);
+	writes = 0;
+	written[0] = 0;
+	x7fb_set_output(&vid, 320, 240, false, true);
+	want_line("menu integer+smooth", "320 240 640 480 sharp");
 
 	/* too small for the hardware scaler: off, CPU path (the CPU path
 	 * keeps its odd height and the aligned out_x, as before) */

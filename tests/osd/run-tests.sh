@@ -783,22 +783,53 @@ done
 # the filter type is a normal config key (saved by the config and overrides),
 # x7fb-only, missing = sharp-bilinear, and applies live from the menu
 echo "== x7fb filter type setting =="
-RA_CFG=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/retroarch.cfg
 grep -qF 'SETTING_UINT("x7fb_filter_type"' "$WORK/ra/configuration.c" &&
 grep -qF 'DEFAULT_X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR' "$WORK/ra/config.def.h" &&
 grep -q 'X7FB_FILTER_SHARP_BILINEAR = 0' "$WORK/ra/menu/menu_defines.h" ||
 	{ echo "FAIL: x7fb_filter_type is not a normal setting defaulting to sharp-bilinear"; rc=1; }
 # no forced config writes the key: a user's saved choice survives the fixed
 # config, the per-system file and the defaults step
-! grep -Eq '^[[:space:]]*x7fb_filter_type[[:space:]]*=' "$RA_CFG" "$RA_FIXED" \
-	"$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch" ||
-	{ echo "FAIL: a forced config sets x7fb_filter_type over the user's saved choice"; rc=1; }
+RA_LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+{ test -f "$RA_CFG" && test -f "$RA_FIXED" && test -f "$RA_LAUNCH" &&
+  ! grep -Eq '^[[:space:]]*x7fb_filter_type[[:space:]]*=' \
+	"$RA_CFG" "$RA_FIXED" "$RA_LAUNCH"; } ||
+	{ echo "FAIL: a forced config is missing, or sets x7fb_filter_type over the user's saved choice"; rc=1; }
 awk '/^static size_t setting_get_string_representation_uint_x7fb_filter_type\(/,/^}/' \
 	"$WORK/ra/menu/menu_setting.c" |
 	grep -qF 'MENU_ENUM_LABEL_VALUE_X7FB_FILTER_BILINEAR' &&
 awk '/^static void x7fb_apply_state_changes\(/,/^}/' "$WORK/ra/gfx/drivers/x7fb_gfx.c" |
 	grep -qF 'settings->uints.x7fb_filter_type' ||
 	{ echo "FAIL: the filter type does not reach the driver live from the menu"; rc=1; }
+# every per-setting place of the menu row. The Video > Scaling page lists its
+# rows by hand (a registered setting nobody lists is never seen), under
+# Bilinear Filtering; choosing, left/right, the shown value and the title are
+# RetroArch's generic uint code, driven by the registration's fields
+awk '/case DISPLAYLIST_VIDEO_SCALING_SETTINGS_LIST:/,/case DISPLAYLIST_CRT_SWITCHRES_SETTINGS_LIST:/' \
+	"$WORK/ra/menu/menu_displaylist.c" | tr -d ' \n' |
+	grep -qF 'MENU_ENUM_LABEL_VIDEO_SMOOTH,PARSE_ONLY_BOOL,false)==0)count++;#ifdefHAVE_X7FBif(MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,MENU_ENUM_LABEL_X7FB_FILTER_TYPE,PARSE_ONLY_UINT,false)==0)count++;#endif' ||
+	{ echo "FAIL: Video > Scaling does not list the Filter Type row"; rc=1; }
+reg=$(sed -n '/&settings->uints.x7fb_filter_type,/,/CMD_EVENT_VIDEO_APPLY_STATE_CHANGES/p' \
+	"$WORK/ra/menu/menu_setting.c" | tr -d ' \n')
+for want in MENU_ENUM_LABEL_X7FB_FILTER_TYPE, MENU_ENUM_LABEL_VALUE_X7FB_FILTER_TYPE, \
+	'action_ok=&setting_action_ok_uint;' \
+	'&setting_get_string_representation_uint_x7fb_filter_type;' \
+	'0,X7FB_FILTER_LAST-1,1,true,true);' CMD_EVENT_VIDEO_APPLY_STATE_CHANGES; do
+	case $reg in
+	*"$want"*) ;;
+	*) echo "FAIL: the Filter Type registration lacks $want"; rc=1 ;;
+	esac
+done
+grep -A2 'case MENU_ENUM_LABEL_X7FB_FILTER_TYPE:' "$WORK/ra/menu/cbs/menu_cbs_sublabel.c" |
+	grep -qF 'BIND_ACTION_SUBLABEL(cbs, action_bind_sublabel_x7fb_filter_type);' ||
+	{ echo "FAIL: the Filter Type sublabel is not bound"; rc=1; }
+for s in X7FB_FILTER_TYPE X7FB_FILTER_SHARP_BILINEAR X7FB_FILTER_BILINEAR; do
+	grep -qF "MENU_LABEL($s)," "$WORK/ra/msg_hash.h" &&
+	grep -A1 "MENU_ENUM_LABEL_VALUE_$s," "$WORK/ra/intl/msg_hash_us.h" | grep -q '"' ||
+		{ echo "FAIL: no menu string for $s"; rc=1; }
+done
+grep -A1 'MENU_ENUM_LABEL_X7FB_FILTER_TYPE,' "$WORK/ra/intl/msg_hash_lbl.h" |
+	grep -qF '"x7fb_filter_type"' ||
+	{ echo "FAIL: the Filter Type setting has no label name"; rc=1; }
 grep -q 'MENU_ENUM_SUBLABEL_X7FB_FILTER_TYPE' "$WORK/ra/intl/msg_hash_us.h" &&
 grep -q 'No effect with Integer Scale on or Bilinear Filtering off' \
 	"$WORK/ra/intl/msg_hash_us.h" ||
