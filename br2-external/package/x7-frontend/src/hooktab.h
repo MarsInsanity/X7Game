@@ -57,7 +57,8 @@ static inline long hook_screen_id(void)
 void hooks_set(void);
 
 #ifdef X7_HEADLESS
-/* the test build says on stderr which hooks are set; the number of NULLs */
+/* the test build says on stderr where each hook points; the number of
+ * NULLs */
 int hooktab_dump(void);
 #endif
 

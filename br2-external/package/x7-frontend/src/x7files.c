@@ -1873,7 +1873,7 @@ int main(void)
 	x7ui__hooks.sec_press = sec_press;
 	x7ui__hooks.sec_init = sec_init;
 #ifdef X7_HEADLESS
-	/* the test build says which are set (tests/files) */
+	/* the test build says what is set (tests/files) */
 	if (getenv("X7FE_HOOKS")) {
 		hooktab_dump();
 		return 0;

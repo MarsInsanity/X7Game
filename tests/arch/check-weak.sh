@@ -12,8 +12,13 @@
 #             symbol, defined or not; libx7ui.a refers to nothing of the
 #             frontend's by a name without x7ui__ (an app's own function of
 #             that name would be called)
-#   table     a headless x7-frontend says it has set every hook
-#             (tests/frontend/builds.sh asks its own build the same)
+#   table     in a headless x7-frontend every hook is set, and to the
+#             function of its own name (two hooks of one type swapped would
+#             compile)
+#
+# check-weak.sh --table <headless program> [hook...]: the table alone; with
+# names, those are set and every other one is NULL (tests/frontend/builds.sh
+# and tests/files ask it)
 #
 # It builds nothing. Binaries, unstripped:
 #   X7_ARCH_FE       an x7-frontend (the console's or a headless one); else
@@ -40,38 +45,7 @@ fail() {
 	rc=1
 }
 
-# ------------------------------------------------------------- the sources
-declared=
-while IFS= read -r line; do
-	name=$(sed -nE 's/^__attribute__\(\(weak\)\) struct [a-z0-9_]+ ([a-z0-9_]+);$/\1/p' <<<"$line")
-	case " $DATA " in
-	*" ${name:-?} "*) declared="$declared $name" ;;
-	*) fail "a weak symbol: call through the table of hooks instead (hooktab.h): $line" ;;
-	esac
-# (lines of code only: not the ones of a comment)
-done < <(grep -hE '__attribute__ *\(\( *(__)?weak|#[[:space:]]*pragma[[:space:]]+weak|\b__weak\b' \
-	"$SRC"/*.c "$SRC"/*.h | grep -vE '^[[:space:]]*(/\*|\*|//)')
-for name in $DATA; do
-	case " $declared " in
-	*" $name "*) ;;
-	*) fail "$name is not declared weak any more: take it out of check-weak.sh" ;;
-	esac
-done
-[ "$rc" = 0 ] && echo "ok: the sources' weak symbols are the two counters"
-
-# the first statement of x7-frontend's main(), comments aside
-first=$(awk '/^int main\(void\)/ { on = 1; next }
-	!on || /^{/ { next }
-	/^[ \t]*\/\*/ { c = 1 }
-	c { if (/\*\//) c = 0; next }
-	NF { sub(/^[ \t]+/, ""); print; exit }' "$SRC/main.c")
-if [ "$first" = "hooks_set();" ]; then
-	echo "ok: x7-frontend's main() sets the hooks before anything else"
-else
-	fail "main.c: main() starts with '$first', not hooks_set(): a press or child mode could come before the hooks"
-fi
-
-# ------------------------------------------------------------ the binaries
+# ------------------------------------------------------- reading a binary
 # nm_of <file>: its symbols, with an nm that reads its machine
 nm_of() {
 	local n
@@ -127,18 +101,90 @@ check_bin() {
 	echo "ok: $bin: no weak symbol of ours"
 }
 
-# check_table <file>: a headless x7-frontend says which hooks it has set
+# check_table <headless program> [hook...]: the hooks named (none: all) are
+# set, each to the function of its own name, and the others are NULL. The
+# program says where each points, counted from hooktab_dump(); its symbols
+# say what is there
 check_table() {
-	local out
-	if out=$(X7FE_HOOKS=1 ASAN_OPTIONS=detect_leaks=0 "$1" 2>&1) &&
-	    grep -q '^x7fe: hook ' <<<"$out" && ! grep -q ' NULL$' <<<"$out"; then
-		echo "ok: $1: all $(grep -c '^x7fe: hook ' <<<"$out") hooks are set"
-	else
-		fail "$1: the table of hooks is not whole:"
-		echo "$out"
+	local bin=$1 want=" ${*:2} " tsyms zero base name at there n=0 set=0 bad=0
+
+	tsyms=$(nm "$bin" 2>/dev/null)
+	zero=$(awk '$3 == "hooktab_dump" { print $1; exit }' <<<"$tsyms")
+	if [ -z "$zero" ]; then
+		fail "$bin: no hooktab_dump() in its symbols (stripped, or not a headless build)"
+		return
+	fi
+	base=$((16#$zero))
+	while read -r name at; do
+		n=$((n + 1))
+		if [ "$want" != "  " ] && [[ $want != *" $name "* ]]; then
+			[ "$at" = NULL ] && continue
+			fail "$bin: the hook $name is set, and this program leaves it NULL on purpose"
+			bad=1
+			continue
+		fi
+		if [ "$at" = NULL ]; then
+			fail "$bin: the hook $name is NULL: its calls do nothing"
+			bad=1
+			continue
+		fi
+		there=$(awk -v a="$(printf "%0${#zero}x" $((base + at)))" \
+			'$1 == a { print $3 }' <<<"$tsyms")
+		if ! grep -qxF -- "$name" <<<"$there"; then
+			fail "$bin: the hook $name points to ${there:-no function}"
+			bad=1
+			continue
+		fi
+		set=$((set + 1))
+	done < <(X7FE_HOOKS=1 ASAN_OPTIONS=detect_leaks=0 "$bin" 2>&1 |
+		sed -nE 's/^x7fe: hook ([a-z0-9_]+) (NULL|-?[0-9]+)$/\1 \2/p')
+	if [ "$n" = 0 ]; then
+		fail "$bin: it does not say its hooks (X7FE_HOOKS)"
+	elif [ "$want" != "  " ] && [ "$set" != $(($# - 1)) ]; then
+		fail "$bin: $set hooks right, wanted:${want% }"
+	elif [ "$bad" = 0 ]; then
+		echo "ok: $bin: $set of $n hooks are set, each to its own function"
 	fi
 }
 
+if [ "${1:-}" = --table ]; then
+	[ -f "${2:-}" ] || { echo "FAIL: --table ${2:-}: no such program"; exit 1; }
+	check_table "${@:2}"
+	exit $rc
+fi
+
+# ------------------------------------------------------------- the sources
+declared=
+while IFS= read -r line; do
+	name=$(sed -nE 's/^__attribute__\(\(weak\)\) struct [a-z0-9_]+ ([a-z0-9_]+);$/\1/p' <<<"$line")
+	case " $DATA " in
+	*" ${name:-?} "*) declared="$declared $name" ;;
+	*) fail "a weak symbol: call through the table of hooks instead (hooktab.h): $line" ;;
+	esac
+# (lines of code only: not the ones of a comment)
+done < <(grep -hE '__attribute__ *\(\( *(__)?weak|#[[:space:]]*pragma[[:space:]]+weak|\b__weak\b' \
+	"$SRC"/*.c "$SRC"/*.h | grep -vE '^[[:space:]]*(/\*|\*|//)')
+for name in $DATA; do
+	case " $declared " in
+	*" $name "*) ;;
+	*) fail "$name is not declared weak any more: take it out of check-weak.sh" ;;
+	esac
+done
+[ "$rc" = 0 ] && echo "ok: the sources' weak symbols are the two counters"
+
+# the first statement of x7-frontend's main(), comments aside
+first=$(awk '/^int main\(void\)/ { on = 1; next }
+	!on || /^{/ { next }
+	/^[ \t]*\/\*/ { c = 1 }
+	c { if (/\*\//) c = 0; next }
+	NF { sub(/^[ \t]+/, ""); print; exit }' "$SRC/main.c")
+if [ "$first" = "hooks_set();" ]; then
+	echo "ok: x7-frontend's main() sets the hooks before anything else"
+else
+	fail "main.c: main() starts with '$first', not hooks_set(): a press or child mode could come before the hooks"
+fi
+
+# ------------------------------------------------------ the built programs
 fes=()
 if [ -n "${X7_ARCH_FE:-}" ]; then
 	if [ -f "$X7_ARCH_FE" ]; then
