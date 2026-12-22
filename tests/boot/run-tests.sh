@@ -4689,7 +4689,7 @@ t_safemenu() {
 		eval '! grep -q "Systems\|System information\|X7DATA/roms" "$W/out" &&
 		      ! grep -q "/share\|systems.txt" "$W/did"'
 	check "SAFE the screen is put back to 32 bits and page 1 first" \
-		grep -qx 'OPEN /dev/fb0' "$W/did"
+		grep -qx 'FBPUT bpp=32 yres_virtual=480 yoffset=0' "$W/did"
 	sm '' --safe
 	check "SAFE with no button pressed the menu stays" [ "$rc_" = 3 ]
 	SAFEMENU_REPORT='echo /boot/x7game/logs/bugreport-1.txt' sm DADDDA --safe
