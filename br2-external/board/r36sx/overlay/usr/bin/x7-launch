@@ -1153,7 +1153,14 @@ ra_user_config() {
 	fi
 	if ! cfg_ok "$CFG"; then
 		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"
-		cp "$DEF" "$CFG.new" 2>> "$LOG" && mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		if cp "$DEF" "$CFG.new" 2>> "$LOG"; then
+			# the rejected file is kept, once the defaults are there to
+			# take its place (an empty one is not worth an older .old)
+			if test -s "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+				echo "X7 Game: the rejected settings are in $CFG.old" >> "$LOG"
+			fi
+			mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		fi
 		if ! cfg_ok "$CFG"; then
 			rm -f "$CFG.new" 2>/dev/null
 			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
