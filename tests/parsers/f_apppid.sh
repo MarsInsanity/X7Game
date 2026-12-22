@@ -54,6 +54,7 @@ PIDS=()
 start() {	# start <argv0>: sets P
 	(exec -a "$1" "$BIN/pauser") &
 	P=$!
+	disown "$P"	# no job message when it is killed
 	PIDS+=("$P")
 	# until the exec has happened, the cmdline is this shell's
 	local i=0
@@ -74,6 +75,7 @@ start /share/appsX/run; LOOK3=$P
 start /bin/sh; SHPROC=$P
 "$BIN/pauser" zombie "$W/zombie.pid" &
 PIDS+=("$!")
+disown "$!"
 i=0
 while [ ! -s "$W/zombie.pid" ] && [ $i -lt 200 ]; do
 	sleep 0.02
@@ -149,5 +151,4 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 kill -9 "${PIDS[@]}" 2>/dev/null
-wait "${PIDS[@]}" 2>/dev/null
 family_end

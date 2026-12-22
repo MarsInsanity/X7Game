@@ -119,6 +119,19 @@ take() {	# take <column>
 	done
 }
 
+# <card> <copy>: a copy of a fake card, its unreadable files unreadable there
+# too (cp would leave them out, and the reader would meet no file at all)
+copy_card() {
+	local f
+	local -a locked
+
+	rm -rf "$2"
+	mapfile -t locked < <(find "$1" -type f -perm 000)
+	for f in "${locked[@]}"; do chmod 644 "$f"; done
+	cp -a "$1" "$2" || fail "cannot copy the fake card"
+	for f in "${locked[@]}"; do chmod 000 "$f" "$2${f#"$1"}"; done
+}
+
 # ---------------------------------------------------------------- shells
 SHELLS=(sh dash)
 

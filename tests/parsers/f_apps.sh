@@ -23,13 +23,13 @@ reason F20 "appperm_conf() keeps 255 bytes of Permissions: the ones past them ar
 reason F21 "batpage.c takes the first line starting 'Name=' as it is: no blanks round =, no last-wins, blanks at the end kept"
 reason F22 "ua_conf_get() (the app page's Description) wants 'Key=' at the start of the line"
 reason F23 "apps.c does not check MinVersion's form: the app is listed, x7-launch refuses it"
-reason F25 "appperm.c trims blanks round keys and values, x7-launch's ua_grants and app= line do not (the frontend itself writes none)"
-reason F26 "a later value that is not a grant: appperm.c keeps the earlier one, x7-launch takes the last"
-reason F27 "appperm_read() reads the first 4096 bytes of the grants file, x7-launch all of it"
-reason F28 "a NUL byte: appperm.c stops there, awk goes on"
-reason F29 "a DEL in a file name: appperm.c gives no fingerprint, ua_folder_sum does"
-reason F30 "ua_folder_sum also limits the space the files take (du, 33792 KiB); appperm.c counts bytes only: the frontend says 'granted', the launch boxes the app"
-reason F31 "appperm.c stops 16 folders deep, ua_folder_sum has no depth limit"
+reason F24 "appperm.c trims blanks round keys and values, x7-launch's ua_grants and app= line do not (the frontend itself writes none)"
+reason F25 "a later value that is not a grant: appperm.c keeps the earlier one, x7-launch takes the last"
+reason F26 "appperm_read() reads the first 4096 bytes of the grants file, x7-launch all of it"
+reason F27 "a NUL byte: appperm.c stops there, awk goes on"
+reason F28 "a DEL in a file name: appperm.c gives no fingerprint, ua_folder_sum does"
+reason F29 "ua_folder_sum also limits the space the files take (du, 33792 KiB); appperm.c counts bytes only: the frontend says 'granted', the launch boxes the app"
+reason F30 "appperm.c stops 16 folders deep, ua_folder_sum has no depth limit"
 
 LAUNCH=$OVL/usr/bin/x7-launch
 AR=$W/apps		# the fake card: share/apps/demo, boot/x7game
@@ -157,6 +157,11 @@ man_judge() {
 		author | ver | root) READERS=(list conf $(shell_readers launch)) ;;
 		*) READERS=(conf $(shell_readers launch)) ;;
 		esac
+		# a folder apps.c skips has no values (its verdict is judged)
+		if [ "$col" != verdict ] && [ "${COL["list verdict"]-}" = "[refuse]" ] &&
+		   [ "${READERS[0]}" = list ]; then
+			READERS=("${READERS[@]:1}")
+		fi
 		over=()
 		for spec in "$@"; do
 			[ "${spec%%:*}" = "$col" ] && over+=("${spec#*:}")
@@ -193,7 +198,7 @@ man "duplicate Version and Author" "${BASE}Version=2.0\nAuthor=you\n" ok
 man "duplicate Entry: a bad one, then a good one" "Id=demo\nName=Demo App\nEntry=../x\nEntry=run.sh\n" ok \
 	verdict:list@F18="[refuse]"
 man "duplicate Name: too long, then short" "Id=demo\nName=$(printf '%070d' 0)\nName=Demo App\nEntry=run.sh\n" ok \
-	verdict:list@F18="[refuse]"
+	verdict:list@F18="[refuse]" name:batname@F21="[$(printf '%047d' 0)]"
 man "duplicate Args: 3 and 3" "${BASE}Args=a b c\nArgs=d e f\n" ok \
 	verdict:list@F18="[refuse]"
 man "a localised Name" "${BASE}Name.en=Local Name\nName.de=Anderer\n" ok \
@@ -305,8 +310,7 @@ grant_answers() {
 			"$W/ua-grants-run.sh" 2>"$W/err.$s")
 	done
 	# the frontend last and on a copy: it may write or remove the file
-	rm -rf "$AR.fe"
-	cp -a "$AR" "$AR.fe"
+	copy_card "$AR" "$AR.fe"
 	ANS[fe]=$(X7FE_ROOT=$AR.fe "$BIN/perm" grants demo 2>"$W/err")
 }
 # (XENV is words: the name's blank is put back inside)
@@ -349,30 +353,30 @@ grant "a root_author in capitals" "root_author=${A64//a/A}\n" "$NONE"
 grant "a key in capitals" 'Display=1\n' "$NONE"
 grant "a commented line" '#display=1\n  # input=1\n' "$NONE"
 grant "blanks round =" 'app=%T\ndisplay = 1\n' "$NONE" \
-	fe@F25="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F24="root=0 author=- - - - - - - - 1 0 0 0"
 grant "a blank before the key" 'app=%T\n  display=1\n' "$NONE" \
-	fe@F25="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F24="root=0 author=- - - - - - - - 1 0 0 0"
 grant "a blank after the value" 'app=%T\nstorage.games=rw \n' "$NONE" \
-	fe@F25="root=0 author=- rw - - - - - - 0 0 0 0"
+	fe@F24="root=0 author=- rw - - - - - - 0 0 0 0"
 grant "a value, 700 blanks, then more" "app=%T\ndisplay=1$(printf '%700s' '')x\n" "$NONE" \
-	fe@F25="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F24="root=0 author=- - - - - - - - 1 0 0 0"
 grant "a good value, then a bad one" "root_author=$A64\nroot_author=zz\nstorage.games=rw\nstorage.games=no\n" \
-	"$NONE" fe@F26="root=0 author=$A64 rw - - - - - - 0 0 0 0"
+	"$NONE" fe@F25="root=0 author=$A64 rw - - - - - - 0 0 0 0"
 grant "another app's file" 'app=0000\ndisplay=1\n' "$NONE"
 grant "an empty app=" 'app=\ndisplay=1\n' "$NONE"
 grant "two app= lines: ours last" 'app=0000\napp=%T\ndisplay=1\n' \
 	"root=0 author=- - - - - - - - 1 0 0 0"
 grant "two app= lines: ours first" 'app=%T\napp=0000\ndisplay=1\n' "$NONE"
 grant "a blank after our app= value" 'app=%T \ndisplay=1\n' "$NONE" \
-	fe@F25="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F24="root=0 author=- - - - - - - - 1 0 0 0"
 grant "another app's app= line with a blank before it" ' app=0000\ndisplay=1\n' \
-	"root=0 author=- - - - - - - - 1 0 0 0" fe@F25="$NONE"
+	"root=0 author=- - - - - - - - 1 0 0 0" fe@F24="$NONE"
 grant "a NUL line, then more" 'app=%T\ndisplay=1\n\0\ninput=1\n' \
 	"root=0 author=- - - - - - - - 1 1 0 0" \
-	fe@F28="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F27="root=0 author=- - - - - - - - 1 0 0 0"
 grant "more than 4096 bytes" "app=%T\ndisplay=1\n#$(printf '%04096d' 0)\ninput=1\n" \
 	"root=0 author=- - - - - - - - 1 1 0 0" \
-	fe@F27="root=0 author=- - - - - - - - 1 0 0 0"
+	fe@F26="root=0 author=- - - - - - - - 1 0 0 0"
 grant "exactly 4096 bytes" "app=%T\n#$(printf '%04015d' 0)\ndisplay=1\n" \
 	"root=0 author=- - - - - - - - 1 0 0 0"
 [ "$(wc -c <"$PERMS")" = 4096 ] || fail "the 4096 byte grants file is $(wc -c <"$PERMS") bytes"
@@ -472,7 +476,7 @@ for bad in "$(printf 'n\nl')" 'back\slash' "$(printf 'ta\tb')"; do
 done
 fcard
 : >"$APPD/$(printf 'de\177l')"
-fp "a name with a DEL" hex fe@F29=none
+fp "a name with a DEL" hex fe@F28=none
 fcard
 ln -s run.sh "$APPD/link"
 fp "a link in the folder" none
@@ -501,7 +505,7 @@ fcard
 head -c 32769 /dev/zero >"$W/32k"
 for i in $(seq 1 998); do cp "$W/32k" "$APPD/f$i"; done
 if [ "$(du -sk "$APPD" | cut -f1)" -gt 33792 ]; then
-	fp "under 32 MiB of bytes, over 33 MiB on disk" none fe@F30=hex
+	fp "under 32 MiB of bytes, over 33 MiB on disk" none fe@F29=hex
 else
 	x7_skip "the fingerprint's on-disk limit (this file system's blocks are too small to show it)"
 fi
@@ -513,5 +517,5 @@ mkdir -p "$d"
 fp "a file 16 folders down" hex
 mkdir "$d/e"
 : >"$d/e/x"
-fp "a file 17 folders down" hex fe@F31=none
+fp "a file 17 folders down" hex fe@F30=none
 family_end

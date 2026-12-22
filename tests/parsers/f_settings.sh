@@ -9,7 +9,7 @@ reason I-keeps-nothing "sysconf.c keeps no line of a file it cannot hold whole (
 reason I-guard "x7-launch calls ua_setting only for a readable plain file of at most 1 MiB"
 reason I-nocfg "no settings file is an empty store for sysconf (the defaults, and theme_init() and i18n.c then rewrite the boot copies to them); x7ui and x7-launch take 'cannot be read' and use the copies, which the frontend has rewritten by then"
 reason F1 "x7-launch's ua_setting reads a settings file the frontend refuses (a NUL byte, or over 4096 lines): a user app gets the theme/language of the file, the console shows the boot copies'"
-reason F2 "a NUL byte in a boot copy: theme.c/i18n.c treat trailing NULs as blanks but stop at one inside; the shell's command substitution drops every NUL"
+reason F2 "a NUL byte in a boot copy: theme.c/i18n.c drop trailing NULs, i18n.c also reads only up to one inside; the shell's command substitution drops every NUL and joins what is round it"
 
 SYS_SRC=$SRC
 LAUNCH=$OVL/usr/bin/x7-launch
@@ -99,8 +99,9 @@ value "4097 lines" "theme=dark\n$(yes '#' | head -n 4096)\n" "[dark]" \
 	sysconf@I-keeps-nothing=unread
 value "a NUL byte on another line" 'theme=dark\n\0\n' "[dark]" \
 	sysconf@I-keeps-nothing=unread
+# (BusyBox awk, the console's, ends the value at the NUL; the others do not)
 value "a NUL byte inside the value" 'theme=da\0rk\n' "[da~rk]" \
-	sysconf@I-keeps-nothing=unread
+	sysconf@I-keeps-nothing=unread ${TOOLBOX:+"launch.busybox@F1=[da]"}
 card
 get_answers theme
 judge "no file at all" "[]"
@@ -134,8 +135,7 @@ look_answers() {	# fills COL["<reader> look"] and COL["<reader> accent"]
 
 	COL=()
 	for r in fe x7ui; do
-		rm -rf "$SC.$r"
-		cp -a "$SC" "$SC.$r"
+		copy_card "$SC" "$SC.$r"
 		out=$(X7FE_ROOT=$SC.$r "$BIN/look" "$r" 2>"$W/err.$r" |
 			tail -n 1)
 		COL["$r look"]=${out% *}
@@ -191,7 +191,7 @@ card
 look_setup 'dark\n' 'de\n' 'teal\n'
 {
 	printf 'theme=light\nlanguage=fr\n#'
-	head -c $((1048576 - 27)) /dev/zero | tr '\0' x
+	head -c $((1048576 - 26)) /dev/zero | tr '\0' x
 	printf '\n'
 } >"$CFG"
 [ "$(wc -c <"$CFG")" = 1048576 ] || fail "the 1 MiB file is $(wc -c <"$CFG") bytes"
@@ -260,7 +260,8 @@ copy "a NUL after the word" 'dark\0\n' 'de\0\n' dark/de
 copy "NULs only after the word" 'dark\0\0\0' 'de\0\0' dark/de
 copy "a NUL inside the word" 'da\0rk\n' 'd\0e\n' light/en launch@F2=dark/de
 copy "a NUL before the word" '\0dark\n' '\0de\n' light/en launch@F2=dark/de
-copy "a NUL, then more" 'dark\0x\n' 'de\0x\n' light/en
+# (theme.c compares the length too, i18n.c only the C string)
+copy "a NUL, then more" 'dark\0x\n' 'de\0x\n' light/en fe@F2=light/de x7ui@F2=light/de
 card
 mkdir "$CFG"
 look "copies: none at all" light/en
