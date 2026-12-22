@@ -1874,10 +1874,12 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 		      !positions_record_id(folder, entry, &pos_id);
 	p.pos_id = have_pos_id ? &pos_id : NULL;
 	p.started = now_ms();
-	/* a safe start plays on without loading the saved place: what is saved
-	 * in the game from here is newer. Marked now, as a crash or a flat
-	 * battery never gets to the end; the switcher still offers it */
-	if (getenv("X7FE_SAFE") && !p.pos_pending && folder && entry &&
+	/* a start that does not load the saved place (a safe start, the Game
+	 * Switcher off, the time's-up state, a record or mark the card does
+	 * not give) plays on: what is saved in the game from here is newer.
+	 * Marked now, as a crash or a flat battery never gets to the end; the
+	 * switcher still offers it */
+	if (!p.pos_pending && folder && entry &&
 	    positions_unmarked(folder, entry)) {
 		positions_boot_drop(folder, entry);
 		place_mark_older(&p, NULL);
