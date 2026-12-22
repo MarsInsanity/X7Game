@@ -2290,24 +2290,42 @@ t_sys10() {	# SYS-10: the USB shell follows the switch without polling every 2 s
 	done
 	check "SYS-10 apply with on: the waiting instance starts the shell at once" \
 		grep -q "shell started" "$T/run/x7-usb-shell.state"
-	kill "$pid" 2> /dev/null
-	pkill -f "$S" 2> /dev/null
+	# that shell, and the watcher it started: each leads a session, and a
+	# sleep in it would stay behind if only the leader were killed
+	pkill -9 -s "$pid" 2> /dev/null
+	wait "$pid" 2> /dev/null
+	local p
+	for p in $(pgrep -f "$S"); do
+		pkill -9 -s "$p" 2> /dev/null
+		kill -9 "$p" 2> /dev/null
+	done
 	# a running session ends when the switch goes off
 	echo on > "$OPT"
-	# (": " after the sleep, so the shell stays the leader instead of
-	# becoming the sleep: the leader of a real session is /bin/sh -l)
-	setsid /bin/sh -l -c "echo \$\$ > $T/run/x7-usb-shell.pid; sleep 100; :" < /dev/null > /dev/null 2>&1 &
-	for i in 1 2 3 4 5 6 7 8 9 10; do
-		[ -s "$T/run/x7-usb-shell.pid" ] && break
+	# (the pid file of the shell above must go: the wait below would take its
+	# pid for the new session's, and a dead pid has "ended" without a kill)
+	rm -f "$T/run/x7-usb-shell.pid"
+	# The leader of a real session is "/bin/sh -l" and no more: apply takes a
+	# command line that names x7-usb-shell for the waiting instance, so the
+	# commands go in on stdin. (": " after the sleep, so the shell stays the
+	# leader instead of becoming the sleep.)
+	printf 'echo $$ > %s\nsleep 100\n:\n' "$T/run/x7-usb-shell.pid" > "$T/session.in"
+	setsid /bin/sh -l < "$T/session.in" > /dev/null 2>&1 &
+	local session=$! leader
+	for i in $(seq 50); do
+		[ -s "$T/run/x7-usb-shell.pid" ] && pgrep -s "$session" -x sleep > /dev/null && break
 		sleep 0.1
 	done
-	local leader
-	leader=$(cat "$T/run/x7-usb-shell.pid")
+	leader=$(cat "$T/run/x7-usb-shell.pid" 2> /dev/null)
+	check "SYS-10 the session to end is the new one, and it runs, with its job" \
+		eval '[ "$leader" = "$session" ] && kill -0 "$session" && pgrep -s "$session" -x sleep > /dev/null &&
+		[ "$(tr "\0" " " < "/proc/$session/cmdline")" = "/bin/sh -l " ]'
 	echo off > "$OPT"
 	env -i PATH="$T/stub:$T/real" $SHC "$S" apply > /dev/null 2>&1
 	sleep 0.3
-	check "SYS-10 apply with off ends the running session" eval '! kill -0 "$leader" 2> /dev/null'
-	kill -9 "$leader" 2> /dev/null
+	check "SYS-10 apply with off ends the running session" \
+		eval '[ "$leader" = "$session" ] && ! kill -0 "$session" 2> /dev/null && [ -z "$(pgrep -s "$session")" ]'
+	pkill -9 -s "$session" 2> /dev/null
+	wait "$session" 2> /dev/null
 	# a stale pid file naming some other session leader is left alone
 	setsid sleep 100 < /dev/null > /dev/null 2>&1 &
 	local other=$!
