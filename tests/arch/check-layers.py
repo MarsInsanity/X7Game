@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """check-layers - the frontend's layer rule: a lower layer never includes a
-higher one (common, draw, widgets, services, pages, shell). common is the
-whole of br2-external/common, the code programs share: it knows nothing of
-the UI, so it includes nothing of the frontend.
+higher one (common, store, draw, widgets, services, pages, shell). common is
+the whole of br2-external/common, the code programs share: it knows nothing
+of the UI, so it includes nothing of the frontend. store is the stored
+settings: under draw, which reads them, so that they include no drawing.
+Reading and writing them come in the same headers, so the drawing layers
+(draw, widgets) may name a function that writes them only in STORE_WRITERS.
 
 An include is the only way to name another file's function or variable that
 the rule can see, so a .c file may not declare one by hand either: a
@@ -37,15 +40,21 @@ SRC = os.environ.get("X7_SRC") or os.path.join(
     REPO, "br2-external/package/x7-frontend/src")
 COMMON = os.path.join(REPO, "br2-external/common")
 DOC = "docs/CONTRACTS.md"       # the programs of several files
-LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
+LAYERS = ["common", "store", "draw", "widgets", "services", "pages",
+          "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
 ALLOW_MAX = 39
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"draw": 49, "widgets": 36, "services": 62, "pages": 71,
+LAYER_FILES = {"store": 7, "draw": 42, "widgets": 36, "services": 62, "pages": 71,
                "shell": 17}
+# The files of draw and widgets that write the stored settings today. The
+# others only read them. An entry that writes nothing any more goes.
+STORE_WRITERS = {"handheld.c", "i18n.c", "theme.c"}
+STORE_WRITES = re.compile(r"\b(sysconf_set|sysconf_set_int|sysconf_clear|"
+                          r"bootfile_write|bootfile_remove|cfgwrite_file)\b")
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*(["<])([^">\n]+)[">]', re.M)
@@ -311,6 +320,23 @@ for n, (own, _, declared) in names.items():
     for symbol in declared - own:
         if symbol in defined_in:    # not the C library's (environ)
             found.setdefault((program(n), "declares", symbol), []).append(n)
+
+# the drawing layers read the stored settings, and do not write them
+writers = set()
+for name in sorted(paths):
+    if layer_of.get(name) not in ("draw", "widgets"):
+        continue
+    calls = sorted(set(STORE_WRITES.findall(LITERAL.sub('""', source(name)))))
+    if not calls:
+        continue
+    writers.add(program(name))
+    if program(name) not in STORE_WRITERS:
+        fail("%s (%s) writes the stored settings (%s): drawing code reads "
+             "them; do the writing in a page or a service" %
+             (name, layer_of[name], ", ".join(calls)))
+for name in sorted(STORE_WRITERS - writers):
+    fail("STORE_WRITERS names %s, which writes no stored setting from draw "
+         "or widgets: take it out of check-layers.py" % name)
 
 allowed = set()
 for line in lines("layers.allow"):
