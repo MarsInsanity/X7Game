@@ -14,7 +14,7 @@
 #include "i18n.h"
 #include "launch.h"
 #include "listview.h"
-#include "main.h"
+#include "frameclock.h"
 #include "ports.h"
 #include "scenes.h"
 #include "shelfview.h"

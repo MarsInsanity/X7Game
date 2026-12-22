@@ -42,7 +42,7 @@
 #include "input.h"
 #include "launch.h"
 #include "lift.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "nav.h"

@@ -27,7 +27,6 @@
 #include "i18n.h"
 #include "input.h"
 #include "listkit.h"
-#include "main.h"
 #include "mirror.h"
 #include "motion.h"
 #include "r3d.h"

@@ -31,7 +31,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "i18n.h"
-#include "main.h"
+#include "frameclock.h"
 #include "motion.h"
 #include "theme.h"
 #include "toast.h"

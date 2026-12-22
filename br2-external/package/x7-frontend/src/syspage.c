@@ -19,7 +19,7 @@
 #include "devopts.h"
 #include "frametime.h"
 #include "i18n.h"
-#include "main.h"
+#include "frameclock.h"
 #include "nav.h"
 #include "pinpick.h"
 #include "radio.h"

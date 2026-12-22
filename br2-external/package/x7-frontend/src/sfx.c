@@ -27,7 +27,7 @@
 #include "i18n.h"
 #include "input.h"
 #include "kbd.h"
-#include "main.h"
+#include "frameclock.h"
 #include "nav.h"
 #include "sfx.h"
 #include "sysconf.h"
