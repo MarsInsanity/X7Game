@@ -1,0 +1,2 @@
+emu=retroarch
+state=/share/saves-child/ports/demo/Game.state%d

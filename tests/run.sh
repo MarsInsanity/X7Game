@@ -268,6 +268,8 @@ suite_bg image bash "$HERE/image/run-tests.sh"
 # the kernel patches' range checks (0020's page-flip offsets), compiled out
 # of the patch itself and run against the edge values
 suite_bg kernel bash "$HERE/kernel/run-tests.sh"
+# the emulator session: writers, readers, pattern fillers and senders
+suite_bg session bash "$HERE/session/run-tests.sh"
 suite_join
 
 # the structure checks (docs/CONTRACTS.md's paths, the copied constants, the
