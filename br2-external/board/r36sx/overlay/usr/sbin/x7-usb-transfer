@@ -8,9 +8,10 @@
 #                              read-only check found problems, or the probe
 #                              after the unmount failed: not given to the PC,
 #                              mounted back, the repair is offered
-#                              (/run/x7-data.dirty); 2 X7DATA is in use here
-#                              or could not be mounted back (nothing given to
-#                              the PC); with a guard kept status says ejected
+#                              (/run/x7-data.dirty); 2 X7DATA is in use here,
+#                              the guard could not be written (/run is full),
+#                              or X7DATA could not be mounted back (nothing
+#                              given to the PC); with a guard kept status says ejected
 #                              and stop retries; 3 child mode (never); 4 no
 #                              X7DATA to give; 5 the USB drive was refused
 #                              (X7DATA mounted back; if that mount fails the
@@ -206,7 +207,13 @@ start() {
 	first_fs=$fs
 	# the guard first, then the repair's lock: a repair that starts now
 	# finds the guard (x7-datarepair looks again right before its check)
-	x7_data_guard_put "$first_fs"
+	if ! x7_data_guard_put "$first_fs"; then
+		# (a full /run: nobody could tell whose it is, and the mount
+		# back would refuse. X7DATA is still mounted: leave it so)
+		x7_data_guard_drop
+		klog "the guard could not be written in /run: X7DATA not given to the PC" 4
+		return 2
+	fi
 	if ! x7_data_lock; then
 		x7_data_guard_drop
 		klog "X7DATA check in progress: not given to the PC" 4

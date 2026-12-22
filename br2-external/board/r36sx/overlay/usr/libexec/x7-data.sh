@@ -56,10 +56,12 @@ probe_get() {
 
 # our pid and the fs type known so far (empty when unknown). A stop whose
 # probe fails still names the fs for the repair marker from it
-x7_data_guard_put() {	# x7_data_guard_put [fs]
+x7_data_guard_put() {	# x7_data_guard_put [fs]: 1 when it does not hold them
 	if test -n "$1"; then echo "$$ $1" > "$GUARD"
 	else echo "$$" > "$GUARD"
 	fi
+	# a full /run takes the file's name but not its content
+	test "$(cat "$GUARD" 2>/dev/null)" = "$$${1:+ $1}"
 }
 
 x7_data_guard_fs() {
