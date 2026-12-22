@@ -4187,9 +4187,12 @@ t_audio_mono() {	# S30x7audio: the /run ALSA override from audio_mono
 		grep -qF 'slave.pcm "x7-route-mono"' "$OVL/etc/asound.conf"
 	check "AUD ...loads the runtime file" \
 		grep -qF '/run/x7-asound.conf' "$OVL/etc/asound.conf"
-	check "AUD ...and the route mixes both channels at 0.5 (four entries)" \
-		eval '[ "$(grep -c "ttable\." "$OVL/etc/asound.conf")" = 4 ] &&
-		      [ "$(grep -c "ttable\.[01]\.[01] 0\.5" "$OVL/etc/asound.conf")" = 4 ]'
+	check "AUD ...and the mono device is the x7mono plugin on the card (no route table left)" \
+		eval 'grep -qx "	type x7mono" "$OVL/etc/asound.conf" &&
+		      ! grep -v "^#" "$OVL/etc/asound.conf" | grep -q "ttable\|type route"'
+	check "AUD ...whose package is in the image, with all of alsa-lib (extplug)" \
+		eval 'grep -qx "BR2_PACKAGE_X7_ALSA_MONO=y" "$ROOT/br2-external/configs/x7game_r36sx_defconfig" &&
+		      grep -qx "BR2_PACKAGE_ALSA_LIB_PCM_PLUGINS=\"all\"" "$ROOT/br2-external/configs/x7game_r36sx_defconfig"'
 
 	new_env audiomono0
 	printf 'audio_mono=0\nvolume_percent=40\n' > "$T/run/x7game.conf"
@@ -4261,10 +4264,12 @@ t_audio_mono() {	# S30x7audio: the /run ALSA override from audio_mono
 }
 
 t_alsa_conf() {	# parse the shipped config with the host's alsa-lib
-	# alsa-lib's route plugin and the config parser are checked here; none
-	# of this needs a sound card (the card slave is a null PCM). Skipped
-	# where there is no libasound development package.
+	# X7's mono plugin (package x7-alsa-mono, built here for the host) and
+	# the config parser are checked here; none of this needs a sound card
+	# (the card slave is a null PCM, or a file for the mix). Skipped where
+	# there is no libasound development package.
 	local al=$WORK/alsacfgtest A=$WORK/alsa conf
+	local plug=$WORK/libasound_module_pcm_x7mono.so
 	command -v gcc > /dev/null || { echo "note: no gcc: ALSA config parse check skipped"; return; }
 	if ! gcc -std=gnu11 -Wall -Wextra -O2 -o "$al" "$HERE/alsacfgtest.c" \
 		-lasound 2> "$WORK/alsa.err"; then
@@ -4272,13 +4277,25 @@ t_alsa_conf() {	# parse the shipped config with the host's alsa-lib
 		return
 	fi
 	ok "ALSA config test builds against alsa-lib"
+	# the console's alsa-lib finds the plugin in /usr/lib/alsa-lib; the
+	# host's is told where this build of it is
+	check "AUD/ALSA the mono plugin builds for the host, without a warning" \
+		gcc -std=gnu11 -Wall -Wextra -Werror -O2 -fPIC -DPIC -shared -Wl,-z,defs \
+			-o "$plug" "$ROOT/br2-external/package/x7-alsa-mono/src/pcm_x7mono.c" -lasound
 	mkdir -p "$A"
 	for conf in base basebad basestereo basebroken; do
 		{
+			echo "pcm_type.x7mono { lib \"$plug\" }"
 			echo 'pcm.nullhw { type null }'
 			perl -pe 's{hw:0,0}{nullhw}g' "$OVL/etc/asound.conf"
 		} > "$A/$conf.conf"
 	done
+	# the mix: the card is a file that keeps what the plugin gave it
+	{
+		echo "pcm_type.x7mono { lib \"$plug\" }"
+		echo "pcm.nullhw { type file slave.pcm { type null } file \"$A/mix.raw\" format \"raw\" }"
+		perl -pe 's{hw:0,0}{nullhw}g' "$OVL/etc/asound.conf"
+	} > "$A/mix.conf"
 	# the override files: a missing one, one that names no PCM (so a
 	# successful load says so by failing), and a valid stereo one
 	printf 'pcm.!default {\n\ttype plug\n\tslave.pcm "x7-no-such-pcm"\n}\n' \
@@ -4291,9 +4308,11 @@ t_alsa_conf() {	# parse the shipped config with the host's alsa-lib
 	perl -pi -e "s{/run/x7-asound\.conf}{$A/bad.conf}g" "$A/basebad.conf"
 	perl -pi -e "s{/run/x7-asound\.conf}{$A/stereo.conf}g" "$A/basestereo.conf"
 	perl -pi -e "s{/run/x7-asound\.conf}{$A/broken.conf}g" "$A/basebroken.conf"
-	perl -pi -e "s{/run/x7-asound\.conf}{$A/missing.conf}g" "$A/base.conf"
-	check "AUD/ALSA the shipped mono config parses, with four 0.5 entries" \
+	perl -pi -e "s{/run/x7-asound\.conf}{$A/missing.conf}g" "$A/base.conf" "$A/mix.conf"
+	check "AUD/ALSA the shipped mono config parses: x7mono on the card, under default" \
 		"$al" table "$OVL/etc/asound.conf"
+	check "AUD/ALSA the mono device plays (L+R)/2 on both channels, sample for sample" \
+		"$al" mix "$A/mix.conf" "$A/mix.raw"
 	check "AUD/ALSA a missing runtime file leaves mono working" \
 		"$al" open "$A/base.conf" ok
 	check "AUD/ALSA 16-bit stereo at 48 kHz needs no conversion path" \

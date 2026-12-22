@@ -1,4 +1,5 @@
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-hwmon/Config.in"
+source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-alsa-mono/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-frontend/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-sandbox/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/x7-remote/Config.in"
