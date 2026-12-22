@@ -140,5 +140,36 @@ ck "child mode: no delete is offered, no failure claimed" \
    bash -c '! grep -qE "storage confirm|Could not delete" "$0"' \
 	"$LOG/kp_child.err"
 ck "the save is there" test -e "$PGSHARE/saves-child/.folders/snes/RPG/a.srm"
+# the computer gets X7DATA while a delete's confirmation is up: the panel is
+# let go with the card, and no button reaches a delete
+mkdir -p "$PGBASE/sys/class/udc/fake.usb"
+printf 'not attached\n' >"$PGBASE/sys/class/udc/fake.usb/state"
+printf 'usb_connect=files\n' >>"$S/system/x7-settings.cfg"
+cat >"$PGBASE.xfer" <<'EOF'
+#!/bin/sh
+S=$X7FE_ROOT/share
+echo "$1" >>"$X7FE_ROOT/run/usbxfer.log"
+case "$1" in
+start)	mv "$S" "$S.mounted" && mkdir "$S" &&
+	echo on >"$X7FE_ROOT/run/x7-fake-usbxfer.status" ;;
+status)	cat "$X7FE_ROOT/run/x7-fake-usbxfer.status" 2>/dev/null || echo off ;;
+esac
+exit 0
+EOF
+chmod +x "$PGBASE.xfer"
+fresh
+mkdir -p "$PGROOT/run"
+run kp_usb "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,Wudc=configured,w2500,R,w200,A,w900,q" \
+	X7FE_FAKE_USBXFER="$PGBASE.xfer"
+ck "usb: the confirmation was up, and X7DATA went to the computer" \
+   bash -c 'grep -q "storage confirm action=4" "$0" &&
+	grep -qx start "$1"' "$LOG/kp_usb.err" "$PGROOT/run/usbxfer.log"
+ck "usb: nothing was deleted" \
+   bash -c '! grep -qE "storage freed|Deleted " "$0"' "$LOG/kp_usb.err"
+ck "usb: the game and its save are there" \
+   test -e "$PGSHARE/roms/snes/RPG/b.sfc" -a \
+	-e "$PGSHARE/saves/.folders/snes/RPG/b.srm"
+rm -f "$PGBASE.xfer"
+
 echo "== storage keep: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 exit "$fail"
