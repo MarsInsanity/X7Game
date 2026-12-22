@@ -785,6 +785,9 @@ void draw_frame(double dt)
 	 * pages, and the Game info page over the Game page */
 	int flat = state == ST_PAGE || ginfo_is_open() || usbx_full();
 	float t;
+#ifdef X7_HEADLESS
+	unsigned long long reads = x7pf.x7l_reads;
+#endif
 
 	if (dt > 0.1)
 		dt = 0.1;	/* a late frame must not jump the transitions;
@@ -907,6 +910,10 @@ void draw_frame(double dt)
 		frame_redraws++;
 	if (all_rows(dy0, dy1))
 		frame_fulls++;
+	/* a picture read from the card: in what kind of frame */
+	if (x7pf.x7l_reads != reads)
+		fprintf(stderr, "x7fe: t=%lld ms: card read full=%d\n",
+			now_ms(), all_rows(dy0, dy1));
 #endif
 
 	/* once the CRT effect has its copy, it overwrites every pixel from

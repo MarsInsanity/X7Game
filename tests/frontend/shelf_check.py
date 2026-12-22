@@ -389,7 +389,8 @@ ck("the launch ran and the game came back to its page",
 print("-- full-frame reference equality")
 
 for n in ("home0", "home1", "glide1", "glide2", "glide3", "glide4",
-          "toast", "toast2"):
+          "toast", "toast2", "turn0", "turn1", "turn2", "turn3", "turn4",
+          "turn5", "turn6", "turn7"):
     a, b = ppm("SH-eq-" + n), ppm("SH-fd-eq-" + n)
     ck("the shelf's %s frame is the one drawn whole (and cleared) %s" %
        (n, "drawn" if a is not None else "missing"),
@@ -515,6 +516,40 @@ ck("moving and turning: the model stays within its caps (%s)" %
    avg(w, "rpx", "rhit", "rtex", "sbuild"),
    w is not None and w["rpx"] <= 15000 and w["rhit"] <= 13000 and
    w["rtex"] <= 1800 and w["sbuild"] <= 2)
+
+
+def reads(tag, after):
+    """(virtual ms, the frame was whole) of each card read from after ms"""
+    return [(int(t), int(f)) for t, f in
+            re.findall(r"t=(\d+) ms: card read full=(\d)", err(tag))
+            if int(t) >= after]
+
+
+def presses(tag):
+    return [int(t) for t in re.findall(r"t=(\d+) ms: shelfview pick game=",
+                                       err(tag))]
+
+
+print("-- the work of one move")
+p = presses("shone")
+if len(p) == 3:
+    last = p[-1]
+    r = reads("shone", last)
+    ck("one move: one picture read, not in a whole frame %s" % r,
+       len(r) == 1 and r[0][1] == 0)
+    w = sec_work("shone", (last // 1000 + 1, last // 1000 + 2))
+    ck("one move: one whole frame, the press's (%s)" %
+       avg(w, "frames", "full", "x7l", "label"),
+       w is not None and w["full"] == 1)
+else:
+    ck("one move: three picks in the log %s" % p, False)
+for tag in ("shheld", "shheldm"):
+    p = presses(tag)
+    r = reads(tag, p[2]) if len(p) > 5 else []
+    # the first press's and the one it rests on (a first repeat, 300 ms
+    # after the press, is a new press to the ledge)
+    ck("%s: held along %d games, at most three pictures read %s" %
+       (tag, len(p) - 2, r), len(p) - 2 >= 8 and 1 <= len(r) <= 3)
 
 print("shelf_check: %d ok, %d failed" % (oks, fails))
 sys.exit(1 if fails else 0)
