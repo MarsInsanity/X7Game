@@ -4,9 +4,8 @@
  * docs/GAME-SWITCHER.md.
  *
  * x7-position writes a position; this module is the read side plus the
- * frontend's own ".stale" mark on a pick whose game ended without a fresh
- * save. Nothing here trusts what it finds on the card: a record is a small
- * regular file
+ * frontend's own ".stale" mark on a place that was loaded. Nothing here
+ * trusts what it finds on the card: a record is a small regular file
  * (no link followed, a bounded size), its lines are the three known keys
  * once each, and its name must be the key of what it says. A record that
  * fails any of it is skipped, never repaired: the state behind it belongs
@@ -382,13 +381,15 @@ static int mark_key(const char *buf, int n, char *key);
 
 static void rec_id(const char *path, struct position_rec_id *id)
 {
+	char buf[REC_MAX + 1];
 	struct stat st;
+	int n;
 
 	memset(id, 0, sizeof(*id));
-	if (stat(path, &st) || !S_ISREG(st.st_mode))
+	n = read_small(path, buf, REC_MAX);
+	if (n < 0 || stat(path, &st))
 		return;
-	id->dev = st.st_dev;
-	id->ino = st.st_ino;
+	id->sum = fnv1a(FNV_OFFSET, buf, (size_t)n);
 	id->mtime = st.st_mtim.tv_sec;
 	id->mtime_ns = st.st_mtim.tv_nsec;
 	id->valid = 1;
@@ -429,36 +430,29 @@ int positions_record_id(const char *folder, const char *entry,
 
 static int drop(const char *path);
 
+static int rec_same(const struct position_rec_id *a,
+		    const struct position_rec_id *b)
+{
+	return a->valid && b->valid && a->sum == b->sum &&
+	       a->mtime == b->mtime && a->mtime_ns == b->mtime_ns;
+}
+
 /* 0: the record is still the one the game started with; 1: fresh (a save
- * during the run) or a boot-resume written now names it; -1: no record.
- * x7-position renames its file (a new inode); mtime only backs up an
- * in-place rewrite by some other writer. */
+ * during the run) or a boot-resume written now names it; -1: no record */
 static int markable(const char *dir, const char *key,
 		    const struct position_id *ids, int slot)
 {
-	const struct position_rec_id *id = ids ? &ids->key[slot] : NULL;
 	char path[700], mark[700], buf[MARK_MAX + 1], named[KEY_LEN + 1];
-	struct stat st;
-	struct position_rec_id boot;
-	int fd, n;
+	struct position_rec_id cur, boot;
+	int n;
 
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
-	/* O_NONBLOCK: a FIFO planted there must not hold the frontend */
-	fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	if (fd < 0)
+	rec_id(path, &cur);
+	if (!cur.valid)
 		return -1;		/* no record */
-	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-		close(fd);
-		return -1;
-	}
-	if (id && (!id->valid || st.st_dev != id->dev || st.st_ino != id->ino ||
-		   st.st_mtim.tv_sec != id->mtime ||
-		   st.st_mtim.tv_nsec != id->mtime_ns)) {
-		close(fd);
+	if (ids && !rec_same(&cur, &ids->key[slot]))
 		return 1;		/* fresh, not the pick's old place */
-	}
-	close(fd);
 	/* POWER's boot resume wins, but a marker already here at launch is
 	 * from an earlier boot (power_resume off leaves it): not this run's */
 	if (ids) {
@@ -469,11 +463,7 @@ static int markable(const char *dir, const char *key,
 			/* i18n: no */
 			snprintf(path, sizeof(path), "%s/boot-resume", dir);
 			rec_id(path, &boot);
-			if (!ids->boot.valid || !boot.valid ||
-			    boot.dev != ids->boot.dev ||
-			    boot.ino != ids->boot.ino ||
-			    boot.mtime != ids->boot.mtime ||
-			    boot.mtime_ns != ids->boot.mtime_ns)
+			if (!rec_same(&boot, &ids->boot))
 				return 1;	/* written during this game */
 		}
 	}
@@ -543,9 +533,9 @@ int positions_drop_unmarked(const char *folder, const char *entry,
 	return rc;
 }
 
-/* A switcher pick's saved place stays on the card, but a game may have
- * left through its own menu (or crashed) with no fresh save to write a
- * newer position. Mark it older: the switcher still offers it, while a
+/* A loaded place stays on the card, but the game may leave through its
+ * own menu (or crash) with no fresh save to write a newer position. Mark
+ * it older: the switcher still offers it, while a
  * plain start and the boot resume do not load its state 99 over saves the
  * player made in the game (whose states may carry SRAM). */
 int positions_mark_stale(const char *folder, const char *entry,

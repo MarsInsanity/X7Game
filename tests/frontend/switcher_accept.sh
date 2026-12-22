@@ -427,6 +427,77 @@ ck "A17: the game runs from its start, so the place is marked older" \
 	       test -e '$PGROOT/$SAPOS/$SA_M.stale' &&
 	       test -s '$PGROOT/$SAPOS/$SA_M.pos'"
 
+sa_marked() {	# the record is there, marked older
+	test -s "$PGROOT/$SAPOS/$SA_M.pos" &&
+		test -e "$PGROOT/$SAPOS/$SA_M.stale"
+}
+
+echo "== A18: ready only after POWER, before the game is ended =="
+sa_late_fresh
+sa_run sa18 "$SA_START,w4000,q" \
+	X7FE_FAKE_GAME="LE_POWER=1 LE_INFO=power LE_DIE=2 $SA_LATE"
+ck "A18: no load goes to a console that is switching off" \
+	sh -c "grep -qx 'power: no run file' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+ck "A18: the place is as it was" sa_kept
+ck "A18: the next start is pointed back at it" \
+	sh -c "test \"\$(cat '$PGROOT/$SAPOS/boot-resume')\" = '$SA_M'"
+
+echo "== A19: ready only after Exit Game, while it is still quitting =="
+sa_late_fresh
+sa_run sa19 "$SA_START,FN,w300,$SA_EXIT,w3000,q" \
+	X7FE_FAKE_GAME="LE_INFO=term LE_LINGER=1 $SA_LATE"
+ck "A19: no load goes to a game that was asked to quit" \
+	sh -c "grep -q 'SIGTERM #1' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+ck "A19: the place is as it was" sa_kept
+
+echo "== A20: a plain start's place is used once, and stays for the switcher =="
+sa_late_fresh
+sa_run sa20 "$SA_START,w2000,q" X7FE_FAKE_GAME="$SA_LATE"
+ck "A20: loaded: the record is kept (POWER at any moment loses nothing)" \
+	sa_marked
+rm -f "$PGROOT/run/game.log"
+sa_run sa20next "$SA_START,w2000,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A20: the next plain start does not load it again" \
+	sh -c "grep -q '^start' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+sa_boot "$SA_M"
+rm -f "$PGROOT/run/game.log"
+sa_run sa20boot "w1500,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A20: nor does a boot resume" test ! -e "$PGROOT/run/game.log"
+sa_run sa20sw "$SA_FN_HOLD_HOME,w300,A,w4500,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A20: the switcher still offers it, and a pick loads it" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+
+echo "== A21: the record's inode number changes before the load =="
+sa_late_fresh
+sa_run sa21 "$SA_FN_HOLD_HOME,w300,A,w5000,q" \
+	X7FE_FAKE_GAME="LE_RENUMBER=1 $SA_LATE"
+ck "A21: the pick is marked older all the same" \
+	sh -c "grep -qx 'renumbered' '$PGROOT/run/game.log' &&
+	       test -e '$PGROOT/$SAPOS/$SA_M.stale'"
+
+echo "== A22: a pick that ends before its load, no POWER mark =="
+sa_late_fresh
+sa_run sa22 "$SA_FN_HOLD_HOME,w300,A,w6000,q" \
+	X7FE_FAKE_GAME="LE_FIFO=never LE_DIE=1 $SA_LATE"
+ck "A22: it ended unasked, before any load" \
+	sh -c "grep -qx 'out, unasked' '$PGROOT/run/game.log' &&
+	       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+ck "A22: the place is as it was, not marked older" sa_kept
+
+echo "== A23: Exit Game, then POWER while it is still quitting =="
+sa_late_fresh
+sa_run sa23 "$SA_START,FN,w300,$SA_EXIT,w3000,q" \
+	X7FE_FAKE_GAME="LE_FIFO=never LE_POWER=term LE_LINGER=1 $SA_LATE"
+ck "A23: POWER came after Exit Game" \
+	sh -c "grep -q 'SIGTERM #1' '$PGROOT/run/game.log' &&
+	       grep -qx 'power: no run file' '$PGROOT/run/game.log'"
+ck "A23: the game that was left is not resumed at the next start" \
+	test ! -e "$PGROOT/$SAPOS/boot-resume"
+ck "A23: the place is kept" sa_kept
+
 if [ -n "${SA_ALONE:-}" ]; then
 	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"

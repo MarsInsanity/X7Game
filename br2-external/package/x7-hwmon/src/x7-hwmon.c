@@ -107,8 +107,9 @@
  * entry here while the game runs, so it can be saved and come back */
 #define POWER_RESUME		"/run/x7-power-resume"
 #define POSITION_BIN		"/usr/libexec/x7-position"
-/* POWER or Auto-sleep is switching off. The games end before the frontend's
- * own SIGTERM, so this is how it tells that from a game that just ended */
+/* the console is switching off. The games end before the frontend's own
+ * SIGTERM, so this is how it tells that from a game that just ended, and
+ * that a load sent now would be lost */
 #define POWER_OFF_MARK		"/run/x7-power-off"
 /* The whole position step is bounded well under the 7 s after which the
  * hardware cuts the power by itself: x7-position is told to give up after
@@ -1764,6 +1765,7 @@ static void power_off_undo(void);
 static void power_off_with(const char *why, int save)
 {
 	char *argv[] = { "/sbin/poweroff", NULL };
+	int fd;
 
 	if (powering_off)
 		return;
@@ -1777,15 +1779,11 @@ static void power_off_with(const char *why, int save)
 	 * to, so it is saved now, while it still runs - the power-off ends it
 	 * below. This is the only card write of the power-off: its own bound
 	 * keeps a stuck save from holding the console on. */
-	if (save) {
-		int fd;
-
+	fd = open(POWER_OFF_MARK, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+	if (fd >= 0)
+		close(fd);
+	if (save)
 		position_save_for_power();
-		fd = open(POWER_OFF_MARK, O_WRONLY | O_CREAT | O_CLOEXEC,
-			  0644);
-		if (fd >= 0)
-			close(fd);
-	}
 	/* Nothing else to the card here, not even a level or timer changed just
 	 * before: init stops us after starting the power-off, and the
 	 * SIGTERM exit (monitor_stop) writes them then. A slow card must not
@@ -4575,6 +4573,8 @@ int main(int argc, char **argv)
 	/* only the monitor needs to save on the way out; --status is a quick
 	 * one-shot and must not be held up by a handler */
 	stop_setup();
+	/* a monitor that died while switching off left it */
+	unlink(POWER_OFF_MARK);
 	/* nothing below is urgent: let the kernel run our timeouts up to 50 ms
 	 * late, together with its own wakeups (input events still wake us at
 	 * once) */

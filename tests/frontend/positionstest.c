@@ -133,6 +133,41 @@ static void boot(const char *text)
 	PUTS("boot-resume", text);
 }
 
+/* another inode number, the same text and time: what reading a file again
+ * can give on FAT and exFAT, which make the numbers up */
+static void renumber(const char *name)
+{
+	char path[700], tmp[710], buf[2048];
+	struct timespec t[2];
+	struct stat a, b;
+	FILE *f;
+	size_t n;
+
+	snprintf(path, sizeof(path), "%s", at(name));
+	snprintf(tmp, sizeof(tmp), "%s.n", path);
+	f = fopen(path, "rb");
+	if (!f || stat(path, &a)) {
+		perror(path);
+		exit(2);
+	}
+	n = fread(buf, 1, sizeof(buf), f);
+	fclose(f);
+	f = fopen(tmp, "wb");
+	if (!f) {
+		perror(tmp);
+		exit(2);
+	}
+	fwrite(buf, 1, n, f);
+	fclose(f);
+	t[0] = a.st_atim;
+	t[1] = a.st_mtim;
+	if (utimensat(AT_FDCWD, tmp, t, 0) || rename(tmp, path) ||
+	    stat(path, &b) || a.st_ino == b.st_ino) {
+		printf("FAIL: %s was not renumbered\n", name);
+		fails++;
+	}
+}
+
 /* every file gone: each part starts from nothing */
 static void wipe(void)
 {
@@ -740,6 +775,28 @@ int main(void)
 		snprintf(text, sizeof(text), "%s.pos", legacy);
 		ck("the boot-named record is still there", exists(text));
 		ck("and the boot marker is untouched", exists("boot-resume"));
+	}
+
+	/* the inode number is not the record's identity */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		struct position_id id;
+		char name[KEY_LEN + 5], stale[KEY_LEN + 8];
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(stale, sizeof(stale), "%s.stale", key);
+		ck("the record is read before its number changes",
+		   !positions_record_id("snes", "mario.smc", &id));
+		renumber(name);
+		ck("a record with a new inode number is still marked",
+		   !positions_mark_stale("snes", "mario.smc", &id) &&
+		   exists(stale));
+		drop_file(stale);
+		ck("... and still dropped when its mark failed",
+		   !positions_drop_unmarked("snes", "mario.smc", &id) &&
+		   !exists(name));
 	}
 
 	/* a transient write failure: the first mark fails, the retry works

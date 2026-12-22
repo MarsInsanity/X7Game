@@ -1,15 +1,23 @@
 # stands in for an emulator that is not ready yet: what the frontend and a
 # POWER press do before the saved place is loaded. SIGTERM: out, exit 0.
 #   lateemu.py <root> <state pattern>
-#   LE_INFO   "never": /run/x7-emu.info is not written; a file name: only
-#             once that file says the frontend has waited too long; unset:
-#             at once
-#   LE_FIFO   the command FIFO comes this many seconds after the info, or
-#             "never" (unset: with it)
-#   LE_POWER  seconds after the start, do what x7-hwmon does on POWER: with
-#             /run/x7-power-resume there, x7-position save --boot
-#   LE_KILL   half a second after LOAD_STATE_SLOT 99, SIGKILL the frontend
-import os, select, signal, subprocess, sys, time
+#   LE_INFO    /run/x7-emu.info is written: unset, at once; "never"; "power",
+#              once POWER was pressed; "term", once SIGTERM came; a file
+#              name, once that file says the frontend has waited too long
+#   LE_FIFO    the command FIFO comes this many seconds after the info, or
+#              "never" (unset: with it)
+#   LE_POWER   do what x7-hwmon does on POWER this many seconds after the
+#              start, or at SIGTERM ("term"): leave /run/x7-power-off, and
+#              with /run/x7-power-resume there, x7-position save --boot
+#   LE_DIE     this many seconds after the start: out, exit 0, unasked (as
+#              S90x7games ends a game before it stops the frontend)
+#   LE_LINGER  stays this many seconds after SIGTERM
+#   LE_RENUMBER before the info: every position record gets another inode
+#              number, the same text and time (FAT and exFAT make the
+#              numbers up, and they change)
+#   LE_KILL    half a second after LOAD_STATE_SLOT 99, SIGKILL the frontend
+import glob, os, select, shutil, signal, sys, time
+import subprocess
 root, pattern = sys.argv[1], sys.argv[2]
 log = open(root + '/run/game.log', 'a', buffering=1)
 run_file = root + '/run/x7-power-resume'
@@ -19,7 +27,7 @@ terms = []
 
 
 def term(*_):
-    terms.append(1)
+    terms.append(time.monotonic())
     log.write('SIGTERM #%d\n' % len(terms))
 
 
@@ -34,9 +42,12 @@ for f in (fifo, info):
 start = time.monotonic()
 when_info = os.environ.get('LE_INFO', '')
 fifo_after = os.environ.get('LE_FIFO', '0')
-power = float(os.environ.get('LE_POWER', '0'))
+power = os.environ.get('LE_POWER', '')
+die = float(os.environ.get('LE_DIE', '0'))
+linger = float(os.environ.get('LE_LINGER', '0'))
 fd = None
 info_at = loaded_at = None
+powered = False
 
 
 def said():
@@ -45,6 +56,18 @@ def said():
             return 'no emulator info after' in f.read()
     except OSError:
         return False
+
+
+def info_due():
+    if not when_info:
+        return True
+    if when_info == 'never':
+        return False
+    if when_info == 'power':
+        return powered
+    if when_info == 'term':
+        return bool(terms)
+    return said()
 
 
 def power_press():
@@ -62,11 +85,24 @@ def power_press():
     log.write('power: saved, exit %d\n' % rc)
 
 
-while not terms:
+def renumber():
+    for p in glob.glob(root + '/share/system/positions/*.pos'):
+        shutil.copy2(p, p + '.n')   # with its times
+        os.rename(p + '.n', p)
+        log.write('renumbered\n')
+
+
+if os.environ.get('LE_RENUMBER'):
+    renumber()
+
+while not terms or time.monotonic() - terms[0] < linger:
     time.sleep(0.01)
     now = time.monotonic()
-    if info_at is None and when_info != 'never' and \
-            (not when_info or said()):
+    if power and (terms if power == 'term' else now - start >= float(power)):
+        power = ''
+        power_press()
+        powered = True
+    if info_at is None and info_due():
         with open(info, 'w') as f:
             f.write('emu=retroarch\nstate=%s\n' % pattern)
         info_at = now
@@ -87,7 +123,7 @@ while not terms:
             log.write('the frontend is killed\n')
             os.kill(os.getppid(), signal.SIGKILL)
             sys.exit(0)
-    if power and now - start >= power:
-        power = 0
-        power_press()
+    if die and now - start >= die:
+        log.write('out, unasked\n')
+        break
 sys.exit(0)
