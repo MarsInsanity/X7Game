@@ -25,17 +25,20 @@ theme.c -> sysconf.h
 # widgets -> services
 handheld.c -> games.h
 handheld.c -> sysconf.h
+overlay.c -> games.h
+x7ui_core.c -> games.h
+x7ui_core.c -> sysconf.h
+
+# widgets -> pages
 lift.c -> app.h
 overlay.c -> app.h
-overlay.c -> games.h
 slide.c -> app.h
 themecards.c -> app.h
 toast.c -> app.h
 wlist.c -> app.h
-x7ui_core.c -> games.h
-x7ui_core.c -> sysconf.h
 
 # services -> pages
+launch.c -> app.h
 launch.c -> batpage.h
 launch.c -> egg.h
 launch.c -> ginfo.h
@@ -45,7 +48,10 @@ launch.c -> scenes.h
 launch.c -> storage.h
 launch.c -> switcher.h
 launch.c -> views.h
+movelog.c -> app.h
 movelog.c -> views.h
+sfx.c -> app.h
+usbxfer.c -> app.h
 usbxfer.c -> apps.h
 usbxfer.c -> ginfo.h
 usbxfer.c -> storage.h

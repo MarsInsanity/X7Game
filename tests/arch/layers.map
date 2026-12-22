@@ -65,10 +65,6 @@ services bioscheck.c bioscheck.h biosmd5.c biosmd5.h safestart.c safestart.h
 services thumb.c thumb.h x7thumb.c
 # labels, labelfit: the cartridge label pictures, read from the card.
 services labels.c labels.h labelfit.c labelfit.h
-# app.h: the state the pages share (state, sel_game, ui_seq ...), defined
-# by main.c. It is data every page needs, so it sits below the pages; the
-# widgets that include it are on the allow list.
-services app.h
 # launch: the launcher's client side, but also the launch stage, the
 # return, the switcher log and the boot resume: it calls into many pages.
 services launch.c launch.h
@@ -84,6 +80,10 @@ services movelog.c movelog.h
 # page.h: the page type and the calls a page makes to move between
 # screens; nav.c and main.c (shell) define them.
 pages page.h
+# app.h: the state of the screens (state, panel, sel_game, ui_seq ...),
+# defined by main.c and nav.c. In pages and not below: a service that sets
+# it (launch.c, usbxfer.c) drives the UI, and the allow list says so.
+pages app.h
 pages about.c about.h aboutcards.c aboutcards.h legal.c legal.h egg.c egg.h
 pages batpage.c batpage.h biospage.c biospage.h clockpick.c clockpick.h
 pages custpage.c custpage.h viewcards.c viewcards.h dispage.c dispage.h
