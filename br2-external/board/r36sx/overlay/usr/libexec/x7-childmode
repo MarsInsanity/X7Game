@@ -26,6 +26,14 @@
 #     on (the line is ignored, not read as 0);
 #   - there is no child= line at all: off.
 #
+# A security file the frontend calls unreadable is child mode:
+#   - a pin_ line but no whole pin_salt (32 hex) and pin_hash (64 hex), or
+#     either of the two not decoding;
+#   - neither a PIN nor a child= line (an empty file is one);
+#   - cut short: it has has_end= and no end=1.
+# (A security.tmp with no file is not asked that: the frontend drops an
+# unfinished first save.)
+#
 # Stricter than the frontend, on purpose: a path that is not a plain
 # regular file (a directory, a symlink, the security.tmp a crash left in
 # its place), one that cannot be read, one as large as the frontend's 1 MiB
@@ -43,8 +51,10 @@
 SEC=${1:-/boot/x7game/security}
 
 s=$SEC
+own=1
 if ! test -e "$s" && ! test -L "$s"; then
 	s=$SEC.tmp
+	own=0
 	if ! test -e "$s" && ! test -L "$s"; then
 		exit 1	# no security file: no child mode
 	fi
@@ -64,7 +74,8 @@ esac
 test "$size" -lt 1048576 || exit 0
 nonul=$(tr -d '\000' < "$s" 2>/dev/null | wc -c | tr -d ' \t')
 test "$nonul" = "$size" || exit 0	# a NUL: damaged for the frontend
-c=$(LC_ALL=C awk '
+c=$(LC_ALL=C awk -v own="$own" '
+	function hex(v, n) { return length(v) == n && v !~ /[^0-9a-fA-F]/ }
 	{
 		s = $0
 		sub(/\r.*/, "", s)	# take_line cuts the line at the first CR
@@ -72,9 +83,24 @@ c=$(LC_ALL=C awk '
 		if (s == "" || substr(s, 1, 1) == "#")
 			next
 		eq = index(s, "=")
-		if (!eq || substr(s, 1, eq - 1) != "child")
+		if (!eq)
 			next
+		k = substr(s, 1, eq - 1)
 		v = substr(s, eq + 1)
+		if (substr(k, 1, 4) == "pin_") {
+			pins = 1
+			if (k == "pin_salt" && !(salt = hex(v, 32)))
+				bad = 1
+			if (k == "pin_hash" && !(hash = hex(v, 64)))
+				bad = 1
+		}
+		if (k == "has_end")
+			due = 1
+		if (k == "end")
+			ended = (v == "1")
+		if (k != "child")
+			next
+		line = 1
 		sub(/^[ \t]+/, "", v)
 		sub(/[ \t]+$/, "", v)
 		if (v == "")
@@ -90,7 +116,12 @@ c=$(LC_ALL=C awk '
 			st = "on"
 		}
 	}
-	END { print st }' "$s" 2>/dev/null) || exit 0
+	END {
+		if (own && (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !line))))
+			st = "on"
+		print st
+	}' "$s" 2>/dev/null) || exit 0
 # no child= line (or none that parsed): not child mode
 case "$c" in
 on) exit 0 ;;
