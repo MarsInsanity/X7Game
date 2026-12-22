@@ -7,14 +7,16 @@ were lost to a full card or a power cut during it.
 diff --git a/src/burner/state.cpp b/src/burner/state.cpp
 --- a/src/burner/state.cpp
 +++ b/src/burner/state.cpp
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,8 @@
  // Driver Save State module
  #include <stdio.h>
 +#include <unistd.h>
++#include <fcntl.h>
++#include <string.h>
  #include "burner.h"
  
  UINT32 nReplayCurrentFrame;
-@@ -341,7 +342,14 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
+@@ -341,7 +344,14 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
  	}
  #endif
  
@@ -30,7 +32,7 @@ diff --git a/src/burner/state.cpp b/src/burner/state.cpp
  	if (fp == NULL) {
  		return 1;
  	}
-@@ -349,10 +357,17 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
+@@ -349,10 +359,28 @@ INT32 BurnStateSave(TCHAR* szName, INT32 bAll)
  	fwrite(&szHeader, 1, 4, fp);
  	nRet = BurnStateSaveEmbed(fp, -1, bAll);
  
@@ -46,6 +48,17 @@ diff --git a/src/burner/state.cpp b/src/burner/state.cpp
 +	if (nRet < 0 || rename(szTmp, szName)) {
 +		remove(szTmp);
  		return 1;
++	}
++
++	// X7 Game: and the rename itself onto the card
++	char *slash = strrchr(szTmp, '/');
++	if (slash) {
++		*slash = 0;
++		int dir = open(szTmp, O_RDONLY);
++		if (dir >= 0) {
++			fsync(dir);
++			close(dir);
++		}
 +	}
  
     return 0;

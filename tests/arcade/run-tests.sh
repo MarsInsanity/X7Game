@@ -236,6 +236,8 @@ neo_test() {
 			static int unzOpenCurrentFile(void *) { return 0; }
 			static int unzReadCurrentFile(void *, UINT8 *, INT32) { return nRead; }
 			static int unzCloseCurrentFile(void *) { return 0; }
+			static int nEof;
+			static int unzeof(void *) { return nEof; }
 		EOF
 		awk '/^INT32 ZipLoadFile\(/ { on = 1 } on { sub(/\r$/, ""); print } on && /^}/ { exit }' \
 			"$ng/src/burner/zipfn.cpp"
@@ -246,6 +248,11 @@ neo_test() {
 				INT32 n = 0;
 				nRead = -3;	// Z_DATA_ERROR
 				if (ZipLoadFile(buf, 8, &n, 0) == 0) return 1;
+				nRead = 4;	// the stream ends, the entry has more
+				if (ZipLoadFile(buf, 8, &n, 0) == 0) return 2;
+				nEof = 1;	// a file shorter than the driver's ROM, read whole
+				if (ZipLoadFile(buf, 8, &n, 0) != 0) return 3;
+				nEof = 0;
 				nRead = 8;
 				return ZipLoadFile(buf, 8, &n, 0) != 0 || n != 8;
 			}
@@ -259,6 +266,7 @@ neo_test() {
 	# file survives a failure, a full card and a kill in the middle
 	{
 		cat <<-'EOF'
+			#include <fcntl.h>
 			#include <signal.h>
 			#include <stdio.h>
 			#include <stdlib.h>
