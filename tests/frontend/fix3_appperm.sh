@@ -130,7 +130,76 @@ fx_fresh; fx_tree
 fx_run fx4root "$FXOPEN,B,w300,q" X7FE_PERM_FORCE_ID=rooter
 fx_perms rooter fx4root.perms
 
+# FX5-7: the grants belong to the app that got them (app= in the file, a
+# hash of Name and Author). hello's file is Ann's; the folder then holds
+# Ann's update, or Eve's app under the same id.
+fx_tag() { # <Name> <Author>
+	printf '%s\n%s\n' "$1" "$(printf '%s' "$2" | head -c 63)" | sha256sum | cut -d' ' -f1
+}
+fx_hello() { # <Author> <Version> <.perms text>
+	printf 'Id=hello\nName=Hello\nVersion=%s\nAuthor=%s\nEntry=run.sh\nPermissions=display,storage.saves\n' \
+		"$2" "$1" >"$PGROOT/share/apps/hello/app.conf"
+	printf '%b' "$3" >"$PGROOT/boot/x7game/apps/hello.perms"
+}
+FXOLD="app=$(fx_tag Hello Ann)\nstorage.saves=rw\ndisplay=1\n"
+
+# (fx5's Author is past the 63 bytes that are hashed)
+FXLONG=$(printf 'Zo\303\253 %070d' 7)
+FXKEPT="app=$(fx_tag Hello "$FXLONG")\nstorage.saves=rw\ndisplay=1\n"
+fx_fresh; fx_tree; fx_hello "$FXLONG" 2.0 "$FXKEPT"
+fx_run fx5 "$FXOPEN,w2000,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx5.perms
+printf '%b' "$FXKEPT" >"$LOG/fx5.want"
+
+fx_fresh; fx_tree; fx_hello Eve 1.0 "$FXOLD"
+fx_run fx6 "$FXOPEN,B,w300,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx6.perms
+
+# FX7: a file from before app= keeps its grants and gets the line
+fx_fresh; fx_tree; fx_hello Ann 1.0 'storage.saves=rw\ndisplay=1\n'
+fx_run fx7 "$FXOPEN,w2000,q" X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx7.perms
+
+# FX8: child mode (Allow list): the allowance was for Ann's app. Eve's does
+# not start and loses it; Ann's update starts and keeps it.
+for who in Ann Eve; do
+	fx_fresh; fx_tree; fx_hello "$who" 2.0 "$FXOLD"
+	fx_pin "$PGROOT/fx8sec" 1
+	printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx8sec/security"
+	fx_run "fx8$who" "R1,w600,A,w2000,q" \
+		X7FE_SEC_DIR="$PGROOT/fx8sec" X7FE_FAKE_GAME="$BP_FAKE"
+	grep -c '^allow_app=hello$' "$PGROOT/fx8sec/security" >"$LOG/fx8$who.rule"
+	grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx8$who.ran" 2>/dev/null ||
+		echo 0 >"$LOG/fx8$who.ran"
+done
+
 echo "== FX: the checks =="
+fx_is() { # <label> <command...>
+	local label=$1
+
+	shift
+	if "$@"; then
+		echo "ok: $label"
+	else
+		echo "FAIL: $label"
+		fail=1
+	fi
+}
+fx_is "fx5: an updated app keeps its grants and is not asked" sh -c \
+	"cmp -s '$LOG/fx5.perms' '$LOG/fx5.want' && grep -q 'perm gate hello answered' '$LOG/fx5.err'"
+fx_is "fx6: another author's app gets no old grant and is asked" sh -c \
+	"grep -q 'perm gate hello prompt' '$LOG/fx6.err' &&
+	 [ \"\$(cat '$LOG/fx6.perms')\" = \"app=$(fx_tag Hello Eve)
+asked=1\" ]"
+fx_is "fx7: a file without app= keeps its grants and records the app" sh -c \
+	"grep -q 'perm gate hello answered' '$LOG/fx7.err' &&
+	 [ \"\$(cat '$LOG/fx7.perms')\" = \"app=$(fx_tag Hello Ann)
+storage.saves=rw
+display=1\" ]"
+fx_is "fx8: child mode: the same app starts and stays allowed" \
+	test "$(cat "$LOG/fx8Ann.ran") $(cat "$LOG/fx8Ann.rule")" = "1 1"
+fx_is "fx8: child mode: another app does not inherit the allowance" \
+	test "$(cat "$LOG/fx8Eve.ran") $(cat "$LOG/fx8Eve.rule")" = "0 0"
 # fx1: the grant, its fingerprint and the untouched prompt app
 fxroot=$(sed -n 's/^root_author=//p' "$LOG/fx1.rooter")
 if grep -q '^root=1$' "$LOG/fx1.rooter" && [ -n "$fxroot" ] &&
@@ -174,7 +243,7 @@ else
 	fail=1
 fi
 # fx3: the answer is recorded and the prompt does not repeat
-if [ "$(cat "$LOG/fx3.perms")" = "asked=1" ] &&
+if [ "$(grep -v '^app=' "$LOG/fx3.perms")" = "asked=1" ] &&
    grep -q 'x7fe: perm write netapp' "$LOG/fx3.err"; then
 	echo "ok: fx3: Allow with no toggle writes asked=1"
 else
@@ -191,7 +260,7 @@ else
 	fail=1
 fi
 # fx4: Cancel restores the grant the prompt opened with
-if [ "$(cat "$LOG/fx4.perms")" = "asked=1" ]; then
+if [ "$(grep -v '^app=' "$LOG/fx4.perms")" = "asked=1" ]; then
 	echo "ok: fx4: Cancel after a toggle leaves the grant the prompt opened with"
 else
 	echo "FAIL: fx4: Cancel after a toggle leaves the grant the prompt opened with"
