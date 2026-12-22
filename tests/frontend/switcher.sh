@@ -126,7 +126,8 @@ mkdir -p "$SWU/share/system/positions"
 if gcc -O1 -g -fsanitize=address,undefined -std=gnu11 -Wall -Wextra \
 	-Wno-unused-parameter -I"$SRC" -o "$SWU/positionstest" \
 	"$PGDIR/positionstest.c" 2>"$LOG/sw-unit.log"; then
-	X7FE_ROOT="$SWU" ASAN_OPTIONS=detect_leaks=1 "$SWU/positionstest" \
+	X7FE_ROOT="$SWU" X7_POS_GOLDEN="$REPO/tests/positions" \
+	ASAN_OPTIONS=detect_leaks=1 "$SWU/positionstest" \
 		>"$LOG/sw-unit.out" 2>&1 || { echo "FAIL: positionstest exit"; fail=1; }
 	grep -c '^ok:' "$LOG/sw-unit.out" | sed 's/^/position checks ok: /'
 	grep '^FAIL' "$LOG/sw-unit.out" && fail=1

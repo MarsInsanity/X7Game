@@ -227,16 +227,40 @@ fi
 # X7P_* test overrides; the test runs it against a fake frame buffer, a
 # fake scale attribute and a fake emulator command FIFO (X7_POSITION_SRC:
 # another copy, as X7_HWMON_SRC) -------------------------------------------
+# The test has the frontend's positions.c in it, which reads, marks and
+# removes the same files; what the two do to them step by step is the golden
+# tests/positions/sequence.txt (X7_GOLDEN_UPDATE=1 writes it anew: look at
+# the difference, these files are on people's cards).
 POSITION=${X7_POSITION_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-position.c}
+FE_SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+GOLDEN=$REPO/tests/positions
+POS_WRAP=-Wl
+for f in rename time open write fsync unlink mkdir; do
+	POS_WRAP=$POS_WRAP,--wrap=$f
+done
 echo "== x7-position =="
 mkdir -p "$WORK/position"
 # the tests build it with -DX7P_TEST (the X7P_* overrides); the release
 # binary has none, and ignores them (checked below)
-if "${HOSTCC[@]}" -DX7P_TEST -Wl,--wrap=rename -o "$WORK/x7-position" \
+if "${HOSTCC[@]}" -DX7P_TEST "$POS_WRAP" -o "$WORK/x7-position" \
 	"$POSITION" "$HERE/position_wrap.c"; then
-	if "${HOSTCC[@]}" -o "$WORK/position_test" "$HERE/position_test.c"; then
+	if "${HOSTCC[@]}" -iquote "$FE_SRC" "$POS_WRAP" -o "$WORK/position_test" \
+		"$HERE/position_test.c" "$HERE/position_wrap.c" \
+		"$FE_SRC/positions.c"; then
 		run_checked "$WORK/position_test.log" "$WORK/position_test" \
-			"$WORK/x7-position" "$WORK/position" || rc=1
+			"$WORK/x7-position" "$WORK/position" "$GOLDEN" \
+			"$WORK/sequence.txt" || rc=1
+		if [ "${X7_GOLDEN_UPDATE:-0}" = 1 ]; then
+			cp "$WORK/sequence.txt" "$GOLDEN/sequence.txt"
+			echo "tests/positions/sequence.txt written anew"
+		fi
+		if diff -u "$GOLDEN/sequence.txt" "$WORK/sequence.txt"; then
+			echo "the sequence table is the golden one, $(grep -c '^  -> ' \
+				"$WORK/sequence.txt") steps: ok"
+		else
+			echo "FAIL: the sequence table differs from tests/positions/sequence.txt"
+			rc=1
+		fi
 	else
 		echo "x7-position test build FAILED"
 		rc=1

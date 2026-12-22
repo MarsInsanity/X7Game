@@ -91,6 +91,23 @@ X7_DL_DIR        the emulators' and arcade cores' source archives
   that gains a zh-CN, ja, ar or th character needs its table baked again
   (docs/I18N.md).
 
+### saved positions, both programs (`tests/positions/`)
+
+The files of `system/positions` as they are on people's cards, for
+`tests/hwmon/position_test.c` (the real x7-position, with the frontend's
+`positions.c` linked into the test) and `positionstest.c`:
+
+- `names.tsv`, `written/`: records x7-position writes, byte for byte, with
+  names as FAT gives them; both programs' notes and marks for each.
+- `odd.tsv`, `odd/`: files that are no record (and the few odd ones that
+  are): skipped, never changed.
+- `notes.tsv`, `notes/`: odd boot notes, and what each program takes them for.
+- `sequence.txt`: a player's steps (save, pick, quit, POWER, boot, a save
+  over another, writes and removals that fail), each with what it returned,
+  what it changed in order - a power cut can come between any two - and the
+  files after it. `X7_GOLDEN_UPDATE=1 tests/hwmon/run-tests.sh` writes it
+  anew; read its diff as a change to people's saves.
+
 ### frontend (`tests/frontend/`)
 
 The frontend is built from the Makefile's own `SOURCES` list (via
@@ -228,7 +245,8 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   key of profile, folder and entry, the strict record - control
   characters, a signed saved= -, the current profile only, newest first,
   the 12 newest of 14, the boot marker taken once - with a NUL inside, of
-  the other profile -, the clear, no link or FIFO followed); FN held on
+  the other profile -, the clear, no link or FIFO followed; the golden records
+  and notes of `tests/positions/`, below); FN held on
   Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
   the same frame), FN + VOL (the brightness pill) or the hold under the
   X7DATA repair question do not; the newest focused, Left/Right (mirrored
