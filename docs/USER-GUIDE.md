@@ -1052,8 +1052,9 @@ last, the console helps itself:
    was new. A message says so. Your settings are not read and changes to them
    are not saved. Games start without their saved position, holding FN saves no
    position, and a game is not resumed after power off. The Game Switcher still
-   has the positions from before. Your PIN and child mode work as usual. Your
-   settings and saves stay as they were.
+   has the positions from before. Your PIN and child mode work as usual, and so
+   does **Charge only** if you chose it for USB. Your settings and saves stay
+   as they were.
 3. The fourth time it shows a small **safe menu** in plain English: **Try
    again**, **Save bug report**, **Restart** and **Power off**. Move with the
    D-pad, choose with A.

@@ -360,6 +360,30 @@ printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7g
 printf 'usb_connect=files\0junk\n' >"$PGROOT/$UXCFG"
 ux_run ux_mirror_damaged "w1000,q"
 ux_save_devopts ux_mirror_damaged
+# A safe start (X7FE_SAFE: x7-fe-start after crashes) reads no settings:
+# Charge only still comes from the /boot copy, a copied "files" starts nothing
+# by itself, and neither copy is changed
+for _w in charge files; do
+	ux_fresh
+	printf 'usb_shell=on\nboot_console=off\nusb_connect=%s\n' "$_w" \
+		>"$PGROOT/boot/x7game/devopts"
+	ux_cfg usb_connect=files
+	ux_run "ux_safe_$_w" "$UXPLUG,B,w600,q" X7FE_SAFE=1
+	ux_save_devopts "ux_safe_$_w"
+done
+# X7DATA not mounted and not closed cleanly: the question once, then the
+# retry 15 s later, which fails and asks nothing more
+ux_fresh
+ux_unmount
+: >"$PGROOT/run/fake-xfer.mountfail"
+echo exfat >"$PGROOT/run/x7-data.dirty"
+ux_run ux_safe_nodata "w800,B,w17000,q" X7FE_SAFE=1
+# ... and a retry that works reads the card again, writing nothing
+ux_fresh
+ux_cfg device_name=Kept
+ux_unmount
+ux_run ux_safe_mount "w1500,q" X7FE_SAFE=1
+ux_save ux_safe_mount
 # The computer's side of a plug-in is quick: the udc says "default", then
 # "addressed", then "configured". A port that was suspended (a cable pulled
 # where there is nothing to sense it, or a computer asleep) and is set up again
@@ -1951,6 +1975,24 @@ for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
     ck("%s: every character has a glyph in its %d snapshots" % (p, len(sn)),
        sn and all(s[1] == "0" for s in sn))
 
+ck("safe start, the /boot copy says charge: Charge only, no question (%s)" %
+   cmds("ux_safe_charge"),
+   cmds("ux_safe_charge") == ["charge"] and not ask("ux_safe_charge"))
+ck("safe start, the /boot copy says files: the question, no transfer without "
+   "a press (%s)" % cmds("ux_safe_files"),
+   cmds("ux_safe_files") == [] and len(ask("ux_safe_files")) == 1)
+for _w in ("charge", "files"):
+    ck("safe start: the /boot copy still says %s" % _w,
+       "usb_connect=%s\n" % _w in (devopts("ux_safe_%s" % _w) or ""))
+ck("safe start, X7DATA not mounted: one repair question, one mount try after "
+   "it (%d, %s)" % (len(repairs("ux_safe_nodata")), cmds("ux_safe_nodata")),
+   len(repairs("ux_safe_nodata")) == 1 and
+   cmds("ux_safe_nodata") == ["unplugged", "mount"])	# (no cable)
+ck("safe start, the retry mounts X7DATA: the settings file is as it was, "
+   "nothing written (%s)" % cmds("ux_safe_mount"),
+   cmds("ux_safe_mount") == ["mount"] and
+   "device_name=Kept\n" in (cfg("ux_safe_mount") or "") and
+   "x7fe: sysconf written" not in err("ux_safe_mount"))
 # the snapshots as PNGs, for a look (never a check)
 def ppm(name):
     d = open(os.path.join(out, name), "rb").read()
