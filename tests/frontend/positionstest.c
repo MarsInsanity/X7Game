@@ -799,6 +799,28 @@ int main(void)
 		   !exists(name));
 	}
 
+	/* the load's own mark (no identity) could not be written: POWER has
+	 * saved nothing yet, so a marker naming the game is an old one (power
+	 * resume turned off since) and must not keep the place resumable */
+	wipe();
+	rec("snes", "mario.smc", 100);
+	mkey("snes", "mario.smc", key);
+	{
+		char name[KEY_LEN + 5], mark[KEY_LEN + 2];
+
+		snprintf(name, sizeof(name), "%s.pos", key);
+		snprintf(mark, sizeof(mark), "%s\n", key);
+		boot(mark);
+		ck("with no identity, the old boot marker and the record go",
+		   !positions_drop_unmarked("snes", "mario.smc", NULL) &&
+		   !exists(name) && !exists("boot-resume"));
+		rec("snes", "mario.smc", 100);
+		boot("0123456789abcdef\n");
+		ck("another game's boot marker stays",
+		   !positions_drop_unmarked("snes", "mario.smc", NULL) &&
+		   !exists(name) && exists("boot-resume"));
+	}
+
 	/* a transient write failure: the first mark fails, the retry works
 	 * and the entry stays for the switcher */
 	wipe();
