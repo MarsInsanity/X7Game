@@ -12,7 +12,7 @@
 #include "gfx.h"
 #include "hooktab.h"
 #include "layer.h"
-#include "main.h"
+#include "frameclock.h"
 #include "motion.h"
 #include "ripple.h"
 #include "theme.h"

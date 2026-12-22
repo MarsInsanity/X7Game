@@ -6,7 +6,7 @@
 #ifndef X7_SETPAGES_H
 #define X7_SETPAGES_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_settings;	/* the list */
 extern const struct page_def pd_storage;

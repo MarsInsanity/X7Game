@@ -1,6 +1,8 @@
 # The includes that break the layer rule today (check-layers.py, layers.map),
-# "<file> -> <header of a higher layer>". This list only shrinks: when a
-# change removes one, remove its line. Never add a line to get a new include
+# "<file> -> <header of a higher layer>", and the declarations written by
+# hand, "<file> declares <name>". This list only shrinks: when a
+# change removes one, remove its line and lower ALLOW_MAX in check-layers.py
+# (it must equal the number of lines). Never add a line to get a new include
 # past the check: move the code instead.
 
 # draw -> widgets
@@ -9,42 +11,10 @@ input.c -> toast.h
 mirror.c -> icons.h
 
 # draw -> services
-cjkfont.c -> games.h
-fb.c -> games.h
 fb.c -> movelog.h
-frame3d.c -> games.h
-i18n.c -> bootfile.h
-i18n.c -> sysconf.h
-input.c -> games.h
-motion.c -> sysconf.h
-theme.c -> bootfile.h
-theme.c -> games.h
-theme.c -> sysconf.h
-
-# draw -> shell
-input.c -> main.h
-
-# widgets -> services
-handheld.c -> games.h
-handheld.c -> sysconf.h
-lift.c -> app.h
-overlay.c -> app.h
-overlay.c -> games.h
-slide.c -> app.h
-themecards.c -> app.h
-toast.c -> app.h
-wlist.c -> app.h
-x7ui_core.c -> games.h
-x7ui_core.c -> sysconf.h
-
-# widgets -> shell
-dialog.c -> main.h
-overlay.c -> main.h
-ripple.c -> main.h
-toast.c -> main.h
-x7ui_core.c -> main.h
 
 # services -> pages
+launch.c -> app.h
 launch.c -> batpage.h
 launch.c -> egg.h
 launch.c -> ginfo.h
@@ -54,7 +24,10 @@ launch.c -> scenes.h
 launch.c -> storage.h
 launch.c -> switcher.h
 launch.c -> views.h
+movelog.c -> app.h
 movelog.c -> views.h
+sfx.c -> app.h
+usbxfer.c -> app.h
 usbxfer.c -> apps.h
 usbxfer.c -> ginfo.h
 usbxfer.c -> storage.h
@@ -63,102 +36,15 @@ usbxfer.c -> syspage.h
 usbxfer.c -> views.h
 
 # services -> shell
-appstore.c -> main.h
-bioscheck.c -> main.h
-display.c -> main.h
 launch.c -> frame.h
 launch.c -> main.h
-launch.c -> ui.h
-memstat.c -> main.h
-sfx.c -> main.h
-sfx.c -> nav.h
-sysclock.c -> main.h
-sysinfo.c -> main.h
 usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
-usbxfer.c -> ui.h
 
 # pages -> shell
-about.c -> nav.h
-about.c -> ui.h
-about.h -> nav.h
-aboutcards.c -> nav.h
-aboutcards.c -> ui.h
-aboutcards.h -> nav.h
 appperm.c -> frame.h
-appperm.c -> nav.h
-appperm.c -> ui.h
-appperm.h -> nav.h
-apps.c -> main.h
-apps.c -> nav.h
-apps.c -> ui.h
-appspage.c -> main.h
-appspage.h -> nav.h
-batpage.c -> main.h
-batpage.c -> nav.h
-batpage.c -> ui.h
-batpage.h -> nav.h
-biospage.c -> nav.h
-biospage.h -> nav.h
-clockpick.c -> nav.h
-clockpick.c -> ui.h
-custpage.c -> nav.h
-custpage.c -> ui.h
-custpage.h -> nav.h
-dispage.c -> nav.h
-dispage.c -> ui.h
-dispage.h -> nav.h
-egg.c -> main.h
-egg.c -> nav.h
-egg.c -> ui.h
-emptyhome.c -> frame.h
-emptyhome.c -> main.h
-emptyhome.c -> ui.h
-ginfo.c -> ui.h
-ingame.c -> main.h
-legal.c -> nav.h
-legal.h -> nav.h
-listview.c -> main.h
-listview.c -> ui.h
-mempage.c -> main.h
-mempage.c -> nav.h
-mempage.c -> ui.h
-options.c -> main.h
-options.c -> ui.h
-pinpick.c -> nav.h
-radio.c -> nav.h
-radio.h -> nav.h
 reset.c -> frametime.h
-reset.c -> nav.h
-reset.c -> ui.h
 search.c -> frame.h
-search.c -> main.h
-search.c -> ui.h
-secpage.c -> nav.h
-secpage.c -> ui.h
-secpage.h -> nav.h
-setpages.c -> nav.h
-setpages.h -> nav.h
-shelfview.c -> main.h
-shelfview.c -> ui.h
-sndpage.c -> nav.h
-sndpage.h -> nav.h
-storage.c -> frame.h
-storage.c -> main.h
-storage.c -> nav.h
-storage.c -> ui.h
 switcher.c -> frame.h
-switcher.c -> main.h
 syspage.c -> frametime.h
-syspage.c -> main.h
-syspage.c -> nav.h
-syspage.c -> ui.h
-syspage.h -> nav.h
-usage.c -> main.h
-usage.c -> ui.h
-viewcards.c -> ui.h
-viewcards.h -> nav.h
-views.c -> main.h
-views.c -> ui.h
-widgetdemo.h -> nav.h

@@ -269,6 +269,11 @@ suite_bg image bash "$HERE/image/run-tests.sh"
 suite_bg kernel bash "$HERE/kernel/run-tests.sh"
 suite_join
 
+# the structure checks (docs/CONTRACTS.md's paths, the copied constants, the
+# frontend's layers): after the others, as two of them read what
+# frontend/builds left in the work directory (weak symbols, sizes)
+suite arch bash "$HERE/arch/run-tests.sh"
+
 suite clean-tree clean_tree
 
 # --- the summary
@@ -296,6 +301,8 @@ ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial|no pygame|no tkinter|
 # the ports' libraries are only checked in a firmware build's output
 [ -n "${X7_BR_OUT:-}" ] || ok_re="$ok_re|no Buildroot output"
 have_mips || ok_re="$ok_re|mipsel|MIPS"
+# the size budget's baseline is one compiler's; another one's sizes say nothing
+ok_re="$ok_re|baseline is from another compiler"
 [ -n "${X7TEST_SKIP_OK:-}" ] && ok_re="$ok_re|$X7TEST_SKIP_OK"
 bad_skips=0
 echo

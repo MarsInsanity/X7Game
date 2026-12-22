@@ -3438,7 +3438,7 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 	/* the parent's saves/ or, asked for, the child's saves-child/:
 	 * never both, so the parent's actions never touch the child's */
 	const char *base = what & STORS_DEL_CHILD ? "saves-child" : "saves";
-	char key[STORS_KEY_MAX], file[STORS_ABS_MAX];
+	char key[NAME_BUF], file[STORS_ABS_MAX];
 	const char *name;
 	struct storscan *own;
 	struct twins t = { 0 };
@@ -3493,9 +3493,12 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			other_sheets(s, &t, name + 1, own);
 		}
 	}
+	/* the name the card is asked for: whole, as game_file_kind() matches
+	 * it. A row's key (set_key()) is empty from STORS_KEY_MAX on, which
+	 * would ask for no file at all */
 	stem_of(dir, sizeof(dir), g->start ? g->start : "");
 	if (is_folder_game(g) && dir[0])
-		set_key(key, dir);
+		lower_str(key, sizeof(key), dir);
 	else
 		snprintf(key, sizeof(key), "%s", g->key);
 	t.key = key;

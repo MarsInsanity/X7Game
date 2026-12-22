@@ -6,7 +6,7 @@
 #ifndef X7_RADIO_H
 #define X7_RADIO_H
 
-#include "nav.h"
+#include "page.h"
 
 /* Open the list (title: its breadcrumb word) with option cur ticked and
  * focused. done(i, ctx) is called with the option A chose. The strings

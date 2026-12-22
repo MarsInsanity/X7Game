@@ -25,7 +25,7 @@
 #include "i18n.h"
 #include "icons.h"
 #include "launch.h"
-#include "main.h"		/* now_ms() */
+#include "frameclock.h"		/* now_ms() */
 #include "mirror.h"
 #include "secpage.h"
 #include "security.h"

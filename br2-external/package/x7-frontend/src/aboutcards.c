@@ -40,11 +40,10 @@
 #include "icons.h"
 #include "mempage.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "setpages.h"
 #include "sysinfo.h"
 #include "theme.h"
-#include "ui.h"
 
 /* ------------------------------------------------------------- layout */
 

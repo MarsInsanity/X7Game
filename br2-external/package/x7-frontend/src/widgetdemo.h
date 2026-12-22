@@ -9,7 +9,7 @@
 
 #ifdef X7_HEADLESS
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_widgetdemo;
 int widgetdemo_wanted(void);
