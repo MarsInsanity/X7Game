@@ -3,8 +3,7 @@
  * positions - the games' saved positions, read by the Game Switcher and
  * the start-up resume (docs/GAME-SWITCHER.md). x7-position (x7-hwmon
  * package) writes a position; the frontend lists, reads, clears, takes the
- * boot marker and marks a switcher pick older when its game ends without
- * a fresh save.
+ * boot marker and marks a position older once it is loaded.
  */
 #ifndef X7_POSITIONS_H
 #define X7_POSITIONS_H
@@ -39,12 +38,17 @@ int positions_list(struct position *out, int max);
 /* 1 when the game has a position the plain start may resume: a position
  * left by a game that quit itself is marked older and does not count */
 int positions_has(const char *folder, const char *entry);
+/* the entry the game's record names (its exact key, or the folder's old
+ * key when that folder used to be one game), for focusing the switcher on
+ * the game just left; 0 when found */
+int positions_record_entry(const char *folder, const char *entry, char *dst,
+			   size_t n);
 /* One record's identity when the game started: a fresh save during the run
  * (POWER, x7-position --boot) replaces the file, so it is not marked older.
  * The two slots are the exact key and the folder's old, legacy key. */
 struct position_rec_id {
-	dev_t dev;
-	ino_t ino;
+	unsigned long long sum;	/* of its text: FAT and exFAT make inode
+				   numbers up, and they can change */
 	time_t mtime;
 	long mtime_ns;
 	int valid;
@@ -57,7 +61,7 @@ struct position_id {
  * was found */
 int positions_record_id(const char *folder, const char *entry,
 			struct position_id *id);
-/* keep a switcher pick's position for the switcher but mark it older: a
+/* keep a loaded position for the switcher but mark it older: a
  * plain start and the boot resume then leave it alone, an explicit pick
  * still loads it. A fresh x7-position save removes the mark. No-op when
  * there is no record (Exit Game or the time's-up state cleared it), when
@@ -67,12 +71,21 @@ int positions_mark_stale(const char *folder, const char *entry,
 			 const struct position_id *id);
 /* remove the game's position of the current profile (record, thumbnail, a
  * boot marker and an older mark naming it); 0 when there is none left */
+/* Drop only the keys whose older mark could not be written, and only if
+ * their record is still the one the game started with and no boot-resume
+ * names it: a fresh save during the run is never cleared. id NULL (the
+ * load's own mark): the record goes, and a boot marker naming it */
+int positions_drop_unmarked(const char *folder, const char *entry,
+			    const struct position_id *id);
 int positions_clear(const char *folder, const char *entry);
 /* the boot marker POWER left (x7-position save --boot): fills folder and
  * entry and removes the marker (one try only: a game that fails at start
  * must not trap the console); 0 when there was one. A marker whose
  * position is the other profile's is removed all the same, unused (-1) */
 int positions_boot_take(char *folder, size_t fn, char *entry, size_t en);
+/* write the boot marker for the game's position again (a power-off before
+ * its place was loaded): 0 written */
+int positions_boot_mark(const char *folder, const char *entry);
 /* the thumbnail's path for a position (the .x7th file), "" if none */
 void positions_thumb_path(const struct position *p, char *dst, size_t n);
 

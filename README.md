@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="docs/images/x7game-banner.png" alt="X7 Game: intelligent game OS, now for the R36SX V2.6, V2.7 and V3.0. Download"></a>
+  <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="docs/images/x7game-banner.png" alt="X7 Game: intelligent game OS, extreme performance. PSX performance +14%, compared with X7 Game v0.5.0 RC1. Download"></a>
 </p>
 <h3 align="center">A beautiful, intelligent game OS that fully replaces the R36SX's stock OS.</h3>
 <p align="center">

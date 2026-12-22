@@ -136,7 +136,7 @@ if [ -f "$LAUNCH_SH" ]; then
 	done
 	PATH=$S:$PATH sh "$LAUNCH_SH" gpsp /nonexistent/game.gba >/dev/null 2>&1
 	st=$?
-	[ "$st" -ne 2 ] || fail "x7-launch refused <core> <file> as usage (status 2)"
+	[ "$st" -eq 3 ] || fail "x7-launch <core> <file>: status $st, not 3 (the missing core)"
 else
 	x7_skip "the real x7-launch check (no $LAUNCH_SH)"
 fi

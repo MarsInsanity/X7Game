@@ -197,6 +197,7 @@ Could not reset the RetroArch settings (error %d)	تعذرت إعادة ضبط �
 Could not save the name	تعذر حفظ الاسم
 Could not save the name.	تعذر حفظ الاسم.
 Could not save the name: the card refused the write.	تعذر حفظ الاسم: رفضت البطاقة الكتابة.
+Could not save the position: the game goes on	تعذر حفظ الموقع: اللعبة مستمرة
 Could not save the setting	تعذر حفظ الإعداد
 Could not save the setting.	تعذر حفظ الإعداد.
 Could not set the clock	تعذر ضبط الساعة

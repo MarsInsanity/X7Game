@@ -1358,7 +1358,7 @@ for th in light dark; do
 	rm -f "$PGROOT/run/x7-emu.cmd"
 	t=${th:0:1}; T=$(echo $t | tr a-z A-Z)
 	run2 tig$t "w500,A,w1500,A,w4500,FN,!state,D,A,w100,A,w48,sT-ingame-$T-fadein-mid,w400,sT-ingame-$T,B,B,B,B,w100" \
-	    X7FE_FAKE_GAME="$FNGAME"
+	    X7FE_FAKE_GAME="$FNGAME" X7FE_NO_INFO=1
 done
 # the volume/brightness pill over the in-game menu: a step made in the game
 # (seq 20) is not shown again, the menu's own steps are, in the dark look

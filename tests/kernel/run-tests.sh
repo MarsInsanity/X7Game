@@ -56,6 +56,10 @@ echo "== hunk counts =="
 for p in "$P0004" "$P0006" "$P0017" "$P0019" "$P0022" "$P0023" "$PATCH"; do
 	if ! bad=$(awk '
 /^@@ -/ {
+	# a new hunk starts: check the previous one before resetting
+	if (state && (ctx + del != obody || ctx + add != nbody))
+		printf "%s: header says old=%d new=%d, body has old=%d new=%d\n",
+		    FILENAME, obody, nbody, ctx + del, ctx + add
 	# "@@ -old[,n] +new[,m] @@": git leaves the count out when it is 1
 	s = $0
 	sub(/^@@ -/, "", s)

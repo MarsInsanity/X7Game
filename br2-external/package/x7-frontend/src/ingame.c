@@ -48,6 +48,7 @@
 #include "i18n.h"
 #include "ingame.h"
 #include "input.h"
+#include "launch.h"
 #include "main.h"
 #include "mirror.h"
 #include "overlay.h"
@@ -167,8 +168,8 @@ void game_check(struct game *g)
 
 void game_quit(struct game *g)
 {
-	/* once: RetroArch saves on the first SIGTERM and leaves without
-	 * saving on the second */
+	/* once: RetroArch saves and quits on one and ignores repeats, and
+	 * term_at times the SIGKILL from the first */
 	if (g->term_sent || g->exited)
 		return;
 	kill(g->pid, SIGTERM);
@@ -788,31 +789,17 @@ out:
 /* The running emulator names itself in /run/x7-emu.info: "retroarch" for
  * every libretro core (pcsx_remipsed included), "pcsx4all" for the standalone
  * one. Only those two take a RESET line; an unknown name gets no Reset row.
- * A positive list, not "anything that is not PCSX4All". */
-static int emu_has_reset(void)
+ * A positive list, not "anything that is not PCSX4All". The file is rewritten
+ * atomically, but a FN tap just after launch can beat the emulator's first
+ * write; pcsx4all's own name is then the one unambiguous fallback (a core
+ * name is not - wait for RetroArch's file). */
+static int emu_has_reset(const char *emu)
 {
-	char path[600], line[128], name[64], *nl;
-	FILE *f;
-	int yes = 0;
+	char name[64];
 
-	path_of(path, sizeof(path), "/run/x7-emu.info");
-	f = fopen(path, "re");
-	if (!f)
-		return 0;
-	while (fgets(line, sizeof(line), f))
-		if (!strncmp(line, "emu=", 4)) {
-			nl = strpbrk(line + 4, "\r\n");
-			if (nl)
-				*nl = '\0';
-			if (strlen(line + 4) < sizeof(name)) {
-				strcpy(name, line + 4);
-				yes = !strcmp(name, "retroarch") ||
-				      !strcmp(name, "pcsx4all");
-			}
-			break;
-		}
-	fclose(f);
-	return yes;
+	if (x7_info_get("emu=", name, sizeof(name)) == 0)
+		return !strcmp(name, "retroarch") || !strcmp(name, "pcsx4all");
+	return emu && !strcmp(emu, "pcsx4all");
 }
 
 /* leave the menu with action sent; stay and say so if that fails */
@@ -1634,7 +1621,7 @@ void ingame_menu(struct game *g)
 	/* RESET is a command-line on the emulator's channel: RetroArch takes
 	 * it for every core (pcsx_remipsed included), PCSX4All takes it too.
 	 * A port or an app has the short menu and no reset command. */
-	m.can_reset = !m.app && !m.port && emu_has_reset();
+	m.can_reset = !m.app && !m.port && emu_has_reset(g->emu);
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an
@@ -1654,6 +1641,8 @@ void ingame_menu(struct game *g)
 			 * (an app has no state of its own) */
 			if (!m.app)
 				last_toast(&m, g->pid);
+			if (g->notice)
+				say(&m, g->notice);
 			overlay_menu_open();
 			menu_loop(&m, g);
 			overlay_menu_close();
@@ -1663,15 +1652,22 @@ void ingame_menu(struct game *g)
 	/* the one way out: whatever ended the menu, everything goes back */
 	if (m.done == DONE_FORCED && !g->exited)
 		send_commands(&m, NULL);	/* the cheats, if it can */
-	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry) {
+	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry &&
+	    !g->place_pending && !launch_from_switcher()) {
 		/* Exit Game leaves the game as before, but its old position
-		 * would be stale: the switcher must not offer it */
+		 * would be stale: the switcher must not offer it. A game
+		 * opened from the switcher is different: Exit must keep the
+		 * entry and the state it was opened with (wait_game marks it
+		 * older, so only a switcher pick loads it). A place not yet
+		 * loaded is not stale: nothing was played from it */
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: position cleared %s %s\n",
 			g->folder, g->entry);
 #endif
 		positions_clear(g->folder, g->entry);
 	}
+	if (m.done == DONE_EXIT)
+		g->left = 1;
 	if (m.done == DONE_EXIT || quit_sig)
 		game_quit(g);		/* delivered when it goes on */
 	/* A game that is gone has left the screen to others, and one that

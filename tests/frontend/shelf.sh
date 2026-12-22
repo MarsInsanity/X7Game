@@ -233,6 +233,19 @@ sh_fresh
 sh_cfg systems_view=shelf games_view=shelf
 sh_run shperfmove 'w300,R,w800,A,w1400,R,w180,R,w180,R,w180,R,w180,R,w180,R,w1500,q'
 
+# One move to a game with box art (Aladdin -> Axelay): the card is read once,
+# in a frame that draws little, and the page is drawn whole once, for the
+# press. A button held along the row reads no picture it only passes.
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf
+sh_run shone 'w300,R,w800,A,w1000,R,R,w2500,R,w3000,q'
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf
+sh_run shheld 'w300,R,w800,A,w1000,R,R,w2500,+R,w1100,-R,w2500,q'
+sh_fresh
+sh_cfg systems_view=shelf games_view=shelf reduce_motion=1
+sh_run shheldm 'w300,R,w800,A,w1000,R,R,w2500,+R,w1100,-R,w2500,q'
+
 echo "== SH: the full-frame reference: empty pages, deletions and the rest =="
 # The same frames with every row drawn whole and cleared first must agree:
 # the resting shelf (its model's rectangle), the rows gliding and lifting,
@@ -240,6 +253,8 @@ echo "== SH: the full-frame reference: empty pages, deletions and the rest =="
 # the last game of an open folder (options.c:520-531) and an out-of-memory
 # list on the Game page (the views' early returns paint the page too).
 sh_pair sheq sh_set_std "w400,sSH-eq-home0,w300,sSH-eq-home1,R,w700,A,w1200,R,w80,sSH-eq-glide1,w80,sSH-eq-glide2,w120,sSH-eq-glide3,R,w80,sSH-eq-glide4,T=Time_settings,w200,sSH-eq-toast,w300,sSH-eq-toast2,q"
+# a pick's turn, frame for frame (the swap redraws the model alone)
+sh_pair sheqt sh_set_std "w300,R,w600,A,w1200,R,R,w1200,R,w60,sSH-eq-turn0,w100,sSH-eq-turn1,w40,sSH-eq-turn2,w20,sSH-eq-turn3,w20,sSH-eq-turn4,w40,sSH-eq-turn5,w100,sSH-eq-turn6,w400,sSH-eq-turn7,q"
 sh_pair sheq-empty sh_set_empty "w400,sSH-eq-empty0,w600,sSH-eq-empty1,w700,sSH-eq-empty2,q"
 sh_pair sheq-del sh_set_del "w300,A,w1200,A,w1200,sSH-eq-del0,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del1,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del2,w800,sSH-eq-del3,q"
 sh_set_del

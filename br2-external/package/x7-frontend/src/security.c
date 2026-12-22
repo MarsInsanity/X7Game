@@ -33,16 +33,20 @@
  * the old file or the new one, never half of one. A file that is there but
  * cannot be read - a read error, one too big for this build, a NUL in it -
  * is damaged: the lines that do parse still load, so the lock does not
- * fail open over a NUL tail, but the console refuses to write anything
+ * fail open over a NUL tail, but the console refuses to write that file
  * until the PIN has been entered in this session. What the console can
- * only guess at is not written over the parent's file. A file that cannot
- * be opened at all is never mistaken for "no file": the boot stays
- * locked. A missing file is the normal "no PIN" state - unless the boot
- * partition did not mount (S00x7boot's /run/x7-boot.state says so) or one
- * of the PIN's two lines does not decode: then it is read as unreadable
- * too. A "security.tmp"
+ * only guess at is not written over the parent's file. Some files are
+ * unreadable, which locks the start-up: one that cannot be opened (never
+ * mistaken for "no file"), a PIN line without a whole salt and hash, one
+ * with neither a PIN nor a child= line (every build writes child=; an empty
+ * file is one), one cut short (it says has_end=1 and end=1 is missing), a
+ * damaged one no PIN could be taken from, and a missing one while the boot
+ * partition did not mount (S00x7boot's /run/x7-boot.state). An open or
+ * read error is tried again first. A missing file, and a file with child=
+ * and no pin_ line, are the normal "no PIN" state. A "security.tmp"
  * left by a crash between the write and the rename takes the file's
- * place at the next boot (renamed over it), so the settings are not lost.
+ * place at the next boot (renamed over it), so the settings are not lost;
+ * a whole one also takes the place of a file that would be unreadable.
  * A temp file left beside a file that reads fine is a crash's leftover and
  * is deleted at boot: a parent who deletes "security" on a PC later must
  * not get an old PIN back from it. The recovery deletes both files.
@@ -104,6 +108,7 @@ static void usb_shell_off(void)
 					   start-up PIN, so a power cycle is
 					   free. Events flush at once */
 #define TICK_CAP_MS	60000		/* a stall counts, a clock jump not */
+#define READ_TRIES	4		/* at start-up, 100 ms longer apart */
 
 /* The rounds a PIN may ask for. Past this a stored value counts as
  * damaged, not as a setting: the boot lock's first check runs the KDF on
@@ -190,7 +195,6 @@ struct sec_list {
 };
 
 /* the file's fields */
-static int version;
 static int pin_len;
 static int pin_len_seen;	/* the file's pin_len line was a valid length (a
 				   PIN's digits can be 4..6; without the line the
@@ -221,6 +225,11 @@ static int limit_min;
 static int iters_damaged;	/* pin_iters was past ITERS_MAX */
 static int pin_damaged;		/* a pin_salt or pin_hash line did not decode:
 				   the stored PIN cannot be checked */
+static int pin_seen;		/* there was a pin_ line: with no whole pair
+				   that is damage, not "no PIN" */
+static int child_seen;		/* there was a child= line */
+static int end_due, end_seen;	/* has_end=1: the file ends with end=1; and
+				   it did */
 static int unreadable;		/* the file is there but could not be read:
 				   nothing of it is trusted, and the console
 				   writes nothing until the PIN has been
@@ -229,7 +238,8 @@ static int boot_unmounted;	/* this start's /boot marker said mount-failed
 				   (or there was none on the console): a
 				   missing file is then not "no PIN" */
 
-static int writable;
+static int writable;		/* the security file may be written */
+static int usage_writable;	/* the playtime file may be */
 
 /* the lock file's own state that is not written back every time */
 static long long wait_until;	/* wall seconds; the cool-down ends then */
@@ -314,6 +324,23 @@ static int read_whole(const char *path, char *buf, size_t n, int *len)
 	if (memchr(buf, 0, have))
 		return 0;		/* a NUL would cut the file short */
 	return 1;
+}
+
+/* read_whole() for the start-up: a card that hiccups once must not lock
+ * the console, so a file that cannot be opened or read is tried again (a
+ * NUL or an oversized file reads the same every time) */
+static int read_retry(const char *path, char *buf, size_t n, int *len)
+{
+	int ok, i;
+
+	for (i = 1;; i++) {
+		ok = read_whole(path, buf, n, len);
+		if (i >= READ_TRIES ||
+		    !(ok == -2 || (ok == 0 && (size_t)*len < n &&
+				   !memchr(buf, 0, (size_t)*len))))
+			return ok;
+		usleep((unsigned)i * 100000);
+	}
 }
 
 /* Did this start's /boot mount fail? S00x7boot wrote the answer before the
@@ -893,7 +920,6 @@ static struct sec_list *list_of(const char *k)
 
 static void set_defaults(void)
 {
-	version = 1;
 	pin_len = SEC_PIN_MIN;
 	pin_len_seen = 0;
 	pin_iters = SEC_KDF_ITERS;
@@ -908,6 +934,9 @@ static void set_defaults(void)
 	limit_min = 0;
 	iters_damaged = 0;
 	pin_damaged = 0;
+	pin_seen = 0;
+	child_seen = 0;
+	end_due = end_seen = 0;
 	unreadable = 0;
 	fail_unsaved = 0;
 	wait_until = 0;
@@ -933,14 +962,19 @@ static void take_line(char *line)
 	*eq = 0;
 	k = line;
 	v = eq + 1;
+	if (!strncmp(k, "pin_", 4))
+		pin_seen = 1;
 	if ((l = list_of(k)) != NULL) {
 		if (*v && strlen(v) < ITEM_MAX)
 			list_add(l, v);
 		return;
 	}
-	if (!strcmp(k, "version")) {
-		if (!parse_int(v, &x) && x >= 1 && x <= 100)
-			version = (int)x;
+	/* version= is for a reader of the file: has_end is what says the
+	 * end is owed, as an older build keeps version= and drops the rest */
+	if (!strcmp(k, "has_end")) {
+		end_due = 1;
+	} else if (!strcmp(k, "end")) {
+		end_seen = !strcmp(v, "1");
 	} else if (!strcmp(k, "pin_len")) {
 		if (!parse_int(v, &x) && x >= SEC_PIN_MIN &&
 		    x <= SEC_PIN_MAX) {
@@ -981,8 +1015,13 @@ static void take_line(char *line)
 		if (!errno && end != v && !*end && ll >= 0)
 			fail_until = ll;
 	} else if (!strcmp(k, "child")) {
+		child_seen = 1;
+		/* a value that is no number is child mode, as x7-childmode
+		 * and x7-remoted read it; no value at all is no line */
 		if (!parse_int(v, &x))
 			child = x != 0;
+		else if (v[strspn(v, " \t")])
+			child = 1;
 	} else if (!strcmp(k, "mode")) {
 		if (!strcmp(v, "allow"))
 			mode = SEC_MODE_ALLOW;
@@ -1104,7 +1143,9 @@ static int save_config(void)
 	f = open_memstream(&text, &len);
 	if (!f)
 		return -1;
-	fprintf(f, "version=%d\n", version);
+	/* version 2: a reader that finds has_end=1 and no end=1 knows the
+	 * file was cut. rc1 and rc2 skip both lines */
+	fprintf(f, "version=2\nhas_end=1\n");
 	if (have_pin) {
 		hex_encode(pin_salt, SALT_LEN, hex);
 		fprintf(f, "pin_len=%d\npin_iters=%u\npin_salt=%s\n",
@@ -1137,6 +1178,7 @@ static int save_config(void)
 		fprintf(f, "block_app=%s\n", l_block_app.v[i]);
 	for (i = 0; i < l_allow_app.n; i++)
 		fprintf(f, "allow_app=%s\n", l_allow_app.v[i]);
+	fprintf(f, "end=1\n");
 	/* a file larger than the read bound could never be read back whole,
 	 * so refuse it before writing rather than make the file unreadable
 	 * at the next boot (the page tells the parent: SEC_IO is the toast) */
@@ -1186,7 +1228,7 @@ enum {
 
 struct sec_snap {
 	unsigned mask;
-	int version, pin_len, pin_len_seen;
+	int pin_len, pin_len_seen;
 	unsigned int pin_iters;
 	unsigned char pin_salt[SALT_LEN], pin_hash[HASH_LEN];
 	int have_salt, have_hash, have_pin;
@@ -1221,7 +1263,6 @@ static int snap_take(struct sec_snap *s, unsigned mask)
 
 	memset(s, 0, sizeof(*s));
 	s->mask = mask;
-	s->version = version;
 	s->pin_len = pin_len;
 	s->pin_len_seen = pin_len_seen;
 	s->pin_iters = pin_iters;
@@ -1269,7 +1310,6 @@ static void snap_restore(struct sec_snap *s)
 {
 	int i;
 
-	version = s->version;
 	pin_len = s->pin_len;
 	pin_len_seen = s->pin_len_seen;
 	pin_iters = s->pin_iters;
@@ -1332,20 +1372,155 @@ static int take_seconds(const char *v, long long *out)
 	return 0;
 }
 
+/* nothing loaded: the defaults and empty lists */
+static void reset_state(void)
+{
+	int i;
+
+	for (i = 0; i < SNAP_LISTS; i++)
+		list_free(sec_lists[i]);
+	set_defaults();
+}
+
+/* every line of a file's len bytes of text (buf is cut up on the way). A NUL
+ * (a damaged block) is read as a line break: stopping there would drop what
+ * follows at the next save */
+static void take_text(char *buf, int len)
+{
+	for (int i = 0; i < len; i++)
+		if (!buf[i])
+			buf[i] = '\n';
+	for (char *p = buf, *e; p && *p; p = e) {
+		e = strchr(p, '\n');
+		if (e)
+			*e++ = 0;
+		take_line(p);
+	}
+}
+
+static int pin_pair(void)
+{
+	return have_salt && have_hash;
+}
+
+/* the PIN lines taken do not make a PIN that can be checked */
+static int pin_broken(void)
+{
+	return pin_damaged || (pin_seen && !pin_pair());
+}
+
+/* the lines that should end with end=1 do not */
+static int cut_short(void)
+{
+	return end_due && !end_seen;
+}
+
+/* The temp file in place of a file nothing can be made of: only a whole
+ * copy (every build writes limit_min= after the PIN and child mode, and ends
+ * the file with a line break; one that says has_end ends with end=1), and
+ * never one without a PIN where the file spoke of one. 1: loaded, and
+ * renamed into place. */
+static int take_tmp_copy(const char *ttmp, char *buf, int had_pin)
+{
+	int len;
+
+	if (read_retry(ttmp, buf, FILE_MAX, &len) != 1 || !len ||
+	    buf[len - 1] != '\n' || !strstr(buf, "\nlimit_min="))
+		return 0;
+	reset_state();
+	take_text(buf, len);
+	if (pin_broken() || cut_short() ||
+	    (!pin_pair() && (had_pin || !child_seen)) || rename(ttmp, SEC_PATH))
+		return 0;
+	sync_dir_of(SEC_PATH);
+	return 1;
+}
+
+/* Read the security file, or its temp file, into the fields. 0 ok, -1 it is
+ * damaged; unreadable is set when nothing of it can be relied on. */
+static int load_config(char *buf)
+{
+	char ttmp[600];
+	int len, ok, nul;
+
+	tmp_path(ttmp, sizeof(ttmp), SEC_PATH);
+	ok = read_retry(SEC_PATH, buf, FILE_MAX, &len);
+	if (ok >= 0) {
+		/* a damaged file still gives up the lines that parse (the
+		 * PIN, child mode): the lock must not fail open over a NUL
+		 * tail or a list that outgrew the old bound */
+		take_text(buf, len);
+		/* PIN lines that make no PIN, a file cut short, or no PIN
+		 * in a damaged file or one without child= (an empty one):
+		 * what it held cannot be known */
+		if (pin_broken() || cut_short() ||
+		    (!pin_pair() && (!ok || !child_seen))) {
+			if (ttmp[0] && take_tmp_copy(ttmp, buf, pin_seen))
+				return 0;
+			reset_state();
+			unreadable = 1;
+			return -1;
+		}
+		/* the file reads fine: a temp file beside it is a crash's
+		 * leftover (the rename never came, the file is the last
+		 * good one). It goes now - kept, it would bring an old PIN
+		 * back the day the parent deletes "security" on a PC */
+		if (ok == 1 && ttmp[0] && !unlink(ttmp))
+			sync_dir_of(SEC_PATH);
+		return ok == 1 ? 0 : -1;
+	}
+	/* -2, the file is there but could not be opened (a permission
+	 * problem, an I/O error): it must not be mistaken for "no file",
+	 * which would boot unlocked. Or no file because /boot did not mount:
+	 * it may well be on the card, out of this start's sight */
+	if (ok == -2 || boot_unmounted) {
+		unreadable = 1;
+		return -1;
+	}
+	/* no file. A crash between the temp file's write and the rename can
+	 * leave "security.tmp" behind: the settings are not lost - a whole
+	 * one takes the file's place, so it lasts beyond this boot. A damaged
+	 * one with a PIN is read for what parses and left as it is (not one
+	 * cut short, which is below) */
+	if (!ttmp[0])
+		return 0;
+	ok = read_retry(ttmp, buf, FILE_MAX, &len);
+	if (ok == -1)
+		return 0;
+	if (ok == -2) {
+		unreadable = 1;
+		return -1;
+	}
+	nul = !ok && memchr(buf, 0, (size_t)len);
+	take_text(buf, len);
+	if ((ok == 1 || nul) &&
+	    (cut_short() ||
+	     (!pin_pair() && (nul || pin_broken() || !child_seen)))) {
+		/* the very first save, never finished (a later one leaves
+		 * the file in place): there was no PIN before it, so no
+		 * lock */
+		reset_state();
+		if (!unlink(ttmp))
+			sync_dir_of(SEC_PATH);
+		return 0;
+	}
+	if (!ok && (!pin_pair() || cut_short())) {
+		reset_state();
+		unreadable = 1;
+		return -1;
+	}
+	if (ok == 1 && !rename(ttmp, SEC_PATH))
+		sync_dir_of(SEC_PATH);
+	return ok == 1 ? 0 : -1;
+}
+
 int sec_init(void)
 {
 	char *buf;
-	int len, ok, rc = 0, usage_bad = 0;
+	int len, ok, rc = 0, usage_bad = 0, counted_s = 0;
 
-	list_free(&l_block_sys);
-	list_free(&l_block_game);
-	list_free(&l_block_app);
-	list_free(&l_allow_sys);
-	list_free(&l_allow_game);
-	list_free(&l_allow_hide_game);
-	list_free(&l_allow_app);
-	set_defaults();
-	writable = 1;
+	reset_state();
+	writable = usage_writable = 1;
 	boot_unmounted = boot_state_failed();
 
 	buf = malloc(FILE_MAX + 1);
@@ -1353,79 +1528,10 @@ int sec_init(void)
 		/* nothing could be read: as a file that cannot be opened,
 		 * never as "no file" (that would boot unlocked) */
 		unreadable = 1;
-		writable = 0;
+		writable = usage_writable = 0;
 		return -1;
 	}
-	ok = read_whole(SEC_PATH, buf, FILE_MAX, &len);
-	if (ok == -2) {
-		/* the file is there but could not be opened (a permission
-		 * problem, an I/O error): it must not be mistaken for "no
-		 * file", which would boot unlocked. Nothing of it is
-		 * trusted; the lock stays up (sec_pin_set says so) and the
-		 * writes stay refused until the card can be read again */
-		unreadable = 1;
-		rc = -1;
-	} else if (ok >= 0) {
-		/* a damaged file still gives up the lines that parse (the
-		 * PIN, child mode): the lock must not fail open over a NUL
-		 * tail or a list that outgrew the old bound. But the guess
-		 * is not written over the file: the writes stay refused
-		 * until the PIN has been entered in this session */
-		if (ok == 0)
-			rc = -1;
-		for (char *p = buf, *e; p && *p; p = e) {
-			e = strchr(p, '\n');
-			if (e)
-				*e++ = 0;
-			take_line(p);
-		}
-		/* the file reads fine: a temp file beside it is a crash's
-		 * leftover (the rename never came, the file is the last
-		 * good one). It goes now - kept, it would bring an old PIN
-		 * back the day the parent deletes "security" on a PC */
-		if (ok == 1) {
-			char ttmp[600];
-
-			tmp_path(ttmp, sizeof(ttmp), SEC_PATH);
-			if (ttmp[0] && !unlink(ttmp))
-				sync_dir_of(SEC_PATH);
-		}
-	} else if (boot_unmounted) {
-		/* no file because /boot did not mount: the file may well be
-		 * on the card, out of this start's sight. That is not "no
-		 * PIN" - the boot stays locked (as for a file that cannot
-		 * be opened) and nothing is written over it */
-		unreadable = 1;
-		rc = -1;
-	} else {
-		/* no file. A crash between the temp file's write and the
-		 * rename can leave "security.tmp" behind: the settings
-		 * are not lost - a whole one takes the file's place, so
-		 * it lasts beyond this boot. A damaged one is read for
-		 * what parses (as a damaged file) and left as it is */
-		char ttmp[600];
-		int tok;
-
-		tmp_path(ttmp, sizeof(ttmp), SEC_PATH);
-		if (ttmp[0]) {
-			tok = read_whole(ttmp, buf, FILE_MAX, &len);
-			if (tok == -2) {
-				unreadable = 1;
-				rc = -1;
-			} else if (tok >= 0) {
-				if (tok == 0)
-					rc = -1;
-				for (char *p = buf, *e; p && *p; p = e) {
-					e = strchr(p, '\n');
-					if (e)
-						*e++ = 0;
-					take_line(p);
-				}
-				if (tok == 1 && !rename(ttmp, SEC_PATH))
-					sync_dir_of(SEC_PATH);
-			}
-		}
-	}
+	rc = load_config(buf);
 	free(buf);
 	if (iters_damaged || pin_damaged)
 		rc = -1;	/* rounds past the cap, or a hash line that
@@ -1435,7 +1541,7 @@ int sec_init(void)
 	 * PIN has been entered in this session (sec_verify_pin makes them).
 	 * A file that reads fine but lacks fields is not damaged this way -
 	 * it is simply the "no PIN" state */
-	if (rc)
+	if (rc || boot_unmounted)
 		writable = 0;
 
 	/* both halves of the hash must have been there */
@@ -1469,7 +1575,7 @@ int sec_init(void)
 	usage_bad = 0;
 	buf = malloc(FILE_MAX + 1);
 	if (buf) {
-		ok = read_whole(USAGE_PATH, buf, FILE_MAX, &len);
+		ok = read_retry(USAGE_PATH, buf, FILE_MAX, &len);
 		/* The count is the one number the lock depends on: a file that
 		 * is there but cannot be read whole (a NUL, one too big, a
 		 * read error) or one this start cannot see because /boot did
@@ -1494,7 +1600,8 @@ int sec_init(void)
 				 * were counting is behind, and the lock is
 				 * what played_s= says it is */
 				if (!strncmp(p, "played_s=", 9)) {
-					take_seconds(p + 9, &played_ms);
+					if (!take_seconds(p + 9, &played_ms))
+						counted_s = 1;
 				} else if (!strncmp(p, "resume_folder=", 14)) {
 					snprintf(resume_folder,
 						 sizeof(resume_folder), "%s",
@@ -1510,6 +1617,10 @@ int sec_init(void)
 				}
 			}
 		}
+		/* every write starts with the count: a file without one is
+		 * not "nothing played" either */
+		if (ok >= 0 && !counted_s)
+			usage_bad = 1;
 		free(buf);
 	} else {
 		usage_bad = 1;	/* no memory: the count is unknown too */
@@ -1518,11 +1629,14 @@ int sec_init(void)
 	if (usage_bad) {
 		/* what is on the card could not be read, so what the
 		 * console would write over it is a guess: the same rule as
-		 * a damaged security file (writes refused until the PIN has
-		 * been entered), and the lock below fails closed */
+		 * a damaged security file (that file is not written until
+		 * the PIN has been entered, or the parent starts a new day
+		 * or sets the allowance), and the lock below fails closed */
 		rc = -1;
-		writable = 0;
+		usage_writable = 0;
 	}
+	if (boot_unmounted)
+		usage_writable = 0;
 	/* a lock that was up when the power went off is still up: the
 	 * allowance used up means the lock, and only the parent's PIN and
 	 * "New day" lift it - a restart never does, and no waiting does.
@@ -1765,7 +1879,7 @@ int sec_verify_pin(const char *digits)
 	/* the PIN that just matched proves the settings in memory are the
 	 * ones the parent entered: a file that could not be read whole may
 	 * be written over again from here (the next save repairs it) */
-	writable = 1;
+	writable = usage_writable = 1;
 	/* only write when something is there to reset: a correct PIN after a
 	 * clean run must not rewrite the card, and failed_try() has already
 	 * kept the failed tries */
@@ -2024,24 +2138,29 @@ int sec_game_set(const char *folder, const char *entry, int on)
 	       (SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) : SNAP_BLOCK_GAME;
 	if (snap_take(&s, mask))
 		return SEC_IO;
+	rc = 0;
 	if (mode == SEC_MODE_ALLOW) {
 		if (on) {
 			list_del(&l_allow_hide_game, key);
-			list_add(&l_allow_game, key);
+			rc = list_add(&l_allow_game, key);
 		} else if (list_find(&l_allow_sys, folder) >= 0 ||
 			   list_has_parent(&l_allow_game, folder, key)) {
 			/* its system, or the folder it is in, is allowed: hide
 			 * just this one */
-			list_add(&l_allow_hide_game, key);
+			rc = list_add(&l_allow_hide_game, key);
 			list_del(&l_allow_game, key);
 		} else {
 			list_del(&l_allow_game, key);
 			list_del(&l_allow_hide_game, key);
 		}
-		rc = 0;
+		if (rc) {
+			/* a full list: nothing of the switch stays */
+			snap_restore(&s);
+			snap_free(&s);
+			return SEC_IO;
+		}
 	} else if (on) {
 		list_del(&l_block_game, key);
-		rc = 0;
 	} else {
 		rc = list_add(&l_block_game, key);
 	}
@@ -2111,6 +2230,23 @@ int sec_app_forget(const char *id)
 		return SEC_IO;
 	list_del(&l_allow_app, id);
 	list_del(&l_block_app, id);
+	return snap_commit(&s);
+}
+
+/* another app took this id (appperm.c): the Allow entry was not for it, a
+ * block stays. Not 0 either while the file was not read whole: the entry may
+ * be in what was lost. */
+int sec_app_unallow(const char *id)
+{
+	struct sec_snap s;
+
+	if (!writable || !id || !*id || strlen(id) >= APP_ID_MAX)
+		return -1;
+	if (list_find(&l_allow_app, id) < 0)
+		return 0;
+	if (snap_take(&s, SNAP_ALLOW_APP))
+		return SEC_IO;
+	list_del(&l_allow_app, id);
 	return snap_commit(&s);
 }
 
@@ -2224,10 +2360,10 @@ int sec_limit_set(int minutes)
 		return SEC_IO;
 	/* the reset count is on the card with the new terms (the usage
 	 * file, not the config): a crash before the next flush would
-	 * otherwise bring the last round's time back. Written only when
-	 * the card is writable, as save_config itself refuses then */
-	if (writable)
-		save_usage();
+	 * otherwise bring the last round's time back. A fresh round is not
+	 * a guess, so it replaces a damaged playtime file too */
+	if (!save_usage())
+		usage_writable = 1;
 	return SEC_OK;
 }
 
@@ -2261,7 +2397,10 @@ int sec_new_day(void)
 	played_ms = 0;
 	locked = 0;
 	warned = 0;
-	return save_usage() ? SEC_IO : SEC_OK;
+	if (save_usage())
+		return SEC_IO;
+	usage_writable = 1;
+	return SEC_OK;
 }
 
 /* A button press: the idle pause of the count runs from the last one. The
@@ -2406,7 +2545,7 @@ void sec_play_flush(void)
 	/* a console with no limit never writes the card for this, and a
 	 * count that has not moved since the last write (an idle or held
 	 * count) must not rewrite the same bytes every 30 s */
-	if (!writable || played_ms == played_saved)
+	if (!usage_writable || played_ms == played_saved)
 		return;
 	if (counted || (child && limit_min))
 		save_usage();
@@ -2534,7 +2673,7 @@ int sec_resume_note(const char *folder, const char *entry, const char *state)
 	snprintf(resume_folder, sizeof(resume_folder), "%s", folder);
 	snprintf(resume_entry, sizeof(resume_entry), "%s", entry);
 	snprintf(resume_state, sizeof(resume_state), "%s", state);
-	return writable ? (save_usage() ? -1 : 0) : -1;
+	return usage_writable ? (save_usage() ? -1 : 0) : -1;
 }
 
 /* Is there a time's-up state for this game to load, once? */
@@ -2550,7 +2689,7 @@ int sec_resume_pending(const char *folder, const char *entry)
 	/* the parent removed it (Storage, or the FN menu): forget it */
 	if (lstat(resume_state, &st) || !S_ISREG(st.st_mode)) {
 		resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
-		if (writable)
+		if (usage_writable)
 			save_usage();
 		return 0;
 	}
@@ -2569,7 +2708,7 @@ int sec_resume_done(const char *folder, const char *entry)
 	    strcmp(folder, resume_folder) || strcmp(entry, resume_entry))
 		return 0;
 	resume_folder[0] = resume_entry[0] = resume_state[0] = 0;
-	if (writable)
+	if (usage_writable)
 		save_usage();
 	return 1;
 }

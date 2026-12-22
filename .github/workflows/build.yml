@@ -49,7 +49,7 @@ jobs:
       BR_VERSION: "2026.02.3"
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Version
         id: v
@@ -98,7 +98,7 @@ jobs:
       # so a retry does not rebuild the toolchain from scratch either.
       - name: Restore Buildroot downloads and ccache
         id: brcache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.buildroot-dl
@@ -118,7 +118,7 @@ jobs:
 
       - name: Save Buildroot downloads and ccache
         if: success() && steps.brcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.buildroot-dl
@@ -127,7 +127,7 @@ jobs:
 
       - name: Save what a failed build got
         if: failure() && steps.brcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.buildroot-dl
@@ -176,7 +176,7 @@ jobs:
 
       - name: Upload build artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: x7game-${{ steps.v.outputs.version }}
           path: |
