@@ -2,6 +2,8 @@
 # check-layers.py. Lowest first: a file may include its own layer and the
 # ones before it, never a later one.
 #
+#   common    br2-external/common, the code programs share: it knows nothing
+#             of the UI. The whole folder is this layer: no line here
 #   draw      pixels, text, 3D, animation curves, the screen and the pad
 #   widgets   things on a page that any page can use; libx7ui is mostly
 #             draw + widgets
