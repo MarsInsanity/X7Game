@@ -47,9 +47,7 @@ void i18n_set(int i);
  * written (x7ui, which runs for an app and may write nothing of the
  * system's) */
 void i18n_set_silent(int i);
-/* what has to follow a new language: the frontend drops its toast and
- * draws everything again. It defines it; without it, nothing follows */
-void i18n_follow(void);
+/* (what has to follow a new language in the frontend: hooktab.h) */
 
 int i18n_count(void);
 /* the UI language is written right to left (Arabic): pages mirror their

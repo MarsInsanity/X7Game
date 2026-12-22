@@ -39,8 +39,10 @@ int main(void)
 	return 0;
 }
 EOF
+# (hooktab.c: the table of hooks, left empty: no devopts.c here)
 gcc -std=gnu11 -O1 -Wall -Wextra -Wno-unused-parameter -DX7_HEADLESS \
-	-I"$SRC" -o "$W/reader" "$W/reader.c" "$SRC/security.c" || exit 1
+	-I"$SRC" -o "$W/reader" "$W/reader.c" "$SRC/security.c" \
+	"$SRC/hooktab.c" || exit 1
 gcc -std=gnu11 -O1 -Wno-unused-function -o "$W/remoted" \
 	"$REMOTE/x7-remoted.c" "$REMOTE/inject.c" || exit 1
 awk '/^pt_child_allows\(\)/,/^}$/' "$OVL/usr/bin/x7-launch" >"$W/pt.sh"

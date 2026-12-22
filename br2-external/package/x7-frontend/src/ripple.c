@@ -10,6 +10,7 @@
 
 #include "ease.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "layer.h"
 #include "main.h"
 #include "motion.h"
@@ -71,13 +72,6 @@ int ripple_at(long long t, float *grow, int *a256)
 	return 1;
 }
 
-/* The frontend tells its screens apart (hooks.c has the real one). x7ui
- * shows one screen per run, so it is always the same one. */
-long __attribute__((weak)) screen_id(void)
-{
-	return 0;
-}
-
 static void drop(void)
 {
 	rp.on = 0;
@@ -132,7 +126,7 @@ void ripple_press(int x, int y, int w, int h, int r, uint16_t ink, int cy0,
 	rp.ly = y0;
 	rp.lw = x1 - x0;
 	rp.lh = y1 - y0;
-	rp.ctx = screen_id();
+	rp.ctx = hook_screen_id();
 	rp.from = now_ms();
 	rp.grow = 0;
 	rp.a = 0;
@@ -158,7 +152,7 @@ void ripple_follow(int x, int y, int w, int h)
 
 void ripple_tick(void)
 {
-	if (rp.on && screen_id() != rp.ctx) {
+	if (rp.on && hook_screen_id() != rp.ctx) {
 		/* its screen went: what drew the new one drew over it */
 		drop();
 		rl.on = 0;
@@ -280,7 +274,7 @@ void ripple_pressed(void)
 	float grow = rp.grow;
 	int a = rp.a;
 
-	if (!rp.on || screen_id() != rp.ctx)
+	if (!rp.on || hook_screen_id() != rp.ctx)
 		return;
 	/* pressed just now (the usual case: A opened the page): as it
 	 * shows a little into its growth */

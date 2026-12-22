@@ -1,12 +1,19 @@
 #!/bin/bash
-# check-weak - the frontend's weak symbols. A weak reference that no file
+# check-weak - no weak function in the frontend's programs, and the table of
+# hooks that took their place is whole. A weak reference that no file
 # defines links as nothing: rename a function or drop a file from the
-# Makefile and nothing fails to compile, the call just never happens. So, on
-# a built frontend (nm): no weak symbol is left unresolved, the strong hooks
-# of hooks.c win over the weak no-ops, and every function the frontend
-# refers to weakly is there. x7ui, x7-files and libx7ui.a, built without
-# some of the frontend's files, may leave only the references named below.
-# The sources are checked too: a new weak symbol has to be named here.
+# Makefile and nothing fails to compile, the call just never happens. The
+# shared files call what only some programs have through a table of plain
+# pointers instead (hooktab.h), which each main() sets. So:
+#   sources   the only weak symbols are the two counters of perf.h and
+#             movelog.h (one definition wherever the header is included);
+#             x7-frontend's main() sets the table before anything else
+#   programs  x7-frontend, x7ui, x7-files and libx7ui.a hold no other weak
+#             symbol, defined or not; libx7ui.a refers to nothing of the
+#             frontend's by a name without x7ui__ (an app's own function of
+#             that name would be called)
+#   table     a headless x7-frontend says it has set every hook
+#             (tests/frontend/builds.sh asks its own build the same)
 #
 # It builds nothing. Binaries, unstripped:
 #   X7_ARCH_FE       an x7-frontend (the console's or a headless one); else
@@ -20,15 +27,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 
-# weak no-ops in theme.c, i18n.c, ripple.c; hooks.c's must win
-HOOKS="theme_follow i18n_follow screen_id"
-# weak references (input.c, security.c): the frontend has all of them
-REFS="usbx_manual thumb_job sec_init sec_press devopts_set"
-# weak counters (perf.h, movelog.h): defined wherever they are used
+# the weak counters: data, never a function
 DATA="x7pf x7mv"
-# what each of the other programs is built without
-X7UI_MAY="usbx_manual thumb_job sec_init sec_press"
-X7FILES_MAY="usbx_manual thumb_job devopts_set"
 
 rc=0
 fail() {
@@ -39,25 +39,33 @@ fail() {
 # ------------------------------------------------------------- the sources
 declared=
 while IFS= read -r line; do
-	decl=${line//__attribute__((weak))/}
-	case $decl in
-	*'('*) name=$(sed -E 's/^([^(]*[^A-Za-z0-9_])?([A-Za-z0-9_]+)[[:space:]]*\(.*/\2/' <<<"$decl") ;;
-	*) name=$(sed -E 's/.*[^A-Za-z0-9_]([A-Za-z0-9_]+)[[:space:]]*;.*/\1/' <<<"$decl") ;;
-	esac
-	case " $HOOKS $REFS $DATA " in
-	*" $name "*) declared="$declared $name" ;;
-	*) fail "a weak symbol check-weak.sh does not know, name it there (hooks, references or data): $line" ;;
+	name=$(sed -nE 's/^__attribute__\(\(weak\)\) struct [a-z0-9_]+ ([a-z0-9_]+);$/\1/p' <<<"$line")
+	case " $DATA " in
+	*" ${name:-?} "*) declared="$declared $name" ;;
+	*) fail "a weak symbol: call through the table of hooks instead (hooktab.h): $line" ;;
 	esac
 # (lines of code only: not the ones of a comment)
 done < <(grep -hE '__attribute__ *\(\( *(__)?weak|#[[:space:]]*pragma[[:space:]]+weak|\b__weak\b' \
 	"$SRC"/*.c "$SRC"/*.h | grep -vE '^[[:space:]]*(/\*|\*|//)')
-for name in $HOOKS $REFS $DATA; do
+for name in $DATA; do
 	case " $declared " in
 	*" $name "*) ;;
 	*) fail "$name is not declared weak any more: take it out of check-weak.sh" ;;
 	esac
 done
-[ "$rc" = 0 ] && echo "ok: the sources' weak symbols are the known ones"
+[ "$rc" = 0 ] && echo "ok: the sources' weak symbols are the two counters"
+
+# the first statement of x7-frontend's main(), comments aside
+first=$(awk '/^int main\(void\)/ { on = 1; next }
+	!on || /^{/ { next }
+	/^[ \t]*\/\*/ { c = 1 }
+	c { if (/\*\//) c = 0; next }
+	NF { sub(/^[ \t]+/, ""); print; exit }' "$SRC/main.c")
+if [ "$first" = "hooks_set();" ]; then
+	echo "ok: x7-frontend's main() sets the hooks before anything else"
+else
+	fail "main.c: main() starts with '$first', not hooks_set(): a press or child mode could come before the hooks"
+fi
 
 # ------------------------------------------------------------ the binaries
 # nm_of <file>: its symbols, with an nm that reads its machine
@@ -81,62 +89,47 @@ nm_of() {
 	nm "$1"
 }
 
-# unresolved <symbols>: the weak references nothing defines, without the
-# toolchain's own (all of them reserved names, _...)
-unresolved() {
-	awk 'NF == 2 && ($1 == "w" || $1 == "v") && $2 !~ /^_/ { sub(/@.*/, "", $2); print $2 }' \
-		<<<"$1" | sort -u
+# weak_of <symbols>: the weak ones, defined or not, without the toolchain's
+# own (reserved names, _..., the C library's name@version, data_start) and
+# the two counters, which libx7ui.a renames
+weak_of() {
+	awk -v data="$DATA" 'BEGIN {
+		n = split(data, d, " ")
+		for (i = 1; i <= n; i++)
+			ok[d[i]] = ok["x7ui__" d[i]] = 1
+	}
+	$(NF - 1) ~ /^[wWvV]$/ && $NF !~ /^_|@/ && $NF != "data_start" {
+		t = $(NF - 1)
+		if (!(t == "V" && $NF in ok))
+			print $NF "(" t ")"
+	}' <<<"$1" | sort -u
 }
 
-# type_of <symbols> <name>: nm's letter for it, empty when it is not there
-type_of() {
-	awk -v n="$2" '$NF == n { print $(NF - 1); exit }' <<<"$1"
-}
-
-check_fe() {
-	local bin=$1 syms name t before=$rc ok=1
-	if ! syms=$(nm_of "$bin" 2>&1) || [ -z "$(type_of "$syms" main)" ]; then
+# check_bin <file>: its symbols in $syms, and no weak one of ours
+check_bin() {
+	local bin=$1 left
+	if ! syms=$(nm_of "$bin" 2>&1) || ! grep -qE ' [Tt] ' <<<"$syms"; then
 		fail "$bin: no symbols to read (stripped, or no nm for it)"
-		return
+		return 1
 	fi
-	for name in $(unresolved "$syms"); do
-		fail "$bin: the weak reference $name is unresolved: its calls do nothing"
-		ok=0
-	done
-	for name in $HOOKS; do
-		t=$(type_of "$syms" "$name")
-		if [ "$t" != T ]; then
-			fail "$bin: $name is '${t:-missing}', not hooks.c's strong one (T)"
-			ok=0
-		fi
-	done
-	for name in $REFS; do
-		t=$(type_of "$syms" "$name")
-		if [ "$t" != T ]; then
-			fail "$bin: $name is '${t:-missing}', not a function of the frontend (T)"
-			ok=0
-		fi
-	done
-	[ "$ok" = 1 ] && echo "ok: $bin: no unresolved weak reference, hooks.c's hooks win"
+	left=$(weak_of "$syms" | tr '\n' ' ')
+	if [ -n "$left" ]; then
+		fail "$bin: weak symbols of ours: $left"
+		return 1
+	fi
+	echo "ok: $bin: no weak symbol of ours"
 }
 
-# check_kit <file> <what it may leave unresolved>
-check_kit() {
-	local bin=$1 may=" $2 " syms name ok=1 left=
-	if ! syms=$(nm_of "$bin" 2>&1) || [ -z "$(grep -E ' [Tt] ' <<<"$syms")" ]; then
-		fail "$bin: no symbols to read (stripped, or no nm for it)"
-		return
+# check_table <file>: a headless x7-frontend says which hooks it has set
+check_table() {
+	local out
+	if out=$(X7FE_HOOKS=1 ASAN_OPTIONS=detect_leaks=0 "$1" 2>&1) &&
+	    grep -q '^x7fe: hook ' <<<"$out" && ! grep -q ' NULL$' <<<"$out"; then
+		echo "ok: $1: all $(grep -c '^x7fe: hook ' <<<"$out") hooks are set"
+	else
+		fail "$1: the table of hooks is not whole:"
+		echo "$out"
 	fi
-	for name in $(unresolved "$syms"); do
-		case $may in
-		*" $name "*) left="$left $name" ;;
-		*)
-			fail "$bin: the weak reference $name is unresolved, and it is not one this program is built without"
-			ok=0
-			;;
-		esac
-	done
-	[ "$ok" = 1 ] && echo "ok: $bin: unresolved only as meant (${left# })"
 }
 
 fes=()
@@ -157,20 +150,42 @@ if [ ${#fes[@]} = 0 ]; then
 	echo "SKIP: the weak symbols of a built frontend: give X7_ARCH_FE=<unstripped x7-frontend>, or the X7TEST_WORK in which tests/frontend/builds.sh or pages.sh ran"
 	exit $rc
 fi
+ours=
 for f in "${fes[@]}"; do
-	check_fe "$f"
+	check_bin "$f" || continue
+	# the frontend's own global names (its files'), for the library
+	[ -n "$ours" ] || ours=$(awk 'NF == 3 && $2 ~ /^[A-Z]$/ && $3 !~ /^_|@/ { print $3 }' \
+		<<<"$syms" | sort -u)
+	# (only the test build knows the variable, and it alone is run)
+	if grep -qa X7FE_HOOKS "$f"; then
+		check_table "$f"
+	else
+		echo "note: $f is a console build: its table is not asked, a headless one's is"
+	fi
 done
 
 dir=$(dirname "${fes[0]}")
 kit=0
-for spec in "${X7_ARCH_X7UI:-$dir/x7ui}|$X7UI_MAY" \
-    "${X7_ARCH_X7FILES:-$dir/x7-files}|$X7FILES_MAY" \
-    "${X7_ARCH_LIBX7UI:-$dir/libx7ui.a}|$X7UI_MAY"; do
-	f=${spec%%|*}
+for f in "${X7_ARCH_X7UI:-$dir/x7ui}" "${X7_ARCH_X7FILES:-$dir/x7-files}"; do
 	if [ -f "$f" ]; then
-		check_kit "$f" "${spec#*|}"
+		check_bin "$f"
 		kit=$((kit + 1))
 	fi
 done
+f=${X7_ARCH_LIBX7UI:-$dir/libx7ui.a}
+if [ -f "$f" ]; then
+	kit=$((kit + 1))
+	if check_bin "$f"; then
+		leak=$(awk '$(NF - 1) ~ /^[Uwv]$/ { print $NF }' <<<"$syms" |
+			sort -u | comm -12 - <(echo "$ours") | tr '\n' ' ')
+		if [ -z "$ours" ]; then
+			fail "$f: no frontend names to hold it against"
+		elif [ -n "$leak" ]; then
+			fail "$f: refers to the frontend's $leak- without x7ui__"
+		else
+			echo "ok: $f: refers to no name of the frontend's outside x7ui__"
+		fi
+	fi
+fi
 [ "$kit" = 3 ] || echo "SKIP: $((3 - kit)) of x7ui, x7-files and libx7ui.a are not beside $dir/x7-frontend (X7_ARCH_X7UI, X7_ARCH_X7FILES, X7_ARCH_LIBX7UI)"
 exit $rc

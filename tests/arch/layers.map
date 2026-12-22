@@ -28,9 +28,11 @@ draw r3d.c r3d.h scene.c scene.h binreader.c binreader.h
 draw setmodel.c setmodel.h foldermodel.c foldermodel.h frame3d.c frame3d.h
 draw tint.c tint.h perf.h x7alloc.h
 # input: the pad, the device below the widgets that read keys. It also
-# calls up into overlay, toast and main (test build), and weakly into
-# security, usbxfer and thumb.
+# calls up into overlay, toast and main (test build).
 draw input.c input.h
+# hooktab: the table of hooks the shared files (input, theme, i18n, ripple,
+# lift, security) call the program they are in through; each main() sets it.
+draw hooktab.c hooktab.h
 
 # --------------------------------------------------------------- widgets
 widgets wlist.c wlist.h kbd.c kbd.h toast.c toast.h dialog.c dialog.h
