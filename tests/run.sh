@@ -177,7 +177,9 @@ i18n() {
 			"$X7_FONT_DIR" "$X7TEST_WORK/rebake"
 		case $? in
 		0) ;;
-		2) echo "SKIP: the glyph tables re-bake (another Pillow/FreeType)" ;;
+		# (no library named here: the allow list's "Pillow" is for the
+		# PNG copies, and this check must not pass under it)
+		2) echo "SKIP: the glyph tables re-bake (other font library versions)" ;;
 		*) rc=1 ;;
 		esac
 	else

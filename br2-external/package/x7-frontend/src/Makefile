@@ -30,7 +30,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	hints.c hooks.c textshape.c mirror.c \
 	security.c pinwheel.c pinpick.c secpage.c \
 	views.c listview.c shelfview.c listkit.c viewcards.c sndpage.c \
-	memstat.c mempage.c labelfit.c \
+	memstat.c mempage.c labelfit.c movelog.c \
 	ports.c dialog.c positions.c switcher.c frame3d.c foldermodel.c \
 	biosmd5.c bioscheck.c biospage.c usbxfer.c
 OBJS = $(SOURCES:.c=.o)

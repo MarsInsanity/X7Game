@@ -61,9 +61,9 @@ volatile sig_atomic_t quit_sig;
 static int sec_boot_warn;	/* sec_init() could not read the file whole */
 static int sec_ready;		/* sec_init() has run */
 static int child_back;		/* the page child mode's panel came from */
-/* the folder a folder move (ST_FOLDER_IN/OUT) opens, or 0: opens the
- * pick, 1: goes up; and whether the list was switched yet (at the
- * move's half way) */
+/* what a folder move (ST_FOLDER_IN/OUT) does: 1 opens the picked folder,
+ * 2 goes up (0: no move); the pick; and whether the list was switched yet
+ * (at the move's half way) */
 static int fold_what, fold_sel, fold_switched;
 
 static void on_term(int sig)
