@@ -21,7 +21,7 @@ all: $(PROGRAMS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 # A reused build folder can hold the x7-hwmon.c from before the split (rsync -u
-# keeps a newer file): it links with the parts, and is the whole old program
+# keeps a newer file): say so, instead of a link error about "stopping"
 hwmon-check:
 	@grep -q '^#include "hwmon.h"' x7-hwmon.c || { \
 		echo "ERROR: this x7-hwmon.c is not the one of hwmon-*.c: an old build folder. Run: make x7-hwmon-dirclean" >&2; \
