@@ -942,6 +942,10 @@ t_oldreports() {	# reports an older system left on the card are cleaned once
 	start_ran() {
 		run "$T/initd/S99x7done" start 9>&1 | cat
 	}
+	# the report is the filter's whole output for what it was, byte for byte
+	scrubbed() {	# scrubbed <report> <what it was>
+		/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "$2" | cmp -s - "$1"
+	}
 	a=$L/bugreport-20260101-000000.txt
 	b=$L/bugreport-up-55s.txt
 	c=$L/bugreport-20260103-000000.txt
@@ -949,11 +953,13 @@ t_oldreports() {	# reports an older system left on the card are cleaned once
 	{ echo "nothing to hide"; echo "== end of report =="; } > "$b"
 	mkdir "$c"	# cannot be cleaned: stays
 	touch -d '2026-01-01 10:00:00' "$a" "$b"
+	cp "$a" "$T/a.was"
 	: > "$EV"
 	start_done
 	check "OLD the start marks the reports cleaned" test -e "$M"
 	check "OLD ...the presses are gone from the old report, the rest stays" eval \
 		'no_presses "$a" && diag_kept "$a" && [ "$(tail -n 1 "$a")" = "== end of report ==" ]'
+	check "OLD ...and nothing else is: the whole report, byte for byte" scrubbed "$a" "$T/a.was"
 	check "OLD ...its date is kept (the newest reports are kept by date)" \
 		[ "$(date -r "$a" '+%F %T')" = "2026-01-01 10:00:00" ]
 	check "OLD ...no report deleted, no temporary left" \
@@ -1035,6 +1041,22 @@ if grep -q REPORT-TWO "\$t"; then rm -f "\$t"; exit 0; fi
 EOF
 	start_ran
 	left_for_later "an empty copy"
+	# a read error part way: BusyBox sed takes it for the end and exits 0,
+	# and tail, stopped at the same place, gives the same last line - but
+	# says so in its status
+	two_reports
+	cat > "$T/libexec/x7-keyscrub" <<EOF
+t=$T/tmp/ks; cat > "\$t"
+if grep -q REPORT-TWO "\$t"; then head -n 3 "\$t"; rm -f "\$t"; exit 0; fi
+/bin/sh "$OVL/usr/libexec/x7-keyscrub" < "\$t"; rm -f "\$t"
+EOF
+	stub tail 'case "$3" in */bugreport-20260104-000000.txt)
+	"$REAL/head" -n 3 "$3" | "$REAL/tail" -n 1; exit 1 ;;
+esac
+exec "$REAL/tail" "$@"'
+	start_ran
+	left_for_later "a read error"
+	rm -f "$T/stub/tail"
 	# the copy cannot take the report's place
 	two_reports
 	stub mv 'for a; do last=$a; done
@@ -1045,12 +1067,22 @@ exec "$REAL/mv" "$@"'
 	# the next start has room; a.txt is clean by now and counts as done
 	make_stubs
 	install_scripts
+	# (each sync says whether the mark was there yet)
+	stub sync 'if test -e "$T/boot/x7game/reports-scrubbed"; then echo "sync marked"
+else echo sync; fi >> "$EV"
+exec "$REAL/sync"'
 	: > "$EV"
-	start_done
+	start_ran
 	check "OLD the next start with room cleans it and writes the mark" eval \
 		'[ -e "$M" ] && no_presses "$d" && diag_kept "$d" && grep -qx REPORT-TWO "$d" &&
 		[ "$(tail -n 1 "$d")" = "== end of report ==" ] &&
 		[ "$(date -r "$d" "+%F %T")" = "2026-01-04 10:00:00" ]'
+	check "OLD ...the whole report, byte for byte" scrubbed "$d" "$T/before"
+	check "OLD ...a sync puts the replaced report on the card before the mark" awk '
+		/^mv .*\/bugreport-[^\/]*\.txt$/ { replaced = 1; synced = 0 }
+		/^sync$/ { synced = 1 }
+		/^sync marked$/ { ok = replaced && synced; exit }
+		END { exit !ok }' "$EV"
 	check "OLD ...the already clean one is not rewritten" eval '! grep -q "mv $a" "$EV"'
 	check "OLD ...and boot.log says nothing of it" eval '! grep -q "button presses" "$B"'
 	check "OLD ...a later start reads no report" eval \
