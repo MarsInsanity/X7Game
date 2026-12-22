@@ -169,8 +169,23 @@ printf '2\n' > "$T/share/system/retroarch/defaults.version"
 sorted | sed '/^input_state/q' > "$CFG"
 check "(it has both buttons and no video_smooth)" sh -c 'grep -q "^input_player1_a_btn" "$1" &&
 	grep -q "^input_exit_emulator_btn" "$1" && ! grep -q "^video_smooth" "$1"' sh "$CFG"
+cp "$CFG" "$W/cut"
 run
 check "cut off after the buttons: the defaults again" cmp -s "$CFG" "$SHIP/retroarch.cfg"
+check "the rejected file is kept as .old" cmp -s "$CFG.old" "$W/cut"
+# an empty file does not take an older .old's place
+: > "$CFG"
+run
+check "an empty file: the defaults, the .old as it was" \
+	sh -c 'cmp -s "$1" "$2" && cmp -s "$1.old" "$3"' sh "$CFG" "$SHIP/retroarch.cfg" "$W/cut"
+# the defaults cannot be written: the rejected file stays where it is
+sorted | sed '/^input_state/q' > "$CFG"
+rm -f "$CFG.old"
+mv "$T/usrshare/x7game/retroarch.cfg" "$W/def-away"
+run
+check "no copy of the defaults: the rejected file is left in place" \
+	sh -c 'cmp -s "$1" "$2" && test ! -e "$1.old"' sh "$T/share/system/retroarch/retroarch.cfg" "$W/cut"
+mv "$W/def-away" "$T/usrshare/x7game/retroarch.cfg"
 for gone in video_smooth video_vsync; do
 	sorted | grep -v "^$gone " > "$CFG"
 	cp "$CFG" "$W/whole"
