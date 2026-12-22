@@ -1,0 +1,28 @@
+bad-cr-only.info emu | frontend "retroarch\rstate=/share/saves/snes/Game.state%d\rlast=save 99 ok" | x7-position "retroarch\rstate"
+bad-crlf.info emu | frontend "retroarch" | x7-position "retroarch\r"
+bad-crlf.info last | frontend "save 99 ok" | x7-position "save 99 ok\r"
+bad-crlf.info state | frontend "/share/saves/snes/Game.state%d" | x7-position "/share/saves/snes/Game.state%d\r"
+bad-emu-long.info emu | frontend "retroarch-and-much-more" | x7-position "retroarch-and-m"
+bad-last-extra-text.info verdict99 | frontend -1 | x7-position 1
+bad-last-glued.info verdict99 | frontend -1 | x7-position 1
+bad-last-long.info last | frontend "save 99 ok {80}" | x7-position "save 99 ok {53}"
+bad-last-long.info verdict99 | frontend -1 | x7-position 1
+bad-last-plus-sign.info verdict99 | frontend -1 | x7-position 1
+bad-last-two-spaces.info verdict99 | frontend -1 | x7-position 1
+bad-line-1023.info state | frontend "/share/a{1006}.%d" | x7-position "/share/saves/snes/Other.state%d"
+bad-nul-first.info emu | frontend - | x7-position "retroarch"
+bad-nul-first.info last | frontend "save 99 ok" | x7-position ""
+bad-nul-first.info verdict99 | frontend 1 | x7-position -1
+bad-nul-in-state.info state | frontend - | x7-position "/share/a"
+bad-nul-own-line.info last | frontend "save 99 ok" | x7-position ""
+bad-nul-own-line.info state | frontend "/share/saves/snes/Game.state%d" | x7-position ""
+bad-nul-own-line.info verdict99 | frontend 1 | x7-position -1
+bad-past-4k.info emu | frontend "retroarch" | x7-position ""
+bad-past-4k.info last | frontend "save 99 ok" | x7-position ""
+bad-past-4k.info state | frontend "/share/saves/snes/Game.state%d" | x7-position ""
+bad-past-4k.info verdict99 | frontend 1 | x7-position -1
+bad-state-empty-last.info state | frontend "/share/saves/snes/Game.state%d" | x7-position ""
+bad-two-emu.info emu | frontend "retroarch" | x7-position "pcsx4all"
+bad-two-last.info last | frontend "save 99 ok" | x7-position "save 1 fail"
+bad-two-last.info verdict99 | frontend 1 | x7-position -1
+bad-two-state.info state | frontend "/share/saves/snes/Game.state%d" | x7-position "/share/saves/snes/Other.state%d"

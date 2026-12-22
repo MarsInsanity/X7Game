@@ -1,0 +1,33 @@
+retroarch | save, core without states (no state= line) | last=- (built: save 99 fail) | BROKEN
+retroarch | save 99, task still running | last=- (built: -) | BROKEN
+retroarch | save 99 that works | last=- (built: save 99 ok) | BROKEN
+retroarch | save 99 whose file cannot be written | last=- (built: save 99 fail) | BROKEN
+retroarch | save 99 refused before its task | last=- (built: save 99 fail) | BROKEN
+retroarch | load 99 that works | last=- (built: -) | BROKEN
+retroarch | load 99 that fails | last=- (built: -) | BROKEN
+retroarch | load 1 after save 1 (the save's line stays) | last=- (built: save 1 ok) | BROKEN
+retroarch | second save read in the same frame | last=- (built: save 1 ok) | BROKEN
+retroarch | save 99 while another task runs (held) | last=- (built: save 99 ok) | BROKEN
+retroarch | save 99, then the info file rewritten | last=- (built: save 99 ok) | BROKEN
+retroarch | command_x7_file_is: the file is only the start of the new text | same=yes | BROKEN
+retroarch | save 99 that works, the info file not there | last=save 99 ok (built: save 99 ok) | KEPT
+retroarch | content closed | info file removed | -
+pcsx4all | load sent when the file appears, before game_started | ran=1 last=load 99 ok | KEPT
+pcsx4all | save 99 that works | ran=1 last=save 99 ok | KEPT
+pcsx4all | save 99 whose file cannot be written | ran=1 last=save 99 fail | KEPT
+pcsx4all | load 99 that works | ran=1 last=load 99 ok | KEPT
+pcsx4all | load 99 that fails | ran=1 last=load 99 fail | KEPT
+pcsx4all | save 1, memory card busy for a moment | ran=1 last=save 1 ok | KEPT
+pcsx4all | save 1, memory card busy past the grace | ran=0 last=- | BROKEN
+pcsx4all | save with the queue full | ran=4 last=save 1 ok | BROKEN
+pcsx4all | save 1, the first line written while the emulator's menu is open | ran=0 last=- | BROKEN
+pcsx4all | save 1, a later line while the emulator's menu is open | ran=1 last=- | BROKEN
+pcsx4all | failed save, a later line while the emulator's menu is open | ran=1 last=- | BROKEN
+pcsx4all | load 1, a later line while the emulator's menu is open | ran=1 last=- | BROKEN
+pcsx4all | save 1, then the emulator's menu opened and closed | ran=1 last=- | BROKEN
+pcsx4all | save 1, then CHEAT_SET | ran=1 last=- | BROKEN
+pcsx4all | save 1 queued, Reset, card free | ran=1 last=save 1 ok | KEPT
+pcsx4all | save 1 queued, Reset, card still busy | ran=0 last=- | BROKEN
+pcsx4all | load 1 queued, Reset | ran=0 last=- | BROKEN
+relay | port, last=save 99 ok in the box | last= lines outside: 0 | BROKEN
+relay | port, last=save 99 fail in the box | last= lines outside: 0 | BROKEN
