@@ -8,6 +8,10 @@
  * (comments, blank lines, CRLF endings, keys of a newer build), and a file
  * that could not be read whole is never written, since writing would
  * throw the rest of it away.
+ *
+ * With X7DATA away (not even the folder is there) nothing is written
+ * either. A change made meanwhile is kept, and put over the real file by
+ * the next read that finds it: its other keys stay.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -39,6 +43,13 @@ struct sc_line {
 static struct sc_line *lines;
 static int nlines, lines_cap;
 static int loaded;	/* the file was read to the end, or there is none */
+static int away;	/* X7DATA is not there */
+#define QUEUE_MAX	32	/* more keys than the frontend has */
+static struct {
+	char key[KEY_LEN];
+	char *val;	/* NULL: the key is removed */
+} queued[QUEUE_MAX];
+static int nqueued;
 static int dead_mark;	/* the last number a removal marked lines with */
 
 /* the writes a burst of changes makes: the first at once, the rest once
@@ -177,7 +188,59 @@ static int add_line(const char *raw, size_t with_end)
 	return 0;
 }
 
+/* keep a change for the real file, the key's latest one only */
+static int queue_change(const char *key, const char *value)
+{
+	char *val = value ? strdup(value) : NULL;
+	int i;
+
+	for (i = 0; i < nqueued && strcmp(queued[i].key, key); i++)
+		;
+	if ((value && !val) || i == QUEUE_MAX) {
+		free(val);
+		return -1;
+	}
+	if (i == nqueued)
+		snprintf(queued[nqueued++].key, KEY_LEN, "%s", key);
+	else
+		free(queued[i].val);
+	queued[i].val = val;
+	return 0;
+}
+
+/* the kept changes made again over what was just read (with X7DATA still
+ * away: in memory, and kept once more) */
+static void replay(void)
+{
+	int i, n = nqueued;
+
+	nqueued = 0;	/* sysconf_set() refills only slots already read */
+	for (i = 0; i < n; i++) {
+		char key[KEY_LEN], *val = queued[i].val;
+
+		memcpy(key, queued[i].key, KEY_LEN);
+		queued[i].val = NULL;
+		sysconf_set(key, val);
+		free(val);
+	}
+	sysconf_flush();
+}
+
+static void read_file(void);
+
 void sysconf_init(void)
+{
+	sysconf_flush();	/* a change still waiting is not lost */
+	free_lines();
+	loaded = 0;
+	away = 0;
+	pending = 0;
+	read_file();
+	if (loaded || away)
+		replay();
+}
+
+static void read_file(void)
 {
 	char path[600];
 	FILE *f;
@@ -186,16 +249,15 @@ void sysconf_init(void)
 	size_t n;
 	int whole = 1;
 
-	sysconf_flush();	/* a change still waiting is not lost */
-	free_lines();
-	loaded = 0;
-	pending = 0;
 	path_of(path, sizeof(path), CFG_FILE);
 	f = fopen(path, "re");
 	if (!f) {
 		/* no file at all is an empty store, safe to write; any other
 		 * failure means the file is there but could not be read */
-		loaded = errno == ENOENT;
+		if (errno == ENOENT) {
+			loaded = cfgwrite_folder(path);
+			away = !loaded;
+		}
 		return;
 	}
 	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) ||
@@ -345,6 +407,8 @@ static int commit(void)
 	int soon = ticking && changed_once &&
 		   tick_now - changed_at < SC_SETTLE_MS;
 
+	if (away)
+		return 0;	/* queue_change() has it */
 	changed_at = tick_now;
 	changed_once = 1;
 	if (soon) {
@@ -435,7 +499,10 @@ int sysconf_set(const char *key, const char *value)
 	size_t vl;
 	int rc;
 
-	if (!loaded || !key_ok(key))
+	if ((!loaded && !away) || !key_ok(key) ||
+	    (value && strpbrk(value, "\r\n")))
+		return -1;
+	if (away && queue_change(key, value))
 		return -1;
 	sl = find_line(key);
 	if (!value) {
@@ -458,8 +525,6 @@ int sysconf_set(const char *key, const char *value)
 					lines[i].dead = 0;
 		return rc;
 	}
-	if (strchr(value, '\n') || strchr(value, '\r'))
-		return -1;
 	/* the blanks round a value are not part of it (reading trims them
 	 * too, so they would be lost anyway) */
 	while (*value == ' ' || *value == '\t')

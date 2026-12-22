@@ -28,5 +28,8 @@
 extern const struct page_def pd_security;
 /* its Apps list, opened by the Settings > Apps page's child-mode link */
 extern const struct page_def pd_sec_apps;
+/* 1 when p is the Security page or one of its own pages: its rows name
+ * what the card holds, so a card read again closes it back to Settings */
+int secpage_on_page(const struct page *p);
 
 #endif
