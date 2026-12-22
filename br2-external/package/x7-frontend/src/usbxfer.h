@@ -54,8 +54,16 @@ void usbx_init(void);
 /* sysconf was read (or read again): mirror usb_connect to the boot
  * partition's devopts when it holds the key */
 void usbx_settings_loaded(void);
-/* once a frame: the cable, and while the computer has X7DATA its state */
+/* once a frame: the cable, while the computer has X7DATA its state, and
+ * X7DATA mounted again when it was left unmounted */
 void usbx_tick(void);
+/* Settings > Storage: ask the X7DATA repair question again */
+void usbx_repair_ask(void);
+/* the gadget was unbound and bound by someone else's change (the USB
+ * debugging switch): its re-plug is ours */
+void usbx_gadget_changed(void);
+/* a repair ran: the next mount try does not wait out the failed ones */
+void usbx_remount_reset(void);
 /* a screen of it is up: it owns every button */
 int  usbx_open(void);
 /* the transfer screen is up: X7DATA is the computer's, nothing may read or

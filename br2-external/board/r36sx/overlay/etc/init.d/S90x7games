@@ -24,6 +24,25 @@
 # the games above: they are gone by then, and the frontend's own stopping
 # has no game left to signal.
 test "$1" = stop || exit 0
+# A repair of X7DATA (x7-datarepair, from the game list) is writing to the
+# card: let it finish before anything is stopped, but not for ever.
+REPAIRLOCK=/run/x7-datarepair.lock
+repairing() {
+	_x7l_owner "$(cat "$REPAIRLOCK/pid" 2>/dev/null)" x7-datarepair
+}
+waited=0
+wait_repair() {
+	test -r /usr/libexec/x7-lock.sh && . /usr/libexec/x7-lock.sh &&
+		repairing || return 0
+	/usr/libexec/x7-say "X7 Game: X7DATA is being repaired. Power-off waits for it (at most 3 minutes)..."
+	while test $waited -lt 180 && repairing; do
+		sleep 1
+		waited=$((waited + 1))
+	done
+	repairing &&
+		echo "<4>x7game: power-off: the X7DATA repair still runs after 3 minutes: going on" > /dev/kmsg 2>/dev/null
+}
+wait_repair
 EMUS="retroarch pcsx4all x7-files"
 pids=$(pidof $EMUS)
 app=
@@ -111,5 +130,7 @@ if fp=$(pidof x7-frontend); then
 		echo "<4>x7game: power-off: the frontend still ran 3 s after SIGTERM, SIGKILL" > /dev/kmsg 2>/dev/null
 	fi
 fi
+# again: a repair confirmed as power-off began, after the look above
+wait_repair
 sync
 exit 0

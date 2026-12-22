@@ -1664,3 +1664,13 @@ const struct page_def pd_security = {
 	.build = security_build,
 	.act = security_act,
 };
+
+int secpage_on_page(const struct page *p)
+{
+	const struct page_def *d = p ? p->def : NULL;
+
+	return d == &pd_security || d == &pd_sec_systems ||
+	       d == &pd_sec_apps || d == &pd_sec_sys ||
+	       d == &pd_sec_review || d == &pd_sec_ask ||
+	       d == &pd_sec_confirm;
+}
