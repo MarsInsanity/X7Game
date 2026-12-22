@@ -549,7 +549,8 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	sed -n '/^static const struct x7_cmd_state_ops \*drain_ops;/p' "$PC_CMD"
 	sed -n '/^static int game_started;/p' "$PC_CMD"
 	for f in state_drop_first x7_cmd_queue_state x7_cmd_poll_states \
-		 x7_cmd_drain_states x7_cmd_drain_saves x7_cmd_reset_states; do
+		 x7_cmd_drain_states x7_cmd_game_started x7_cmd_drain_saves \
+		 x7_cmd_reset_states; do
 		fn "$PC_CMD" "$f"
 	done
 } > "$WORK/pc_state.h"
@@ -886,6 +887,62 @@ if grep -q '^static void write_status_files' "$WORK/pc_x7cmd.h" &&
 else
 	echo "FAIL: write_status_files/state_name/x7_atomic.c not there"
 	rc=1
+fi
+
+# 0044/0045: state requests around the game's start and the deferred Reset,
+# run as they are against a stubbed console
+echo "== state commands at the start and around a Reset =="
+{
+	echo "/* taken from the patched PCSX4All */"
+	sed -n '/^static const struct x7_cmd_state_ops state_ops = {/,/^};/p' \
+		"$PCPORT" > "$WORK/state_ops.h"
+	fn "$PCPORT" run_state
+	fn "$PCPORT" state_busy
+	cat "$WORK/state_ops.h"
+	fn "$PCPORT" cmd_state_save
+	fn "$PCPORT" cmd_state_load
+	grep -E '^static uint_fast8_t x7_reset_busy;' "$PCPORT"
+	fn "$PCPORT" cmd_reset
+	fn "$PCPORT" x7_reset_perform
+} > "$WORK/pc_reset.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 \
+	-I"$WORK" -I"$WORK/pc/src/port/r36sx" \
+	-o "$WORK/x7cmd/test_reset" "$HERE/test_reset.c" \
+	"$WORK/pc/src/port/r36sx/x7_cmd.c" \
+	"$WORK/pc/src/port/r36sx/x7_atomic.c"; then
+	"$WORK/x7cmd/test_reset" || rc=1
+else
+	echo "FAIL: test_reset does not build"
+	rc=1
+fi
+
+# 0037/0045: the dispatch loops' own asm, under qemu-mipsel user mode
+echo "== the recompiler's Reset exit keeps the PC (MIPS, qemu) =="
+if ! have_mips || ! command -v qemu-mipsel-static >/dev/null 2>&1; then
+	echo "SKIP: the dispatch loops: no mipsel compiler and qemu-mipsel"
+else
+	{
+		echo "/* taken from the patched PCSX4All */"
+		for f in recExecute_indirect_return_lut \
+			 recExecute_indirect_return_mmap \
+			 recExecute_direct_return_lut \
+			 recExecute_direct_return_mmap; do
+			awk -v n="$f" '
+				$0 ~ "^__attribute__.*void " n "\\(" { on = 1 }
+				on { print }
+				on && /^}/ { exit }' "$PCREC"
+		done
+	} > "$WORK/rec_loops.h"
+	# Makefile.r36sx's code model: no PIC, as the asm's jal and %hi need
+	if mipsel-linux-gnu-gcc -static -no-pie -fno-pie -mips32r2 -mplt \
+		-mno-shared -O2 -Wall -Wno-unused-function -I"$WORK" \
+		-o "$WORK/x7cmd/test_dispatch" "$HERE/test_dispatch.c"; then
+		timeout 30 qemu-mipsel-static "$WORK/x7cmd/test_dispatch" ||
+			{ echo "FAIL: test_dispatch"; rc=1; }
+	else
+		echo "FAIL: test_dispatch does not build"
+		rc=1
+	fi
 fi
 
 # 0002: the emergency memory-card flush (a signal handler, so it can land
