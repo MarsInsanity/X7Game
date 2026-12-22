@@ -30,7 +30,9 @@ if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 $SAN \
 	-I"$SRC" -DSEC_FILE="$FILE_DEF" -DSEC_USAGE_FILE="$USAGE_DEF" \
 	-DSEC_BOOT_STATE="$BOOT_DEF" \
 	-DWORKDIR="\"$ROOT\"" \
-	-o "$WORK/test" "$HERE/test_security.c" "$SRC/security.c"; then
+	-Wl,--wrap=open \
+	-o "$WORK/test" "$HERE/test_security.c" "$HERE/faultio.c" \
+	"$SRC/security.c"; then
 	:
 else
 	echo "host build FAILED"
@@ -45,6 +47,9 @@ if grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|LeakSanitizer|runtime e
 	echo "FAIL: a sanitizer report"
 	rc=1
 fi
+
+echo "== the four readers of the security file (agree.sh) =="
+X7TEST_WORK=$X7TEST_WORK bash "$HERE/agree.sh" || rc=1
 
 echo "== the KDF's cost on this PC (the console is slower; see docs) =="
 gcc -std=gnu11 -O2 -I"$SRC" -o "$WORK/bench" "$HERE/bench.c" \

@@ -234,16 +234,19 @@ finish pin-six
 expect "a 6-digit PIN with its length known: opens" traced "unlocked"
 expect "... the wheel has its 6 slots" \
 	grep -qF "x7ui: pinpad wheel 6" "$ERR"
-# tries that cannot be written (a damaged security or playtime file): the
-# PIN is not asked here - a start of the program would give the tries back
-for dmg in nultail badusage; do
-	world; pin 1111 $dmg
-	ui "pin-$dmg" 'A,A'
-	finish "pin-$dmg"
-	expect "$dmg: said, the PIN is not asked" \
-		traced "msg System files | The security settings cannot be saved"
-	expect "... nothing opened" untraced "unlocked"
-done
+# tries that cannot be written (a damaged security file): the PIN is not
+# asked here - a start of the program would give the tries back
+world; pin 1111 nultail
+ui pin-nultail 'A,A'
+finish pin-nultail
+expect "nultail: said, the PIN is not asked" \
+	traced "msg System files | The security settings cannot be saved"
+expect "... nothing opened" untraced "unlocked"
+# a damaged playtime file is the other file: a try is saved, the PIN asked
+world; pin 1111 badusage
+ui pin-badusage "A,$(pinseq 1111)"
+finish pin-badusage
+expect "badusage: the PIN is asked and opens" traced "unlocked"
 # a card that takes no write after the start (it went read-only, or full): a
 # wrong try is only counted in memory, so after the first one this run does
 # not ask for the PIN again (a start of the program would give the tries
@@ -359,8 +362,8 @@ expect "the PIN is asked once per run" [ "$(grep -c '^x7files: unlocked' "$ERR")
 world; pin - garbage
 ui pin-garbage 'B'
 finish pin-garbage
-expect "a PIN that does not decode counts as no PIN: nothing opens" \
-	traced "msg System files | Set a PIN in Settings to open X7 Game's own files."
+expect "a PIN that does not decode: unreadable, said, nothing opens" \
+	traced "msg System files | Security settings could not be read"
 world; pin 1111 unreadable
 st=$?
 if [ "$st" = 77 ]; then

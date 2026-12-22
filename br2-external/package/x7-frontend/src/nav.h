@@ -90,6 +90,10 @@ void nav_init(void);
 /* the data was read again while the Settings or Apps page is up: keep the
  * tab, the page stack and the scroll; the top page is built again */
 void nav_reload(void);
+/* the card was read again: a Security or Storage page (or one of their
+ * sub-pages) is built from what the card held, so close it back to the
+ * Settings list; other pages stay */
+void nav_card_reloaded(void);
 /* child mode has just gone on (secpage.c, after it made the lists again):
  * Settings closes and Home is up - the console is handed over here */
 void nav_child_mode_entered(void);

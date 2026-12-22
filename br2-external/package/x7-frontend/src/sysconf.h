@@ -57,9 +57,11 @@
 
 /* read the file (again). A missing file is an empty store; a file that
  * could not be read whole (too big, unreadable, a NUL byte) makes every
- * write refuse, so that what is in it is never thrown away. */
+ * write refuse, so that what is in it is never thrown away. With its
+ * folder missing too (X7DATA is away) nothing is written, but
+ * sysconf_set() keeps the change for the next read that finds the card. */
 void sysconf_init(void);
-int  sysconf_loaded(void);	/* 1 when writing is allowed */
+int  sysconf_loaded(void);	/* 1 when the file was read, or is new */
 
 /* The value of key, or def when there is none. The pointer stays valid
  * until the next sysconf_set()/sysconf_init(). A key that is there more

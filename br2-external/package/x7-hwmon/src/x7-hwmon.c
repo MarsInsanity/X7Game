@@ -108,6 +108,10 @@
  * entry here while the game runs, so it can be saved and come back */
 #define POWER_RESUME		"/run/x7-power-resume"
 #define POSITION_BIN		"/usr/libexec/x7-position"
+/* the console is switching off. The games end before the frontend's own
+ * SIGTERM, so this is how it tells that from a game that just ended, and
+ * that a load sent now would be lost */
+#define POWER_OFF_MARK		"/run/x7-power-off"
 /* The whole position step is bounded well under the 7 s after which the
  * hardware cuts the power by itself: x7-position is told to give up after
  * POSITION_WAIT_MS, and is killed at POSITION_WAIT s whatever it does. The
@@ -1756,12 +1760,14 @@ static void position_save_for_power(void)
 }
 
 static void power_off_undo(void);
+static const char *standby_busy(void);
 
 /* save: the game's position first (position_save_for_power); not on the
  * critical-battery power-off, which must not spend a second */
 static void power_off_with(const char *why, int save)
 {
 	char *argv[] = { "/sbin/poweroff", NULL };
+	int fd;
 
 	if (powering_off)
 		return;
@@ -1775,6 +1781,9 @@ static void power_off_with(const char *why, int save)
 	 * to, so it is saved now, while it still runs - the power-off ends it
 	 * below. This is the only card write of the power-off: its own bound
 	 * keeps a stuck save from holding the console on. */
+	fd = open(POWER_OFF_MARK, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+	if (fd >= 0)
+		close(fd);
 	if (save)
 		position_save_for_power();
 	/* Nothing else to the card here, not even a level or timer changed just
@@ -1799,6 +1808,7 @@ static void power_off_undo(void)
 {
 	powering_off = 0;
 	power_off_at = 0;
+	unlink(POWER_OFF_MARK);
 	idle_since = uptime();
 	/* x7-position stopped the game to draw its bar: it runs again (the
 	 * power-off that would have ended it did not happen) */
@@ -1812,11 +1822,21 @@ static void power_off_undo(void)
 	}
 }
 
-/* every 0.5 s: a power-off that init never acted on */
+/* every 0.5 s: a power-off that init never acted on. While the card is being
+ * written (rcK waits for a repair, S90x7games) it is not late: the time
+ * counts from when that was last seen, and the mark stays. */
 static void power_off_watch(double now)
 {
-	if (!powering_off || power_off_at <= 0 ||
-	    now - power_off_at < POWER_OFF_WATCH)
+	static double looked;
+
+	if (!powering_off || power_off_at <= 0)
+		return;
+	if (now - looked >= 1 || now < looked) {
+		looked = now;
+		if (standby_busy())
+			power_off_at = now;
+	}
+	if (now - power_off_at < POWER_OFF_WATCH)
 		return;
 	say(C_POWER, "The power-off did not happen within %d s: the screen is back", POWER_OFF_WATCH);
 	power_off_undo();
@@ -4570,6 +4590,8 @@ int main(int argc, char **argv)
 	/* only the monitor needs to save on the way out; --status is a quick
 	 * one-shot and must not be held up by a handler */
 	stop_setup();
+	/* a monitor that died while switching off left it */
+	unlink(POWER_OFF_MARK);
 	/* nothing below is urgent: let the kernel run our timeouts up to 50 ms
 	 * late, together with its own wakeups (input events still wake us at
 	 * once) */

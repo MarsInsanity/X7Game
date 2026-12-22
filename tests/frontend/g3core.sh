@@ -623,6 +623,19 @@ g3_ck "the resume is used up: the playtime file no longer holds it" \
 g3_ck "the round starts from nothing (played_s $(sed -n 's/^played_s=//p' "$G3SEC/playtime"))" \
 	test "$(sed -n 's/^played_s=//p' "$G3SEC/playtime")" -lt 10
 
+# a "New day" the card does not take: the toast says so (the lock lifts for
+# this run; the next start finds the old count)
+g3_fresh
+g3_sec child=1 limit_min=1
+g3_play played_s=60
+mkdir "$G3SEC/playtime.tmp"
+g3_srun g3secC2 "$PGROOT" "w800,$G3PIN,w800,q"
+rmdir "$G3SEC/playtime.tmp"
+g3_ck "a 'New day' that could not be saved says so" \
+	sh -c "grep -q 'toast Could not save the setting' '$LOG/g3secC2.err' &&
+	       ! grep -q 'toast New day' '$LOG/g3secC2.err' &&
+	       grep -qx 'played_s=60' '$G3SEC/playtime'"
+
 echo "-- a PIN without child mode, and no PIN at all: no count, no banner, no profile"
 for v in pin none; do
 	g3_fresh
@@ -1398,7 +1411,7 @@ g3_ck "no child mode: Rename and Delete are there" \
 echo "-- a security file that cannot be read whole is said once"
 g3_fresh
 g3_nosec
-printf 'version=1\npin_iters=999999999\n' >"$G3SEC/security"
+g3_play junk	# no count in it: damaged, and no PIN to lock behind
 g3_srun g3secW "$PGROOT" "w1500,q"
 g3_ck "the toast: 'Security settings could not be read'" \
 	test "$(grep -c 'toast Security settings could not be read' "$LOG/g3secW.err")" -eq 1

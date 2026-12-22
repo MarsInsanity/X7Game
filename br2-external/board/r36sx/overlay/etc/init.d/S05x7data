@@ -62,6 +62,15 @@ entry_is_short() {
 	test $(((fs_sectors < cap ? fs_sectors : cap) > entry2_sectors)) = 1
 }
 
+# the folder layout (RecalBox names); existing folders are left alone
+make_folders() {
+	while read -r d; do
+		case "$d" in ''|\#*) continue ;; esac
+		test -d "$MNT/$d" || mkdir -p "$MNT/$d"
+	done < "$FOLDERS"
+	test -f "$MNT/README.txt" || cp /usr/share/x7game/data-README.txt "$MNT/README.txt"
+}
+
 case "$1" in
 start)
 	# The user's x7game.cfg lines end up in this file too (S00x7boot), so
@@ -165,18 +174,17 @@ start)
 	fi
 	mount_data
 	if ! mountpoint -q "$MNT"; then
+		# also when it does not read as dirty (a first format cut short
+		# by a power cut): the list offers the repair, and nothing on
+		# the card is written before the user says so
+		echo "$fs" > /run/x7-data.dirty
 		say "could not mount the data partition ($fs)$note"
 		exit 0
 	fi
 	if test -n "$dirty_now"; then
 		echo "<4>x7game: X7DATA ($fs) was not closed cleanly" > /dev/kmsg
 	fi
-	# the folder layout (RecalBox names); existing folders are left alone
-	while read -r d; do
-		case "$d" in ''|\#*) continue ;; esac
-		test -d "$MNT/$d" || mkdir -p "$MNT/$d"
-	done < "$FOLDERS"
-	test -f "$MNT/README.txt" || cp /usr/share/x7game/data-README.txt "$MNT/README.txt"
+	make_folders
 	if test -n "$created"; then
 		say "X7DATA created ($fs, $gib GiB), mounted at $MNT"
 	else
@@ -212,6 +220,9 @@ mount)
 		say "could not mount the data partition ($fs)"
 		exit 0
 	fi
+	# a computer may have formatted it: without the folders, the settings
+	# changed while it was away are never written
+	make_folders
 	echo "X7DATA ($fs) mounted at $MNT" > "$STATE"
 	;;
 stop)
