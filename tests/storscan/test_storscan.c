@@ -2220,11 +2220,16 @@ static void test_twins(void)
 	 * there are many and one without is picked. Five playlists of the
 	 * one list, and the first read takes the rows: a single one could
 	 * be listed after all twenty images (1 time in 21), five all but
-	 * never are (1 in 53,000) */
+	 * never are (1 in 53,000). One is written before the images and
+	 * four after, so a listing by age, either way, has one first */
 	{
 		char m3u[400] = "";
 		int i;
 
+		for (i = 0; i < 20; i++)
+			snprintf(m3u + strlen(m3u), sizeof(m3u) - strlen(m3u),
+				 "T%d.iso\n", i);
+		sheet("roms/psx/Discs0.m3u", m3u, strlen(m3u));
 		for (i = 0; i < 20; i++) {
 			char path[64];
 
@@ -2234,10 +2239,8 @@ static void test_twins(void)
 			file(path, 100, 0);
 			snprintf(path, sizeof(path), "saves/psx/T%d.srm", i);
 			file(path, 16, 0);
-			snprintf(m3u + strlen(m3u), sizeof(m3u) - strlen(m3u),
-				 "T%d.iso\n", i);
 		}
-		for (i = 0; i < 5; i++) {
+		for (i = 1; i < 5; i++) {
 			char path[64];
 
 			snprintf(path, sizeof(path), "roms/psx/Discs%d.m3u", i);
