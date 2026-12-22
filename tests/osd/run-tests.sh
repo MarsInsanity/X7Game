@@ -297,6 +297,85 @@ else
 	rc=1
 fi
 
+# 0011: a failed autosave is tried again and shown; 0010: SIGTERM and
+# SIGINT quit through the normal path, however often they come
+echo "== a failed SRAM autosave is tried again and shown =="
+{
+	sed -n '/^struct autosave$/,/^};/p' "$RA_SAVE"
+	grep -E '^#define SRAM_WARN_USEC' "$RA_SAVE"
+	fn "$RA_SAVE" autosave_warn
+	fn "$RA_SAVE" autosave_thread
+} > "$WORK/sram/autosave.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O1 -I"$WORK/sram" \
+	-o "$WORK/sram/test_autosave" "$HERE/test_autosave.c"; then
+	"$WORK/sram/test_autosave" || rc=1
+else
+	echo "FAIL: test_autosave does not build"
+	rc=1
+fi
+
+echo "== SIGTERM and SIGINT quit cleanly, however often =="
+mkdir -p "$WORK/quit"
+{
+	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_sighandler
+	fn "$WORK/ra/frontend/drivers/platform_unix.c" frontend_unix_quit_alarm
+	fn "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_alive
+} > "$WORK/quit/quit.h"
+if gcc -std=gnu11 -Wall -Wextra -O1 -I"$WORK/quit" \
+	-o "$WORK/quit/test_quit" "$HERE/test_quit.c"; then
+	"$WORK/quit/test_quit" || { echo "FAIL: test_quit (exit $?)"; rc=1; }
+else
+	echo "FAIL: test_quit does not build"
+	rc=1
+fi
+# without this call none of it runs: x7fb had none, and SIGTERM killed
+if order_ok "$WORK/ra/gfx/drivers/x7fb_gfx.c" x7fb_gfx_init \
+	'frontend_driver_install_signal_handler();' \
+	'return vid;'; then
+	echo "ok: x7fb_gfx_init installs the signal handlers"
+else
+	echo "FAIL: x7fb_gfx_init does not install the signal handlers: SIGTERM kills without saving"
+	rc=1
+fi
+if order_ok "$WORK/ra/frontend/drivers/platform_unix.c" \
+	frontend_unix_install_signal_handlers \
+	'sa.sa_handler   = frontend_unix_quit_alarm;' 'sigaction(SIGALRM'; then
+	echo "ok: the backstop's handler is installed with the others"
+else
+	echo "FAIL: SIGALRM has no handler: a standby during the shutdown kills it on wake"
+	rc=1
+fi
+
+# 0012: retroarch.cfg, the core options and the overrides are all written by
+# config_file_write(): beside the file, checked, renamed over it
+echo "== the config files are written atomically =="
+mkdir -p "$WORK/config"
+cp "$WORK/ra/x7_atomic.h" "$WORK/config/"
+fn "$WORK/ra/libretro-common/file/config_file.c" config_file_write \
+	> "$WORK/config/config_write.h"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -I"$WORK/config" \
+	-o "$WORK/config/test_config" "$HERE/test_config.c"; then
+	"$WORK/config/test_config" "$WORK/config" || rc=1
+else
+	echo "FAIL: test_config does not build"
+	rc=1
+fi
+if order_ok "$WORK/ra/retroarch.c" retroarch_main_quit \
+	'command_event(CMD_EVENT_SAVE_FILES, NULL);' \
+	'CMD_EVENT_MENU_SAVE_CURRENT_CONFIG'; then
+	echo "ok: at exit the SRAM is written before the settings"
+else
+	echo "FAIL: at exit the settings are written before the SRAM"
+	rc=1
+fi
+if [ -n "${X7_TEST_RETROARCH:-}" ]; then
+	bash "$HERE/ra-host.sh" "$X7_TEST_RETROARCH" \
+		"$WORK/ra/libretro-common/include" "$WORK/ra-host" || rc=1
+else
+	echo "SKIP: SIGTERM and autosave on a real RetroArch (no X7_TEST_RETROARCH:" \
+		"a host build of the patched tree)"
+fi
+
 echo "== the state save's commit runs (old state survives every failure) =="
 # 0007's commit, run against the same real file system: a short or empty
 # temporary state, a failing rename, and a close that failed (the RZIP
