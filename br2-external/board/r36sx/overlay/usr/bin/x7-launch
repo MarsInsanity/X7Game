@@ -704,8 +704,11 @@ pt_refuse() {	# <exit status> <reason>
 # skipped, the line cut at the first CR, the key "mode"/"block_sys"/...
 # exact, the value compared verbatim (no trimming).
 # No security file: nothing is listed. One that exists but cannot be read
-# lets nothing through. A file gone with its .tmp left behind is read as
-# sec_init reads it (the rename never came; the settings are still meant).
+# lets nothing through, and so does one security.c calls unreadable: empty,
+# too big or with a NUL, a pin_ line without a whole salt and hash, neither a
+# PIN nor a child= line, or has_end= without end=1. A file gone with its .tmp
+# left behind is read as sec_init reads it (the rename never came; the
+# settings are still meant).
 pt_child_allows() {
 	f=$UA_BOOT/security
 	if ! test -e "$f" && ! test -L "$f"; then
@@ -713,7 +716,12 @@ pt_child_allows() {
 		test -e "$f" || test -L "$f" || return 0
 	fi
 	{ test -f "$f" && test ! -L "$f" && test -r "$f"; } || return 1
+	test -s "$f" || return 1
+	test "$(wc -c < "$f")" -lt 1048576 &&
+		test "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ||
+		return 1
 	LC_ALL=C awk -v g="ports/$port" '
+	function hex(v, n) { return length(v) == n && v !~ /[^0-9a-fA-F]/ }
 	{
 		s = $0
 		sub(/\r.*/, "", s)
@@ -725,7 +733,19 @@ pt_child_allows() {
 			next
 		k = substr(s, 1, eq - 1)
 		v = substr(s, eq + 1)
-		if (k == "mode" && (v == "allow" || v == "block"))
+		if (substr(k, 1, 4) == "pin_") {
+			pins = 1
+			if (k == "pin_salt" && !(salt = hex(v, 32)))
+				bad = 1
+			if (k == "pin_hash" && !(hash = hex(v, 64)))
+				bad = 1
+		} else if (k == "child")
+			line = 1
+		else if (k == "has_end")
+			due = 1
+		else if (k == "end")
+			ended = (v == "1")
+		else if (k == "mode" && (v == "allow" || v == "block"))
 			mode = v
 		else if (k == "block_sys" && v == "ports")
 			bsys = 1
@@ -739,6 +759,9 @@ pt_child_allows() {
 			ahide = 1
 	}
 	END {
+		if (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !line)))
+			exit 1
 		if (mode == "allow")
 			exit !(!ahide && (asys || agame))
 		exit (bsys || bgame)

@@ -37,11 +37,13 @@
  * until the PIN has been entered in this session. What the console can
  * only guess at is not written over the parent's file. Some files are
  * unreadable, which locks the start-up: one that cannot be opened (never
- * mistaken for "no file"), an empty one, a PIN line without a whole salt
- * and hash, a damaged one no PIN could be taken from, and a missing one
- * while the boot partition did not mount (S00x7boot's /run/x7-boot.state).
- * An open or read error is tried again first. A missing file, and a file
- * with no pin_ line, are the normal "no PIN" state. A "security.tmp"
+ * mistaken for "no file"), a PIN line without a whole salt and hash, one
+ * with neither a PIN nor a child= line (every build writes child=; an empty
+ * file is one), one cut short (it says has_end=1 and end=1 is missing), a
+ * damaged one no PIN could be taken from, and a missing one while the boot
+ * partition did not mount (S00x7boot's /run/x7-boot.state). An open or
+ * read error is tried again first. A missing file, and a file with child=
+ * and no pin_ line, are the normal "no PIN" state. A "security.tmp"
  * left by a crash between the write and the rename takes the file's
  * place at the next boot (renamed over it), so the settings are not lost;
  * a whole one also takes the place of a file that would be unreadable.
@@ -193,7 +195,6 @@ struct sec_list {
 };
 
 /* the file's fields */
-static int version;
 static int pin_len;
 static int pin_len_seen;	/* the file's pin_len line was a valid length (a
 				   PIN's digits can be 4..6; without the line the
@@ -226,6 +227,9 @@ static int pin_damaged;		/* a pin_salt or pin_hash line did not decode:
 				   the stored PIN cannot be checked */
 static int pin_seen;		/* there was a pin_ line: with no whole pair
 				   that is damage, not "no PIN" */
+static int child_seen;		/* there was a child= line */
+static int end_due, end_seen;	/* has_end=1: the file ends with end=1; and
+				   it did */
 static int unreadable;		/* the file is there but could not be read:
 				   nothing of it is trusted, and the console
 				   writes nothing until the PIN has been
@@ -916,7 +920,6 @@ static struct sec_list *list_of(const char *k)
 
 static void set_defaults(void)
 {
-	version = 1;
 	pin_len = SEC_PIN_MIN;
 	pin_len_seen = 0;
 	pin_iters = SEC_KDF_ITERS;
@@ -932,6 +935,8 @@ static void set_defaults(void)
 	iters_damaged = 0;
 	pin_damaged = 0;
 	pin_seen = 0;
+	child_seen = 0;
+	end_due = end_seen = 0;
 	unreadable = 0;
 	fail_unsaved = 0;
 	wait_until = 0;
@@ -964,9 +969,12 @@ static void take_line(char *line)
 			list_add(l, v);
 		return;
 	}
-	if (!strcmp(k, "version")) {
-		if (!parse_int(v, &x) && x >= 1 && x <= 100)
-			version = (int)x;
+	/* version= is for a reader of the file: has_end is what says the
+	 * end is owed, as an older build keeps version= and drops the rest */
+	if (!strcmp(k, "has_end")) {
+		end_due = 1;
+	} else if (!strcmp(k, "end")) {
+		end_seen = !strcmp(v, "1");
 	} else if (!strcmp(k, "pin_len")) {
 		if (!parse_int(v, &x) && x >= SEC_PIN_MIN &&
 		    x <= SEC_PIN_MAX) {
@@ -1007,6 +1015,7 @@ static void take_line(char *line)
 		if (!errno && end != v && !*end && ll >= 0)
 			fail_until = ll;
 	} else if (!strcmp(k, "child")) {
+		child_seen = 1;
 		/* a value that is no number is child mode, as x7-childmode
 		 * and x7-remoted read it; no value at all is no line */
 		if (!parse_int(v, &x))
@@ -1134,7 +1143,9 @@ static int save_config(void)
 	f = open_memstream(&text, &len);
 	if (!f)
 		return -1;
-	fprintf(f, "version=%d\n", version);
+	/* version 2: a reader that finds has_end=1 and no end=1 knows the
+	 * file was cut. rc1 and rc2 skip both lines */
+	fprintf(f, "version=2\nhas_end=1\n");
 	if (have_pin) {
 		hex_encode(pin_salt, SALT_LEN, hex);
 		fprintf(f, "pin_len=%d\npin_iters=%u\npin_salt=%s\n",
@@ -1167,6 +1178,7 @@ static int save_config(void)
 		fprintf(f, "block_app=%s\n", l_block_app.v[i]);
 	for (i = 0; i < l_allow_app.n; i++)
 		fprintf(f, "allow_app=%s\n", l_allow_app.v[i]);
+	fprintf(f, "end=1\n");
 	/* a file larger than the read bound could never be read back whole,
 	 * so refuse it before writing rather than make the file unreadable
 	 * at the next boot (the page tells the parent: SEC_IO is the toast) */
@@ -1216,7 +1228,7 @@ enum {
 
 struct sec_snap {
 	unsigned mask;
-	int version, pin_len, pin_len_seen;
+	int pin_len, pin_len_seen;
 	unsigned int pin_iters;
 	unsigned char pin_salt[SALT_LEN], pin_hash[HASH_LEN];
 	int have_salt, have_hash, have_pin;
@@ -1251,7 +1263,6 @@ static int snap_take(struct sec_snap *s, unsigned mask)
 
 	memset(s, 0, sizeof(*s));
 	s->mask = mask;
-	s->version = version;
 	s->pin_len = pin_len;
 	s->pin_len_seen = pin_len_seen;
 	s->pin_iters = pin_iters;
@@ -1299,7 +1310,6 @@ static void snap_restore(struct sec_snap *s)
 {
 	int i;
 
-	version = s->version;
 	pin_len = s->pin_len;
 	pin_len_seen = s->pin_len_seen;
 	pin_iters = s->pin_iters;
@@ -1372,9 +1382,14 @@ static void reset_state(void)
 	set_defaults();
 }
 
-/* every line of a file's text (buf is cut up on the way) */
-static void take_text(char *buf)
+/* every line of a file's len bytes of text (buf is cut up on the way). A NUL
+ * (a damaged block) is read as a line break: stopping there would drop what
+ * follows at the next save */
+static void take_text(char *buf, int len)
 {
+	for (int i = 0; i < len; i++)
+		if (!buf[i])
+			buf[i] = '\n';
 	for (char *p = buf, *e; p && *p; p = e) {
 		e = strchr(p, '\n');
 		if (e)
@@ -1394,10 +1409,17 @@ static int pin_broken(void)
 	return pin_damaged || (pin_seen && !pin_pair());
 }
 
+/* the lines that should end with end=1 do not */
+static int cut_short(void)
+{
+	return end_due && !end_seen;
+}
+
 /* The temp file in place of a file nothing can be made of: only a whole
  * copy (every build writes limit_min= after the PIN and child mode, and ends
- * the file with a line break), and never one without a PIN where the file
- * spoke of one. 1: loaded, and renamed into place. */
+ * the file with a line break; one that says has_end ends with end=1), and
+ * never one without a PIN where the file spoke of one. 1: loaded, and
+ * renamed into place. */
 static int take_tmp_copy(const char *ttmp, char *buf, int had_pin)
 {
 	int len;
@@ -1406,8 +1428,9 @@ static int take_tmp_copy(const char *ttmp, char *buf, int had_pin)
 	    buf[len - 1] != '\n' || !strstr(buf, "\nlimit_min="))
 		return 0;
 	reset_state();
-	take_text(buf);
-	if (pin_broken() || (had_pin && !pin_pair()) || rename(ttmp, SEC_PATH))
+	take_text(buf, len);
+	if (pin_broken() || cut_short() ||
+	    (!pin_pair() && (had_pin || !child_seen)) || rename(ttmp, SEC_PATH))
 		return 0;
 	sync_dir_of(SEC_PATH);
 	return 1;
@@ -1426,10 +1449,12 @@ static int load_config(char *buf)
 		/* a damaged file still gives up the lines that parse (the
 		 * PIN, child mode): the lock must not fail open over a NUL
 		 * tail or a list that outgrew the old bound */
-		take_text(buf);
-		/* empty, PIN lines that make no PIN, or damaged with no PIN
-		 * to be had: whether there is one cannot be known */
-		if ((ok == 1 && !len) || pin_broken() || (!ok && !pin_pair())) {
+		take_text(buf, len);
+		/* PIN lines that make no PIN, a file cut short, or no PIN
+		 * in a damaged file or one without child= (an empty one):
+		 * what it held cannot be known */
+		if (pin_broken() || cut_short() ||
+		    (!pin_pair() && (!ok || !child_seen))) {
 			if (ttmp[0] && take_tmp_copy(ttmp, buf, pin_seen))
 				return 0;
 			reset_state();
@@ -1455,7 +1480,8 @@ static int load_config(char *buf)
 	/* no file. A crash between the temp file's write and the rename can
 	 * leave "security.tmp" behind: the settings are not lost - a whole
 	 * one takes the file's place, so it lasts beyond this boot. A damaged
-	 * one with a PIN is read for what parses and left as it is */
+	 * one with a PIN is read for what parses and left as it is (not one
+	 * cut short, which is below) */
 	if (!ttmp[0])
 		return 0;
 	ok = read_retry(ttmp, buf, FILE_MAX, &len);
@@ -1466,16 +1492,19 @@ static int load_config(char *buf)
 		return -1;
 	}
 	nul = !ok && memchr(buf, 0, (size_t)len);
-	take_text(buf);
-	if (!pin_pair() && (nul || (ok == 1 && (!len || pin_broken())))) {
+	take_text(buf, len);
+	if ((ok == 1 || nul) &&
+	    (cut_short() ||
+	     (!pin_pair() && (nul || pin_broken() || !child_seen)))) {
 		/* the very first save, never finished (a later one leaves
-		 * the file in place): there was no PIN, so no lock */
+		 * the file in place): there was no PIN before it, so no
+		 * lock */
 		reset_state();
 		if (!unlink(ttmp))
 			sync_dir_of(SEC_PATH);
 		return 0;
 	}
-	if (!ok && !pin_pair()) {
+	if (!ok && (!pin_pair() || cut_short())) {
 		reset_state();
 		unreadable = 1;
 		return -1;

@@ -26,10 +26,13 @@
 #     on (the line is ignored, not read as 0);
 #   - there is no child= line at all: off.
 #
-# A security file the frontend calls unreadable is child mode: an empty one,
-# and one with a pin_ line but no whole pin_salt (32 hex) and pin_hash (64
-# hex), or with either of the two not decoding. (A security.tmp with no file
-# is not asked that: the frontend drops an unfinished first save.)
+# A security file the frontend calls unreadable is child mode:
+#   - a pin_ line but no whole pin_salt (32 hex) and pin_hash (64 hex), or
+#     either of the two not decoding;
+#   - neither a PIN nor a child= line (an empty file is one);
+#   - cut short: it has has_end= and no end=1.
+# (A security.tmp with no file is not asked that: the frontend drops an
+# unfinished first save.)
 #
 # Stricter than the frontend, on purpose: a path that is not a plain
 # regular file (a directory, a symlink, the security.tmp a crash left in
@@ -69,7 +72,6 @@ esac
 # the frontend stops at FILE_MAX (1 MiB) and calls a file that fills it
 # damaged: a child= line further on is one it never sees, so none is read
 test "$size" -lt 1048576 || exit 0
-test "$own" = 1 && test "$size" = 0 && exit 0
 nonul=$(tr -d '\000' < "$s" 2>/dev/null | wc -c | tr -d ' \t')
 test "$nonul" = "$size" || exit 0	# a NUL: damaged for the frontend
 c=$(LC_ALL=C awk -v own="$own" '
@@ -92,8 +94,13 @@ c=$(LC_ALL=C awk -v own="$own" '
 			if (k == "pin_hash" && !(hash = hex(v, 64)))
 				bad = 1
 		}
+		if (k == "has_end")
+			due = 1
+		if (k == "end")
+			ended = (v == "1")
 		if (k != "child")
 			next
+		line = 1
 		sub(/^[ \t]+/, "", v)
 		sub(/[ \t]+$/, "", v)
 		if (v == "")
@@ -110,7 +117,8 @@ c=$(LC_ALL=C awk -v own="$own" '
 		}
 	}
 	END {
-		if (own && pins && (bad || !salt || !hash))
+		if (own && (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !line))))
 			st = "on"
 		print st
 	}' "$s" 2>/dev/null) || exit 0

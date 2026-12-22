@@ -2794,7 +2794,7 @@ static void test_allow_list_full(void)
 	CHECK(f != NULL);
 	if (!f)
 		return;
-	fprintf(f, "version=1\nmode=allow\n");
+	fprintf(f, "version=1\nchild=0\nmode=allow\n");
 	for (i = 0; i < 4096; i++)
 		fprintf(f, "allow_game=nes/g%d\n", i);
 	fprintf(f, "allow_hide_game=nes/new\n");
@@ -2808,6 +2808,146 @@ static void test_allow_list_full(void)
 	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 4096);
 	CHECK(sec_game_set("gb", "x", 0) == SEC_IO);	/* the hide list */
 	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 4096);
+}
+
+/* len bytes as the whole file (NULs and all) */
+static void write_bytes(const char *path, const void *data, size_t len)
+{
+	FILE *f = fopen(path, "we");
+
+	CHECK(f != NULL);
+	if (f) {
+		CHECK(fwrite(data, 1, len, f) == len);
+		fclose(f);
+	}
+}
+
+/* a file cut anywhere - in the lists too - is not read as a healthy one with
+ * fewer blocks: the console writes version=2 and ends with end=1 */
+static void test_cut_file(void)
+{
+	static char whole[8192];
+	char tmp[600];
+	size_t len, n;
+
+	sec_tmp(tmp, sizeof(tmp));
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_system_set("psx", 0) == SEC_OK);
+	CHECK(sec_game_set("nes", "a.nes", 0) == SEC_OK);
+	CHECK(sec_app_set("demo", 0) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	snprintf(whole, sizeof(whole), "%s", slurp(SEC_FILE));
+	len = strlen(whole);
+	CHECK(!strncmp(whole, "version=2\nhas_end=1\n", 20));
+	CHECK(len > 6 && !strcmp(whole + len - 6, "end=1\n"));
+
+	for (n = 0; n + 1 < len; n++) {
+		write_bytes(SEC_FILE, whole, n);
+		if (sec_init() != -1 || !sec_unreadable()) {
+			printf("FAIL line %d: cut at byte %zu is read\n",
+			       __LINE__, n);
+			fails++;
+			break;
+		}
+	}
+	/* only the last line break gone: nothing is missing */
+	write_bytes(SEC_FILE, whole, len - 1);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_game_visible("nes", "a.nes"));
+
+	/* a whole temp file takes a cut one's place */
+	write_bytes(SEC_FILE, whole, len - 12);
+	write_text(tmp, whole);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_app_visible("demo"));
+	CHECK_STR(slurp(SEC_FILE), whole);
+
+	/* a cut one does not */
+	write_bytes(SEC_FILE, whole, len - 12);
+	write_bytes(tmp, whole, len - 8);
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
+	unlink(tmp);
+
+	/* a cut first save (no file yet): never finished, no lock */
+	unlink(SEC_FILE);
+	write_bytes(tmp, whole, len - 8);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+	CHECK(access(tmp, F_OK) != 0);
+}
+
+/* rc1's and rc2's files have no end=1 and stay valid: not rewritten at the
+ * start, upgraded by the next save. So is a version 2 file they saved after
+ * a rollback (they keep version= and drop the keys they do not know) */
+static void test_old_format(void)
+{
+	static const char *const ver[] = { "1", "2" };
+	char old[900], text[700];
+	size_t i;
+
+	for (i = 0; i < 2; i++) {
+		fresh();
+		whole_text(text, sizeof(text), "child=1\nmode=block\n");
+		snprintf(old, sizeof(old), "version=%s\n%sblock_sys=psx\n",
+			 ver[i], text + sizeof("version=1\n") - 1);
+		write_text(SEC_FILE, old);
+		CHECK(sec_init() == 0);
+		CHECK(sec_child_on());
+		CHECK(!sec_system_visible("psx"));
+		CHECK_STR(slurp(SEC_FILE), old);
+		CHECK(sec_system_set("nes", 0) == SEC_OK);
+		CHECK(!strncmp(slurp(SEC_FILE), "version=2\nhas_end=1\n", 20));
+		CHECK(strstr(slurp(SEC_FILE), "\nblock_sys=psx\n") != NULL);
+		CHECK(strstr(slurp(SEC_FILE), "\nblock_sys=nes\nend=1\n") != NULL);
+	}
+}
+
+/* no PIN and no child= line: every build writes child=, so this is not a
+ * file of the console's */
+static void test_no_pin_no_child(void)
+{
+	static const char *const bad[] = {
+		"version=1\n", "junk\n", "\n",
+		"version=1\nmode=allow\nlimit_min=0\nallow_sys=nes\n",
+		"version=1\nChild=0\n",
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		fresh();
+		write_text(SEC_FILE, bad[i]);
+		CHECK(sec_init() == -1);
+		CHECK(sec_unreadable());
+	}
+	fresh();
+	write_text(SEC_FILE, "child=0\n");
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+}
+
+/* a NUL does not end the reading: the lines after it load, and the save
+ * that repairs the file keeps them */
+static void test_nul_keeps_rest(void)
+{
+	static const char rest[] = "block_sys=nes\n\0\0block_sys=psx\n"
+		"block_sys=snes\n";
+	char text[700], file[900];
+	size_t n;
+
+	fresh();
+	whole_text(text, sizeof(text), "child=1\nmode=block\n");
+	n = strlen(text);
+	memcpy(file, text, n);
+	memcpy(file + n, rest, sizeof(rest) - 1);
+	write_bytes(SEC_FILE, file, n + sizeof(rest) - 1);
+	CHECK(sec_init() == -1);
+	CHECK(sec_list_count(SEC_LIST_SYS) == 3);
+	CHECK(sec_verify_pin("4321") == SEC_OK);
+	CHECK(sec_system_set("gb", 0) == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(sec_list_count(SEC_LIST_SYS) == 4);
 }
 
 int main(void)
@@ -2877,6 +3017,10 @@ int main(void)
 	test_writable_per_file();
 	test_child_bad_value();
 	test_allow_list_full();
+	test_cut_file();
+	test_old_format();
+	test_no_pin_no_child();
+	test_nul_keeps_rest();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
