@@ -22,6 +22,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "movelog.h"
 #include "perf.h"
 #include "r3d.h"
 #include "scenes.h"
@@ -672,6 +673,7 @@ static void slot_scene(const struct ledge *l, struct scene *sc, int key)
 	struct x7_system *s;
 	struct x7_folder *fm;
 	float *pts, dy, w = (float)DISP_W / 2;
+	long long mt = mv_us();
 #ifdef X7_HEADLESS
 	struct timespec t0, t1;
 
@@ -723,6 +725,7 @@ static void slot_scene(const struct ledge *l, struct scene *sc, int key)
 	sc->have = 1;
 	sc->key = key;
 	sc->look = look_code();
+	mv_build(mt);
 #ifdef X7_HEADLESS
 	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t1);
 	fprintf(stderr, "x7fe: t=%lld ms: shelfview ledge %s key=%d model=%d "
@@ -789,7 +792,7 @@ static void ledge_pick(struct ledge *l, int sys, int game, long long now)
 static int ledge_tick(struct ledge *l, int key, int sys, int game, double dt)
 {
 	long long now = now_ms();
-	int away = now - l->seen > AWAY_MS, rested, r;
+	int away = now - l->seen > AWAY_MS, rested, r, was;
 
 	l->seen = now;
 	ledge_pick(l, sys, game, now);
@@ -834,10 +837,23 @@ static int ledge_tick(struct ledge *l, int key, int sys, int game, double dt)
 		if (key != l->key && !l->fast &&
 		    !slot_ready(&l->s[!l->cur], key))
 			slot_scene(l, &l->s[!l->cur], key);
+	} else if (!l->console && !l->spin.swapped && rested &&
+		   key != FOLDER_KEY && games_label_state(sys, game) == 0) {
+		/* the new pick's label now, in a frame after the press's,
+		 * so that neither that one nor the swap's waits for the
+		 * card too */
+		games_label_load(sys, game);
 	}
 	r = spin_step(&l->spin, dt, rested);
-	if (r & SPIN_SWAP)
+	if (r & SPIN_SWAP) {
+		was = l->key;
 		ledge_swap(l, key, sys, game);
+		/* the same ledge with another model or label on it: the
+		 * page around it says the pick since the press, so only
+		 * the model's own rows are new (it is still turning) */
+		if (key == was && l->s[l->cur].model && l->spin.on)
+			r &= ~SPIN_SWAP;
+	}
 	if (l->spin.swapped && !l->spin.on) {
 		slot_free(&l->s[!l->cur]);
 #ifdef X7_HEADLESS
@@ -1524,6 +1540,17 @@ static int games_key(int k)
 	return 1;
 }
 
+/* the pick's label is the ledge's to read (ledge_tick(), ledge_swap()):
+ * it stands with a model that is about to take the pick, and nothing else
+ * of the page shows the label. Without a model the page draws the box art
+ * itself (games_display()) */
+static int ledge_reads(const struct ledge *l, int key, int sys, int game)
+{
+	return l->shown && l->s[l->cur].have && l->s[l->cur].model &&
+	       l->key == key && key != FOLDER_KEY &&
+	       (l->sys != sys || l->game != game);
+}
+
 static int games_tick(double dt)
 {
 	static int shown = -1, reading;
@@ -1549,7 +1576,8 @@ static int games_tick(double dt)
 			if (pv.more || reading)
 				r = 1;
 			reading = pv.more;
-		} else if (games_label_state(cur_sys, g) == 0) {
+		} else if (games_label_state(cur_sys, g) == 0 &&
+			   !ledge_reads(&lg, ledge_key(g), cur_sys, g)) {
 			games_label_load(cur_sys, g);
 			r = 1;
 		}

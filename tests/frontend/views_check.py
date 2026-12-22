@@ -600,5 +600,22 @@ for name, tag, tall, page in WALKS:
        top is not None and end is not None and not near(tt[0], tt[1]) and
        near(te[0], tt[1]) and near(te[1], tt[0]))
 
+print('-- the work of one move')
+e = err('vwone')
+p = [int(t) for t in re.findall(r't=(\d+) ms: listview pick game=', e)]
+r = [(int(t), int(f)) for t, f in
+     re.findall(r't=(\d+) ms: card read full=(\d)', e)
+     if len(p) == 2 and int(t) >= p[1]]
+ck('one move: one picture read, not in a whole frame %s' % r,
+   len(r) == 1 and r[0][1] == 0)
+ck('timing off: no slow-frame line', 'slow frame' not in e)
+e = err('vwslow')
+n = len(re.findall(r'log slow frame \d+ ms \(cpu \d+\): tick \d+, 3D \d+, '
+                   r'page \d+, present \d+ \(vsync \d+\); \d+ pictures '
+                   r'read \d+ ms, \d+ ledges built \d+ ms; rows \d+-\d+; '
+                   r'list games snes #\d+', e))
+ck('timing on: the frames\' parts are logged, at most 60 lines (%d)' % n,
+   0 < n <= 60)
+
 print('views checks: %s' % ('PASS' if not fails else '%d FAILED' % fails))
 sys.exit(1 if fails else 0)
