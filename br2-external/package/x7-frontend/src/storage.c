@@ -49,6 +49,7 @@
 #include "toast.h"
 #include "ui.h"
 #include "usage.h"
+#include "usbxfer.h"
 #include "views.h"
 #include "x7alloc.h"
 
@@ -1738,6 +1739,16 @@ static void open_category(void)
 	}
 }
 
+/* X7DATA is still marked "not closed cleanly": NOT NOW was answered, or
+ * its check could not run. START asks again */
+static int repair_due(void)
+{
+	char path[600];
+
+	path_of(path, sizeof(path), "/run/x7-data.dirty");
+	return !access(path, F_OK);
+}
+
 static int storage_key(struct page *p, int k)
 {
 	(void)p;
@@ -1755,6 +1766,11 @@ static int storage_key(struct page *p, int k)
 		if (D.ss)
 			open_clean();
 		return 1;
+	case K_START:
+		if (!repair_due())
+			break;
+		usbx_repair_ask();
+		return 1;
 	}
 	return 0;
 }
@@ -1767,13 +1783,20 @@ static int storage_hints(struct page *p, const char *const **l,
 	static const char *const letters[] = { HINT_DPAD_H, "X", "B", "A" };
 	static const char *const labels[] = { N_("CATEGORY"), N_("OPTIONS"),
 		N_("BACK"), N_("OPEN") };
+	/* (too wide for the screen, the first group goes: draw_hints()) */
+	static const char *const rl[] = { HINT_DPAD_H, "START", "X", "B",
+		"A" };
+	static const char *const rn[] = { N_("CATEGORY"), N_("REPAIR"),
+		N_("OPTIONS"), N_("BACK"), N_("OPEN") };
+	int due;
 
 	(void)p;
 	if (P.kind)
 		return panel_hints(l, n);
-	*l = letters;
-	*n = labels;
-	return usage_pick() == C_FREE ? 3 : 4;
+	due = repair_due();
+	*l = due ? rl : letters;
+	*n = due ? rn : labels;
+	return (usage_pick() == C_FREE ? 3 : 4) + due;
 }
 
 /* the scan, the drawer's slide and the bar's growth (usage.c) */
@@ -3416,4 +3439,14 @@ void storage_release(void)
 			st_held + usage_held(), shelf_bytes());
 #endif
 	(void)had;
+}
+
+int storage_on_page(const struct page *p)
+{
+	const struct page_def *d = p ? p->def : NULL;
+
+	return d == &pd_storage || d == &pd_st_games ||
+	       d == &pd_st_saves || d == &pd_st_child ||
+	       d == &pd_st_cgame || d == &pd_st_files ||
+	       d == &pd_st_info;
 }

@@ -22,12 +22,17 @@ if test -e /run/x7-usb-transfer; then
 	echo "X7DATA is on the computer (Transfer files): eject it there first."
 	exit 3
 fi
-test -f /run/x7-data.dirty && read -r fs < /run/x7-data.dirty
-if test -z "$fs"; then
-	# started by hand (USB shell): ask the card
-	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) ||
-		{ echo "The card could not be read: X7DATA was left alone."; exit 3; }
-	fs=$(printf '%s\n' "$probe" | sed -n 's/^fs=//p')
+# The card says what it holds, not the marker: one written before a PC
+# reformatted it would pick the wrong fsck. A card that can't be read, or
+# that differs from the marker, is not written to.
+probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) ||
+	{ echo "The card could not be read: X7DATA was left alone."; exit 3; }
+fs=$(printf '%s\n' "$probe" | sed -n 's/^fs=//p')
+marked=
+test -f /run/x7-data.dirty && read -r marked < /run/x7-data.dirty
+if test -n "$marked" && test "$marked" != "$fs"; then
+	echo "X7DATA now reads as $fs, not $marked: left alone, check it on a PC."
+	exit 3
 fi
 case "$fs" in
 exfat|fat32) ;;
@@ -63,6 +68,11 @@ if [ "$fs" = fat32 ]; then
 	fi
 fi
 
+# From here the check is finished whatever happens to the screen that
+# started it: the frontend leads tty1's session, so its death sends SIGHUP,
+# and a checker killed while it writes leaves the file system worse. The
+# checker inherits this. (Power-off waits for us: S90x7games.)
+trap '' HUP INT TERM PIPE
 sync
 if mountpoint -q "$MNT" && ! umount "$MNT"; then
 	echo "X7DATA is in use and can't be checked now."
@@ -96,7 +106,7 @@ rm -f /run/x7-data.dirty
 if mountpoint -q "$MNT"; then
 	echo "X7DATA: $msg."
 else
-	echo "X7DATA: $msg. It could not be mounted again."
+	echo "X7DATA: $msg. It still can't be mounted: it needs formatting on a PC (exFAT), which erases it."
 	test $result -lt 2 && result=2
 fi
 exit $result

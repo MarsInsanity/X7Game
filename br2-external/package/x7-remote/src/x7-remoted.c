@@ -618,14 +618,27 @@ static int int_value(const char *v, int *zero)
  * other non-empty value is on - an unparsable one fails closed.  A line
  * with no value at all is ignored (security.c skips it), so a later
  * "child=" does not clear an earlier "child=1".  Neither file: no security
- * yet, so not child mode. */
+ * yet, so not child mode.
+ *
+ * A security file security.c calls unreadable is child mode too: one with a
+ * pin_ line but no whole pin_salt and pin_hash, or with either of the two
+ * not decoding; one with neither a PIN nor a child= line (an empty one); one
+ * cut short, with has_end= and no end=1 (not asked of a security.tmp with no
+ * file: the frontend drops an unfinished first save). */
+static int hex_value(const char *v, size_t n)
+{
+	return strlen(v) == n && strspn(v, "0123456789abcdefABCDEF") == n;
+}
+
 static int child_mode(void)
 {
 	char *buf, *line;
 	const char *s = P.security;
 	struct stat st;
 	size_t len;
-	int r, child = 0;
+	int r, child = 0, own = 1;
+	int pins = 0, bad = 0, salt = 0, hash = 0;
+	int due = 0, ended = 0, seen = 0;
 
 	if (stat(s, &st) != 0 && lstat(s, &st) != 0) {
 		/* the leftover of an interrupted write is read the same
@@ -638,6 +651,7 @@ static int child_mode(void)
 		memcpy(tmp, s, n);
 		memcpy(tmp + n, ".tmp", 5);
 		s = tmp;
+		own = 0;
 		if (stat(s, &st) != 0 && lstat(s, &st) != 0)
 			return 0;	/* neither file */
 	}
@@ -653,11 +667,11 @@ static int child_mode(void)
 	}
 	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
-		char *cr = strchr(line, '\r');
-		char *k, *eq;
+		char *cr, *k, *eq;
 
 		if (e)
 			*e = 0;
+		cr = strchr(line, '\r');	/* this line's, not a later one's */
 		if (cr)
 			*cr = 0;	/* take_line cuts the line there */
 		k = line;
@@ -665,9 +679,23 @@ static int child_mode(void)
 			k++;
 		if (*k && *k != '#' && (eq = strchr(k, '=')) != NULL) {
 			*eq = 0;
+			if (strncmp(k, "pin_", 4) == 0) {
+				pins = 1;
+				if (strcmp(k, "pin_salt") == 0 &&
+				    !(salt = hex_value(eq + 1, 32)))
+					bad = 1;
+				if (strcmp(k, "pin_hash") == 0 &&
+				    !(hash = hex_value(eq + 1, 64)))
+					bad = 1;
+			}
+			if (strcmp(k, "has_end") == 0)
+				due = 1;
+			if (strcmp(k, "end") == 0)
+				ended = strcmp(eq + 1, "1") == 0;
 			if (strcmp(k, "child") == 0) {
 				int zero = 0, iv = int_value(eq + 1, &zero);
 
+				seen = 1;
 				if (iv > 0)
 					child = !zero;
 				else if (iv < 0)
@@ -677,6 +705,9 @@ static int child_mode(void)
 		line = e ? e + 1 : NULL;
 	}
 	free(buf);
+	if (own && (bad || (due && !ended) ||
+		    (!(salt && hash) && (pins || !seen))))
+		return 1;
 	return child;
 }
 
