@@ -74,6 +74,15 @@ usb_shell_once() {
 	sync
 }
 
+# The marker 0.4.0-rc1 to 0.5.0-rc2 look for before they switch the shell on.
+# A card from before them that came straight to this system lacks it: written,
+# so that installing one of those over this system does not switch it on.
+usb_default_marker() {
+	m=/boot/x7game/usb-shell-default
+	test -e "$m" && return 0
+	echo off > "$m.x7new" && mv -f "$m.x7new" "$m" && sync || rm -f "$m.x7new"
+}
+
 # Older systems logged every button press, and the last session's report on
 # this partition carries those lines (they give the PIN away): drop them. The
 # clean copy is made in RAM, so the card is written only when it differs; a
@@ -111,7 +120,9 @@ start)
 	if mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		echo ok > "$BOOTSTATE"
 		mkdir -p /boot/x7game/logs 2>/dev/null
-		usb_shell_once
+		# (the marker only after the check, which asks whether the card
+		# had it)
+		usb_shell_once && usb_default_marker
 		scrub_last_session
 		# No clock battery: put back the time saved at the last switch-off.
 		# Only when this start did not get a time from somewhere else (the
