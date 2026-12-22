@@ -2458,6 +2458,7 @@ static void test_twins(void)
 static int card_left = -1;	/* -1: it stays */
 static const char *lstat_bad;	/* a path ending so cannot be looked at */
 static int lstat_skip;		/* ...after this many looks at it */
+static int lstat_err = EIO;	/* ...and this is why */
 
 DIR *__real_opendir(const char *path);
 DIR *__wrap_opendir(const char *path);
@@ -2492,7 +2493,7 @@ int __wrap_lstat(const char *path, struct stat *st)
 
 	if (!card_left || (n && l >= n && !strcmp(path + l - n, lstat_bad) &&
 			   lstat_skip-- <= 0)) {
-		errno = EIO;
+		errno = card_left ? lstat_err : EIO;
 		return -1;
 	}
 	return __real_lstat(path, st);
@@ -2628,6 +2629,19 @@ static void test_thumb_gone(void)
 	ck_ok("thumb: a picture that cannot be looked for: a failure, the "
 	      "state alone counted",
 	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+	/* a name ".png" does not fit on: there can be no picture. (The
+	 * list holds no path that long today, so the answer is injected) */
+	file("saves/snes/Th.state2", 10, 1);
+	s = storscan_open(root);
+	lstat_bad = "/saves/snes/Th.state2.png";
+	lstat_skip = 0;
+	lstat_err = ENAMETOOLONG;
+	rc = s ? storscan_delete_old_states(s, 0, 0, &f) : -1;
+	lstat_bad = NULL;
+	lstat_err = EIO;
+	ck_ok("thumb: a name too long for a picture: no failure",
+	      rc == 0 && f.files == 1 && f.bytes == 10);
 	storscan_close(s);
 }
 
