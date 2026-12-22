@@ -21,9 +21,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "cfgwrite.h"
+
+int cfgwrite_folder(const char *path)
+{
+	char dir[620];
+	const char *b = strrchr(path, '/');
+	struct stat st;
+
+	if (!b || (size_t)(b - path) >= sizeof(dir))
+		return 0;
+	memcpy(dir, path, (size_t)(b - path));
+	dir[b - path] = 0;
+	return !stat(dir, &st) && S_ISDIR(st.st_mode);
+}
 
 int cfgwrite_file(const char *path, const char *const *raw, int n)
 {

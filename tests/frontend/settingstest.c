@@ -384,6 +384,24 @@ int main(void)
 		closedir(d);
 	ck("no hidden temp file left in the directory", stray == 0);
 
+	/* X7DATA away: not even the folder is there, so no file is not an
+	 * empty one */
+	clean();
+	{
+		char gone[640];
+
+		snprintf(gone, sizeof(gone), "%s.away", dir);
+		ck("the folder away", !rename(dir, gone));
+		settings_init();
+		ck("away: set refuses",
+		   settings_set("x", "*", "color", "red") == -1);
+		ck("away: reset refuses", settings_reset_all() == -1);
+		ck("the folder back", !rename(gone, dir));
+		settings_init();
+		ck("back with no file: set writes",
+		   settings_set("x", "*", "color", "red") == 0);
+	}
+
 	clean();
 	printf("== settingstest: %s ==\n", fails ? "FAIL" : "PASS");
 	return fails ? 1 : 0;

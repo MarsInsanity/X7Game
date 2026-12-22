@@ -39,9 +39,11 @@
 #include "overlay.h"
 #include "ripple.h"
 #include "security.h"
+#include "secpage.h"
 #include "setpages.h"
 #include "sfx.h"
 #include "slide.h"
+#include "storage.h"
 #include "sysconf.h"
 #include "ui.h"
 
@@ -75,6 +77,10 @@ static float clamp01(float f)
 }
 
 
+static struct page *top_page(void);
+static void ensure_root(void);
+static void page_build(struct page *p);
+
 /* every page on the stack is told it goes */
 static void leave_all(void)
 {
@@ -83,6 +89,26 @@ static void leave_all(void)
 	for (i = depth - 1; i >= 0; i--)
 		if (stack[i].def->leave)
 			stack[i].def->leave(&stack[i]);
+}
+
+void nav_card_reloaded(void)
+{
+	struct page *p = top_page();
+	int i;
+
+	if (state != ST_PAGE || !p)
+		return;
+	if (!secpage_on_page(p) && !storage_on_page(p))
+		return;
+	for (i = depth - 1; i >= 1; i--)
+		if (stack[i].def->leave)
+			stack[i].def->leave(&stack[i]);
+	depth = 1;
+	ensure_root();
+	page_build(&stack[0]);
+	anim = 0;
+	force_next_full = 1;
+	ui_seq++;
 }
 
 /* the data was read again: the look, language, motion, frame-time switch

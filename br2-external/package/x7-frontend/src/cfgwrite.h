@@ -17,4 +17,8 @@
  * is then untouched and the temp file removed. */
 int cfgwrite_file(const char *path, const char *const *raw, int n);
 
+/* The folder the file goes in is there. X7DATA unmounted leaves its mount
+ * point without it: a file missing then is not an empty one. */
+int cfgwrite_folder(const char *path);
+
 #endif
