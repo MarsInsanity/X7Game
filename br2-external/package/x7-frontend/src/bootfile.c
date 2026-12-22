@@ -4,6 +4,7 @@
  * partition, see bootfile.h.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -55,6 +56,22 @@ int bootfile_write(const char *path, const char *text)
 	sync_path(full, 0);
 	snprintf(dir, sizeof(dir), "%.*s", (int)(slash - full), full);
 	sync_path(dir, O_DIRECTORY);
+	return 0;
+}
+
+int bootfile_remove(const char *path)
+{
+	char full[600], dir[600];
+	const char *slash;
+
+	path_of(full, sizeof(full), path);
+	if (unlink(full))
+		return errno == ENOENT ? 0 : -1;
+	slash = strrchr(full, '/');
+	if (slash) {
+		snprintf(dir, sizeof(dir), "%.*s", (int)(slash - full), full);
+		sync_path(dir, O_DIRECTORY);
+	}
 	return 0;
 }
 
