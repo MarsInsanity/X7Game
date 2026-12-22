@@ -29,12 +29,14 @@ tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) and cu
 tests/perf/run-tests.sh      the performance harness' PC side (tools/perf/), fake console
 tests/bench/run-tests.sh     the performance harness' console side (x7-perfstat, x7-bench), stub RetroArch
 tests/storscan               the storscan tests alone (make run)
+tests/arch/run-tests.sh      the structure checks: docs/CONTRACTS.md, copied constants, layers
 ```
 
 `tests/run.sh` first runs the suites that measure real time (hwmon,
 sandbox, boot, storscan: waits, timeouts, a step budget) one after another
 with nothing else going on; then the others, which only compile or count
-the frontend's virtual time, side by side. Each compiles in parallel
+the frontend's virtual time, side by side; last the structure checks
+(arch), two of which read what the builds left. Each compiles in parallel
 itself. A suite's log is shown whole when it ends. The exit status is
 non-zero when a suite failed; the summary at the end lists each suite's
 verdict and time, then every `SKIP` line any suite printed.
@@ -545,6 +547,36 @@ on a rootfs doctored for exactly that one (`bad/`, one file per defect);
 the `.x7update` fixtures (`mkupdate_fixtures.py`, built the way
 mkupdate.py builds them) cover its manifest, SHA256SUMS, kernels and
 `--squashfs`. Seconds.
+
+### arch (`tests/arch/`)
+
+The structure checks: they read the source (two of them a build the other
+suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
+`check-*.py` in the folder, in the order of their names.
+
+- `check-paths.py`: every `/run`, `/boot/x7game` and `/share/system` path
+  the code names is a row of `docs/CONTRACTS.md`, with each file that names
+  it as its reader or writer. A new path or a new writer fails, and says
+  which row to add. A path with more than one writer has to be a named
+  exception, and that list can only get shorter.
+- `check-constants.sh`: the constants copied between programs agree (the
+  save-state slots, `x7-launch`'s exit codes, the language ids and their
+  order, the file names and command words that C, shell and the emulators'
+  patches each spell out). A family with no copy found fails.
+- `check-sdk.sh`: every function `x7ui.h` names is declared, not only
+  named in a comment.
+- `check-layers.py`: every file of the frontend has a layer in
+  `layers.map` (draw, widgets, services, pages, shell), and a lower layer
+  includes no higher one, except the lines of `layers.allow`: today's
+  list, which can only get shorter.
+- `check-weak.sh`: on the built frontends (the work directory of
+  `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
+  unresolved, and the strong hooks win over the weak ones.
+- `check-size.sh`: the stripped MIPS programs against
+  `size-baseline.txt`; a `WARN` line above 3 %, never a failure. After
+  `builds.sh`, `check-size.sh --update` writes a new baseline.
+
+Seconds, apart from about 10 s each for the paths and the constants.
 
 ### storscan (`tests/storscan/`)
 
