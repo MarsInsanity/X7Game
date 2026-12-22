@@ -435,7 +435,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$ENV{BOOTPAGE}}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
-		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh|x7-apppid\.sh|x7-uptime\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
@@ -458,7 +458,8 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub \
+		x7-apppid.sh x7-uptime.sh; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -2097,6 +2098,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
@@ -4794,7 +4796,8 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode \
+		x7-apppid.sh x7-uptime.sh; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch

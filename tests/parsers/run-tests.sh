@@ -9,6 +9,7 @@
 #   f_apps.sh      app.conf, <id>.perms and the folder fingerprint
 #   f_uptime.sh    up_cs()
 #   f_apppid.sh    "is the pid in x7-app.pid the running app?"
+#   f_helpers.sh   the sourced helpers missing or cut short
 # (the charge-unplug rule: tests/remote/test_gate.sh)
 #
 # The C readers are the product's sources built for this PC; the shell
@@ -24,7 +25,14 @@ OVL=${X7_OVL:-$REPO/br2-external/board/r36sx/overlay}
 HWMON=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src}
 REMOTE=$REPO/br2-external/package/x7-remote/src
 . "$REPO/tests/lib/common.sh"
+X7_WORK_NO_TRAP=1
 x7_work_init
+HELD=()	# processes the families start: none may outlive the run
+cleanup() {
+	[ ${#HELD[@]} = 0 ] || kill -9 "${HELD[@]}" 2>/dev/null
+	[ "$X7_MADE_WORK" = 1 ] && [ "${X7TEST_KEEP:-0}" != 1 ] && rm -rf "$X7TEST_WORK"
+}
+trap cleanup EXIT
 W=$X7TEST_WORK/parsers
 BIN=$W/bin
 rm -rf "$W"
@@ -101,7 +109,8 @@ bb_toolbox
 if [ $# -gt 0 ]; then
 	FILES=("$@")
 else
-	FILES=(f_settings.sh f_devopts.sh f_apps.sh f_uptime.sh f_apppid.sh)
+	FILES=(f_settings.sh f_devopts.sh f_apps.sh f_uptime.sh f_apppid.sh
+		f_helpers.sh)
 fi
 for f in "${FILES[@]}"; do
 	# shellcheck source=/dev/null
