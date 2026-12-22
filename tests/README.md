@@ -448,7 +448,7 @@ the 1 MiB bound, cut files, links and folders in its place, only a
 `x7-launch`'s `pt_child_allows`, the shell ones under sh, dash and BusyBox.
 The answers must be the ones in `readers.expected`; where the readers differ
 its last column names the reason (`agree.sh` explains each; a `finding-` one
-is a difference nobody has explained yet). `X7AGREE_RECORD=<file>` writes a
+is a known difference still to be fixed). `X7AGREE_RECORD=<file>` writes a
 run's answers.
 
 ### input (`tests/input/`)

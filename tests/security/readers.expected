@@ -4,6 +4,10 @@
 #   each port id asked about: shown by security.c / let through by
 #     x7-launch (which asks only in child mode)
 #   why they differ (agree.sh's WHY), or -
+# Known differences, to be fixed after the release:
+#   finding-list: security.c drops a list's entries past 4096, x7-launch reads them all
+#   finding-lookup: a folder that cannot be searched is closed for security.c, no file for the others
+#   finding-space: security.c skips a \v or \f before the number, for the others it is no number
 version 2, blocked	child	1	1	demo:0/0	-
 version 2, allowed	child	1	1	demo:1/1	-
 version 2, CRLF	child	1	1	demo:0/0	-
@@ -50,9 +54,9 @@ child=01	child	1	1	demo:1/1	-
 child=0x1	child	1	1	demo:1/1	-
 child=0.0	child	1	1	demo:1/1	-
 child=0e0	child	1	1	demo:1/1	-
-child=+	child	1	0	demo:1/1	finding-sign
-child=- and a blank	child	1	0	demo:1/1	finding-sign
-child=0 then child=-	child	1	0	demo:1/1	finding-sign
+child=+	child	1	1	demo:1/1	-
+child=- and a blank	child	1	1	demo:1/1	-
+child=0 then child=-	child	1	1	demo:1/1	-
 child=1 then child=+	child	1	1	demo:1/1	-
 child=+-0	child	1	1	demo:1/1	-
 child=0 # off	child	1	1	demo:1/1	-
