@@ -28,7 +28,7 @@
 #include "sysclock.h"
 #include "sysconf.h"
 #include "syspage.h"
-#include "ui.h"
+#include "statusbar.h"
 #include "toast.h"
 #include "usbxfer.h"
 #include "wlist.h"

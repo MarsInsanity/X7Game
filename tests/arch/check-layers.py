@@ -33,11 +33,11 @@ COMMON = os.path.join(REPO, "br2-external/common")
 LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
-ALLOW_MAX = 49
+ALLOW_MAX = 46
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"draw": 43, "widgets": 36, "services": 68, "pages": 70,
+LAYER_FILES = {"draw": 43, "widgets": 36, "services": 68, "pages": 71,
                "shell": 17}
 COMMENT = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')'''
                      r'''|/\*.*?\*/|//[^\n]*''', re.S)
