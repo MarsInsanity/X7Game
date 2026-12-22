@@ -1,0 +1,76 @@
+X7 Game: SIGTERM and SIGINT quit cleanly, however often they come
+
+RetroArch's signal handlers are installed by its video drivers, and x7fb
+installed none: a SIGTERM (Exit Game, FN held, time's up, power-off)
+killed the process where it stood, losing the SRAM since the last
+autosave, whatever a core writes only on unload (the Neo Geo memory
+card and NVRAM) and the settings. x7fb now installs them and reports
+itself closed once one came, so RetroArch leaves through its normal
+quit path.
+
+Upstream's handler then leaves with exit(1) on a second signal and
+abort() on a third, without saving: here they all ask for the same
+shutdown. A RetroArch that does not finish it within 10 s is ended by
+SIGALRM.
+
+diff --git a/frontend/drivers/platform_unix.c b/frontend/drivers/platform_unix.c
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -2713,16 +2713,19 @@ static void frontend_unix_sighandler(int sig)
+    VALGRIND_PRINTF_BACKTRACE("SIGINT");
+ #endif
+    (void)sig;
+-   unix_sighandler_quit++;
+-   if (unix_sighandler_quit == 1)
+-   {
++   /* X7 Game: every SIGTERM and SIGINT asks for the same clean shutdown: a
++    * second one (the power-off script's after Exit Game's) must not leave
++    * without saving. */
++   if (!unix_sighandler_quit)
++   {
++      /* a core or a write that never returns must not leave a game that
++       * only a power-off can end */
++      alarm(10);
+ #if defined(HAVE_SDL_DINGUX)
+       retroarch_ctl(RARCH_CTL_SET_SHUTDOWN, NULL);
+ #endif
+    }
+-   if (unix_sighandler_quit == 2) exit(1);
+-   /* in case there's a second deadlock in a C++ destructor or something */
+-   if (unix_sighandler_quit >= 3) abort();
++   unix_sighandler_quit = 1;
+ }
+ 
+ static void frontend_unix_install_signal_handlers(void)
+diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+--- a/gfx/drivers/x7fb_gfx.c
++++ b/gfx/drivers/x7fb_gfx.c
+@@ -38,6 +38,8 @@
+ #include <encodings/utf.h>
+ #include <features/features_cpu.h>
+ 
++#include "../../frontend/frontend_driver.h"
++
+ #ifdef HAVE_CONFIG_H
+ #include "../../config.h"
+ #endif
+@@ -1923,6 +1925,9 @@ static void *x7fb_gfx_init(const video_info_t *video,
+    RARCH_LOG("[x7fb] %ux%u RGB565 framebuffer, line %u bytes, %s.\n",
+          vid->screen_w, vid->screen_h, vid->line_length,
+          vid->pages == 2 ? "page flipping" : "one page");
++   /* SIGTERM (Exit Game, FN held, time's up, power-off) and SIGINT quit
++    * through the normal path, which saves; without a handler they kill */
++   frontend_driver_install_signal_handler();
+    return vid;
+ 
+ error:
+@@ -2215,7 +2220,8 @@ static void x7fb_gfx_set_nonblock_state(void *data, bool toggle,
+ static bool x7fb_gfx_alive(void *data)
+ {
+    x7fb_video_t *vid = (x7fb_video_t*)data;
+-   return vid && !vid->quitting;
++   return vid && !vid->quitting
++      && !frontend_driver_get_signal_handler_state();
+ }
+ 
+ static bool x7fb_gfx_focus(void *data) { return true; }
