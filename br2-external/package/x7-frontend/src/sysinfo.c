@@ -18,7 +18,7 @@
 #include "i18n.h"
 #include "sysinfo.h"
 #ifdef X7_HEADLESS
-#include "main.h"
+#include "frameclock.h"
 #endif
 
 #define RELEASE_FILE	"/etc/x7game-release"

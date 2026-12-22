@@ -8,7 +8,7 @@
 #ifndef X7_BATPAGE_H
 #define X7_BATPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 /* the frontend's own setting, in x7-settings.cfg: the header shows the
  * battery's percent (default on) */

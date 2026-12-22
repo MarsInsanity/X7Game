@@ -1,0 +1,9 @@
+# Stripped sizes in bytes of the frontend's MIPS programs, for check-size.sh
+# (how to refresh: its header). percent: the growth that warns.
+percent 3
+toolchain GCC: (Ubuntu 12.4.0-2ubuntu1~24.04) 12.4.0
+x7-frontend 2431932
+x7ui 1523676
+x7-files 1598312
+x7-thumb 68768
+x7-arcadeset 67592

@@ -26,7 +26,7 @@
 #include "input.h"
 #include "legal.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "wlist.h"
 
 enum { P_BODY, P_HEAD, P_BULLET };

@@ -7,7 +7,7 @@
 #ifndef X7_SYSPAGE_H
 #define X7_SYSPAGE_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_system;
 extern const struct page_def pd_time;

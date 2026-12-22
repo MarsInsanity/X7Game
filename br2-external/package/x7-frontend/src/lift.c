@@ -4,12 +4,12 @@
  */
 #include <math.h>
 
-#include "app.h"
 #include "ease.h"
 #include "gfx.h"
 #include "lift.h"
 #include "motion.h"
 #include "ripple.h"
+#include "theme.h"
 
 #define SHADOW_BLUR	6	/* px of the soft edge */
 #define SHADOW_DROP	2	/* the shadow reaches this far below the box

@@ -22,7 +22,7 @@
 #include "ginfo.h"
 #include "i18n.h"
 #include "input.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "options.h"
 #include "ports.h"
@@ -30,7 +30,7 @@
 #include "search.h"
 #include "security.h"
 #include "settings.h"
-#include "ui.h"
+#include "toast.h"
 #include "views.h"
 
 static int panel_home;		/* the options panel was opened on
