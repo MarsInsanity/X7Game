@@ -36,6 +36,7 @@
 #include "theme.h"
 #include "toast.h"
 #include "ui.h"
+#include "usbxfer.h"
 
 #define SYSTEMS_TXT	"/usr/share/x7game/systems.txt"
 
@@ -726,6 +727,8 @@ void emptyhome_look_again(void)
 		return;
 	busy = 1;
 	ui_seq++;		/* the frame that says so */
+	/* a card that did not mount may now: not in five minutes */
+	usbx_remount_now();
 }
 
 /* the systems and their counts read again, as at the start; what the

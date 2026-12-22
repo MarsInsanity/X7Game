@@ -433,6 +433,13 @@ void usbx_remount_reset(void)
 	remount_try = 0;
 }
 
+/* SCAN AGAIN: the user asks for the card now */
+void usbx_remount_now(void)
+{
+	usbx_remount_reset();
+	remount_at = 0;
+}
+
 static int xfer_change_args(const char *arg, const char *arg2, int ms,
 			    int watch)
 {
