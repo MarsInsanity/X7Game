@@ -4280,6 +4280,18 @@ t_festart() {
 	check "FE a crash keeps only the log's tail" \
 		[ "$(wc -c < "$W/run/x7-frontend-crash.log")" -le 16500 ]
 
+	# a segfault says nothing: the header alone, with the count and the
+	# uptime, after what an earlier crash left
+	fe_env
+	echo "an earlier crash's words" > "$W/run/x7-frontend-crash.log"
+	echo "2 100" > "$W/run/x7-fe-start.count"
+	fe_start 101
+	check "FE a crash that said nothing still leaves its count and uptime" \
+		grep -qx '== the start counted 2, at uptime 100 s, did not end on purpose ==' \
+		"$W/run/x7-frontend-crash.log"
+	check "FE ...and an earlier crash's words stay" \
+		grep -q "an earlier crash's words" "$W/run/x7-frontend-crash.log"
+
 	fe_env
 	mkdir "$W/run/x7-frontend-crash.log"
 	echo old > "$W/run/x7-frontend.log"

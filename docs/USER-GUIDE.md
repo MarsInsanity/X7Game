@@ -1050,8 +1050,10 @@ last, the console helps itself:
 1. The first two times it just starts again.
 2. The third time it does a **safe start**: the menu as it was when the console
    was new. A message says so. Your settings are not read and changes to them
-   are not saved, and a game is not resumed after power off. Your PIN and child
-   mode work as usual. Your settings and saves stay as they were.
+   are not saved. Games start without their saved position, holding FN saves no
+   position, and a game is not resumed after power off. The Game Switcher still
+   has the positions from before. Your PIN and child mode work as usual. Your
+   settings and saves stay as they were.
 3. The fourth time it shows a small **safe menu** in plain English: **Try
    again**, **Save bug report**, **Restart** and **Power off**. Move with the
    D-pad, choose with A.

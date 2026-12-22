@@ -53,7 +53,8 @@ void safestart_tick(int unlocked)
 
 	if (!said && unlocked && getenv("X7FE_SAFE")) {
 		said = 1;
-		set_toast(T("Safe start: settings are not saved"));
+		set_toast(T("Safe start: settings and game positions are "
+			    "not saved"));
 	}
 	log_cap();
 }

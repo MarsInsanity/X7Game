@@ -1033,6 +1033,7 @@ static void repair_prompt(void)
 		signal(SIGPIPE, SIG_DFL);
 		signal(SIGINT, SIG_DFL);
 		signal(SIGQUIT, SIG_DFL);
+		dup2(1, 2);	/* not into the log in RAM (x7-fe-start) */
 		execl("/usr/sbin/x7-datarepair", "x7-datarepair", (char *)NULL);
 		_exit(127);
 	}

@@ -742,7 +742,7 @@ fl_ck "Exit Game clears the game's position" \
 # ---- a safe start (X7FE_SAFE: x7-fe-start after crashes): no settings and no
 # state file are read or written, POWER's resume waits, the PIN still locks
 echo "== FEAT-LAUNCH: the safe start =="
-FLSAFE='Safe start: settings are not saved'
+FLSAFE='Safe start: settings and game positions are not saved'
 # the files the user would lose: a settings file, the per-game choices and
 # the state file, and a boot-resume marker
 fl_safe_files() {
@@ -857,3 +857,44 @@ fl_logcap() {
 		! grep -qa "$(printf '\001')" "$FE/logcap.log"
 }
 fl_ck "the error log is capped at 64 KB and keeps the newest lines" fl_logcap
+
+# ---- a safe start loads no saved place, so nothing may treat it as used:
+# however the game is left, the switcher still has the place, and the normal
+# start after it loads nothing over what was saved since
+fl_safe_end() { # <tag> <safe tokens> <the safe game>
+	fl_fresh
+	FLK=$(fl_pos main snes mario.smc 1772600000 boot)
+	FLGAME=$3
+	fl_run "flS$1" "$FLLAUNCH,$2" X7FE_SAFE=1
+	fl_ck "safe start, $1: the place and its picture are kept, marked older" \
+		sh -c "test -s '$PGSHARE/system/positions/$FLK.pos' &&
+		       test -s '$PGSHARE/system/positions/$FLK.x7th' &&
+		       test -e '$PGSHARE/system/positions/$FLK.stale'"
+	fl_ck "safe start, $1: no boot marker names it any more, nothing saved" \
+		sh -c "test ! -e '$PGSHARE/system/positions/boot-resume' &&
+		       test ! -e '$PGROOT/run/position.args'"
+	rm -f "$PGROOT/run/game.log" "$PGROOT/run/x7-power-off" \
+		"$PGROOT/run/x7-emu.cmd" "$PGROOT/run/x7-emu.info"
+	mkfifo "$PGROOT/run/x7-emu.cmd"
+	run "flS$1N" "$PGROOT" "w300,w1500,$FLMARK,w2000,q" X7FE_NOW="$FLNOW" \
+	    X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/fakeemu.py $PGROOT"
+	fl_ck "safe start, $1: the normal start after resumes and loads nothing" \
+		sh -c "test \$(grep -c 'launching ' '$LOG/flS$1N.err') -eq 1 &&
+		       grep -q '^start' '$PGROOT/run/game.log' &&
+		       ! grep -q LOAD_STATE_SLOT '$PGROOT/run/game.log'"
+}
+FLRUNS="$FLREADY; exec sleep 60"
+fl_safe_end exit "FN,w500,D,D,D,D,D,D,D,A,w800,q" "$FLRUNS"
+fl_ck "safe start, exit: Exit Game cleared nothing" \
+	sh -c "! grep -q 'x7fe: position cleared' '$LOG/flSexit.err'"
+fl_safe_end hold "!fnhold,w3200,!fnrelease,w800,q" "$FLRUNS"
+fl_ck "safe start, hold: the FN menu says why, the game goes on" \
+	sh -c "grep -qx 'x7fe: ingame toast $FLSAFE' '$LOG/flShold.err' &&
+	       ! grep -q 'game over, status 0' '$LOG/flShold.err'"
+# POWER as x7-hwmon and S90x7games do it: the mark, then SIGTERM to the game
+fl_safe_end power "w600,!poweroff,w1500,q" \
+	"$FLREADY; : >'$PGROOT/run/x7-power-off'; exec sleep 60"
+fl_safe_end quit "w2000,q" "$FLREADY; sleep 1; exit 0"
+# the switcher still offers the place after all that
+fl_ck "safe start: the switcher still lists the place" \
+	sh -c "test -s '$PGSHARE/system/positions/$FLK.pos'"
