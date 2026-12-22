@@ -329,6 +329,23 @@ if [ "${X7TEST_STRICT:-0}" = 1 ] && [ "$bad_skips" != 0 ]; then
 	failed=$((failed + 1))
 fi
 
+# --- the suites' warnings (WARN: lines, as the size budget's): they fail
+# --- nothing, so they are said again here, where somebody looks
+warns=0
+for i in "${!names[@]}"; do
+	log=$(logof "${names[$i]}")
+	[ -f "$log" ] || continue
+	while IFS= read -r line; do
+		[ "$warns" != 0 ] || { echo; echo "== warnings =="; }
+		echo "  ${names[$i]}: $line"
+		# on GitHub also as a note on the run's page: nobody opens
+		# the log of a green run
+		[ "${GITHUB_ACTIONS:-}" != true ] ||
+			echo "::warning::${names[$i]}: ${line#WARN: }"
+		warns=$((warns + 1))
+	done < <(grep -aE '^WARN:' "$log")
+done
+
 echo
 if [ "$failed" -eq 0 ]; then
 	echo "== overall: PASS ($passed passed, $skips skipped) in $((t1_all - t0_all)) s =="
