@@ -17,11 +17,12 @@ STRICT="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
 -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror"
 
 echo "== the D-pad pills =="
+# (hooktab.c: the table of hooks theme.c calls through, left empty)
 if gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -DX7_HEADLESS \
     $STRICT -I"$SRC" -o "$W/hinttest" "$HT/hinttest.c" "$SRC/hints.c" \
     "$SRC/gfx.c" "$SRC/theme.c" "$SRC/bootfile.c" "$SRC/sysconf.c" \
     "$SRC/cfgwrite.c" "$SRC/cjkfont.c" "$SRC/textshape.c" \
-    "$SRC/mirror.c" "$SRC/icons.c" \
+    "$SRC/mirror.c" "$SRC/icons.c" "$SRC/hooktab.c" \
     -lm 2>"$W/build.log"; then
 	echo "ok: hinttest builds (ASan, strict, zero warnings)"
 	ASAN_OPTIONS=detect_leaks=0 "$W/hinttest" "$W/shots" \
