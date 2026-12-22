@@ -582,12 +582,11 @@ static void open_clean(void)
 	P.busy = B_CLEAN_DRY;
 }
 
-/* the name the game's own saves have: the stem of the file that starts it,
- * as the Games page has it (the scan's key may be the folder's name) */
+/* the file that starts the game, as the Games page has it: its own saves
+ * are named after it (the scan's key may be the folder's name) */
 static void set_start(void)
 {
 	const struct ggame *l;
-	char *dot;
 	int n = 0;
 
 	if (P.g_sys < 0 || !(l = games_list(P.g_sys, &n)) || P.g_game >= n)
@@ -595,9 +594,6 @@ static void set_start(void)
 	/* (a file name is 255 bytes at most) */
 	snprintf(P.start, sizeof(P.start), "%.255s",
 		 base_of(l[P.g_game].file));
-	dot = strrchr(P.start, '.');
-	if (dot && dot != P.start)
-		*dot = 0;
 	P.g.start = P.start;
 }
 
