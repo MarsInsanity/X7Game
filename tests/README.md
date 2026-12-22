@@ -586,8 +586,10 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
   `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
   unresolved, and the strong hooks win over the weak ones.
 - `check-size.sh`: the stripped MIPS programs against
-  `size-baseline.txt`; a `WARN` line above 3 %, never a failure. After
-  `builds.sh`, `check-size.sh --update` writes a new baseline.
+  `size-baseline.txt`; a `WARN` line above 3 %, which `tests/run.sh`
+  repeats under "warnings" and which fails nothing. A program missing
+  from the MIPS build fails. After `builds.sh`, `check-size.sh --update`
+  writes a new baseline.
 
 Seconds, apart from about 10 s each for the paths and the constants.
 
