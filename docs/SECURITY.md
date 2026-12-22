@@ -1168,7 +1168,8 @@ same FIFO the in-game menu uses:
 ready" is just that file being there with a `state=` line. The load goes
 out once per launch.)
 
-`limit_save_and_exit()` (in `launch_play.c`, the 5.5 sequence) needs about this:
+The 5.5 sequence, `limit_save_and_exit()` in this sketch, is `limit_reached()`
+and `limit_wait()` in `launch_play.c`. It needs about this:
 
 ```c
 	static char path[RESUME_PATH_MAX];

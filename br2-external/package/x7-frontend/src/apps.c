@@ -59,7 +59,7 @@
 #define FILE_MAX	4096	/* a .app is a few lines */
 #define CONF_MAX	8192	/* an app.conf is longer (Description) */
 #define ORDER_NONE	1000
-#define APP_MAX_ARGS	8	/* as many as launch.c passes on */
+#define APP_MAX_ARGS	8	/* as many as launch_apps.c passes on */
 #define RESET_MS	30000	/* the RetroArch reset: a few file moves */
 
 struct app {
