@@ -990,6 +990,23 @@ static void info(void)
 		free_line(label[i]);
 }
 
+/* a check the battery cuts off leaves X7DATA worse: at or below 10% off the
+ * charger (the frontend's rule), by x7-hwmon's state file */
+static int battery_too_low(void)
+{
+	char line[96];
+	int pct = -1, charger = -1;
+	FILE *f = fopen("/run/x7-battery.state", "re");
+
+	while (f && fgets(line, sizeof(line), f)) {
+		sscanf(line, "percent=%d", &pct);
+		sscanf(line, "charger=%d", &charger);
+	}
+	if (f)
+		fclose(f);
+	return pct >= 0 && pct <= 10 && charger == 0;
+}
+
 /*
  * X7DATA was not closed cleanly (S05x7data leaves /run/x7-data.dirty): ask
  * before showing any games whether to check and repair it. The real
@@ -1008,7 +1025,7 @@ static void repair_prompt(void)
 		"  B   not now (you will be asked again at the next start)",
 	};
 	char *label[8];
-	const char *attr[8];
+	const char *attr[8], *why = "";
 	pid_t pid;
 	int i, k, status = 0;
 
@@ -1018,12 +1035,17 @@ static void repair_prompt(void)
 		label[i] = (char *)text[i];
 		attr[i] = C_TEXT;
 	}
-	do {
-		draw("X7DATA check", "", label, attr, 8, -1, 0, " A repair   B not now");
+	for (;;) {
+		draw("X7DATA check", why, label, attr, 8, -1, 0, " A repair   B not now");
 		k = get_key(-1);
-	} while (k != K_A && k != K_B);
-	if (k == K_B)
-		return;
+		if (k == K_B)
+			return;
+		if (k != K_A)
+			continue;
+		if (!battery_too_low())
+			break;
+		why = " Battery low: plug in the charger first.";
+	}
 
 	/* let x7-datarepair print on the console as it goes */
 	put("\033[0m\033[2J\033[H\033[?7h");

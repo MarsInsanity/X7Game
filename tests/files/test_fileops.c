@@ -794,6 +794,63 @@ static void test_copy_into_self(void)
 	wipe(s);
 }
 
+/* a merge must never copy into the folder being moved: roms/A/A moved to
+ * roms merges into roms/A, where its sub-folder "A" is the source itself,
+ * and the delete of the source would then take the only copy */
+static void test_merge_into_source(void)
+{
+	char s[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+
+	fresh(s, "mis");
+	p(a, s, "A");
+	mkd(a);
+	p(a, s, "A/A");
+	mkd(a);
+	p(a, s, "A/A/A");
+	mkd(a);
+	p(a, s, "A/A/A/f");
+	put(a, "only copy");
+	memset(&k, 0, sizeof(k));
+	k.exists_answer = FO_REPLACE;
+	k.error_answer = FO_SKIP;
+	h = hooks_of(&k);
+	p(a, s, "A");
+	CHECK_INT(fo_move(a, "A", s, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	p(b, s, "A/A/A/f");
+	CHECK(!strcmp(get(b), "only copy"));
+	/* a copy of it does not write into itself either */
+	k.last_err = 0;
+	CHECK_INT(fo_copy(a, "A", s, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	CHECK_INT(count_entries(a), 1);
+	wipe(s);
+	/* two levels down: X/Y/X moved to the top */
+	fresh(s, "mis");
+	p(a, s, "X");
+	mkd(a);
+	p(a, s, "X/Y");
+	mkd(a);
+	p(a, s, "X/Y/X");
+	mkd(a);
+	p(a, s, "X/Y/X/Y");
+	mkd(a);
+	p(a, s, "X/Y/X/Y/X");
+	mkd(a);
+	p(a, s, "X/Y/X/Y/X/f");
+	put(a, "deep");
+	k.last_err = 0;
+	p(a, s, "X/Y");
+	CHECK_INT(fo_move(a, "X", s, &h, &st), FO_PARTLY);
+	CHECK_INT(k.last_err, FO_E_INTO);
+	p(b, s, "X/Y/X/Y/X/f");
+	CHECK(!strcmp(get(b), "deep"));
+	wipe(s);
+}
+
 /* ------------------------------------------------------------ move */
 
 static void test_move(void)
@@ -1485,10 +1542,18 @@ static void test_errors_reported(void)
 int __real_fsync(int fd);
 int __wrap_fsync(int fd);
 static int fsyncs;
+static int fsync_fail;		/* 1: files fail, 2: folders fail */
 
 int __wrap_fsync(int fd)
 {
+	struct stat sb;
+
 	fsyncs++;
+	if (fsync_fail && !fstat(fd, &sb) &&
+	    !S_ISDIR(sb.st_mode) == (fsync_fail == 1)) {
+		errno = EIO;
+		return -1;
+	}
 	return __real_fsync(fd);
 }
 
@@ -1628,6 +1693,59 @@ static void test_replace_fsync(void)
 	CHECK(!strcmp(get(a), "newer"));
 	wipe(s);
 	wipe(d);
+}
+
+/* a move by copy takes the source away only when every file and folder of
+ * the copy is known to be on the card */
+static void test_move_fsync(void)
+{
+	char s[PATH_MAX], d[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+	struct fo_stats st;
+	struct hk k;
+	struct fo_hooks h;
+	int before, what;
+
+	for (what = 0; what < 3; what++) {
+		fresh(s, "mf-src");
+		fresh(d, "mf-dst");
+		/* a folder merged into: a copy and a delete */
+		p(a, s, "dir");
+		mkd(a);
+		p(a, s, "dir/x");
+		put(a, "x");
+		p(a, s, "dir/y");
+		put(a, "y");
+		p(a, s, "dir/sub");
+		mkd(a);
+		p(a, s, "dir/sub/z");
+		put(a, "z");
+		p(a, d, "dir");
+		mkd(a);
+		memset(&k, 0, sizeof(k));
+		k.exists_answer = FO_REPLACE;
+		k.error_answer = FO_SKIP;
+		h = hooks_of(&k);
+		before = fsyncs;
+		fsync_fail = what;
+		if (!what) {
+			CHECK_INT(fo_move(s, "dir", d, &h, &st), FO_DONE);
+			/* 3 files, "sub", "dir" and the destination */
+			CHECK(fsyncs - before >= 6);
+			p(a, s, "dir");
+			CHECK(!there(a));
+		} else {
+			CHECK_INT(fo_move(s, "dir", d, &h, &st), FO_PARTLY);
+			CHECK_INT(k.last_err, EIO);
+			p(b, s, "dir/x");
+			CHECK(!strcmp(get(b), "x"));
+			p(b, s, "dir/sub/z");
+			CHECK(!strcmp(get(b), "z"));
+		}
+		fsync_fail = 0;
+		CHECK_INT(leftovers(d), 0);
+		wipe(s);
+		wipe(d);
+	}
 }
 
 static void test_setid_bits(void)
@@ -2416,6 +2534,7 @@ int main(int argc, char **argv)
 	test_copy_tree();
 	test_copy_conflicts();
 	test_copy_into_self();
+	test_merge_into_source();
 	test_move();
 	test_move_across();
 	test_copy_fails();
@@ -2431,6 +2550,7 @@ int main(int argc, char **argv)
 	test_mount_reads_once();
 	test_stale_temp();
 	test_replace_fsync();
+	test_move_fsync();
 	test_setid_bits();
 	test_readonly();
 	test_readonly_fallback();

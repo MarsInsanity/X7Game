@@ -104,11 +104,11 @@ start)
 	# there. A partition 2 whose file system we don't recognise (damaged, or
 	# reformatted on a PC) is somebody's data: leave it alone.
 	if test "$fs" = none && test "$entry2" = ours; then
-		say "partition 2 exists but holds no exFAT/FAT32 file system: left alone (format it on a PC as exFAT, or delete it to let X7 Game make a new one)"
+		say "partition 2 exists but holds no exFAT/FAT32 file system: left alone (check it on a PC and copy your files off first. Only if that fails, format it as exFAT, or delete it to let X7 Game make a new one)"
 		exit 0
 	fi
 	if test "$fs" = ntfs; then
-		say "the data partition is NTFS, which X7 Game can't use: left alone (reformat it as exFAT on a PC)"
+		say "the data partition is NTFS, which X7 Game can't use: left alone (copy your files off on a PC first, then reformat it as exFAT)"
 		exit 0
 	fi
 	# A file system signature that fails x7-datapart's checks, or a damaged

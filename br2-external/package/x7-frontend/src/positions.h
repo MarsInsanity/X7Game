@@ -78,6 +78,8 @@ int positions_mark_stale(const char *folder, const char *entry,
 int positions_drop_unmarked(const char *folder, const char *entry,
 			    const struct position_id *id);
 int positions_clear(const char *folder, const char *entry);
+/* the same in both profiles: for a game that is deleted */
+int positions_forget(const char *folder, const char *entry);
 /* the boot marker POWER left (x7-position save --boot): fills folder and
  * entry and removes the marker (one try only: a game that fails at start
  * must not trap the console); 0 when there was one. A marker whose

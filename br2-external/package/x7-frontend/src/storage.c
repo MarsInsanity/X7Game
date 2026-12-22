@@ -502,8 +502,13 @@ static struct {
 					   change under the panel) */
 	int g_sys, g_game;		/* its place on the Games page, -1 */
 	int g_folder;			/* the game is a folder (its discs) */
+	int g_refused;			/* the Games page would not delete it */
+	char start[256];		/* g.start */
 	struct stors_free cache, old;	/* the clean-ups' dry runs */
 	struct stors_free gdry;		/* the game's saves/states dry run */
+	uint64_t freed;			/* what the game's delete removed */
+	struct stors_free sdry, tdry, gtdry;	/* what of its saves, its states,
+					 * would go: the game panel's */
 	struct stors_item it;		/* the file (a copy, as the game) */
 	int it_cat;			/* its storscan category */
 	int it_ok;			/* it can be deleted from here */
@@ -519,14 +524,13 @@ static int row_on(int i)
 		return i ? P.old.files > 0 : P.cache.files > 0;
 	if (P.kind == P_GAME) {
 		if (i == 1)
-			return P.g.state_bytes > 0 || P.g.states > 0;
-		return P.g_sys >= 0;
+			return P.tdry.files > P.tdry.thumbs;
+		return P.g_sys >= 0 && !P.g_refused;
 	}
 	if (P.kind == P_FILE)
 		return P.it_ok;
 	if (P.kind == P_CGAME)
-		return i ? P.g.child_state_bytes > 0 || P.g.child_states > 0 :
-			   P.g.child_save_bytes > 0 || P.g.child_saves > 0;
+		return i ? P.tdry.files > P.tdry.thumbs : P.sdry.files > 0;
 	return 1;
 }
 
@@ -582,6 +586,84 @@ static void open_clean(void)
 	P.busy = B_CLEAN_DRY;
 }
 
+/* the file that starts the game, as the Games page has it: its own saves
+ * are named after it (the scan's key may be the folder's name) */
+static void set_start(void)
+{
+	const struct ggame *l;
+	int n = 0;
+
+	if (P.g_sys < 0 || !(l = games_list(P.g_sys, &n)) || P.g_game >= n)
+		return;
+	/* (a file name is 255 bytes at most) */
+	snprintf(P.start, sizeof(P.start), "%.255s",
+		 base_of(l[P.g_game].file));
+	P.g.start = P.start;
+}
+
+/* "Saves: 2 (8 KB)   Save states: 1 (4 KB)", a count of nothing left out */
+static void saves_line(char *dst, size_t n)
+{
+	unsigned sn = P.sdry.files, tn = P.tdry.files - P.tdry.thumbs;
+	char s1[32], s2[32], num[64];
+
+	size_str(s1, sizeof(s1), P.sdry.bytes);
+	size_str(s2, sizeof(s2), P.tdry.bytes);
+	dst[0] = 0;
+	if (sn && tn) {
+		snprintf(dst, n, T("Saves: %u (%s)   Save states: %u (%s)"),
+			 sn, s1, tn, s2);
+	} else if (sn) {
+		snprintf(num, sizeof(num), i18n_ntr("%d saves", (long)sn),
+			 (int)sn);
+		snprintf(dst, n, "%s (%s)", num, s1);
+	} else if (tn) {
+		snprintf(num, sizeof(num),
+			 i18n_ntr("%d save states", (long)tn), (int)tn);
+		snprintf(dst, n, "%s (%s)", num, s2);
+	}
+}
+
+/* the panel's numbers: what of the game's saves and states a delete would
+ * take now, not what the scan gave it */
+static void game_dry(void)
+{
+	int c = P.kind == P_CGAME ? STORS_DEL_CHILD : 0;
+	/* the parent's saves go only with the game */
+	int gone = c ? 0 : STORS_DEL_GONE;
+
+	storscan_delete_game_saves(D.ss, &P.g, c | gone | STORS_DEL_SAVES, 1,
+				   &P.sdry);
+	storscan_delete_game_saves(D.ss, &P.g, c | STORS_DEL_STATES, 1,
+				   &P.tdry);
+	/* the states that go when the game goes too */
+	storscan_delete_game_saves(D.ss, &P.g, c | gone | STORS_DEL_STATES, 1,
+				   &P.gtdry);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: storage %s panel saves=%u states=%u kept=%u "
+		"frees=", c ? "child" : "game", (unsigned)P.sdry.files,
+		(unsigned)(P.tdry.files - P.tdry.thumbs),
+		(unsigned)(P.sdry.kept + P.gtdry.kept));
+	if (c)
+		fprintf(stderr, "%llu,%llu\n",
+			(unsigned long long)P.sdry.bytes,
+			(unsigned long long)P.tdry.bytes);
+	else
+		fprintf(stderr, "%llu,%llu,%llu\n",
+			(unsigned long long)P.g.game_bytes,
+			(unsigned long long)P.tdry.bytes,
+			(unsigned long long)(P.g.game_bytes + P.sdry.bytes +
+					     P.gtdry.bytes));
+	{
+		char line[200];
+
+		saves_line(line, sizeof(line));
+		fprintf(stderr, "x7fe: storage panel line [%s]\n", line);
+	}
+#endif
+}
+
+
 static void open_game_panel(const struct stors_game *g)
 {
 	char rel[220], path[600];
@@ -595,7 +677,15 @@ static void open_game_panel(const struct stors_game *g)
 	/* a game kept in its own folder: all of it goes */
 	snprintf(rel, sizeof(rel), "/share/%s", g->file);
 	path_of(path, sizeof(path), rel);
-	P.g_folder = !stat(path, &st) && S_ISDIR(st.st_mode);
+	if (!stat(path, &st)) {
+		const char *ext = strrchr(g->file, '.');
+
+		P.g_folder = S_ISDIR(st.st_mode);
+		/* a playlist's row adds up its discs, which stay when it
+		 * is deleted: offer to free no more than it does */
+		if (!P.g_folder && ext && !strcasecmp(ext, ".m3u"))
+			P.g.game_bytes = (uint64_t)st.st_size;
+	}
 	/* a category (a folder that sorts games, no game of its own) has no
 	 * panel: its row adds up every game below it, and a delete here would
 	 * take the save states of all of them. Its games are the Games
@@ -604,6 +694,14 @@ static void open_game_panel(const struct stors_game *g)
 		memset(&P, 0, sizeof(P));
 		return;
 	}
+	set_start();
+	game_dry();
+	P.g_refused = P.g_sys >= 0 &&
+		      games_delete_kind(P.g_sys, P.g_game) < 0;
+#ifdef X7_HEADLESS
+	if (P.g_refused)
+		fprintf(stderr, "x7fe: storage game panel refused\n");
+#endif
 	/* the safest choice that frees the most comes first */
 	P.sel = row_on(0) ? 0 : row_on(1) ? 1 : 2;
 }
@@ -611,11 +709,23 @@ static void open_game_panel(const struct stors_game *g)
 /* X on a game of Saves > Child mode: its child copies, never the game */
 static void open_cgame_panel(const struct stors_game *g)
 {
+	char rel[220], path[600];
+	struct stat st;
+
 	memset(&P, 0, sizeof(P));
 	P.kind = P_CGAME;
 	P.g = *g;
 	if (map_game(g, &P.g_sys, &P.g_game))
 		P.g_sys = P.g_game = -1;
+	/* a category has no panel here either (open_game_panel()) */
+	snprintf(rel, sizeof(rel), "/share/%s", g->file);
+	path_of(path, sizeof(path), rel);
+	if (P.g_sys < 0 && !stat(path, &st) && S_ISDIR(st.st_mode)) {
+		memset(&P, 0, sizeof(P));
+		return;
+	}
+	set_start();
+	game_dry();
 	P.sel = row_on(0) ? 0 : 1;
 }
 
@@ -624,9 +734,26 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 			 const char **yes)
 {
 	char sz[32];
+	/* saves and states: a state's picture goes with it, uncounted */
+	uint32_t gn = P.gdry.files - P.gdry.thumbs;
+	uint32_t cn = P.cdry.files - P.cdry.thumbs;
 
-	/* the numbers are what the dry runs found on the card now */
-	switch (P.action) {
+	/* the numbers are what the dry runs found on the card now. None of
+	 * the saves would go: the delete is the game's alone, in the Games
+	 * page's words (not the keep-the-saves choice's, which promises
+	 * that they stay) */
+	if (P.action == A_DEL_ALL && !gn) {
+		snprintf(title, tn, "%s", T("Delete this game?"));
+		if (P.g_folder)
+			snprintf(para, pn, T("The folder \"%s\" and everything "
+					     "in it are removed from X7DATA."),
+				 base_of(P.g.file));
+		else
+			snprintf(para, pn, "%s",
+				 T("The game file and its picture are removed "
+				   "from X7DATA."));
+		*yes = N_("Delete");
+	} else switch (P.action) {
 	case A_CACHE:
 		size_str(sz, sizeof(sz), P.cache.bytes);
 		snprintf(title, tn, "%s", T("Clear the cache?"));
@@ -684,8 +811,8 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 		snprintf(para, pn, i18n_ntr("\"%s\": its %d save state goes "
 					    "(%s). The game, its saves and child "
 					    "mode's saves stay.",
-					    (long)P.gdry.files),
-			 P.g.name, (int)P.gdry.files, sz);
+					    (long)gn),
+			 P.g.name, (int)gn, sz);
 		*yes = N_("Delete");
 		break;
 	/* child mode's: the numbers are the dry run's (P.cdry) */
@@ -696,8 +823,8 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 					    "(%s). Its save states, the game and "
 					    "the saves made outside child mode "
 					    "stay. This cannot be undone.",
-					    (long)P.cdry.files),
-			 P.g.name, (int)P.cdry.files, sz);
+					    (long)cn),
+			 P.g.name, (int)cn, sz);
 		*yes = N_("Delete");
 		break;
 	case A_CDEL_STATES:
@@ -707,8 +834,8 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 					    "goes (%s). Its saves, the game and "
 					    "the saves made outside child mode "
 					    "stay. This cannot be undone.",
-					    (long)P.cdry.files),
-			 P.g.name, (int)P.cdry.files, sz);
+					    (long)cn),
+			 P.g.name, (int)cn, sz);
 		*yes = N_("Delete");
 		break;
 	case A_CDEL_ALL:
@@ -735,18 +862,33 @@ static void confirm_text(char *title, size_t tn, char *para, size_t pn,
 						    "save state (%s) are removed "
 						    "from X7DATA. Child mode's "
 						    "saves stay. This cannot be "
-						    "undone.", (long)P.gdry.files),
-				 P.g.name, (int)P.gdry.files, sz);
+						    "undone.", (long)gn),
+				 P.g.name, (int)gn, sz);
 		else
 			snprintf(para, pn, i18n_ntr("\"%s\": the game file, its "
 						    "picture and %d save file or "
 						    "save state (%s) are removed "
 						    "from X7DATA. Child mode's "
 						    "saves stay. This cannot be "
-						    "undone.", (long)P.gdry.files),
-				 P.g.name, (int)P.gdry.files, sz);
+						    "undone.", (long)gn),
+				 P.g.name, (int)gn, sz);
 		*yes = N_("Delete");
 		break;
+	}
+	/* what the dry run found that cannot be told to be this game's */
+	{
+		uint32_t kept = P.action >= A_CDEL_SAVES ? P.cdry.kept :
+				P.action == A_DEL_STATES ||
+				P.action == A_DEL_ALL ? P.gdry.kept : 0;
+		size_t l = strlen(para);
+
+		if (kept && l + 1 < pn) {
+			para[l++] = '\n';
+			snprintf(para + l, pn - l,
+				 i18n_ntr("%d save file or save state stays: it "
+					  "may belong to another game.",
+					  (long)kept), (int)kept);
+		}
 	}
 }
 
@@ -777,7 +919,7 @@ static void pd_line(const char *fmt, ...)
 
 static void panel_dlg(struct dlg *d)
 {
-	char s1[32], s2[32];
+	char s1[32];
 	int i, key = P.kind * 1000 + P.action * 10 + (P.busy != 0);
 
 	if (key != panel_last) {
@@ -824,27 +966,31 @@ static void panel_dlg(struct dlg *d)
 		};
 		int child = P.kind == P_CGAME, nr = child ? 2 : 3;
 		uint64_t frees[3];
-		uint64_t sb = child ? P.g.child_save_bytes : P.g.save_bytes;
-		uint64_t tb = child ? P.g.child_state_bytes : P.g.state_bytes;
-		unsigned sn = child ? P.g.child_saves : P.g.saves;
-		unsigned tn = child ? P.g.child_states : P.g.states;
+		uint64_t sb = P.sdry.bytes, tb = P.tdry.bytes;
+		unsigned kept = P.sdry.kept + P.gtdry.kept;
+		char line[200];
 
 		if (child) {
 			frees[0] = sb;
 			frees[1] = tb;
 		} else {
 			frees[0] = P.g.game_bytes;
-			frees[1] = P.g.state_bytes;
-			frees[2] = P.g.game_bytes + P.g.save_bytes +
-				   P.g.state_bytes;
+			frees[1] = tb;
+			frees[2] = P.g.game_bytes + sb + P.gtdry.bytes;
 		}
-		size_str(s1, sizeof(s1), sb);
-		size_str(s2, sizeof(s2), tb);
 		pd_line(T("System: %s"), sys_name(P.g.sys));
 		if (!child)
 			pd_line(T("File: %s"), base_of(P.g.file));
-		pd_line(T("Saves: %u (%s)   Save states: %u (%s)"), sn, s1, tn,
-			s2);
+		saves_line(line, sizeof(line));
+		if (line[0])
+			pd_line("%s", line);
+		if (P.kind == P_GAME && P.g_refused)
+			pd_line("%s", T("This game cannot be deleted here. "
+					"Delete it on a PC."));
+		if (kept)
+			pd_line(i18n_ntr("%d save file or save state stays: it "
+					 "may belong to another game.",
+					 (long)kept), (int)kept);
 		snprintf(pd_title, sizeof(pd_title), "%s", P.g.name);
 		dlg_begin(d, pd_title, pd_msg, 0);
 		for (i = 0; i < nr; i++) {
@@ -968,6 +1114,7 @@ static int delete_game_files(int whole, int quiet)
 		return -1;
 	}
 	P.g_sys = -1;		/* the shown indices moved */
+	P.freed = d.freed;
 	games_page_fix(cur_folder, sel_folder);
 	if (d.rc == -3 || !quiet)
 		set_toast(d.msg);
@@ -1073,19 +1220,25 @@ static void run_action(void)
 				   "freed") :
 				 T("Save states deleted: %s freed"), sz);
 		set_toast(msg);
-		gone_add(P.g.file, P.action == A_CDEL_SAVES ? GONE_CSAVES :
-			 GONE_CSTATES);
+		if (!rc)
+			gone_add(P.g.file, P.action == A_CDEL_SAVES ?
+				 GONE_CSAVES : GONE_CSTATES);
 		resume_check();
 		break;
 	case A_CDEL_ALL:
 		rc = storscan_delete_child_all(D.ss, 0, &f);
+		if (!rc)	/* else the rescan shows what stayed */
+			D.child_gone = 1;
+		D.seq++;
 		size_str(sz, sizeof(sz), f.bytes);
 		snprintf(msg, sizeof(msg), rc ?
 			 T("Could not delete every child mode save: %s freed") :
 			 T("Child mode saves deleted: %s freed"), sz);
 		set_toast(msg);
-		D.child_gone = 1;
-		D.seq++;
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: storage child all left=%u\n",
+			(unsigned)child_files());
+#endif
 		resume_check();
 		break;
 	case A_CACHE:
@@ -1110,22 +1263,24 @@ static void run_action(void)
 		set_toast(msg);
 		break;
 	case A_DEL_GAME:
+		/* a game only partly gone is not counted as freed */
 		f.bytes = f.files = 0;
-		if (delete_game_files(0, 0) >= 0) {
+		if (delete_game_files(1, 0) >= 0) {
 			gone_add(P.g.file, GONE_GAME);
-			f.bytes = P.g.game_bytes;
+			f.bytes = P.freed;
 			f.files = 1;
 		}
 		break;
 	case A_DEL_STATES:
 		rc = storscan_delete_game_saves(D.ss, &P.g, STORS_DEL_STATES,
 						0, &f);
+		if (!rc)	/* else the rescan shows what stayed */
+			gone_add(P.g.file, STORS_DEL_STATES);
 		size_str(sz, sizeof(sz), f.bytes);
 		snprintf(msg, sizeof(msg), rc ? T("Could not delete every save "
 						  "state: %s freed") :
 			 T("Save states deleted: %s freed"), sz);
 		set_toast(msg);
-		gone_add(P.g.file, STORS_DEL_STATES);
 		break;
 	default:
 		/* the game first: when it cannot go, its saves stay */
@@ -1135,9 +1290,22 @@ static void run_action(void)
 			break;	/* its toast says so; the rescan shows the rest */
 		gone_add(P.g.file, GONE_GAME);
 		rc = storscan_delete_game_saves(D.ss, &P.g, STORS_DEL_SAVES |
-						STORS_DEL_STATES, 0, &f);
-		gone_add(P.g.file, STORS_DEL_SAVES | STORS_DEL_STATES);
-		f.bytes += P.g.game_bytes;
+						STORS_DEL_STATES |
+						STORS_DEL_GONE, 0, &f);
+		if (!rc)
+			gone_add(P.g.file,
+				 STORS_DEL_SAVES | STORS_DEL_STATES);
+		/* no save was its own: the game alone went */
+		if (!rc && !gl_rc && !f.files) {
+			f.bytes = P.freed;
+			f.files = 1;
+			size_str(sz, sizeof(sz), f.bytes);
+			snprintf(msg, sizeof(msg), T("Deleted %s: %s freed"),
+				 P.g.name, sz);
+			set_toast(msg);
+			break;
+		}
+		f.bytes += P.freed;
 		f.files++;
 		size_str(sz, sizeof(sz), f.bytes);
 		if (rc && gl_rc)
@@ -1182,13 +1350,37 @@ static int busy_tick(void)
 		P.sel = row_on(0) ? 0 : 1;
 		break;
 	case B_GAME_DRY:
-		storscan_delete_game_saves(D.ss, &P.g, P.action == A_DEL_STATES ?
-					   STORS_DEL_STATES : STORS_DEL_SAVES |
-					   STORS_DEL_STATES, 1, &P.gdry);
+		rc = storscan_delete_game_saves(D.ss, &P.g,
+				P.action == A_DEL_STATES ? STORS_DEL_STATES :
+				STORS_DEL_SAVES | STORS_DEL_STATES |
+				STORS_DEL_GONE, 1, &P.gdry);
+		/* saves that cannot be read are not counted: no
+		 * confirmation with a count too low (keeping them needs
+		 * none; a name too long for the scan has none to count) */
+		if (rc && P.action != A_DEL_GAME && P.g.key[0] &&
+		    P.g.savedir[0]) {
+			char msg[240];
+
+			snprintf(msg, sizeof(msg), T("Could not delete %s"),
+				 P.g.name);
+			set_toast(msg);
+			P.kind = P_NONE;
+		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage dry action=%d files=%u "
-			"bytes=%llu\n", P.action, (unsigned)P.gdry.files,
-			(unsigned long long)P.gdry.bytes);
+			"bytes=%llu kept=%u\n", P.action,
+			(unsigned)P.gdry.files,
+			(unsigned long long)P.gdry.bytes,
+			(unsigned)P.gdry.kept);
+		{
+			char title[128], para[600];
+			const char *yes = NULL;
+
+			confirm_text(title, sizeof(title), para, sizeof(para),
+				     &yes);
+			fprintf(stderr, "x7fe: storage says %.*s\n",
+				(int)strcspn(para, "\n"), para);
+		}
 #endif
 		break;
 	case B_CHILD_DRY:
@@ -1213,9 +1405,10 @@ static int busy_tick(void)
 		}
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: storage child dry action=%d rc=%d "
-			"files=%u bytes=%llu\n", P.action, rc,
+			"files=%u bytes=%llu kept=%u\n", P.action, rc,
 			(unsigned)P.cdry.files,
-			(unsigned long long)P.cdry.bytes);
+			(unsigned long long)P.cdry.bytes,
+			(unsigned)P.cdry.kept);
 #endif
 		break;
 	case B_FILE_DRY:

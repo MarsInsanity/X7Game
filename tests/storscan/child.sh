@@ -92,6 +92,12 @@ fresh
 run cm_all "$PGROOT" "$CHILD,D,w200,D,w200,D,w300,A,w900,R,A,w1500,w1500,sCM-all-done,q"
 ALL="$(has saves-child)$(has saves-child/snes/mario.srm)$(has saves-child/snes/zelda.srm)$(has saves-child/screenshots)$(has saves-child/snes/link.srm)$(has saves/snes/mario.srm)$(has roms/snes/mario.smc)"
 cp "$SEC/playtime" "$LOG/cm_all.playtime"
+# all of it, with a folder that lets nothing go: the page must not show
+# none
+fresh
+chmod a-w "$PGSHARE/saves-child/screenshots"
+run cm_allfail "$PGROOT" "$CHILD,D,w200,D,w200,D,w300,A,w900,R,A,w1500,w1500,q"
+chmod u+w "$PGSHARE/saves-child/screenshots"
 # child mode on (the test build's switch): Delete all, a game's states and
 # a file are all refused
 fresh
@@ -181,6 +187,11 @@ ck("the toast says so",
 ck("the page then shows none (%s)"
    % re.findall(r"storage list child .*", e)[-1:],
    re.search(r"storage list child empty rows=0", e) is not None)
+
+e = err("cm_allfail")
+left = re.findall(r"storage child all left=(\d+)", e)
+ck("Delete all that fails is not shown as all gone (%s)" % left,
+   len(left) == 1 and int(left[0]) > 0)
 
 e = err("cm_refuse")
 ck("child mode on: every delete refused, nothing touched (%s)" % ref,

@@ -183,6 +183,8 @@ enum {
 				   hidden folders */
 };
 
+struct twins;
+
 struct storscan {
 	char root[256];
 	char cache[320];
@@ -238,6 +240,10 @@ struct storscan {
 	struct stors_pending *pending;
 	int npend, cpend;
 	int saw_sheet;
+	int named_only;		/* claim_sheet(): no guessed tracks */
+	int removed_only;	/* claim_sheet(): only what Games' delete takes */
+	/* while a delete runs: what the card says of the game */
+	const struct twins *twins;
 
 	/* (save folder, content name) -> game, for the save pass */
 	int32_t khash[STORS_KHASH];
@@ -789,6 +795,17 @@ static int chash_fit(struct storscan *s, int n)
 	return 0;
 }
 
+/* a sheet's name or line without what some PC editors put in front of it:
+ * a byte order mark, the current folder's "./" or ".\" (games.c's) */
+static char *bare(char *p)
+{
+	if (!strncmp(p, "\xef\xbb\xbf", 3))
+		p += 3;
+	while (p[0] == '.' && (p[1] == '/' || p[1] == '\\'))
+		p += 2;
+	return p;
+}
+
 /* a name a sheet gives to game; when a bound is reached the name is not
  * kept, and the file is then counted as a game's of its own or of no
  * game, never lost */
@@ -870,6 +887,21 @@ static char *sheet_field(char **pp)
 	return start;
 }
 
+/* a track a .cue or .gdi names. named_only (a top-level file's own, and
+ * the other sheets beside it): a track's kind alone, as at the top Games
+ * hides no other - an .iso is listed by itself. removed_only: as games.c's
+ * track_add() takes it, no path, not even "./" */
+static void claim_track(struct storscan *s, char *name, int game)
+{
+	if (!s->removed_only)
+		name = bare(name);
+	else if (name[0] == '.')
+		return;
+	if (s->named_only && !is_track(name))
+		return;
+	claim_add(s, name, game);
+}
+
 /* claim the files a .cue/.gdi/.ccd/.m3u names, without reading their
  * sizes: each is added when the walker reaches it (or at the end of the
  * folder from the pending list), so a sheet with 30 tracks does not
@@ -904,8 +936,9 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 				*--end = 0;
 			if (!*p || *p == '#')
 				continue;
+			p = bare(p);
 			claim_add(s, p, game);
-			if (ext_is(p, "cue") && !strchr(p, '/') &&
+			if (is_sheet(p) && !ext_is(p, "m3u") && !strchr(p, '/') &&
 			    !strchr(p, '\\') && !strstr(p, "..")) {
 				const char *slash = strrchr(abs, '/');
 				char sub[STORS_ABS_MAX];
@@ -946,16 +979,20 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 			char *p = line, *w;
 
 			line[strcspn(line, "\r\n")] = 0;
+			if (!s->removed_only)
+				p = bare(p);
+			else if (!strncmp(p, "\xef\xbb\xbf", 3))
+				p += 3;
 			w = sheet_field(&p);
 			if (!w || strcasecmp(w, "FILE"))
 				continue;
 			w = sheet_field(&p);
 			if (w) {
-				claim_add(s, w, game);
+				claim_track(s, w, game);
 				found = 1;
 			}
 		}
-		if (!found) {
+		if (!found && !s->named_only) {
 			/* a sheet with no readable FILE line: the usual
 			 * same-stem tracks are still its own */
 			stem_of(stem, sizeof(stem), base_name(abs));
@@ -981,7 +1018,7 @@ static void claim_sheet(struct storscan *s, const char *abs, int game,
 			for (i = 1; i < 5 && w; i++)
 				w = sheet_field(&p);
 			if (w)
-				claim_add(s, w, game);
+				claim_track(s, w, game);
 		}
 	}
 	fclose(f);
@@ -2226,6 +2263,7 @@ int storscan_load_cache(struct storscan *s)
 		struct stors_game *g = &s->view.games[i];
 		uint32_t v;
 
+		memset(g, 0, sizeof(*g));	/* what the cache has not */
 		if (get_str(f, g->sys, sizeof(g->sys)) ||
 		    get_str(f, g->name, sizeof(g->name)) ||
 		    get_str(f, g->file, sizeof(g->file)) ||
@@ -2701,7 +2739,7 @@ static int clear_walk(struct storscan *s, const char *rel, int depth,
 	d = opendir(abs);
 	if (!d)
 		return -1;
-	while ((de = readdir(d))) {
+	while ((errno = 0, de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
 		/* a path that does not fit is never cut into another one
@@ -2711,7 +2749,12 @@ static int clear_walk(struct storscan *s, const char *rel, int depth,
 			rc = -1;
 			continue;
 		}
-		if (lstat(abs, &st) || st.st_dev != s->root_dev)
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (st.st_dev != s->root_dev)
 			continue;
 		if (S_ISLNK(st.st_mode) || S_ISFIFO(st.st_mode) ||
 		    S_ISSOCK(st.st_mode) || S_ISCHR(st.st_mode) ||
@@ -2720,8 +2763,10 @@ static int clear_walk(struct storscan *s, const char *rel, int depth,
 		if (S_ISDIR(st.st_mode)) {
 			if (clear_walk(s, child, depth + 1, dry, out))
 				rc = -1;
-			if (!dry)
-				rmdir(abs);	/* empty now, or it stays */
+			/* empty now, or it stays for what is in it */
+			if (!dry && rmdir(abs) && errno != ENOTEMPTY &&
+			    errno != EEXIST)
+				rc = -1;
 		} else if (S_ISREG(st.st_mode)) {
 			if (!dry && unlink(abs)) {
 				rc = -1;
@@ -2731,6 +2776,8 @@ static int clear_walk(struct storscan *s, const char *rel, int depth,
 			out->files++;
 		}
 	}
+	if (errno)
+		rc = -1;
 	closedir(d);
 	return rc;
 }
@@ -2745,7 +2792,7 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 		"system/retroarch/logs",
 		NULL
 	};
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0 };
 	int rc = 0, i;
 
 	if (freed)
@@ -2756,9 +2803,14 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 		char abs[600];
 		struct stat st;
 
-		if (abs_of(s, dirs[i], abs, sizeof(abs)) ||
-		    lstat(abs, &st) || !S_ISDIR(st.st_mode) ||
-		    st.st_dev != s->root_dev)
+		if (abs_of(s, dirs[i], abs, sizeof(abs)))
+			continue;
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
 			continue;
 		if (clear_walk(s, dirs[i], 0, dry_run, &f))
 			rc = -1;
@@ -2793,34 +2845,41 @@ static void state_collect_add(struct st_state *v, int *n, const char *rel,
 	(*n)++;
 }
 
-static void state_collect(struct storscan *s, const char *rel, int depth,
+/* 0, or -1: not all of it could be read */
+static int state_collect(struct storscan *s, const char *rel, int depth,
 			  struct st_state *v, int *n)
 {
 	char abs[600], child[600];
 	struct dirent *de;
 	struct stat st;
 	DIR *d;
+	int rc = 0;
 
 	if (depth > 12)
-		return;
+		return 0;
 	if (abs_of(s, rel, abs, sizeof(abs)))
-		return;
+		return 0;
 	d = opendir(abs);
 	if (!d)
-		return;
-	while ((de = readdir(d))) {
+		return errno == ENOENT ? 0 : -1;
+	while ((errno = 0, de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
 		if (rel_join(child, sizeof(child), rel, de->d_name) ||
 		    abs_of(s, child, abs, sizeof(abs)))
 			continue;
-		if (lstat(abs, &st) || st.st_dev != s->root_dev)
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (st.st_dev != s->root_dev)
 			continue;
 		if (S_ISLNK(st.st_mode) || S_ISFIFO(st.st_mode) ||
 		    S_ISSOCK(st.st_mode))
 			continue;
 		if (S_ISDIR(st.st_mode))
-			state_collect(s, child, depth + 1, v, n);
+			rc |= state_collect(s, child, depth + 1, v, n);
 		else if (S_ISREG(st.st_mode) &&
 			 is_state_name(child, de->d_name) &&
 			 !is_state_thumb(de->d_name))
@@ -2828,7 +2887,10 @@ static void state_collect(struct storscan *s, const char *rel, int depth,
 					  (uint64_t)st.st_size,
 					  stamp_ns(&st));
 	}
+	if (errno)
+		rc = -1;
 	closedir(d);
+	return rc;
 }
 
 static int by_state(const void *a, const void *b)
@@ -2846,7 +2908,7 @@ static int by_state(const void *a, const void *b)
 int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 			       struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0 };
 	struct st_state *v;
 	int n = 0, i, rc = 0;
 
@@ -2861,7 +2923,7 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 	v = calloc(STORS_MAX_STATES, sizeof(*v));
 	if (!v)
 		return -1;
-	state_collect(s, "saves", 0, v, &n);
+	rc = state_collect(s, "saves", 0, v, &n);
 	if (n > STORS_MAX_STATES) {
 		/* more than one go takes: these are sorted out (never one of
 		 * a game's newest: those of the rest are newer or not
@@ -2901,8 +2963,12 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 				f.bytes += v[k].bytes;
 				f.files++;
 				snprintf(thumb, sizeof(thumb), "%s.png", abs);
-				if (!lstat(thumb, &st) && S_ISREG(st.st_mode) &&
-				    st.st_dev == s->root_dev) {
+				if (lstat(thumb, &st)) {
+					/* ENOENT alone says there is none */
+					if (errno != ENOENT)
+						rc = -1;
+				} else if (S_ISREG(st.st_mode) &&
+					   st.st_dev == s->root_dev) {
 					if (!dry_run && unlink(thumb)) {
 						rc = -1;
 						continue;
@@ -2922,16 +2988,246 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 
 /* ------------------------------------------------ one game's saves */
 
+/* a file that has a row here but none on the Games page (games.c's
+ * sidecar() and hidden()): a soft patch beside its game, a read-me */
+static int no_game(const char *name, const char *sys)
+{
+	return ext_is(name, "ips") || ext_is(name, "bps") ||
+	       ext_is(name, "ups") || ext_is(name, "xdelta") ||
+	       (ext_is(name, "md") && strcasecmp(sys, "megadrive") &&
+		strcasecmp(sys, "pico"));
+}
+
+/* a file in a folder of the system sys that may be a game, and so write
+ * saves (a .bin no sheet of ours names may be one) */
+static int game_name(const char *name, const char *sys)
+{
+	static const char *const extra[] = {
+		"sbi", "sub", "wav", "mp3", "ogg", "raw", NULL
+	};
+
+	if (not_a_game(name) &&
+	    !(!strcasecmp(sys, "pico8") && strlen(name) > 7 &&
+	      !strcasecmp(name + strlen(name) - 7, ".p8.png")))
+		return 0;
+	return !ext_in(name, extra) && !no_game(name, sys);
+}
+
+/* what a delete asks the card itself, which the scan's rows cannot say (an
+ * image a playlist took the row of, games past the cap, files added since):
+ * the game files whose saves would be named key, in every folder that saves
+ * in saves/<savedir>/, but for g's own */
+struct twins {
+	const struct stors_game *g;
+	const char *key;
+	const struct storscan *own;	/* the names that are g's */
+	char own_dir[STORS_ABS_MAX];	/* ...in this folder */
+	int whole;			/* own_dir goes whole, with the game */
+	int spare;			/* a game folder whose start is not
+					 * known: one file there is it */
+	int here;			/* one in g's own folder */
+	int any;			/* one anywhere */
+};
+
+/* the folder rel of the system sys: its game files (sub 0), or (sub 1) its
+ * folders of the save folder's name, their game files */
+static void twins_in(struct storscan *s, struct twins *t, const char *rel,
+		     const char *sys, int sub)
+{
+	char abs[600];
+	struct dirent *de;
+	struct stat st;
+	DIR *d;
+	int mine = !strcasecmp(rel, t->own_dir);
+
+	/* a folder that goes with the game holds no other: the card is
+	 * then read the same before the delete and after it */
+	if (mine && t->whole)
+		return;
+	if (abs_of(s, rel, abs, sizeof(abs))) {
+		t->here = t->any = 1;
+		return;
+	}
+	d = opendir(abs);
+	if (!d) {
+		/* what cannot be read may hold one */
+		if (errno != ENOENT && errno != ENOTDIR)
+			t->here = t->any = 1;
+		return;
+	}
+	while ((errno = 0, de = readdir(d))) {
+		char name[NAME_BUF], low[NAME_BUF], child[600];
+
+		if (sub)
+			lower_str(low, sizeof(low), de->d_name);
+		else {
+			stem_of(name, sizeof(name), de->d_name);
+			lower_str(low, sizeof(low), name);
+		}
+		if (strcmp(low, sub ? t->g->savedir : t->key))
+			continue;
+		if (!sub && (!game_name(de->d_name, sys) ||
+			     (mine && claim_find(t->own, de->d_name) >= 0)))
+			continue;
+		if (rel_join(child, sizeof(child), rel, de->d_name) ||
+		    abs_of(s, child, abs, sizeof(abs)) || stat(abs, &st)) {
+			t->here = t->any = 1;
+		} else if (sub) {
+			if (S_ISDIR(st.st_mode))
+				twins_in(s, t, child, sys, 0);
+		} else if (S_ISDIR(st.st_mode)) {
+			;
+		} else if (mine && t->spare) {
+			t->spare = 0;
+		} else {
+			t->any = 1;
+			t->here |= mine;
+		}
+		errno = 0;
+	}
+	if (errno)
+		t->here = t->any = 1;
+	closedir(d);
+}
+
+/* every roms/<system>: the one of the save folder's name, and the folders
+ * of that name in any of them */
+static void twins_find(struct storscan *s, struct twins *t)
+{
+	char abs[600], rel[300];
+	struct dirent *de;
+	DIR *d;
+
+	if (abs_of(s, "roms", abs, sizeof(abs)) || !(d = opendir(abs))) {
+		t->here = t->any = 1;
+		return;
+	}
+	while ((errno = 0, de = readdir(d))) {
+		char low[NAME_BUF];
+
+		if (de->d_name[0] == '.')
+			continue;
+		if (rel_join(rel, sizeof(rel), "roms", de->d_name)) {
+			t->here = t->any = 1;
+			continue;
+		}
+		lower_str(low, sizeof(low), de->d_name);
+		if (!strcmp(low, t->g->savedir))
+			twins_in(s, t, rel, de->d_name, 0);
+		twins_in(s, t, rel, de->d_name, 1);
+	}
+	if (errno)
+		t->here = t->any = 1;
+	closedir(d);
+}
+
+/* a game folder whose start is not known: its sheets of the key's name are
+ * its own, with what they name; 0 it has none */
+static int own_sheets(struct storscan *s, const struct twins *t,
+		      struct storscan *own)
+{
+	char abs[600], path[900];
+	struct dirent *de;
+	DIR *d;
+	int n = 0;
+
+	if (abs_of(s, t->own_dir, abs, sizeof(abs)) || !(d = opendir(abs)))
+		return 0;
+	while ((de = readdir(d))) {
+		char name[NAME_BUF], low[NAME_BUF];
+
+		stem_of(name, sizeof(name), de->d_name);
+		lower_str(low, sizeof(low), name);
+		if (strcmp(low, t->key) || !is_sheet(de->d_name))
+			continue;
+		claim_add(own, de->d_name, 0);
+		snprintf(path, sizeof(path), "%s/%s", abs, de->d_name);
+		claim_sheet(own, path, 0, 0);
+		n++;
+	}
+	closedir(d);
+	return n;
+}
+
+/* what the folder's other sheets name stays hidden when g goes: claimed
+ * with g's own, as no game either (mine: g's sheet) */
+static void other_sheets(struct storscan *s, const struct twins *t,
+			 const char *mine, struct storscan *own)
+{
+	char abs[600], path[900];
+	struct dirent *de;
+	DIR *d;
+
+	if (abs_of(s, t->own_dir, abs, sizeof(abs)) || !(d = opendir(abs)))
+		return;
+	while ((de = readdir(d))) {
+		if (de->d_name[0] == '.' || !is_sheet(de->d_name) ||
+		    ext_is(de->d_name, "m3u") || !strcasecmp(de->d_name, mine))
+			continue;
+		snprintf(path, sizeof(path), "%s/%s", abs, de->d_name);
+		claim_sheet(own, path, 0, 0);
+	}
+	closedir(d);
+}
+
+/* the file (under /share) is one of g's own: its start, or named by it */
+static int own_file(const struct twins *t, const char *file)
+{
+	size_t l = strlen(t->own_dir);
+
+	return !strncasecmp(file, t->own_dir, l) && file[l] == '/' &&
+	       !strchr(file + l + 1, '/') &&
+	       claim_find(t->own, file + l + 1) >= 0;
+}
+
+/* Is there another game, still on the card, that saves in g's save folder:
+ * under the name key, or (key NULL) a game folder of the same name in
+ * another system's folder, whose saves/<folder>/ is then g's too? */
+static int other_game(const struct storscan *s, const struct stors_game *g,
+		      const char *key)
+{
+	int i, self = 0;
+
+	for (i = 0; i < storscan_ngames(s); i++) {
+		const struct stors_game *h = storscan_game(s, i);
+		char abs[600];
+		struct stat st;
+
+		if (strcmp(h->savedir, g->savedir) ||
+		    no_game(h->file, h->sys) || own_file(s->twins, h->file) ||
+		    (key ? strcmp(h->key, key) : !is_folder_game(h)))
+			continue;
+		if (!self && !strcmp(h->file, g->file)) {
+			self = 1;
+			continue;
+		}
+		/* one deleted since the scan holds nothing back (a path cut
+		 * to fit the row cannot be looked for: it counts) */
+		if (strlen(h->file) < sizeof(h->file) - 1 &&
+		    !abs_of(s, h->file, abs, sizeof(abs)) &&
+		    lstat(abs, &st) && errno == ENOENT)
+			continue;
+		return 1;
+	}
+	return 0;
+}
+
 /* does the file child (its name name), under saves/ or saves-child/
  * (plen: the length of that prefix and its slash), belong to g by the
  * scan's rules (save_match())? 1 a save, 2 a state (or its picture), 0
- * not g's */
-static int game_file_kind(const char *child, const char *name, size_t plen,
+ * not g's. -1 and -2: the same, but it cannot be shown to be g's alone, so
+ * a delete leaves it: a folder that is one game now may hold the saves of
+ * one deleted from it, and two games may save under one name.
+ * del: the scan a delete asks for; NULL: only whose file it is is asked
+ * (either sign, g->start not looked at) */
+static int game_file_kind(const struct storscan *del, const char *child,
+			  const char *name, size_t plen,
 			  const struct stors_game *g)
 {
 	char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF], lowkey[NAME_BUF];
+	char start[NAME_BUF];
 	const char *p = child + plen, *slash = strchr(p, '/');
-	int state;
+	int state, kind;
 
 	if (!slash || (size_t)(slash - p) >= sizeof(dir))
 		return 0;
@@ -2946,9 +3242,18 @@ static int game_file_kind(const char *child, const char *name, size_t plen,
 	else
 		save_key(key, sizeof(key), name);
 	lower_str(lowkey, sizeof(lowkey), key);
+	kind = state ? 2 : 1;
+	start[0] = 0;
+	if (del && g->start && is_folder_game(g)) {
+		char stem[NAME_BUF];
+
+		stem_of(stem, sizeof(stem), g->start);
+		lower_str(start, sizeof(start), stem);
+	}
 	{
 		/* saves/.folders/<system>/<folder>/...: the folder's, as
-		 * save_match() gives it */
+		 * save_match() gives it, and of them the game's own are
+		 * those named as the file that starts it */
 		char nsys[NAME_BUF], ntop[NAME_BUF], gsys[sizeof(g->sys)];
 
 		if (nested_parse(p, nsys, sizeof(nsys), ntop, sizeof(ntop))) {
@@ -2958,12 +3263,31 @@ static int game_file_kind(const char *child, const char *name, size_t plen,
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))
 				return 0;
-			return state ? 2 : 1;
+			/* only what is directly in it: below it are the
+			 * saves of the games of its own sub-folders */
+			if (strchr(strchr(p + sizeof(NEST_DIR) - 1, '/') + 1,
+				   '/') != strrchr(p, '/'))
+				return -kind;
+			if (strcmp(lowkey, start[0] ? start : g->key) ||
+			    (del && del->twins->here))
+				return -kind;
+			return kind;
 		}
 	}
-	if (strcmp(low, g->savedir) || strcmp(lowkey, g->key))
+	/* saves/<folder>/<the started file>.*: a game folder's saves of
+	 * before, which x7-launch copied to .folders/ and left there. With
+	 * the start known, one of the folder's own name may be a deleted
+	 * game's: it stays */
+	if (strcmp(low, g->savedir))
 		return 0;
-	return state ? 2 : 1;
+	if (start[0] && strcmp(lowkey, start))
+		return strcmp(lowkey, g->key) ? 0 : -kind;
+	if (!start[0] && strcmp(lowkey, g->key))
+		return 0;
+	if (del && (del->twins->any || other_game(del, g, lowkey) ||
+		    (is_folder_game(g) && other_game(del, g, NULL))))
+		return -kind;
+	return kind;
 }
 
 /* walk saves/ (or saves-child/: plen 12) for the files save_match()
@@ -2984,9 +3308,9 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 	if (abs_of(s, rel, abs, sizeof(abs)))
 		return -1;
 	d = opendir(abs);
-	if (!d)
-		return depth ? -1 : 0;	/* no saves/ at all: nothing to do */
-	while ((de = readdir(d))) {
+	if (!d)		/* no saves/ at all: nothing to do */
+		return depth || errno != ENOENT ? -1 : 0;
+	while ((errno = 0, de = readdir(d))) {
 		int kind;
 
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
@@ -2996,8 +3320,12 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 			rc = -1;
 			continue;
 		}
-		if (lstat(abs, &st) || st.st_dev != s->root_dev ||
-		    S_ISLNK(st.st_mode))
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (st.st_dev != s->root_dev || S_ISLNK(st.st_mode))
 			continue;
 		if (S_ISDIR(st.st_mode)) {
 			if (game_walk(s, child, depth + 1, g, what, dry, out,
@@ -3013,23 +3341,31 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 		if (de->d_name[0] == '.')
 			continue;
 		/* the same split as the scan's (save_match()) */
-		kind = game_file_kind(child, de->d_name, plen, g);
-		if (!kind || !(what & (kind == 2 ? STORS_DEL_STATES :
-				       STORS_DEL_SAVES)))
+		kind = game_file_kind(s, child, de->d_name, plen, g);
+		if (!kind || !(what & (kind == 2 || kind == -2 ?
+				       STORS_DEL_STATES : STORS_DEL_SAVES)))
 			continue;
+		if (kind < 0) {
+			out->kept += !(kind == -2 && is_state_thumb(de->d_name));
+			continue;
+		}
 		if (!dry && unlink(abs)) {
 			rc = -1;
 			continue;
 		}
 		out->bytes += (uint64_t)st.st_size;
 		out->files++;
+		out->thumbs += kind == 2 && is_state_thumb(de->d_name);
 	}
+	if (errno)
+		rc = -1;
 	closedir(d);
 	return rc;
 }
 
 /* one folder of <rel> by its lowercase name (the card's own spelling, as a
- * real folder of the card): its path in out, 0; -1 there is none */
+ * real folder of the card): its path in out, 0; -1 there is none; -2 the
+ * card does not say */
 static int sub_by_lower(struct storscan *s, const char *rel, const char *low,
 			char *out, size_t on)
 {
@@ -3043,20 +3379,29 @@ static int sub_by_lower(struct storscan *s, const char *rel, const char *low,
 		return -1;
 	d = opendir(abs);
 	if (!d)
-		return -1;
-	while (found < 0 && (de = readdir(d))) {
+		return errno == ENOENT ? -1 : -2;
+	while (found == -1 && (errno = 0, de = readdir(d))) {
 		char l[NAME_BUF], child[600];
 
 		lower_str(l, sizeof(l), de->d_name);
 		if (strcmp(l, low) || rel_join(child, sizeof(child), rel,
 					       de->d_name) ||
-		    abs_of(s, child, abs, sizeof(abs)) || lstat(abs, &st) ||
-		    !S_ISDIR(st.st_mode) || st.st_dev != s->root_dev ||
+		    abs_of(s, child, abs, sizeof(abs)))
+			continue;
+		if (lstat(abs, &st)) {
+			if (errno == ENOENT)
+				continue;
+			found = -2;
+			break;
+		}
+		if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev ||
 		    strlen(child) >= on)
 			continue;
 		memcpy(out, child, strlen(child) + 1);
 		found = 0;
 	}
+	if (found == -1 && errno && errno != ENOENT)
+		found = -2;
 	closedir(d);
 	return found;
 }
@@ -3067,20 +3412,22 @@ static int nested_walk(struct storscan *s, const char *base,
 		       struct stors_free *out)
 {
 	char rel[300], a[300], b[300], lsys[sizeof(g->sys)];
+	int rc;
 
 	lower_str(lsys, sizeof(lsys), g->sys);
 	/* each folder on the way a real folder of the card, no link */
-	if (sub_by_lower(s, base, ".folders", a, sizeof(a)) ||
-	    sub_by_lower(s, a, lsys, b, sizeof(b)) ||
-	    sub_by_lower(s, b, g->savedir, rel, sizeof(rel)))
-		return 0;	/* none of its saves there: nothing to do */
+	if ((rc = sub_by_lower(s, base, ".folders", a, sizeof(a))) ||
+	    (rc = sub_by_lower(s, a, lsys, b, sizeof(b))) ||
+	    (rc = sub_by_lower(s, b, g->savedir, rel, sizeof(rel))))
+		/* none of its saves there: nothing to do */
+		return rc == -1 ? 0 : -1;
 	return game_walk(s, rel, 1, g, what, dry, out, strlen(base) + 1);
 }
 
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0 };
 	char dir[600];
 	struct dirent *de;
 	struct stat st;
@@ -3089,6 +3436,10 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 	/* the parent's saves/ or, asked for, the child's saves-child/:
 	 * never both, so the parent's actions never touch the child's */
 	const char *base = what & STORS_DEL_CHILD ? "saves-child" : "saves";
+	char key[STORS_KEY_MAX], file[STORS_ABS_MAX];
+	const char *name;
+	struct storscan *own;
+	struct twins t = { 0 };
 
 	if (freed)
 		*freed = f;
@@ -3099,14 +3450,59 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 	if (abs_of(s, base, dir, sizeof(dir)))
 		return -1;
 	/* the tree itself a real folder of the card, not a link to one */
-	if (lstat(dir, &st) || !S_ISDIR(st.st_mode) ||
-	    st.st_dev != s->root_dev)
-		return 0;	/* no such folder (or not ours): nothing */
+	if (lstat(dir, &st))
+		return errno == ENOENT ? 0 : -1;
+	if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
+		return 0;	/* not ours: nothing */
 	d = opendir(dir);
 	if (!d)
-		return 0;	/* no saves at all: nothing to do */
+		return errno == ENOENT ? 0 : -1;
+	/* g's own files: the one that starts it and what that names */
+	own = calloc(1, sizeof(*own));
+	if (!own) {
+		closedir(d);
+		return -1;
+	}
+	t.g = g;
+	t.own = own;
+	snprintf(t.own_dir, sizeof(t.own_dir), "%s", g->file);
+	file[0] = 0;
+	if (!is_folder_game(g)) {
+		snprintf(file, sizeof(file), "%s", g->file);
+		if (strrchr(t.own_dir, '/'))
+			*strrchr(t.own_dir, '/') = 0;
+	} else if (g->start) {
+		snprintf(file, sizeof(file), "%s/%s", g->file, g->start);
+	}
+	/* a game folder goes whole. A file alone at the top takes the tracks
+	 * its sheet names and no more (games.c's rm_cd_refs()): the discs of
+	 * a playlist stay, games of their own */
+	own->named_only = !is_folder_game(g);
+	own->removed_only = own->named_only && (what & STORS_DEL_GONE);
+	name = strrchr(file, '/');
+	if (name) {
+		claim_add(own, name + 1, 0);
+		if (is_sheet(name + 1) &&
+		    (is_folder_game(g) || !ext_is(name + 1, "m3u")) &&
+		    !abs_of(s, file, dir, sizeof(dir)))
+			claim_sheet(own, dir, 0, 0);
+		if (own->removed_only) {
+			own->removed_only = 0;
+			other_sheets(s, &t, name + 1, own);
+		}
+	}
+	stem_of(dir, sizeof(dir), g->start ? g->start : "");
+	if (is_folder_game(g) && dir[0])
+		set_key(key, dir);
+	else
+		snprintf(key, sizeof(key), "%s", g->key);
+	t.key = key;
+	t.spare = is_folder_game(g) && !g->start && !own_sheets(s, &t, own);
+	t.whole = is_folder_game(g) && (what & STORS_DEL_GONE);
+	twins_find(s, &t);
+	s->twins = &t;
 	rc = 0;
-	while ((de = readdir(d))) {
+	while ((errno = 0, de = readdir(d))) {
 		char low[NAME_BUF], rel[300];
 
 		if (de->d_name[0] == '.')
@@ -3120,19 +3516,30 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			rc = -1;
 			continue;
 		}
-		if (lstat(dir, &st) || !S_ISDIR(st.st_mode) ||
-		    st.st_dev != s->root_dev)
+		if (lstat(dir, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
 			continue;
 		if (game_walk(s, rel, 1, g, what, dry_run, &f,
 			      strlen(base) + 1))
 			rc = -1;
 	}
+	if (errno)
+		rc = -1;
 	closedir(d);
 	/* a game in a folder of its system's folder: <base>/.folders/
 	 * <system>/<its folder>/, whatever the files in it are called */
 	if (is_folder_game(g) &&
 	    nested_walk(s, base, g, what, dry_run, &f))
 		rc = -1;
+	s->twins = NULL;
+	free(own->names);
+	free(own->claim);
+	free(own->chash);
+	free(own);
 	if (freed)
 		*freed = f;
 	return rc;
@@ -3199,9 +3606,11 @@ static void cf_walk(struct storscan *s, const char *rel, int depth,
 		}
 		if (!S_ISREG(st.st_mode))
 			continue;
-		kind = game_file_kind(child, de->d_name, 12, g);
+		kind = game_file_kind(NULL, child, de->d_name, 12, g);
 		if (!kind)
 			continue;
+		if (kind < 0)
+			kind = -kind;
 		/* a state's picture: its bytes go to the state (below) */
 		cf_add(kind == 2 && is_state_thumb(de->d_name) ? pics : w,
 		       child, &st, kind == 2);
@@ -3283,7 +3692,7 @@ int storscan_child_game_of(const struct storscan *s, const char *rel)
 		return -1;
 	name = strrchr(rel, '/') + 1;
 	for (i = 0; i < s->view.ngames; i++)
-		if (game_file_kind(rel, name, 12, &s->view.games[i]))
+		if (game_file_kind(NULL, rel, name, 12, &s->view.games[i]))
 			return i;
 	return -1;
 }
@@ -3291,7 +3700,7 @@ int storscan_child_game_of(const struct storscan *s, const char *rel)
 int storscan_delete_child_all(struct storscan *s, int dry_run,
 			      struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0 };
 	char abs[600];
 	struct stat st;
 	int rc;
@@ -3396,7 +3805,7 @@ int storscan_delete_item(struct storscan *s, int cat, const char *rel,
 			 int dry_run, struct stors_free *freed)
 {
 	char buf[STORS_REL_MAX], *part, *next;
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0 };
 	struct stat st;
 	int dfd, rc = -1, first = 1;
 	size_t l;

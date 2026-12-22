@@ -192,7 +192,14 @@ if test "$1" = stop; then
 fi
 case $1 in
 mount)
-	# as the real one: nothing but the mount (Wshare=0 left it aside)
+	# as the real one: nothing but the mount (Wshare=0 left it aside);
+	# fake-xfer.mount.failn: the first that many calls fail
+	if test -f "$R/fake-xfer.mount.failn"; then
+		n=$(cat "$R/fake-xfer.mount.calls" 2>/dev/null || echo 0)
+		n=$((n + 1))
+		echo "$n" >"$R/fake-xfer.mount.calls"
+		test "$n" -gt "$(cat "$R/fake-xfer.mount.failn")" || rc=2
+	fi
 	if test -d "$R/x7-datarepair.lock" || test -f "$R/fake-xfer.mountfail"
 	then
 		rc=2
@@ -971,6 +978,13 @@ for _swap in Demo Other; do
 	cp "$PGROOT/boot/x7game/apps/demo.perms" "$LOG/ux_grants$_swap.perms" \
 		2>/dev/null || rm -f "$LOG/ux_grants$_swap.perms"
 done
+
+# SCAN AGAIN on a card that mounts again: at once, not after the back-off
+# (the tries at 0, 15 and 45 s fail; the next would be at 105 s)
+ux_fresh
+ux_unmount
+echo 3 >"$PGROOT/run/fake-xfer.mount.failn"
+ux_run ux_scan_again "w60000,A,w4000,q"
 
 python3 -B - "$LOG" "$OUT" "$FE/uxpng" "${UX_PNG:-1}" <<'EOF' || fail=1
 import os, re, struct, sys, zlib
@@ -1962,6 +1976,11 @@ ck("a card app's grants: kept when the same app comes back (%r)" %
    "app=" in (perms("ux_grantsDemo") or ""))
 ck("... removed when another app is under its name (%r)" %
    perms("ux_grantsOther"), not perms("ux_grantsOther"))
+
+_c = cmds("ux_scan_again")
+ck("SCAN AGAIN tries the mount at once: the card is back (%s; %s)" %
+   (_c, systems("ux_scan_again")),
+   _c.count("mount") == 4 and systems("ux_scan_again")[-1] == "3")
 
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",
