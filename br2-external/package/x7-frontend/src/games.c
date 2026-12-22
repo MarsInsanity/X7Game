@@ -2859,8 +2859,9 @@ static int rm_unit(const char *path, dev_t root_dev)
 		}
 	}
 	/* a folder this left empty goes, the deepest first (a folder with
-	 * anything left in it stays: rmdir() refuses) */
-	for (i = 0; i < dirs.n; i++) {
+	 * anything left in it stays: rmdir() refuses). Not when a file would
+	 * not go: the next delete looks into each of them again */
+	for (i = 0; !stuck && i < dirs.n; i++) {
 		size_t best = 0, bl = 0;
 		int any = 0;
 
