@@ -12,7 +12,7 @@ reason F4 "a line that is just 'usb_connect' (no =) fails closed in x7-devopts (
 reason F5 "devopts.c drops every blank and CR inside a key or value (squeeze()), the others only those round it: Settings reads a broken word as the word"
 reason F6 "form feed and vertical tab are blanks to x7-devopts ([:space:]) and x7-remoted (ltrim/rtrim), not to devopts.c"
 reason F7 "a NUL byte: devopts.c and x7-remoted stop reading the file there; the shell's read drops NULs and goes on"
-reason F8 "a trailing '=' after the value is dropped by BusyBox/bash-style read with IFS='=', kept by others"
+reason F8 "a single '=' after the value: the shell's read with IFS='=' drops it (sh, dash, BusyBox), devopts.c and x7-remoted keep it, so the shell is allowed while Settings shows it off"
 
 family "devopts" fe $(shell_readers devopts) remoted
 # the columns x7-remoted does not answer are judged without it
@@ -149,7 +149,7 @@ dev "a blank inside usb_connect's word" 'usb_shell=on\nusb_connect=as k\n' off o
 	eff:fe@F5=on connect:fe@F5=ask
 dev "form feed after the value" 'usb_shell=on\f\n' on off ask eff:fe@F6=off
 dev "vertical tab before the value" 'usb_shell=\von\n' on off ask eff:fe@F6=off
-dev "a trailing = after the value" 'usb_shell=on=\n' off off ask
+dev "a trailing = after the value" 'usb_shell=on=\n' off off ask eff:devopts@F8=on
 
 # NUL bytes
 dev "a NUL line, then off" 'usb_shell=on\n\0\nusb_shell=off\nboot_console=on\n' on off ask \
