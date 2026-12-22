@@ -192,7 +192,14 @@ if test "$1" = stop; then
 fi
 case $1 in
 mount)
-	# as the real one: nothing but the mount (Wshare=0 left it aside)
+	# as the real one: nothing but the mount (Wshare=0 left it aside);
+	# fake-xfer.mount.failn: the first that many calls fail
+	if test -f "$R/fake-xfer.mount.failn"; then
+		n=$(cat "$R/fake-xfer.mount.calls" 2>/dev/null || echo 0)
+		n=$((n + 1))
+		echo "$n" >"$R/fake-xfer.mount.calls"
+		test "$n" -gt "$(cat "$R/fake-xfer.mount.failn")" || rc=2
+	fi
 	if test -d "$R/x7-datarepair.lock" || test -f "$R/fake-xfer.mountfail"
 	then
 		rc=2
@@ -949,12 +956,11 @@ for _swap in Demo Other; do
 done
 
 # SCAN AGAIN on a card that mounts again: at once, not after the back-off
-# (tries at 0, 15 and 45 s; the next would be at 105 s)
+# (the tries at 0, 15 and 45 s fail; the next would be at 105 s)
 ux_fresh
 ux_unmount
-ux_rc mount 2
-ux_run ux_scan_again "w60000,A,w4000,q" \
-	X7FE_SCAN_AGAIN_SH="rm -f '$PGROOT/run/fake-xfer.mount.rc'"
+echo 3 >"$PGROOT/run/fake-xfer.mount.failn"
+ux_run ux_scan_again "w60000,A,w4000,q"
 
 python3 -B - "$LOG" "$OUT" "$FE/uxpng" "${UX_PNG:-1}" <<'EOF' || fail=1
 import os, re, struct, sys, zlib
