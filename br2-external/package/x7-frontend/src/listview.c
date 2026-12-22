@@ -25,6 +25,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "movelog.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "shelf.h"
@@ -197,6 +198,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	const struct x7_mesh *m;
 	float *pts;
 	int dark = look_code();
+	long long mt;
 #ifdef X7_HEADLESS
 	struct timespec t0, t1;
 
@@ -205,6 +207,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 
 	if (sl->have && sl->sys == sys && sl->look == dark)
 		return;
+	mt = mv_us();
 	sl->model = 0;
 	sl->bare = 0;
 	shelf_pose_free(&sl->pm);
@@ -248,6 +251,7 @@ static void slot_scene(const struct col *c, struct slot *sl, int sys)
 	sl->have = 1;
 	sl->sys = sys;
 	sl->look = dark;
+	mv_build(mt);
 #ifdef X7_HEADLESS
 	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t1);
 	fprintf(stderr, "x7fe: t=%lld ms: listview shelf %s sys=%d model=%d "

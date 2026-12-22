@@ -22,6 +22,7 @@
 #include "main.h"
 #include "mirror.h"
 #include "motion.h"
+#include "movelog.h"
 #include "perf.h"
 #include "r3d.h"
 #include "scenes.h"
@@ -672,6 +673,7 @@ static void slot_scene(const struct ledge *l, struct scene *sc, int key)
 	struct x7_system *s;
 	struct x7_folder *fm;
 	float *pts, dy, w = (float)DISP_W / 2;
+	long long mt = mv_us();
 #ifdef X7_HEADLESS
 	struct timespec t0, t1;
 
@@ -723,6 +725,7 @@ static void slot_scene(const struct ledge *l, struct scene *sc, int key)
 	sc->have = 1;
 	sc->key = key;
 	sc->look = look_code();
+	mv_build(mt);
 #ifdef X7_HEADLESS
 	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t1);
 	fprintf(stderr, "x7fe: t=%lld ms: shelfview ledge %s key=%d model=%d "
