@@ -3,9 +3,10 @@
  * profile, the folder and the entry), the strict record parsing, the
  * newest-first listing of the current profile only, the boot marker taken
  * once (another profile's used up, not resumed), and a clear that removes
- * the record, the picture and a marker naming it. Runs on the real sources (positions.c and
- * common/x7pos.c, included whole, so the static helpers are checked too); path_of() is stubbed: every absolute path
- * goes under $X7FE_ROOT, whose positions folder the caller made. The
+ * the record, the picture and a marker naming it. Runs on the real sources
+ * (positions.c and common/x7pos.c, included whole, so the static helpers are
+ * checked too); path_of() is stubbed: every absolute path goes under
+ * $X7FE_ROOT, whose positions folder the caller made. The
  * records and notes of tests/positions ($X7_POS_GOLDEN) are read too: what
  * x7-position writes (tests/hwmon/position_test.c compares it) and what is
  * no record.
