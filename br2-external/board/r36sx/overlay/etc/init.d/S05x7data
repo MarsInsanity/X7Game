@@ -68,10 +68,14 @@ entry_is_short() {
 # the card can read as exFAT with no root directory. Format again only when
 # the marker says so, partition 2 is still missing (it is written after a
 # finished mkfs) and nothing mounts with a file in it: a card that was ever
-# mounted holds the data folders.
+# mounted holds the data folders. Never "unknown" (a damaged file system
+# with a good backup is somebody's data). The start of the partition, where
+# mkfs puts all it writes, must read first: a mount that then fails is not
+# a read error (and finds it in the cache).
 format_unfinished() {
 	test -e "$MARK" && test "$entry2" = absent || return 1
-	case "$fs" in none|exfat|unknown) ;; *) return 1 ;; esac
+	case "$fs" in none|exfat) ;; *) return 1 ;; esac
+	dd if="$PART" of=/dev/null bs=1M count=32 2>/dev/null || return 1
 	mount -t exfat -o ro "$PART" "$MNT" 2>/dev/null || return 0
 	files=$(ls -A "$MNT" 2>/dev/null) || files=unreadable
 	umount "$MNT" 2>/dev/null && test -z "$files"

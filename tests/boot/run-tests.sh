@@ -1012,7 +1012,12 @@ echo "mkfs.exfat $*" >> "$EV"; test ! -e "$T/fail.mkfs"'
 	rm -rf "$T/share"; mkdir "$T/share"
 	touch "$M"
 	s15 absent unknown
-	check "SYS-15 ...the same for a torn boot sector" has mkfs.exfat
+	check "SYS-15 marked, a damaged file system (unknown): never formatted" eval '! has mkfs'
+	rm -rf "$T/share"; mkdir "$T/share"
+	touch "$M" "$T/fail.dd"
+	s15 absent exfat
+	check "SYS-15 marked, the partition's start does not read: not formatted" eval '! has mkfs'
+	rm -f "$T/fail.dd"
 	rm -rf "$T/share"; mkdir "$T/share"
 	touch "$M" "$T/share/save.srm"
 	s15 absent exfat
@@ -1106,6 +1111,22 @@ entry1=ok entry2=ours entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=1
 		check "SYS-16 one that never ends: 180 seconds, then on, noted" \
 			eval '[ "$(grep -c "^sleep 1" "$EV")" = 180 ] && grep -q "still runs" "$T/dev/kmsg"'
 	fi
+	# one that starts after the first look (as the frontend is stopped)
+	rm -rf "$T/run/x7-datarepair.lock"
+	rm -f "$T/stub/sleep"
+	echo "$live" > "$T/live.pid"
+	stub pidof 'case "$*" in
+x7-frontend) mkdir "$T/run/x7-datarepair.lock" && cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
+	( "$REAL/sleep" 2; rm -rf "$T/run/x7-datarepair.lock" ) > /dev/null 2>&1 & ;;
+esac
+exit 1'
+	: > "$EV"
+	run "$T/initd/S90x7games" stop
+	check "SYS-16 a repair begun as power-off did: waited for too" \
+		eval 'has "say .*being repaired" && [ ! -e "$T/run/x7-datarepair.lock" ]'
+	rm -f "$T/stub/pidof"
+	mkdir -p "$T/run/x7-datarepair.lock"
+	cp "$T/live.pid" "$T/run/x7-datarepair.lock/pid"
 	kill "$live" 2> /dev/null
 	wait "$live" 2> /dev/null
 	: > "$EV"
