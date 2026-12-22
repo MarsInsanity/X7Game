@@ -364,9 +364,10 @@ fx_bad_run fx23 "$FXOPEN,A,w300,$(fx_arm fx23),B,w300,q" \
 	X7FE_PERM_FORCE_ID=stor X7FE_FAKE_GAME="$BP_FAKE"
 fx_perms stor fx23.perms
 
-# FX24: full control granted in the prompt, then that Cancel
+# FX24: full control granted in the prompt (without a PIN it asks twice),
+# then that Cancel
 fx_fresh; fx_tree
-fx_bad_run fx24 "$FXOPEN,D,w200,A,w300,R,w200,A,w300,$(fx_arm fx24),B,w300,q" \
+fx_bad_run fx24 "$FXOPEN,D,w200,A,w300,R,w200,A,w300,R,w200,A,w300,$(fx_arm fx24),B,w300,q" \
 	X7T_FOPEN_FAIL=/.rooter.perms.tmp X7T_FAIL_AFTER="$OUT/fx24-arm.ppm" \
 	X7FE_PERM_FORCE_ID=rooter X7FE_FAKE_GAME="$BP_FAKE"
 fx_perms rooter fx24.perms
