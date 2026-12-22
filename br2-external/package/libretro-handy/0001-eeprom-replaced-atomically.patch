@@ -1,0 +1,54 @@
+The EEPROM file is written beside and renamed over the old one
+
+CEEPROM::Save() truncated <game>.eeprom and checked no write: a full
+card or a power cut as the game was closed lost the Lynx game's saves.
+
+diff --git a/lynx/eeprom.cpp b/lynx/eeprom.cpp
+--- a/lynx/eeprom.cpp
++++ b/lynx/eeprom.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include <stdlib.h>
+ #include <string.h>
++#include <stdio.h>
++#include <unistd.h>
+ #include <streams/file_stream.h>
+ #include "system.h"
+ #include "eeprom.h"
+@@ -63,19 +65,30 @@ void CEEPROM::Load(void)
+ 
+ void CEEPROM::Save(void)
+ {
+-   RFILE *fe = NULL;
++   FILE *fe;
++   char tmp[sizeof(filename) + 4];
++   bool ok;
+ 
+    if(!Available())
+       return;
+ 
+-   fe = filestream_open(filename, RETRO_VFS_FILE_ACCESS_WRITE,
+-         RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
++   /* X7 Game: beside the file, synced, then renamed over it, so that a full
++    * card or a power cut keeps the old one */
++   snprintf(tmp, sizeof(tmp), "%s.tmp", filename);
++   fe = fopen(tmp, "wb");
++   ok = fe != NULL;
+    if (fe)
+    {
+       handy_log(RETRO_LOG_INFO, "EEPROM SAVE %s\n", filename);
+-      filestream_write(fe, romdata, Size());
+-      filestream_close(fe);
++      ok = fwrite(romdata, 1, Size(), fe) == (size_t)Size() &&
++         fflush(fe) == 0 && fsync(fileno(fe)) == 0;
++      if (fclose(fe) != 0)
++         ok = false;
++   }
++   if (!ok || rename(tmp, filename) != 0)
++   {
++      remove(tmp);
++      handy_log(RETRO_LOG_WARN, "EEPROM not saved: %s\n", filename);
+    }
+ }
+ 
