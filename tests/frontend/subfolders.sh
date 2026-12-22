@@ -723,6 +723,32 @@ ck "SF8 delete: and the disc the other lists is whole" \
    test -e "$M8/share/roms/psx/Cat/b.m3u" -a \
 	-e "$M8/share/roms/psx/Cat/d1.cue" -a -e "$M8/share/roms/psx/Cat/d1.bin"
 
+# a sheet that cannot be read (here a link onto itself) might name any
+# track: nothing is deleted, in a folder or at the top. A folder with a
+# sheet's name, or a sheet that is gone, names nothing
+for where in Cat/ ''; do
+	U8=$SFR/unread
+	sf_tree "$U8"
+	sf_put "$U8" "${where}a.cue" 'FILE "shared.bin" BINARY
+'
+	sf_put "$U8" "${where}shared.bin"
+	sf_put "$U8" "${where}z.sfc"
+	ln -s b.cue "$U8/share/roms/psx/${where}b.cue"
+	sf_run sf8p "$U8" "w200,A,w1024,${where:+A,w1024,}X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+	ck "SF8 delete: an unreadable sheet beside it (${where:-top}): nothing goes" \
+	   test -e "$U8/share/roms/psx/${where}a.cue" -a \
+		-e "$U8/share/roms/psx/${where}shared.bin"
+	ck "SF8 delete: and it is said (${where:-top})" \
+	   grep -q 'x7fe: toast Could not delete' "$LOG/sf8p.err"
+	rm "$U8/share/roms/psx/${where}b.cue"
+	mkdir "$U8/share/roms/psx/${where}dir.cue"
+	ln -s nowhere "$U8/share/roms/psx/${where}gone.cue"
+	sf_run sf8q "$U8" "w200,A,w1024,${where:+A,w1024,}X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+	ck "SF8 delete: a folder named like a sheet, a dangling one (${where:-top}): the game goes" \
+	   test ! -e "$U8/share/roms/psx/${where}a.cue" -a \
+		! -e "$U8/share/roms/psx/${where}shared.bin"
+done
+
 # the caps: a 64 KiB sheet and a sheet that names 512+ files are not read
 # (the folder is a category and the index one entry); a category of 1000
 # .cue games has them all and the scan reads no sheet
