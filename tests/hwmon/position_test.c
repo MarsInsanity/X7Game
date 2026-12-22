@@ -236,7 +236,8 @@ enum answer {
 	ANS_PCSX_LAST_OK,/* PCSX4All: last=save 99 ok, the result it now reports */
 	ANS_PCSX_FAIL,	/* PCSX4All: nothing */
 	ANS_IGNORE,	/* reads the command and says nothing */
-	ANS_GONE	/* PCSX4All: the state file is removed */
+	ANS_GONE,	/* PCSX4All: the state file is removed */
+	ANS_PCSX_NEW	/* a new state file renamed over the old one */
 };
 
 /* some process has the state file open (only x7-position would, here) */
@@ -333,6 +334,16 @@ static pid_t emu_start(enum answer a)
 			if (write(w, line, strlen(line)) < 0)
 				_exit(4);
 			close(w);
+		}
+		if (a == ANS_PCSX_NEW) {
+			char tmp[620];
+			int w;
+
+			snprintf(tmp, sizeof(tmp), "%s.new", state_file);
+			w = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+			if (w < 0 || write(w, "a new state", 11) < 0 ||
+			    close(w) || rename(tmp, state_file))
+				_exit(7);
 		}
 		if (a == ANS_GONE)
 			unlink(state_file);
@@ -1082,6 +1093,18 @@ static void test_state_gone(void)
 	CHECK(nothing_saved());
 }
 
+/* a nearly full card: the replaced state's space is free again before the
+ * picture and the record are written (position_wrap.c) */
+static void test_near_full_card(void)
+{
+	clean();
+	game_retroarch();
+	setenv("X7P_NEAR_FULL", "1", 1);
+	CHECK(save_with(ANS_PCSX_NEW, "a", "b", NULL) == 0);
+	CHECK(!nothing_saved());
+	unsetenv("X7P_NEAR_FULL");
+}
+
 /* --wait-ms: the bound is the option's */
 static void test_wait_option(void)
 {
@@ -1361,6 +1384,7 @@ int main(int argc, char **argv)
 	test_no_state_line();
 	test_state_gone();
 	test_wait_option();
+	test_near_full_card();
 	test_tmp_link();
 	test_banner_run();
 	test_log();

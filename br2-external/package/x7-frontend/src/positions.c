@@ -486,8 +486,10 @@ static int mark_exact(const char *dir, const char *key,
 }
 
 /* A mark could not be written: drop just this key's old record, never a
- * fresh one or one a boot-resume names. 0: dropped, skipped or no record;
- * -1: the files could not be removed. */
+ * fresh one, nor, with ids, one a boot-resume names. Without ids this is the
+ * load's own mark: nothing has been saved yet, so a marker naming the record
+ * is an old one and goes too. 0: dropped, skipped or no record; -1: the
+ * record could not be removed. */
 static int drop_mark_failed(const char *dir, const char *key,
 			    const struct position_id *ids, int slot)
 {
@@ -500,8 +502,11 @@ static int drop_mark_failed(const char *dir, const char *key,
 	/* i18n: no */
 	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
 	n = read_small(mark, buf, MARK_MAX);
-	if (!mark_key(buf, n, named) && !strcmp(named, key))
-		return 0;		/* the next start resumes it */
+	if (!mark_key(buf, n, named) && !strcmp(named, key)) {
+		if (ids)
+			return 0;	/* the next start resumes it */
+		drop(mark);
+	}
 	/* i18n: no */
 	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
 	drop(stale);

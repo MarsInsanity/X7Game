@@ -46,7 +46,9 @@ Two features, each with its own switch in Settings > System:
   next FN hold's save (or POWER) replaces the state and picture and clears
   the mark; Exit Game on a game not opened from the switcher, or Y there,
   removes the entry. Only when the mark cannot be written is the position
-  dropped instead (never a fresh save or a boot-resume-named record). When
+  dropped instead, with any old boot marker that names it (the mark made
+  again at the game's end never drops a fresh save or a boot-resume-named
+  record). When
   the play-time state is loaded instead, that one is newer and wins: the
   position is removed (`positions_clear()`; the state file stays). Nothing is
   cleared when a game merely ends (at a power-off the game ends before the

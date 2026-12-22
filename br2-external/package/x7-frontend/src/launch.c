@@ -1037,7 +1037,7 @@ static void limit_wait(struct play *p, struct game *g, long long now)
 /* The place gets the ".stale" mark, written through to the card: the
  * switcher still offers it, a plain start and the boot resume leave its
  * state 99 alone (it may be older than the in-game saves by then). What
- * cannot be marked is dropped, never a fresh or boot-named record. */
+ * cannot be marked is dropped (positions_drop_unmarked()). */
 static void place_mark_older(struct play *p, const struct position_id *id)
 {
 	/* (a slow card can answer twice) */
