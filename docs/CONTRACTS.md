@@ -100,6 +100,7 @@ program's (without `x7-`), and only one has a `main()`.
 
 | Program | Its files |
 |---|---|
+| `x7-hwmon.c` | `x7-hwmon.c`, `hwmon-*.c`, `hwmon.h` |
 
 <!-- parts:end -->
 
