@@ -51,6 +51,7 @@
 #include "pinpick.h"
 #include "ports.h"
 #include "positions.h"
+#include "safestart.h"
 #include "r3d.h"
 #include "scenes.h"
 #include "security.h"
@@ -218,8 +219,10 @@ static void wait_or_leave(void)
 {
 	if (!quit_sig)
 		usleep(500000);
-	if (quit_sig)
+	if (quit_sig) {
+		safestart_done();
 		exit(0);
+	}
 }
 
 /* /run/x7-app.pid's pid: x7-launch writes it for an app or a port (it is
@@ -472,7 +475,8 @@ static void write_state_file(void)
 	FILE *f;
 	int ok;
 
-	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames)
+	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames ||
+	    getenv("X7FE_SAFE"))
 		return;
 	/* a folder is no game to remember (it has no entry key) */
 	if (cur_games[sel_game].dir)
@@ -542,6 +546,8 @@ void read_state_file(void)
 	int i, n, found = -1;
 
 	folder[0] = gname[0] = gkey[0] = 0;
+	if (getenv("X7FE_SAFE"))
+		return;
 	path_of(path, sizeof(path), STATE_FILE);
 	f = fopen(path, "re");
 	if (!f)
@@ -681,7 +687,7 @@ static int start_game_at(int sys, int game, int mode)
 	 * newer than a position: it wins over one found on a plain start */
 	if (have_entry && sec_resume_pending(s->folder, entry))
 		set_toast(T("Continuing where you left off"));
-	else if (mode == START_NORMAL && have_entry &&
+	else if (mode == START_NORMAL && have_entry && !getenv("X7FE_SAFE") &&
 		 sysconf_get_bool(SC_GAME_SWITCHER, 1) &&
 		 positions_has(s->folder, entry)) {
 		position = 1;
@@ -1758,6 +1764,13 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		swlog("skipped: the Game Switcher setting is off");
 		return;
 	}
+	if (getenv("X7FE_SAFE")) {
+		/* slot 99 would be saved over the place never loaded */
+		swlog("skipped: a safe start saves no position");
+		g->notice = T("Safe start: settings and game positions are "
+			      "not saved");
+		return;
+	}
 	if (!p->resumed || p->pos_pending) {
 		/* slot 99 would be saved over a place not yet loaded. The
 		 * FN menu says so: nothing else of ours shows over a game,
@@ -1853,6 +1866,14 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 		      !positions_record_id(folder, entry, &pos_id);
 	p.pos_id = have_pos_id ? &pos_id : NULL;
 	p.started = now_ms();
+	/* a safe start plays on without loading the saved place: what is saved
+	 * in the game from here is newer. Marked now, as a crash or a flat
+	 * battery never gets to the end; the switcher still offers it */
+	if (getenv("X7FE_SAFE") && !p.pos_pending && folder && entry &&
+	    positions_has(folder, entry)) {
+		positions_boot_drop(folder, entry);
+		place_mark_older(&p, NULL);
+	}
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
 	sec_play_start(p.started);
@@ -1914,7 +1935,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 				 * POWER save then (x7-hwmon would wait for a
 				 * game that cannot answer) */
 				power_resume_hide();
-				g.place_pending = !p.resumed || p.pos_pending;
+				g.place_pending = !p.resumed || p.pos_pending ||
+						  getenv("X7FE_SAFE");
 				ingame_menu(&g);
 				g.notice = NULL;
 				if (!g.term_sent && !g.exited)
@@ -2504,7 +2526,8 @@ void run_game(void)
 	 * nothing for the power-off */
 	snprintf(game_profile, sizeof(game_profile), "%s",
 		 sec_child_on() ? "child" : "main");
-	if (sysconf_get_bool(SC_POWER_RESUME, 1) && folder[0] && have_entry)
+	if (sysconf_get_bool(SC_POWER_RESUME, 1) && folder[0] && have_entry &&
+	    !getenv("X7FE_SAFE"))
 		power_resume_write(folder, entry, game_profile,
 				   position ||
 				   sec_resume_pending(folder, entry));
@@ -2709,6 +2732,7 @@ void run_repair(void)
 		signal(SIGQUIT, SIG_DFL);
 		signal(SIGTERM, SIG_DFL);
 		signal(SIGHUP, SIG_DFL);
+		dup2(1, 2);	/* not into the log in RAM (x7-fe-start) */
 		execl(DATA_REPAIR, DATA_REPAIR, (char *)NULL);
 		_exit(127);
 	}
@@ -2871,7 +2895,7 @@ void launch_boot_resume(void)
 	char folder[256], entry[256];
 
 	/* not behind the lock, and not under the repair question */
-	if (done || state == ST_LOCK || repair_open)
+	if (done || state == ST_LOCK || repair_open || getenv("X7FE_SAFE"))
 		return;
 	done = 1;
 	if (!sysconf_get_bool(SC_POWER_RESUME, 1))

@@ -17,6 +17,7 @@
  */
 /* rtl: mirrored */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app.h"
@@ -47,6 +48,8 @@ static int do_reset(void)
 {
 	int bad = 0;
 
+	if (getenv("X7FE_SAFE"))
+		return 1;	/* a safe start: nothing is touched */
 	if (sysconf_clear())
 		bad++;
 	if (settings_reset_all())

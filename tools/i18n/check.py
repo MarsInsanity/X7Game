@@ -329,6 +329,45 @@ def check_lang(lang, keys, fonts):
     return len(errors), len(warns)
 
 
+# What goes into the in-game menu's toast: say() of ingame.c, its msg for
+# one, and the notice launch.c hands it
+SRC = os.path.join(ROOT, 'br2-external', 'package', 'x7-frontend', 'src')
+TOAST_CALLS = {
+    'ingame.c': r'\bsay\(&?m,|snprintf\(msg, sizeof\(msg\),|->notice\s*=',
+    'launch.c': r'->notice\s*=',
+}
+TOAST_T = re.compile(r'\bT\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)')
+
+
+def check_toasts(langs):
+    """The in-game toast is a fixed buffer: a translation that does not fit
+    is cut, maybe in the middle of a character. -> the number of errors"""
+    keys, size = set(), 0
+    for name, call in TOAST_CALLS.items():
+        with open(os.path.join(SRC, name), encoding='utf-8') as f:
+            src = f.read()
+        if name == 'ingame.c':
+            size = min(int(n) for n in re.findall(
+                r'\bchar (?:toast|line\[48\], msg)\[(\d+)\];', src))
+        for args in re.findall(r'(?:%s)([^;]*);' % call, src):
+            for lit in TOAST_T.findall(args):
+                keys.add(''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', lit)))
+    errors = [] if len(keys) >= 7 else ['only %d toasts found' % len(keys)]
+    for lang in ['en'] + list(langs):
+        vals = {} if lang == 'en' else \
+            read_lang(os.path.join(I18N, lang + '.tsv'))[0]
+        for k in sorted(keys):
+            v = vals.get(k, k)
+            n = len(v.encode('utf-8'))
+            if n >= size:
+                errors.append('%s: %d bytes, the toast holds %d: %s' %
+                              (lang, n, size - 1, k))
+    print('%d in-game toasts, %d errors' % (len(keys), len(errors)))
+    for e in errors:
+        print('  ERROR %s' % e)
+    return len(errors)
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument('--lang', action='append', help='check only this language')
@@ -343,6 +382,7 @@ def main(argv):
     for lang in langs:
         e, _ = check_lang(lang, keys, fonts)
         total_e += e
+    total_e += check_toasts(langs)
     print('%d strings, %d languages, %d errors' % (len(keys), len(langs),
                                                    total_e))
     return 1 if total_e else 0

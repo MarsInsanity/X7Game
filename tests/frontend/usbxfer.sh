@@ -367,6 +367,59 @@ printf 'usb_shell=on\nboot_console=off\nusb_connect=charge\n' >"$PGROOT/boot/x7g
 printf 'usb_connect=files\0junk\n' >"$PGROOT/$UXCFG"
 ux_run ux_mirror_damaged "w1000,q"
 ux_save_devopts ux_mirror_damaged
+# A safe start (X7FE_SAFE: x7-fe-start after crashes) reads no settings:
+# Charge only still comes from the /boot copy, a copied "files" starts nothing
+# by itself, and neither copy is changed
+for _w in charge files; do
+	ux_fresh
+	printf 'usb_shell=on\nboot_console=off\nusb_connect=%s\n' "$_w" \
+		>"$PGROOT/boot/x7game/devopts"
+	ux_cfg usb_connect=files
+	ux_run "ux_safe_$_w" "$UXPLUG,B,w600,q" X7FE_SAFE=1
+	ux_save_devopts "ux_safe_$_w"
+done
+# X7DATA not mounted and not closed cleanly: the question once, then the
+# retry 15 s later, which fails and asks nothing more
+ux_fresh
+ux_unmount
+: >"$PGROOT/run/fake-xfer.mountfail"
+echo exfat >"$PGROOT/run/x7-data.dirty"
+ux_run ux_safe_nodata "w800,B,w17000,q" X7FE_SAFE=1
+# ... and a retry that works reads the card again, writing nothing
+ux_fresh
+ux_cfg device_name=Kept
+ux_unmount
+ux_run ux_safe_mount "w1500,q" X7FE_SAFE=1
+ux_save ux_safe_mount
+# The repair question after a transfer is no start: the count x7-fe-start
+# left stays, so one crash soon after the answer is followed by a normal start
+ux_fresh
+ux_rc stop 1
+echo "500.25 900.00" >"$PGROOT/proc/uptime"
+echo "2 100" >"$PGROOT/run/x7-fe-start.count"
+env X7FE_ROOT="$PGROOT" X7FE_OUT="$OUT" ASAN_OPTIONS=detect_leaks=0 \
+	X7FE_FAKE_USBXFER="$UXFAKE" \
+	X7FE_SCRIPT="$UXSTART,Wxfer=ejected,w1500,B,w2000000000" "$BIN" \
+	>"$LOG/ux_latecount.out" 2>"$LOG/ux_latecount.err" &
+_pid=$!
+for _i in $(seq 300); do
+	grep -q '^x7fe: share back ' "$LOG/ux_latecount.err" && break
+	sleep 0.1
+done
+kill -9 "$_pid"	# the crash
+wait "$_pid" 2>/dev/null
+# the next start, 20 s after the answer: the wrapper itself, its paths the
+# test tree's and a stand-in for the frontend
+printf '#!/bin/sh\necho "safe=${X7FE_SAFE:-0}"\n' >"$FE/ux-fe-stub"
+chmod +x "$FE/ux-fe-stub"
+sed -e "s|^RUN=/run\$|RUN=$PGROOT/run|" -e "s|^FE=.*|FE=$FE/ux-fe-stub|" \
+	-e "s|^BROWSER=.*|BROWSER=$FE/ux-fe-stub|" \
+	-e "s|/proc/uptime|$PGROOT/proc/uptime|" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-fe-start" \
+	>"$FE/ux-fe-start"
+echo "520.00 930.00" >"$PGROOT/proc/uptime"
+{ sh "$FE/ux-fe-start"; cat "$PGROOT/run/x7-fe-start.count"; } \
+	>"$LOG/ux_latecount.next" 2>&1
 # The computer's side of a plug-in is quick: the udc says "default", then
 # "addressed", then "configured". A port that was suspended (a cable pulled
 # where there is nothing to sense it, or a computer asleep) and is set up again
@@ -1970,6 +2023,32 @@ for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
     ck("%s: every character has a glyph in its %d snapshots" % (p, len(sn)),
        sn and all(s[1] == "0" for s in sn))
 
+ck("safe start, the /boot copy says charge: Charge only, no question (%s)" %
+   cmds("ux_safe_charge"),
+   cmds("ux_safe_charge") == ["charge"] and not ask("ux_safe_charge"))
+ck("safe start, the /boot copy says files: the question, no transfer without "
+   "a press (%s)" % cmds("ux_safe_files"),
+   cmds("ux_safe_files") == [] and len(ask("ux_safe_files")) == 1)
+for _w in ("charge", "files"):
+    ck("safe start: the /boot copy still says %s" % _w,
+       "usb_connect=%s\n" % _w in (devopts("ux_safe_%s" % _w) or ""))
+ck("safe start, X7DATA not mounted: one repair question, one mount try after "
+   "it (%d, %s)" % (len(repairs("ux_safe_nodata")), cmds("ux_safe_nodata")),
+   len(repairs("ux_safe_nodata")) == 1 and
+   cmds("ux_safe_nodata") == ["unplugged", "mount"])	# (no cable)
+ck("safe start, the retry mounts X7DATA: the settings file is as it was, "
+   "nothing written (%s)" % cmds("ux_safe_mount"),
+   cmds("ux_safe_mount") == ["mount"] and
+   "device_name=Kept\n" in (cfg("ux_safe_mount") or "") and
+   "x7fe: sysconf written" not in err("ux_safe_mount"))
+try:
+    _n = open(os.path.join(log, "ux_latecount.next")).read().split("\n")
+except OSError:
+    _n = []
+ck("repair question after a transfer, a crash within 60 s of the answer: the "
+   "next start is a normal one (%r)" % _n,
+   "x7fe: share back " in err("ux_latecount") and
+   len(repairs("ux_latecount")) == 1 and _n[:2] == ["safe=0", "1 520"])
 # the snapshots as PNGs, for a look (never a check)
 def ppm(name):
     d = open(os.path.join(out, name), "rb").read()

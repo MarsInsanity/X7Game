@@ -85,6 +85,8 @@ int positions_forget(const char *folder, const char *entry);
  * must not trap the console); 0 when there was one. A marker whose
  * position is the other profile's is removed all the same, unused (-1) */
 int positions_boot_take(char *folder, size_t fn, char *entry, size_t en);
+/* a boot marker naming the game's position goes, the position stays */
+void positions_boot_drop(const char *folder, const char *entry);
 /* write the boot marker for the game's position again (a power-off before
  * its place was loaded): 0 written */
 int positions_boot_mark(const char *folder, const char *entry);

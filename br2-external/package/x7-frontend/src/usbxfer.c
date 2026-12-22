@@ -546,11 +546,19 @@ static int marker_exists(const char *rel)
 }
 
 /* the setting in sysconf's own words (the file is plain text a person may
- * edit); values this build does not know read as Ask */
+ * edit); values this build does not know read as Ask. With no settings read
+ * (a safe start, X7DATA away) a standing Charge only still holds, from the
+ * boot partition's copy. Nothing else is taken from it: no transfer may
+ * start by itself */
 int usbx_connect_get(void)
 {
-	const char *v = sysconf_get(SC_USB_CONNECT, "ask");
+	const char *v;
+	char m[16];
 
+	if (!sysconf_loaded() && devopts_usb_connect(m, sizeof(m)) &&
+	    !strcmp(m, "charge"))
+		return USB_CONNECT_CHARGE;
+	v = sysconf_get(SC_USB_CONNECT, "ask");
 	if (!strcmp(v, "files"))
 		return USB_CONNECT_FILES;
 	if (!strcmp(v, "debug"))

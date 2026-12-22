@@ -235,6 +235,8 @@ void sysconf_init(void)
 	loaded = 0;
 	away = 0;
 	pending = 0;
+	if (getenv("X7FE_SAFE"))
+		return;		/* a safe start: the defaults, no writes */
 	read_file();
 	if (loaded || away)
 		replay();

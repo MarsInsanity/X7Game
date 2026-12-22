@@ -126,7 +126,7 @@ struct menu {
 	int last_ok;
 	int done;
 	int dirty;		/* draw again */
-	char toast[96];
+	char toast[160];	/* as toast.c's */
 	long long toast_from, toast_until;	/* it fades in from, out by
 						   until (toast.c) */
 	long long rip_from;	/* A pressed the selected row then (the
@@ -675,7 +675,7 @@ static void last_toast(struct menu *m, pid_t game)
 {
 	static pid_t said_for;
 	static char said[48];
-	char line[48], msg[96];
+	char line[48], msg[160];
 
 	if (m->last_slot < 0)
 		return;

@@ -604,9 +604,11 @@ void apps_init(void)
 		focus = napps ? napps - 1 : 0;
 	/* read every card app's grant file now, not only at a first start: an
 	 * rc1/rc2 one gets its app= line, another app's goes. Writes nothing
-	 * when nothing changed */
+	 * when nothing changed. Not in a safe start (safestart.h): it writes,
+	 * and a crash in it must not be met a third time; appperm_gate()
+	 * reads the file again before an app starts, child mode too */
 	for (i = 0; i < napps; i++)
-		if (apps[i].user) {
+		if (apps[i].user && !getenv("X7FE_SAFE")) {
 			struct appperm g;
 
 			appperm_read(apps[i].id, &g);

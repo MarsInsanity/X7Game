@@ -30,8 +30,9 @@
 # which starts the emulators with x7-launch. If the screen can't be used it
 # falls back to the text game list (x7-browser), whose "System information"
 # page shows the hardware state and the latest events (x7-console shows them
-# live, e.g. over the USB shell).
-tty1::respawn:/usr/bin/x7-frontend
+# live, e.g. over the USB shell). x7-fe-start execs it, and after crashes
+# in a row starts it without the settings, then the safe menu instead.
+tty1::respawn:/bin/sh /usr/libexec/x7-fe-start
 
 # A root shell on the USB cable (OTG port -> PuTTY, Serial, any speed, then
 # press Enter). It is off unless the developer option usb_shell is switched on
