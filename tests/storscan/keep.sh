@@ -61,6 +61,10 @@ run kp_thumb "$PGROOT" "$STOR,A,w1500,X,w600,q"
 ck "a state's picture is not counted as a state" \
    grep -q 'storage game panel saves=2 states=1 kept=2 frees=30000,7,30015$' \
 	"$LOG/kp_thumb.err"
+fresh
+run kp_thumbc "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,A,w900,B,w300,q"
+ck "nor in the confirmation of the states' delete" \
+   grep -q 'storage says "RPG": its 1 save state goes' "$LOG/kp_thumbc.err"
 
 # only the deleted game's saves: no state to offer, and the delete of the
 # game with its saves says what it is - the game alone
@@ -81,9 +85,28 @@ ck "the game went, the other's saves stayed" \
 	-e "$PGSHARE/saves/.folders/snes/RPG/a.state"
 ck "and no saves are said to be deleted" \
    bash -c '! grep -q "toast .*its saves" "$0"' "$LOG/kp_none.err"
+ck "the panel's text has no count of nothing" \
+   bash -c 'grep -q "storage panel line \[\]" "$0" &&
+	! grep -E "storage (panel line|says)" "$0" |
+	  grep -qE "Saves: 0|Save states: 0| 0 save"' "$LOG/kp_none.err"
 rm -rf "$S/saves"
 mv "$S/saves.all" "$S/saves"
 rm "$S/saves/.folders/snes/RPG/b.state1.png"
+
+# a folder the delete would refuse (something below the depth limit): no
+# delete of the game is offered
+mkdir -p "$S/roms/snes/RPG/1/2/3/4/5"
+printf 'x' >"$S/roms/snes/RPG/1/2/3/4/5/deep.sfc"
+fresh
+run kp_ref "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,R,A,w1500,q"
+ck "a game the delete would refuse: said on its panel" \
+   grep -q 'storage game panel refused' "$LOG/kp_ref.err"
+ck "and no delete of it is offered or tried" \
+   bash -c '! grep -qE "confirm action=[24] |Could not delete" "$0"' \
+	"$LOG/kp_ref.err"
+ck "it is all there" test -e "$PGSHARE/roms/snes/RPG/b.sfc" -a \
+	-e "$PGSHARE/saves/.folders/snes/RPG/b.srm"
+rm -r "$S/roms/snes/RPG/1"
 
 # Saves > Child mode: a category's row (the biggest) has no panel
 mkdir -p "$S/roms/snes/Cat" "$S/saves-child/.folders/snes/Cat"
