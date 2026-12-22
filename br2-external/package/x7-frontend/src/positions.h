@@ -36,8 +36,14 @@ struct position {
  * many (<= max) */
 int positions_list(struct position *out, int max);
 /* 1 when the game has a position the plain start may resume: a position
- * left by a game that quit itself is marked older and does not count */
+ * left by a game that quit itself is marked older and does not count, nor
+ * does one whose mark the card cannot say */
 int positions_has(const char *folder, const char *entry);
+/* 1 when there is a record a later plain start could still resume, for a
+ * start that does not load it to mark: here what the card cannot say counts
+ * as not marked,
+ * and a record that cannot be read counts as there */
+int positions_unmarked(const char *folder, const char *entry);
 /* the entry the game's record names (its exact key, or the folder's old
  * key when that folder used to be one game), for focusing the switcher on
  * the game just left; 0 when found */
@@ -66,15 +72,18 @@ int positions_record_id(const char *folder, const char *entry,
  * still loads it. A fresh x7-position save removes the mark. No-op when
  * there is no record (Exit Game or the time's-up state cleared it), when
  * the record changed since id, or when a boot marker names it. id may be
- * NULL to mark whatever is there now */
+ * NULL to mark whatever is there now. A record that is there but cannot be
+ * read is marked too (it cannot be shown to be fresh), unless a boot marker
+ * written since id names it */
 int positions_mark_stale(const char *folder, const char *entry,
 			 const struct position_id *id);
 /* remove the game's position of the current profile (record, thumbnail, a
  * boot marker and an older mark naming it); 0 when there is none left */
 /* Drop only the keys whose older mark could not be written, and only if
  * their record is still the one the game started with and no boot-resume
- * names it: a fresh save during the run is never cleared. id NULL (the
- * load's own mark): the record goes, and a boot marker naming it */
+ * names it: a fresh save during the run is never cleared, nor a record
+ * whose older mark is there. id NULL (the load's own mark): the record
+ * goes, and a boot marker naming it */
 int positions_drop_unmarked(const char *folder, const char *entry,
 			    const struct position_id *id);
 int positions_clear(const char *folder, const char *entry);
