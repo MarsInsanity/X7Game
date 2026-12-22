@@ -867,7 +867,8 @@ sw_ck "a crash keeps the entry: no SIGTERM from us, record and picture stay" \
 sw_ck "the crash reason is shown over the switcher" \
 	sh -c "grep -qF 'x7fe: toast The emulator crashed (signal 9)' '$LOG/swCrash.err' &&
 	       grep -qF 'x7fe: switcher open n=1' '$LOG/swCrash.err' &&
-	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err'"
+	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swCrash.err' &&
+	       grep -qF 'x7fe: switcher arrive' '$LOG/swCrash.err'"
 rm -f "$PGROOT/run/game.log"
 sw_run swPlainAfterCrash "w300,A,w1600,A,w4500,q" \
 	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/snes/mario.state%d"
