@@ -1,0 +1,46 @@
+# The public prototypes of br2-external/package/x7-frontend/src/x7ui.h, a
+# promise to app authors: check-sdk.sh compares the header with this list.
+# Adding a line is fine (raise X7UI_API_VERSION). Removing or changing one
+# breaks apps built against the old header.
+# "bash tests/arch/check-sdk.sh --list" prints the header's lines.
+const char *x7ui_error(void);
+const char *x7ui_key_name(int);
+const char *x7ui_lang(void);
+const char *x7ui_tr(const char *);
+int x7ui_area(const char *, char *, size_t, int *);
+int x7ui_dark(void);
+int x7ui_image(const char *, const char *);
+int x7ui_input(const char *, const char *, char *, size_t, int, int, int);
+int x7ui_key(int);
+int x7ui_key_of(const char *);
+int x7ui_list(const char *, struct x7ui_item *, int, int, int *);
+int x7ui_menu(const char *, const char *const *, int, int *);
+int x7ui_msgbox(const char *, const char *, const char *);
+int x7ui_open(void);
+int x7ui_pick(const char *, const char *, const char *, const char *, int, char *, size_t);
+int x7ui_pill_tick(int *);
+int x7ui_pinpad(const char *, int, x7ui_pin_verify, x7ui_pin_state, x7ui_pin_state, void *);
+int x7ui_progress_cancelled(void);
+int x7ui_rtl(void);
+int x7ui_slider(const char *, const char *, int, int, int, int *);
+int x7ui_stopped(void);
+int x7ui_text_view(const char *, const char *);
+int x7ui_text_width(int, const char *);
+int x7ui_toast(const char *, int, int);
+int x7ui_wait(const char *, int, int, int *);
+int x7ui_yesno(const char *, const char *, const char *, const char *, int);
+typedef int(*x7ui_pin_state)(void *);
+typedef int(*x7ui_pin_verify)(void *, const char *);
+uint16_t *x7ui_canvas(void);
+uint16_t x7ui_color(int);
+void x7ui_close(void);
+void x7ui_crash_restore(void);
+void x7ui_dialog_drawn(void(*)(void));
+void x7ui_fill(int, int, int, int, uint16_t);
+void x7ui_hints(const char *const *, const char *const *, int);
+void x7ui_present(void);
+void x7ui_progress(const char *, const char *, int, int);
+void x7ui_round_rect(int, int, int, int, int, uint16_t);
+void x7ui_stop(void);
+void x7ui_text(int, int, int, uint16_t, const char *);
+void x7ui_text_center(int, int, int, uint16_t, const char *);
