@@ -4,7 +4,7 @@ A LOAD_STATE_SLOT arriving while x7_reset_perform() runs the real BIOS ran
 inside psxReset(). Hold the queue after the save drain and release it when
 the reset is over.
 
-The hold of 0044 also did not hold: x7_cmd_poll_states() ran the queue from
+The hold of 0047 also did not hold: x7_cmd_poll_states() ran the queue from
 the next pad_update(), still inside the BIOS. It now waits for the flag, and
 x7_cmd_game_started() only sets it, rather than running a load before
 Execute().
@@ -90,7 +90,7 @@ diff --git a/src/port/r36sx/x7_cmd.h b/src/port/r36sx/x7_cmd.h
 diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -973,6 +973,9 @@
+@@ -978,6 +978,9 @@
  		x7_reset_busy = 0;
  		return;
  	}
@@ -100,7 +100,7 @@ diff --git a/src/port/r36sx/port.c b/src/port/r36sx/port.c
  	pl_pause();
  	CDR_stop();			/* the CDDA stream */
  	SPU_clear_running();		/* SPU voices and mixing buffer */
-@@ -996,6 +999,7 @@
+@@ -1001,6 +1004,7 @@
  	if (analog != analog_at_start)
  		Config.AnalogMode = analog;
  	pl_resume();

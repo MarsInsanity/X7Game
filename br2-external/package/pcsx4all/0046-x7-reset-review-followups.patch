@@ -9,7 +9,7 @@ SPU worker is off since it touches those fields without synchronising.
 
 --- a/src/port/r36sx/port.c
 +++ b/src/port/r36sx/port.c
-@@ -887,40 +887,67 @@
+@@ -892,40 +892,67 @@
   * a reset reloads the cheat file and the disc-ID hacks, which must not
   * undo a choice made in this session */
  static int *cheat_was;
@@ -91,7 +91,7 @@ SPU worker is off since it touches those fields without synchronising.
  }
  
  /* The safe point: Execute() has unwound its loop, so no interpreter or
-@@ -955,13 +982,15 @@
+@@ -960,13 +987,15 @@
  	psxReset();
  	x7_reset_pending = 0;	/* cleared only once the reset is done */
  	if (iso && iso[0] != '\0') {
