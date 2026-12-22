@@ -104,15 +104,40 @@ between the write and the rename can leave that temporary file behind. If
 the next start deletes the leftover (kept, it could bring an old PIN back
 the day the parent deletes `security` on a PC). If `security` is missing,
 a whole `security.tmp` is renamed into its place, so the settings are not
-lost; a damaged one is read for what parses, like a damaged file. A key this build does not know is
+lost; a damaged one with a PIN is read for what parses, like a damaged file.
+A key this build does not know is
 dropped when the file is rewritten; unlike `x7-settings.cfg`, these two
 files belong to the program, not to the user. A file that is there but
 cannot be read whole - a read error, one too big for this build, a NUL in
 it - is damaged: the lines that do parse still load, so the lock does not
-fail open over a NUL tail, but the console writes nothing until the PIN has
-been entered in this session; what it can only guess at is not written over
-the parent's file. A file that cannot be opened at all is never mistaken
-for "no file": the boot stays locked.
+fail open over a NUL tail, but the console does not write that file until
+the PIN has been entered in this session; what it can only guess at is not
+written over the parent's file. Each file has this on its own: a damaged
+`playtime` does not stop the settings or the wrong tries being saved, and a
+damaged `security` does not stop the play time being counted on the card.
+
+**Unreadable.** Some security files hold nothing to go by, and the boot stays
+locked (3.6):
+
+- one that cannot be opened (never mistaken for "no file");
+- an empty one;
+- one with a `pin_` line but no whole pair of `pin_salt` and `pin_hash`, or
+  with either of them not decoding;
+- a damaged one no PIN could be taken from;
+- a missing one while `/boot` did not mount.
+
+An open or read error at start-up is tried three more times (over 0.6 s)
+first. When `security` is unreadable for what is in it and `security.tmp` is
+a whole copy (it ends with a line break, holds `limit_min=`, and its PIN
+lines are whole), the copy takes the file's place; a copy without a PIN never
+replaces a file that has a `pin_` line.
+
+**A user who never set a PIN is not locked out by anything the console
+writes.** A new card has no security file; a file written without a PIN (by
+this or an older build, or after "Remove PIN") has no `pin_` line. A
+`security.tmp` with no `security` that is empty, NUL-filled or cut inside the
+PIN lines is a first save that never finished (every later save leaves
+`security` in place), so there was no PIN: it is deleted.
 
 Exact formats are in section 8.
 
@@ -284,8 +309,8 @@ in too. It also means this file is the one thing to keep a copy of if the
 parent ever changes the PIN and forgets it (a copy back restores the old
 PIN, lists and limit).
 
-A security file that is there but cannot be read at all (a card error, a
-file the console has no right to open) keeps the start-up lock up - it is
+An unreadable security file (2: a card error, a file the console has no right
+to open, an empty or half-written one) keeps the start-up lock up - it is
 never taken for "no PIN". The lock then shows no wheel, as no PIN can be
 checked; it says "Security settings could not be read" and "Delete the
 security files in X7GAME/x7game on a PC."
@@ -293,6 +318,11 @@ security files in X7GAME/x7game on a PC."
 Deleting `X7GAME/x7game/playtime` resets **this round's** play time (the
 allowance starts from zero and any lock lifts), which is also useful when
 the allowance was reached early by mistake.
+
+A `playtime` file that is there with no valid `played_s=` (empty, cut,
+edited) is not "nothing played": child mode's play-time lock goes up. It
+does not stay for good: the parent's PIN and "New day", a new allowance, or
+deleting the file writes it afresh.
 
 ## 4. Child mode
 
@@ -390,7 +420,7 @@ for every system the card has, so the file gets one line per system).
   `sec_pin_len()`: with such a file they offer 4.)
 - A program that quits and starts again (the File Manager) would give the
   five tries back each time if a wrong try could not be written. When the
-  security or playtime file is damaged or unreadable, or /boot did not mount,
+  security file is damaged or unreadable, or /boot did not mount,
   `sec_tries_saved()` is 0 (until the PIN is entered in this run) and the File
   Manager treats the console as locked: it says "The security settings cannot
   be saved, so the PIN is not asked here." and does not offer the PIN prompt.
@@ -402,7 +432,7 @@ for every system the card has, so the file gets one line per system).
   frontend's own PIN pages are as they were.
 - **No PIN set means no way out of /share.** `sec_pin_set()` is true for an
   unreadable security file too, so a damaged card does not open the system.
-  A PIN line that does not decode counts as no PIN here: still refused.
+  A PIN line that does not decode makes the file unreadable: refused too.
 - Wrong PINs and the cool-down are `security.c`'s: five tries, then a
   doubling wait, kept in the security file (`fail`, `fail_until`) and
   counted across programs (3.5): quitting and starting `x7-files` again
@@ -905,6 +935,7 @@ allow_app=pcsx4all
   cut between the temporary file's write and the rename leaves a
   truncated temporary file, and the next start reads that one (2 above) -
   the settings that survive are the ones worth keeping.
+- `child` is 1 or 0; any other value that is not empty counts as child mode.
 - `mode` is `block` or `allow`; each mode writes only its own list keys.
 - `boot_lock` is the "Lock at start-up" switch (3.4): 1 or 0, meaningful
   only with a PIN. A file without it reads as 1 when it has a PIN (the rule
@@ -959,7 +990,7 @@ resume_state=/share/saves-child/nes/Super Mario Bros.state10
 ```
 
 `played_s` is the seconds played this round. A whole second,
-capped at a year's worth on reading (a damaged number cannot poison it).
+capped at a year's worth on reading (a number past it is not valid, 3.6).
 The three `resume_` lines are the time's-up state waiting for its one
 resume (5.5); they are absent when there is none. A file from before the
 lock stopped lifting itself may still hold `rest_s` and `rest_need_s`:
@@ -1208,9 +1239,10 @@ the same switch. One knob, one document.
 
 **Refused in child mode, twice, failing closed.** The daemon keeps the
 shell's `child_mode()` reading in C: any `child=` other than empty or 0
-is child mode, and a file that is not a plain readable file, or that
-cannot be parsed, or a `security.tmp` a crash left in place of it, counts
-as child mode too - and a devopts check that fails for any reason counts
+is child mode, and a file that is not a plain readable file, one that is
+empty or has `pin_` lines without a whole salt and hash (2), or that
+cannot be parsed, counts as child mode too (a `security.tmp` a crash left
+in its place is read for its `child=`) - and a devopts check that fails for any reason counts
 as off. A PC that connects while child mode is on gets no session. The
 gate is re-read every 30 s and whenever `x7-usb-shell apply` wakes the
 daemon (SIGUSR1, the same wake the shell's waiting instance gets), so a

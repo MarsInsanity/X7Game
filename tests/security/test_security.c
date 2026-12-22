@@ -429,8 +429,8 @@ static void test_boot_lock(void)
 	}
 }
 
-/* a file that lost one half of the hash has no PIN: the lock screen would
- * otherwise compare against a zeroed salt */
+/* a file that lost one half of the hash has no PIN to check: the lock screen
+ * would compare against a zeroed salt. It is not "no PIN" either: unreadable */
 static void test_pin_damaged(void)
 {
 	char hash[65], text[512];
@@ -439,8 +439,11 @@ static void test_pin_damaged(void)
 	hex_of("1973", "000102030405060708090a0b0c0d0e0f", 1000, hash);
 	snprintf(text, sizeof(text), "pin_iters=1000\npin_hash=%s\n", hash);
 	write_text(SEC_FILE, text);
-	CHECK(sec_init() == 0);
-	CHECK(!sec_pin_set());
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
+	CHECK(sec_pin_set());
+	CHECK(sec_boot_lock());
+	CHECK(sec_verify_pin("1973") == SEC_WRONG);
 }
 
 /* sec_pin_len_known(): the file's pin_len was a length, or it was not (a
@@ -556,7 +559,9 @@ static void test_tries_saved(void)
 		fclose(f);
 	}
 	CHECK(sec_init() == -1);
-	CHECK(!sec_tries_saved());
+	CHECK(sec_tries_saved());	/* that is the other file */
+	CHECK(sec_verify_pin("0000") == SEC_WRONG);
+	CHECK(strstr(slurp(SEC_FILE), "fail=1\n") != NULL);
 	/* /boot that did not mount */
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
@@ -607,9 +612,9 @@ static void test_tries_saved(void)
 }
 
 /* a pin_salt or pin_hash line that is there but does not decode is a
- * damaged file, not "no PIN": the console says so, keeps child mode off
- * (nothing can check a PIN against half a pair) and writes nothing over
- * it (M2) */
+ * damaged file, not "no PIN": nothing can check a PIN against half a pair,
+ * so the file counts as unreadable (the lock stays up and says how to get
+ * out) and nothing is written over it (M2) */
 static void test_pin_line_damaged(void)
 {
 	char hash[65], text[700];
@@ -623,8 +628,9 @@ static void test_pin_line_damaged(void)
 		 "pin_hash=%s\nchild=1\n", hash);
 	write_text(SEC_FILE, text);
 	CHECK(sec_init() == -1);	/* damaged: said, not silently no PIN */
-	CHECK(!sec_pin_set());
-	CHECK(!sec_child_on());
+	CHECK(sec_unreadable());
+	CHECK(sec_pin_set());
+	CHECK(sec_boot_lock());
 	CHECK(!sec_test_writable());
 	CHECK(sec_limit_set(10) == SEC_IO);	/* the file is not written over */
 	CHECK(sec_set_pin("1234") == SEC_IO);
@@ -636,6 +642,7 @@ static void test_pin_line_damaged(void)
 	text[strlen(text) - 1] = 'x';
 	write_text(SEC_FILE, text);
 	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
 	CHECK(!sec_test_writable());
 	/* a pair that decodes is not damaged */
 	snprintf(text, sizeof(text),
@@ -1719,17 +1726,38 @@ static void test_new_day(void)
 	CHECK(sec_play_left_s() == 10 * 60);
 }
 
-/* a usage file that is there but damaged: start from nothing rather than
- * from a nonsense number */
+/* a usage file that is there with no count in it: what was played is not
+ * known, so the allowance does not come back - until the parent's "New day"
+ * or a new allowance writes a good file */
 static void test_usage_damaged(void)
 {
-	fresh();
-	write_text(SEC_USAGE_FILE, "played_s=nonsense\nrest_s=30\n");
-	CHECK(sec_init() == 0);
-	CHECK(sec_play_used_s() == 0);
-	write_text(SEC_USAGE_FILE, "played_s=-5\n");
-	CHECK(sec_init() == 0);
-	CHECK(sec_play_used_s() == 0);
+	static const char *const bad[] = {
+		"", "played_s=nonsense\nrest_s=30\n", "played_s=-5\n",
+		"played_s=\n", "played_", "rest_s=30\n",
+		"played_s=99999999999999999999\n",
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		fresh();
+		CHECK(sec_set_pin("1234") == SEC_OK);
+		CHECK(sec_limit_set(10) == SEC_OK);
+		CHECK(sec_child_set(1) == SEC_OK);
+		write_text(SEC_USAGE_FILE, bad[i]);
+		CHECK(sec_init() == -1);
+		CHECK(sec_limit_locked());
+		/* not for good: the parent's "New day" clears it */
+		CHECK(sec_verify_pin("1234") == SEC_OK);
+		CHECK(sec_new_day() == SEC_OK);
+		CHECK(sec_init() == 0);
+		CHECK(!sec_limit_locked());
+		/* and so does a new allowance, with no PIN asked here */
+		write_text(SEC_USAGE_FILE, bad[i]);
+		CHECK(sec_init() == -1);
+		CHECK(sec_limit_set(20) == SEC_OK);
+		CHECK(sec_init() == 0);
+		CHECK(!sec_limit_locked());
+	}
 
 	/* used up on the card: the allowance becomes it, and the lock is up
 	 * after the restart - no rest runs out, none is kept */
@@ -1806,7 +1834,12 @@ static void test_usage_unreadable(void)
 	CHECK(sec_init() == -1);
 	CHECK(sec_play_used_s() == 90);
 	CHECK(sec_limit_locked());	/* under the allowance, but unknown */
-	CHECK(!sec_test_writable());
+	/* the guess is not written over it; the security file is fine */
+	sec_play_start(0);
+	play_for(0, 40, NULL);
+	sec_play_stop(40000);
+	CHECK(strcmp(slurp(SEC_USAGE_FILE), "played_s=90\n") == 0);
+	CHECK(sec_test_writable());
 	/* a different check: a file that cannot be opened at all */
 	unlink(SEC_USAGE_FILE);
 	CHECK(mkdir(SEC_USAGE_FILE, 0700) == 0);
@@ -2556,6 +2589,227 @@ static void test_limit_sequence(void)
 	CHECK(!sec_resume_pending("nes", "Mario.nes"));
 }
 
+/* S00x7boot's marker and the files are read once at start-up: a card that
+ * hiccups must not lock the console (run-tests.sh wraps open()) */
+extern int fault_opens;		/* the security file's next opens fail */
+extern int fault_reads;		/* ... or open, and then fail to read */
+
+static void test_read_retry(void)
+{
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	fault_opens = 2;
+	CHECK(sec_init() == 0);
+	CHECK(!sec_unreadable());
+	CHECK(sec_verify_pin("1234") == SEC_OK);
+	fault_reads = 2;
+	CHECK(sec_init() == 0);
+	CHECK(!sec_unreadable());
+	fault_opens = 1000;	/* a card that stays bad: locked */
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
+	fault_opens = 0;
+}
+
+/* a PIN line that holds: everything a whole file has */
+static void whole_text(char *dst, size_t n, const char *extra)
+{
+	char hash[65];
+
+	hex_of("4321", "ffeeddccbbaa99887766554433221100", 1000, hash);
+	snprintf(dst, n, "version=1\npin_len=4\npin_iters=1000\n"
+		 "pin_salt=ffeeddccbbaa99887766554433221100\n"
+		 "pin_hash=%s\n%sboot_lock=1\nlimit_min=0\n", hash, extra);
+}
+
+/* a file nothing can be made of is unreadable - unless the temp file beside
+ * it is a whole copy, which then takes its place */
+static void test_bad_file_and_tmp(void)
+{
+	static const char *const bad[] = {
+		"", "pin_len=4\n", "pin_iters=1000\n", "version=1\npin_len=4\npin_ha",
+		"pin_salt=ffeeddccbbaa99887766554433221100\n", "pin_hash=zz\n",
+	};
+	char good[700], tmp[600];
+	size_t i;
+
+	sec_tmp(tmp, sizeof(tmp));
+	whole_text(good, sizeof(good), "child=1\n");
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		fresh();
+		write_text(SEC_FILE, bad[i]);
+		CHECK(sec_init() == -1);
+		CHECK(sec_unreadable());
+		CHECK(sec_pin_set());
+		CHECK(!sec_test_writable());
+
+		write_text(tmp, good);		/* a whole copy */
+		CHECK(sec_init() == 0);
+		CHECK(!sec_unreadable());
+		CHECK(sec_child_on());
+		CHECK(sec_verify_pin("4321") == SEC_OK);
+		CHECK_STR(slurp(SEC_FILE), good);
+		CHECK(access(tmp, F_OK) != 0);
+
+		write_text(SEC_FILE, bad[i]);	/* a cut one is not used */
+		write_text(tmp, "version=1\nfail=0\n");
+		CHECK(sec_init() == -1);
+		CHECK(sec_unreadable());
+		CHECK(access(tmp, F_OK) == 0);	/* and not dropped */
+		unlink(tmp);
+	}
+	/* a copy without a PIN never replaces a file that speaks of one */
+	fresh();
+	write_text(SEC_FILE, "pin_len=4\n");
+	write_text(tmp, "version=1\nchild=0\nlimit_min=0\n");
+	CHECK(sec_init() == -1);
+	CHECK(sec_unreadable());
+	/* but it does replace an empty one */
+	write_text(SEC_FILE, "");
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+	unlink(tmp);
+
+	/* the very first save, never finished: there was no file and so no
+	 * PIN before it - nobody is locked out */
+	{
+		static const char *const cut[] = {
+			"", "version=1\npin_len=4\n", "pin_hash=00",
+		};
+
+		for (i = 0; i < sizeof(cut) / sizeof(cut[0]); i++) {
+			fresh();
+			write_text(tmp, cut[i]);
+			CHECK(sec_init() == 0);
+			CHECK(!sec_unreadable());
+			CHECK(!sec_pin_set());
+			CHECK(access(tmp, F_OK) != 0);
+			CHECK(access(SEC_FILE, F_OK) != 0);
+		}
+	}
+}
+
+/* what this and the older builds write without a PIN locks nobody out: no
+ * file (a fresh card), a file with no pin_ line (lists or a limit set; the
+ * PIN removed) */
+static void test_no_pin_never_locks(void)
+{
+	static const char *const ok[] = {
+		"version=1\nfail=0\nfail_until=0\nchild=0\nmode=block\n"
+		"boot_lock=0\nlimit_min=0\n",
+		"version=1\nfail=0\nfail_until=0\nchild=0\nmode=allow\n"
+		"boot_lock=0\nlimit_min=60\nallow_sys=nes\n",
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
+		fresh();
+		write_text(SEC_FILE, ok[i]);
+		CHECK(sec_init() == 0);
+		CHECK(!sec_pin_set());
+		CHECK(!sec_boot_lock());
+		CHECK(sec_test_writable());
+	}
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_remove_pin() == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE), "pin_") == NULL);
+	CHECK(sec_init() == 0);
+	CHECK(!sec_pin_set());
+}
+
+/* one flag per file: a damaged one does not stop the other being written */
+static void test_writable_per_file(void)
+{
+	FILE *f;
+	long long t;
+
+	/* the security file damaged (its PIN salvaged): play still counts
+	 * on the card, or every restart would give the allowance back */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	CHECK(sec_limit_set(10) == SEC_OK);
+	CHECK(sec_child_set(1) == SEC_OK);
+	f = fopen(SEC_FILE, "ab");
+	CHECK(f != NULL);
+	if (f) {
+		fputc(0, f);
+		fclose(f);
+	}
+	CHECK(sec_init() == -1);
+	CHECK(!sec_test_writable());
+	sec_play_start(0);
+	t = play_for(0, 120, NULL);
+	sec_play_stop(t);
+	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=120") != NULL);
+
+	/* and the other way: a damaged playtime file, the settings save */
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+	write_text(SEC_USAGE_FILE, "junk\n");
+	CHECK(sec_init() == -1);
+	CHECK(sec_boot_lock_set(0) == SEC_OK);
+	CHECK(sec_system_set("psx", 0) == SEC_OK);
+}
+
+/* a child= value that is there and is no number is child mode, as
+ * x7-childmode and x7-remoted read it */
+static void test_child_bad_value(void)
+{
+	static const char *const on[] = {
+		"child=abc\n", "child=0 # off\n", "child=0x\n",
+		"child=99999999999999999999\n", "child=0\nchild=yes\n",
+	};
+	static const char *const off[] = {
+		"child=0\n", "child=\n", "child= \n", "child=0\nchild=\n",
+	};
+	char text[700];
+	size_t i;
+
+	for (i = 0; i < sizeof(on) / sizeof(on[0]); i++) {
+		fresh();
+		whole_text(text, sizeof(text), on[i]);
+		write_text(SEC_FILE, text);
+		CHECK(sec_init() == 0);
+		CHECK(sec_child_on());
+	}
+	for (i = 0; i < sizeof(off) / sizeof(off[0]); i++) {
+		fresh();
+		whole_text(text, sizeof(text), off[i]);
+		write_text(SEC_FILE, text);
+		CHECK(sec_init() == 0);
+		CHECK(!sec_child_on());
+	}
+}
+
+/* Allow mode's two lists full: the switch that could not be taken in says
+ * it was not saved, and leaves both lists as they were */
+static void test_allow_list_full(void)
+{
+	FILE *f;
+	int i;
+
+	fresh();
+	f = fopen(SEC_FILE, "we");
+	CHECK(f != NULL);
+	if (!f)
+		return;
+	fprintf(f, "version=1\nmode=allow\n");
+	for (i = 0; i < 4096; i++)
+		fprintf(f, "allow_game=nes/g%d\n", i);
+	fprintf(f, "allow_hide_game=nes/new\n");
+	for (i = 0; i < 4095; i++)
+		fprintf(f, "allow_hide_game=snes/h%d\n", i);
+	fprintf(f, "allow_sys=gb\n");
+	fclose(f);
+	CHECK(sec_init() == 0);
+	CHECK(sec_game_set("nes", "new", 1) == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 4096);
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 4096);
+	CHECK(sec_game_set("gb", "x", 0) == SEC_IO);	/* the hide list */
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 4096);
+}
+
 int main(void)
 {
 	/* NOON is from mktime, which cannot be a constant initialiser */
@@ -2617,6 +2871,12 @@ int main(void)
 	test_nul_salvage();
 	test_tmp_fallback();
 	test_never_child_apps();
+	test_read_retry();
+	test_bad_file_and_tmp();
+	test_no_pin_never_locks();
+	test_writable_per_file();
+	test_child_bad_value();
+	test_allow_list_full();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);
