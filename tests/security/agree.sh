@@ -5,7 +5,8 @@
 #                (child mode) or open
 #   x7-childmode the shell's: 1 child mode, 0 not
 #   x7-remoted   child_mode(), through --gate
-#   x7-launch    pt_child_allows: may the port ports/demo start in child mode
+#   x7-launch    pt_child_allows (x7-childmode --port): may the port
+#                ports/demo start in child mode
 # They agree, or the one that differs is the closed one:
 #   - x7-childmode and x7-remoted say the same;
 #   - where the frontend is closed or in child mode, they say child mode;
@@ -469,6 +470,40 @@ for name in GOOD ALLOW GOOD_CRLF GOOD2 ALLOW2; do
 		done
 		off=$((off + len))
 	done <"$W/whole"
+done
+
+# --- x7-childmode --port called wrong, and x7-launch with no helper to ask:
+# never a yes (the file here would let the port start)
+fresh
+printf '%b' "$BLOCK" >"$W/case/security"
+status() {	# status <want> <name> <command...>
+	local want=$1 name=$2 got
+
+	shift 2
+	"$@" >/dev/null 2>&1
+	got=$?
+	[ "$got" = "$want" ] || {
+		echo "FAIL: $name: exit $got, want $want"
+		rc=1
+	}
+}
+printf '#!/bin/sh\nexit 2\n' >"$W/cm.broken"
+printf '#!/no/such/shell\n' >"$W/cm.noshell"
+chmod +x "$W/cm.broken" "$W/cm.noshell"
+for n in "${!SHELLS[@]}"; do
+	PATH=${PATHS[$n]} status 0 "--port demo" "$W/cm.$n" --port demo "$W/case/security"
+	PATH=${PATHS[$n]} status 2 "--port with no id" "$W/cm.$n" --port
+	PATH=${PATHS[$n]} status 2 "--port with an empty id" "$W/cm.$n" --port "" "$W/case/security"
+	PATH=$W/none status 1 "--port with no awk, wc or tr" \
+		"$W/cm.$n" --port demo "$W/case/security"
+	for cm in cm.none cm.broken cm.noshell; do
+		# shellcheck disable=SC2086
+		if PATH=${PATHS[$n]} UA_BOOT=$W/case port=demo CHILDMODE=$W/$cm \
+			${SHELLS[$n]} -c '. "$1"; pt_child_allows' x "$W/pt.sh" 2>/dev/null; then
+			echo "FAIL: ${SHELLS[$n]}: pt_child_allows with $cm lets a port start"
+			rc=1
+		fi
+	done
 done
 
 fresh
