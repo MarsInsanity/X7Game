@@ -2964,8 +2964,10 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 				f.files++;
 				snprintf(thumb, sizeof(thumb), "%s.png", abs);
 				if (lstat(thumb, &st)) {
-					/* ENOENT alone says there is none */
-					if (errno != ENOENT)
+					/* none there, or a name ".png" does not
+					 * fit on; anything else does not say */
+					if (errno != ENOENT &&
+					    errno != ENAMETOOLONG)
 						rc = -1;
 				} else if (S_ISREG(st.st_mode) &&
 					   st.st_dev == s->root_dev) {
