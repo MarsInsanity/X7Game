@@ -2750,7 +2750,7 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 		"system/retroarch/logs",
 		NULL
 	};
-	struct stors_free f = { 0, 0, 0 };
+	struct stors_free f = { 0 };
 	int rc = 0, i;
 
 	if (freed)
@@ -2851,7 +2851,7 @@ static int by_state(const void *a, const void *b)
 int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 			       struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0, 0 };
+	struct stors_free f = { 0 };
 	struct st_state *v;
 	int n = 0, i, rc = 0;
 
@@ -3264,6 +3264,7 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 		}
 		out->bytes += (uint64_t)st.st_size;
 		out->files++;
+		out->thumbs += kind == 2 && is_state_thumb(de->d_name);
 	}
 	closedir(d);
 	return rc;
@@ -3321,7 +3322,7 @@ static int nested_walk(struct storscan *s, const char *base,
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0, 0 };
+	struct stors_free f = { 0 };
 	char dir[600];
 	struct dirent *de;
 	struct stat st;
@@ -3575,7 +3576,7 @@ int storscan_child_game_of(const struct storscan *s, const char *rel)
 int storscan_delete_child_all(struct storscan *s, int dry_run,
 			      struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0, 0 };
+	struct stors_free f = { 0 };
 	char abs[600];
 	struct stat st;
 	int rc;
@@ -3680,7 +3681,7 @@ int storscan_delete_item(struct storscan *s, int cat, const char *rel,
 			 int dry_run, struct stors_free *freed)
 {
 	char buf[STORS_REL_MAX], *part, *next;
-	struct stors_free f = { 0, 0, 0 };
+	struct stors_free f = { 0 };
 	struct stat st;
 	int dfd, rc = -1, first = 1;
 	size_t l;

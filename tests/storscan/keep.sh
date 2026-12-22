@@ -50,6 +50,40 @@ ck "the saves of the game deleted earlier stayed ($A)" test "$A" = 11
 ck "the chosen game's saves went, the old copy too ($B)" test "$B" = 000
 ck "the confirmation's dry run says what it leaves" \
    grep -q 'storage dry action=4 files=3 bytes=12 kept=2' "$LOG/kp_all.err"
+ck "the panel counts and frees only what would go" \
+   grep -q 'storage game panel saves=2 states=1 kept=2 frees=30000,4,30012$' \
+	"$LOG/kp_all.err"
+
+# a state's picture is no state of its own
+printf 'png' >"$S/saves/.folders/snes/RPG/b.state1.png"
+fresh
+run kp_thumb "$PGROOT" "$STOR,A,w1500,X,w600,q"
+ck "a state's picture is not counted as a state" \
+   grep -q 'storage game panel saves=2 states=1 kept=2 frees=30000,7,30015$' \
+	"$LOG/kp_thumb.err"
+
+# only the deleted game's saves: no state to offer, and the delete of the
+# game with its saves says what it is - the game alone
+mv "$S/saves" "$S/saves.all"
+mkdir -p "$S/saves/.folders/snes/RPG"
+printf 'save' >"$S/saves/.folders/snes/RPG/a.srm"
+printf 'save' >"$S/saves/.folders/snes/RPG/a.state"
+fresh
+run kp_none "$PGROOT" "$STOR,A,w1500,X,w300,D,w200,D,w200,A,w900,sKP-none,R,A,w1500,w1000,q"
+ck "nothing of the game's own: no saves, no states, both said to stay" \
+   grep -q 'storage game panel saves=0 states=0 kept=2 frees=30000,0,30000$' \
+	"$LOG/kp_none.err"
+ck "the confirmation is the game's alone, not of 0 save files" \
+   grep -q 'x7fe: dialog title=\[Delete this game?\]' "$LOG/kp_none.err"
+ck "the game went, the other's saves stayed" \
+   test ! -e "$PGSHARE/roms/snes/RPG" -a \
+	-e "$PGSHARE/saves/.folders/snes/RPG/a.srm" -a \
+	-e "$PGSHARE/saves/.folders/snes/RPG/a.state"
+ck "and no saves are said to be deleted" \
+   bash -c '! grep -q "toast .*its saves" "$0"' "$LOG/kp_none.err"
+rm -rf "$S/saves"
+mv "$S/saves.all" "$S/saves"
+rm "$S/saves/.folders/snes/RPG/b.state1.png"
 
 # Saves > Child mode: a category's row (the biggest) has no panel
 mkdir -p "$S/roms/snes/Cat" "$S/saves-child/.folders/snes/Cat"
@@ -66,19 +100,19 @@ ck "the child page was reached" grep -q 'storage child games=' "$LOG/kp_cat.err"
 ck "child mode: a category's row opens no panel" \
    bash -c '! grep -q "storage confirm" "$0"' "$LOG/kp_cat.err"
 
-# child mode's saves of the deleted game alone: nothing to take, and the
-# confirmation says why rather than "Could not delete"
+# child mode's saves of the deleted game alone: nothing to take, the panel
+# says why, and offers no delete
 rm -rf "$S/saves-child" "$S/roms/snes/Cat"
 mkdir -p "$S/saves-child/.folders/snes/RPG"
 printf 'a' >"$S/saves-child/.folders/snes/RPG/a.srm"
 fresh
 run kp_child "$PGROOT" "$CHILD,X,w400,A,w900,B,w300,q"
-ck "child mode: only another game's save: it is said, and stays" \
-   grep -q 'storage child dry action=6 rc=0 files=0 bytes=0 kept=1' \
+ck "child mode: only another game's save: none counted, and said to stay" \
+   grep -q 'storage child panel saves=0 states=0 kept=1 frees=0,0$' \
 	"$LOG/kp_child.err"
-ck "and no failure is claimed" \
-   bash -c '! grep -q "Could not delete" "$0"' "$LOG/kp_child.err"
+ck "child mode: no delete is offered, no failure claimed" \
+   bash -c '! grep -qE "storage confirm|Could not delete" "$0"' \
+	"$LOG/kp_child.err"
 ck "the save is there" test -e "$PGSHARE/saves-child/.folders/snes/RPG/a.srm"
-
 echo "== storage keep: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 exit "$fail"
