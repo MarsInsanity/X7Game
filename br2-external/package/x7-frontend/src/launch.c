@@ -1764,6 +1764,13 @@ static void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		swlog("skipped: the Game Switcher setting is off");
 		return;
 	}
+	if (getenv("X7FE_SAFE")) {
+		/* slot 99 would be saved over the place never loaded */
+		swlog("skipped: a safe start saves no position");
+		g->notice = T("Safe start: settings and game positions are "
+			      "not saved");
+		return;
+	}
 	if (!p->resumed || p->pos_pending) {
 		/* slot 99 would be saved over a place not yet loaded. The
 		 * FN menu says so: nothing else of ours shows over a game,
@@ -1859,6 +1866,14 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 		      !positions_record_id(folder, entry, &pos_id);
 	p.pos_id = have_pos_id ? &pos_id : NULL;
 	p.started = now_ms();
+	/* a safe start plays on without loading the saved place: what is saved
+	 * in the game from here is newer. Marked now, as a crash or a flat
+	 * battery never gets to the end; the switcher still offers it */
+	if (getenv("X7FE_SAFE") && !p.pos_pending && folder && entry &&
+	    positions_has(folder, entry)) {
+		positions_boot_drop(folder, entry);
+		place_mark_older(&p, NULL);
+	}
 	memset(&hold, 0, sizeof(hold));
 	time_up = 0;
 	sec_play_start(p.started);
@@ -1920,7 +1935,8 @@ static int wait_game(pid_t pid, const char *emu, int group, int app,
 				 * POWER save then (x7-hwmon would wait for a
 				 * game that cannot answer) */
 				power_resume_hide();
-				g.place_pending = !p.resumed || p.pos_pending;
+				g.place_pending = !p.resumed || p.pos_pending ||
+						  getenv("X7FE_SAFE");
 				ingame_menu(&g);
 				g.notice = NULL;
 				if (!g.term_sent && !g.exited)
@@ -2716,6 +2732,7 @@ void run_repair(void)
 		signal(SIGQUIT, SIG_DFL);
 		signal(SIGTERM, SIG_DFL);
 		signal(SIGHUP, SIG_DFL);
+		dup2(1, 2);	/* not into the log in RAM (x7-fe-start) */
 		execl(DATA_REPAIR, DATA_REPAIR, (char *)NULL);
 		_exit(127);
 	}

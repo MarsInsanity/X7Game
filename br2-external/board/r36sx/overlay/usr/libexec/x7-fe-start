@@ -10,7 +10,8 @@
 # the x7-frontend process. Whatever goes wrong here, the frontend starts.
 #
 # The frontend's errors go to /run/x7-frontend.log, which it keeps small
-# itself; what a start that died had written is kept in x7-frontend-crash.log.
+# itself; each start that died leaves a header in x7-frontend-crash.log, with
+# what it had written.
 # x7-bugreport reads both.
 RUN=/run
 COUNT=$RUN/x7-fe-start.count
@@ -32,12 +33,14 @@ last=
 at=
 if test -f "$COUNT"; then
 	read -r last at 2>/dev/null < "$COUNT"
-	if test -s "$LOG"; then
-		{ echo "== the last start did not end on purpose =="
-		  tail -c 16384 "$LOG"; } 2>/dev/null > "$CRASH"
-		# emptied even when the copy failed: /run may be full
-		true 2>/dev/null > "$LOG"
-	fi
+	# a header even when nothing was said (a segfault says nothing), after
+	# what the crashes before left; the newest 16 KB of it
+	{ cat "$CRASH"
+	  echo "== the start counted $last, at uptime $at s, did not end on purpose =="
+	  cat "$LOG"; } 2>/dev/null | tail -c 16384 2>/dev/null > "$CRASH.new" &&
+		mv -f "$CRASH.new" "$CRASH" 2>/dev/null
+	# emptied even when the copy failed: /run may be full
+	true 2>/dev/null > "$LOG"
 fi
 # digits only, and no leading 0 (the shell would read it as octal)
 case "$at" in
