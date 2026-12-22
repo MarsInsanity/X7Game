@@ -47,51 +47,58 @@ check_boot_fat() {
 	esac
 }
 
-# The USB shell was on unless devopts said off; it is now off unless devopts
-# says on. A console that ran the old system must keep what it had, and an
-# update installed by the old x7-update cannot write it (that program is
-# the old system's): the card image carries x7game/usb-shell-default, which
-# says "this card was made with the new default". A card without it belongs
-# to an older system, so a missing or invalid usb_shell line becomes
-# usb_shell=on, once, before anything reads it (the shell and the network
-# start later) - unless the card already has a PIN (the security file's
-# pin_hash line): a PIN closes the shell (docs/SECURITY.md), and the
-# frontend closes it at its own start too, but the shell starts before the
-# frontend, so the migration must not open it. A valid line, on or off, is
-# left alone. The file is replaced whole (written next to it, renamed,
-# synced).
-usb_default_migrate() {
+# 0.4.0-rc1 to 0.5.0-rc2 switched the USB shell on when they first started a
+# card made by an older system. Once, switch it off again, but only where the
+# card shows that it was that step and not the owner:
+#   - devopts is the one line the step writes on a card without the file
+#     (the menu always writes two or more), and
+#   - it, and the marker the step left, are dated 1980-01-01 00:00:00 UTC.
+#     The step ran before anything set the clock, which starts in 1970 (no
+#     clock battery), and FAT stores such a time as its earliest one. A file
+#     made on a computer, as the guide describes, has a real date.
+# Anything else stays as it is.
+usb_shell_once() {
+	d=/boot/x7game/devopts
 	m=/boot/x7game/usb-shell-default
-	f=/boot/x7game/devopts
-	s=/boot/x7game/security
-	test -e "$m" && return 0
-	v=
-	if test -f "$f"; then
-		v=$(tr -d '\r' < "$f" | sed -n \
-			-e 's/^[[:space:]]*usb_shell[[:space:]]*=[[:space:]]*on[[:space:]]*$/on/p' \
-			-e 's/^[[:space:]]*usb_shell[[:space:]]*=[[:space:]]*off[[:space:]]*$/off/p' | tail -n 1)
+	c=/boot/x7game/usb-shell-checked
+	test -e "$c" && return 0
+	if test -e "$m" && echo usb_shell=on | cmp -s - "$d" &&
+	   test "$(date -u -r "$d" +%s 2>/dev/null)" = 315532800 &&
+	   test "$(date -u -r "$m" +%s 2>/dev/null)" = 315532800; then
+		echo usb_shell=off > "$d.x7new" && mv -f "$d.x7new" "$d" ||
+			{ rm -f "$d.x7new"; return 1; }
+		echo "<5>x7game: the USB shell an older update switched on is off again" > /dev/kmsg 2>/dev/null
 	fi
-	if test -z "$v"; then
-		# a PIN on the card keeps the shell off (above); a security
-		# file that cannot be read is taken as having one, as
-		# sec_pin_set() takes it (fail-closed)
-		d=on
-		if test -f "$s"; then
-			if test -r "$s"; then
-				tr -d '\r' < "$s" |
-					grep -q '^[[:space:]]*pin_hash[[:space:]]*=' && d=off
-			else
-				d=off
-			fi
-		fi
-		{
-			test -f "$f" && tr -d '\r' < "$f" | grep -v '^[[:space:]]*usb_shell[[:space:]]*='
-			echo usb_shell=$d
-		} > "$f.x7new" && mv -f "$f.x7new" "$f" || { rm -f "$f.x7new"; return 1; }
-		echo "<5>x7game: update from before the USB shell was off by default: usb_shell=$d written" > /dev/kmsg 2>/dev/null
-	fi
-	echo off > "$m.x7new" && mv -f "$m.x7new" "$m" || rm -f "$m.x7new"
+	echo checked > "$c.x7new" && mv -f "$c.x7new" "$c" ||
+		{ rm -f "$c.x7new"; return 1; }
 	sync
+}
+
+# The marker 0.4.0-rc1 to 0.5.0-rc2 look for before they switch the shell on.
+# A card from before them that came straight to this system lacks it: written,
+# so that installing one of those over this system does not switch it on.
+usb_default_marker() {
+	m=/boot/x7game/usb-shell-default
+	test -e "$m" && return 0
+	echo off > "$m.x7new" && mv -f "$m.x7new" "$m" && sync || rm -f "$m.x7new"
+}
+
+# Older systems logged every button press, and the last session's report on
+# this partition carries those lines (they give the PIN away): drop them. The
+# clean copy is made in RAM, so the card is written only when it differs; a
+# report that cannot be cleaned is deleted (the next power-off writes one).
+scrub_last_session() {
+	f=/boot/x7game/logs/last-session.log
+	t=/tmp/x7-last-session
+	test -f "$f" || return 0
+	if ! /usr/libexec/x7-keyscrub < "$f" > "$t"; then
+		rm -f "$f"
+		sync
+	elif ! cmp -s "$f" "$t"; then
+		{ cp "$t" "$f.x7new" && mv -f "$f.x7new" "$f"; } || rm -f "$f" "$f.x7new"
+		sync
+	fi
+	rm -f "$t"
 }
 
 case "$1" in
@@ -113,7 +120,10 @@ start)
 	if mount -t vfat -o rw,noatime,flush,utf8,fmask=0177,dmask=0077 /dev/mmcblk0p1 /boot 2>/dev/null; then
 		echo ok > "$BOOTSTATE"
 		mkdir -p /boot/x7game/logs 2>/dev/null
-		usb_default_migrate
+		# (the marker only after the check, which asks whether the card
+		# had it)
+		usb_shell_once && usb_default_marker
+		scrub_last_session
 		# No clock battery: put back the time saved at the last switch-off.
 		# Only when this start did not get a time from somewhere else (the
 		# kernel without a clock starts in 1970) and the file looks right.
