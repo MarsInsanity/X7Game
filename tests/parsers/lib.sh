@@ -166,7 +166,9 @@ shell_readers() {
 extract() {	# extract <src> <first-line regex> <last-line regex> <out>
 	local out=$4
 
-	awk -v a="$2" -v b="$3" '
+	# (the patterns through the environment: awk -v eats their backslashes)
+	X7_A=$2 X7_B=$3 awk '
+		BEGIN { a = ENVIRON["X7_A"]; b = ENVIRON["X7_B"] }
 		!on && $0 ~ a { on = 1 }
 		on { print; if ($0 ~ b) { found = 1; exit } }
 		END { exit !found }' "$1" >>"$out" || {
