@@ -92,6 +92,8 @@ done
 [ "$built" = 0 ] || exit 1
 
 bb_toolbox
+[ "$(id -u)" != 0 ] ||
+	x7_skip "the unreadable-file cases: as root every file is readable"
 [ -n "${X7_BUSYBOX:-}" ] || x7_no_busybox "the shell readers under BusyBox ash"
 
 if [ $# -gt 0 ]; then

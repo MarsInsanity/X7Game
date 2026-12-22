@@ -441,6 +441,19 @@ against the frontend's `security.c` with
 `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
 MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
 
+### parsers (`tests/parsers/`)
+
+Differential tests for the formats and rules more than one program reads:
+the settings file and the boot copies of theme, language and accent, the
+developer options, a card app's manifest, grants and folder fingerprint,
+`up_cs()` and the running-app pid rule. One corpus per family goes to every
+reader (the C sources built for the PC; the shell functions taken out of
+their scripts, under sh, dash and BusyBox ash). Each difference is written
+beside its case with a reason tag: `I-...` intended, `F...` a difference the
+code gives no reason for, pinned as it is today. A change that makes readers
+agree again fails there too: take the entry out. The charge-unplug rule is in
+`tests/remote/test_gate.sh`.
+
 ### input (`tests/input/`)
 
 `test_watch.c` (ASan + UBSan): input.c's `watch_*` (the console's build, not

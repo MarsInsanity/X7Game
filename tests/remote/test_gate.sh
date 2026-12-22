@@ -383,10 +383,78 @@ rd_setup() {	# rd_setup <dir>: the same state for one reader
 	[ -n "$CASE_AWAY" ] && printf '%s\n' "$CASE_AWAY" >"$d/usb-charge.away"
 	return 0
 }
-readers_case() {	# readers_case <name> <on|off> <charge 0|1> <away: absent|now|keep>
+
+# The third reader of the rule: "x7-usb-transfer unplugged", which the
+# frontend runs once the port has read "not attached" for 3 s without a
+# break (usbxfer.c unplug_tick). So it asks for one look, not two: a bound
+# gadget and "not attached" end Charge only at once, whatever the away stamp
+# says, and it leaves that stamp alone otherwise ("charge" removes it before
+# it makes a new marker). Run from a copy with its paths under $RT; the USB
+# shell it tells is a fake that logs.
+RT=$W/rt
+XFER=$W/x7-usb-transfer
+XTOLD=$W/xfer-told
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$XTOLD" >"$W/bin/fake-usb-shell"
+chmod +x "$W/bin/fake-usb-shell"
+sed -e "s|^CHARGE=.*|CHARGE=$RT/usb-charge|" \
+	-e "s|^AWAY=.*|AWAY=$RT/usb-charge.away|" \
+	-e "s|^BOUND=.*|BOUND=$RT/usb-bound|" \
+	-e "s|^USBSHELL=.*|USBSHELL=$W/bin/fake-usb-shell|" \
+	-e "s|/proc/uptime|$RT/uptime|g" \
+	-e "s|/sys/class/udc|$RT/udc|g" \
+	-e "s|/sys/kernel/config|$RT/cfg|g" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/sbin/x7-usb-transfer" >"$XFER"
+for w in "CHARGE=$RT/usb-charge" "AWAY=$RT/usb-charge.away" \
+	"BOUND=$RT/usb-bound" "USBSHELL=$W/bin/fake-usb-shell" "$RT/uptime" \
+	"$RT/udc/*/state" "$RT/cfg/usb_gadget/x7game2/UDC"; do
+	grep -qF -- "$w" "$XFER" || bad "the x7-usb-transfer reader copy did not take $w"
+done
+XFER_SHELLS=(sh)
+[ -n "$X7_BUSYBOX" ] && XFER_SHELLS+=("$X7_BUSYBOX sh")
+
+# unplugged_case <name> <ends|holds|none>: on the case's state; ends: the
+# marker and the stamp go and the shell is told; holds / none (there was no
+# marker): nothing changes and nobody is told
+unplugged_case() {
+	local name=$1 want=$2 sh wch waway got
+	local -a run
+
+	case $want in
+	ends) wch=0 waway=absent ;;
+	holds) wch=1 waway=${CASE_AWAY:-absent} ;;
+	none) wch=0 waway=${CASE_AWAY:-absent} ;;
+	*)
+		bad "unplugged: $name: no expectation '$want'"
+		return
+		;;
+	esac
+	if { [ "$want" = none ] && [ "$CASE_CHARGE" = 1 ]; } ||
+	   { [ "$want" != none ] && [ "$CASE_CHARGE" != 1 ]; }; then
+		bad "unplugged: $name: '$want' does not fit the case's marker"
+	fi
+	for sh in "${XFER_SHELLS[@]}"; do
+		read -ra run <<<"$sh"
+		rd_setup "$RT"
+		rm -f "$XTOLD"
+		"${run[@]}" "$XFER" unplugged >"$W/xfer.out" 2>&1 ||
+			bad "unplugged (${run[0]##*/}): $name: exit $?"
+		got="charge=$([ -e "$RT/usb-charge" ] && echo 1 || echo 0)"
+		got="$got away=$(cat "$RT/usb-charge.away" 2>/dev/null || echo absent)"
+		got="$got told=$(cat "$XTOLD" 2>/dev/null || echo nobody)"
+		if [ "$got" = "charge=$wch away=$waway told=$([ "$want" = ends ] && echo apply || echo nobody)" ]; then
+			ok "unplugged (${run[0]##*/}): $name ($want)"
+		else
+			bad "unplugged (${run[0]##*/}): $name: $got, want it to be '$want'"
+			cat "$W/xfer.out"
+		fi
+	done
+}
+
+readers_case() {	# readers_case <name> <on|off> <charge 0|1> <away: absent|now|keep> <unplugged>
 	local name=$1 want=$2 wch=$3 waway=$4 wnum=0 dev rem out
 	local c1=0 c2=0 a1=absent a2=absent good=1
 
+	unplugged_case "$name" "${5:-missing}"
 	[ "$want" = on ] && wnum=1
 	rd_setup "$RD"
 	rd_setup "$RR"
@@ -436,103 +504,135 @@ reset_case() {
 usb_shell_on='usb_shell=on\n'
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=ask\\n"
-readers_case "usb_connect=ask follows the switch" on 0 absent
+readers_case "usb_connect=ask follows the switch" on 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=files\\n"
-readers_case "usb_connect=files follows the switch" on 0 absent
+readers_case "usb_connect=files follows the switch" on 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=debug\\n"
-readers_case "usb_connect=debug follows the switch" on 0 absent
+readers_case "usb_connect=debug follows the switch" on 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=charge\\n"
-readers_case "usb_connect=charge keeps it off" off 0 absent
+readers_case "usb_connect=charge keeps it off" off 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=banana\\n"
-readers_case "unknown usb_connect fails closed" off 0 absent
+readers_case "unknown usb_connect fails closed" off 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=\\n"
-readers_case "empty usb_connect fails closed" off 0 absent
+readers_case "empty usb_connect fails closed" off 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=on\\nusb_connect=ask\\nusb_connect=banana\\n"
-readers_case "the last usb_connect line wins (unknown: off)" off 0 absent
+readers_case "the last usb_connect line wins (unknown: off)" off 0 absent none
 reset_case
 CASE_DEVOPS="usb_shell=off\\n"
-readers_case "usb_shell=off" off 0 absent
+readers_case "usb_shell=off" off 0 absent none
 reset_case
 CASE_DEVOPS=
-readers_case "no devopts file" off 0 absent
+readers_case "no devopts file" off 0 absent none
 reset_case
 CASE_CHARGE=1
-readers_case "Charge only with the cable in" off 1 absent
+readers_case "Charge only with the cable in" off 1 absent holds
 reset_case
 CASE_CHARGE=1
 CASE_AWAY=$((NOW - 1000))
-readers_case "Charge only attached clears an old away stamp" off 1 absent
+readers_case "Charge only attached clears an old away stamp" off 1 absent holds
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_UDC=
 CASE_BOUND=$((NOW - 400))
-readers_case "Charge only, not attached, gadget unbound" off 1 absent
+readers_case "Charge only, not attached, gadget unbound" off 1 absent holds
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 100))
-readers_case "Charge only, gadget bound under 3 s" off 1 absent
+readers_case "Charge only, gadget bound under 3 s" off 1 absent holds
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
-readers_case "Charge only, bound and not attached: first look stamps" off 1 now
+readers_case "Charge only, bound and not attached: first look stamps" off 1 now ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW - 100))
-readers_case "...still inside 3 s" off 1 keep
+readers_case "...still inside 3 s" off 1 keep ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW - 500))
-readers_case "an away stamp from before the bind is ignored" off 1 now
+readers_case "an away stamp from before the bind is ignored" off 1 now ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW + 100))
-readers_case "an away stamp ahead of the clock is ignored" off 1 now
+readers_case "an away stamp ahead of the clock is ignored" off 1 now ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW - 400))
-readers_case "two looks 3 s apart end Charge only" on 0 absent
+readers_case "two looks 3 s apart end Charge only" on 0 absent ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW - 400))
 CASE_DEVOPS="usb_shell=on\\nusb_connect=charge\\n"
-readers_case "standing charge stays off after the per-cable marker ends" off 0 absent
+readers_case "standing charge stays off after the per-cable marker ends" off 0 absent ends
 reset_case
 CASE_CHARGE=1
 CASE_CABLE="not attached"
 CASE_BOUND=$((NOW - 400))
 CASE_AWAY=$((NOW - 400))
 CASE_DEVOPS="usb_shell=off\\n"
-readers_case "switch off: no shell" off 0 absent
+readers_case "switch off: no shell" off 0 absent ends
 reset_case
 CASE_CHARGE=1
 CASE_DEVOPS="usb_shell=on\\nusb_connect=ask\\n"
-readers_case "per-cable Charge only wins under Ask" off 1 absent
+readers_case "per-cable Charge only wins under Ask" off 1 absent holds
 reset_case
 CASE_CHARGE=1
 CASE_DEVOPS="usb_shell=off\\nusb_connect=banana\\n"
-readers_case "unknown with the switch off" off 1 absent
+readers_case "unknown with the switch off" off 1 absent holds
 reset_case
 CASE_AWAY=$((NOW - 1000))
-readers_case "a stale away stamp without Charge only is cleared" on 0 absent
+readers_case "a stale away stamp without Charge only is cleared" on 0 absent none
+# the evidence itself, for all three: what counts as "bound for 3 s" and as
+# "not attached"
+out_case() {	# Charge only, "not attached", bound long enough; then the change
+	reset_case
+	CASE_CHARGE=1
+	CASE_CABLE="not attached"
+	CASE_BOUND=$((NOW - 400))
+}
+out_case; CASE_BOUND=$((NOW - 300))
+readers_case "bound exactly 3 s" off 1 now ends
+out_case; CASE_BOUND=$((NOW - 299))
+readers_case "bound a hundredth under 3 s" off 1 absent holds
+out_case; CASE_BOUND=" $((NOW - 400)) "
+readers_case "blanks round the bind's time" off 1 now ends
+out_case; CASE_BOUND=$((NOW - 400))$'\r'
+readers_case "a CR after the bind's time" off 1 absent holds
+out_case; CASE_BOUND=999600x
+readers_case "a bind time that is no number" off 1 absent holds
+out_case; CASE_BOUND=99999999999999999999
+readers_case "a bind time past any clock" off 1 absent holds
+out_case; CASE_BOUND=$((NOW + 100))
+readers_case "a bind time ahead of the clock" off 1 absent holds
+out_case; CASE_BOUND=
+readers_case "no bind time at all" off 1 absent holds
+out_case; CASE_NOW=
+readers_case "no uptime to read" off 1 absent holds
+out_case; CASE_CABLE=
+readers_case "no port state to read" off 1 absent holds
+out_case; CASE_CABLE=suspended
+readers_case "the port suspended: no unplug" off 1 absent holds
+out_case; CASE_CABLE="not attached"$'\r'
+readers_case "a CR after the port's words" off 1 absent holds
 
 echo "== the security shapes (usb_shell=on) =="
 table
