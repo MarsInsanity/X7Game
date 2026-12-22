@@ -219,6 +219,67 @@ fx_run fx12open "R1,w600,A,w2000,q" X7FE_SEC_DIR="$PGROOT/fx12sec" \
 grep -c '^allow_app=hello$' "$PGROOT/fx12sec/security" >"$LOG/fx12open.rule"
 grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx12open.ran" 2>/dev/null ||
 	echo 0 >"$LOG/fx12open.ran"
+# FX13-18: a grant file or app.conf that cannot be read to its end (the card)
+# is not written, removed or taken back. freadfail.so makes the read fail.
+FXBAD=$FE/freadfail.so
+gcc -shared -fPIC -O1 -Wall -Wextra -o "$FXBAD" "$PGDIR/igaux/freadfail.c" -ldl ||
+	{ echo "FAIL: freadfail.so"; fail=1; }
+fx_bad_run() { # <tag> <tokens> <path ending> [ENV=VALUE...]
+	local tag=$1 toks=$2 bad=$3
+
+	shift 3
+	fx_run "$tag" "$toks" LD_PRELOAD="$FXBAD" X7T_FREAD_FAIL="$bad" \
+		ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 "$@"
+}
+FXRC1='storage.saves=rw\ndisplay=1\n'
+
+# FX13: an rc1/rc2 file that cannot be read at start-up, nor when the app
+# is opened: no prompt, the app starts, the file is as it was
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXRC1"
+fx_bad_run fx13 "$FXOPEN,w2000,q" /hello.perms \
+	X7FE_PERM_FORCE_ID=hello X7FE_FAKE_GAME="$BP_FAKE"
+fx_perms hello fx13.perms
+grep -c -- '--userapp hello' "$PGROOT/run/app-args" >"$LOG/fx13.ran" 2>/dev/null ||
+	echo 0 >"$LOG/fx13.ran"
+
+# FX14: a current file of which only the start of the app= line comes: not
+# another app's, the file and child mode's Allow entry stay
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXOLD"
+fx_pin "$PGROOT/fx14sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx14sec/security"
+fx_bad_run fx14 "w600,q" /hello.perms X7FE_SEC_DIR="$PGROOT/fx14sec" \
+	X7T_FREAD_GOOD=20
+fx_perms hello fx14.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx14sec/security" >"$LOG/fx14.rule"
+
+# FX15: the same when app.conf stops short of its Author line
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXOLD"
+printf 'Id=hello\nName=Hello\nEntry=run.sh\nAuthor=Ann\n' >"$PGROOT/share/apps/hello/app.conf"
+fx_pin "$PGROOT/fx15sec" 1
+printf 'mode=allow\nallow_app=hello\n' >>"$PGROOT/fx15sec/security"
+fx_bad_run fx15 "w600,q" /hello/app.conf X7FE_SEC_DIR="$PGROOT/fx15sec" \
+	X7T_FREAD_GOOD=33
+fx_perms hello fx15.perms
+grep -c '^allow_app=hello$' "$PGROOT/fx15sec/security" >"$LOG/fx15.rule"
+
+# FX16: an rc1/rc2 file longer than the frontend reads is not written over
+# with its first part
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXRC1"
+printf '# %0100d\n' $(seq 45) >>"$PGROOT/boot/x7game/apps/hello.perms"
+printf 'input=1\n' >>"$PGROOT/boot/x7game/apps/hello.perms"
+cp "$PGROOT/boot/x7game/apps/hello.perms" "$LOG/fx16.want"
+fx_run fx16 "w600,q"
+fx_perms hello fx16.perms
+
+# FX17: the Settings page was built from good reads, and the read before the
+# write fails (three go through: two of the Apps lists, one of the page): the
+# switch is not saved, the other grants stay
+fx_fresh; fx_tree; fx_hello Ann 1.0 "$FXOLD"
+cp "$PGROOT/boot/x7game/apps/hello.perms" "$LOG/fx17.want"
+fx_bad_run fx17 "R1,w600,$FXSET,w200,A,w600,D,w200,A,w600,A,w600,q" \
+	/hello.perms X7T_FREAD_SKIP=3
+fx_perms hello fx17.perms
+
 echo "== FX: the checks =="
 fx_is() { # <label> <command...>
 	local label=$1
@@ -341,6 +402,28 @@ fx_is "fx12: ...nor removes another app's, or its Allow entry" sh -c \
 	"cmp -s '$LOG/fx12quiet.perms' '$LOG/fx12.want' && [ \"\$(cat '$LOG/fx12quiet.rule')\" = 1 ]"
 fx_is "fx12: ...and opening it in child mode is still refused" \
 	test "$(cat "$LOG/fx12open.ran") $(cat "$LOG/fx12open.rule")" = "0 0"
+fx_is "fx13: an unreadable rc1/rc2 file is not rewritten" sh -c \
+	"grep -q 'x7t: fread fails' '$LOG/fx13.err' &&
+	 [ \"\$(cat '$LOG/fx13.perms')\" = 'storage.saves=rw
+display=1' ]"
+fx_is "fx13: ...no prompt over it, and the app starts" sh -c \
+	"grep -q 'perm gate hello unread' '$LOG/fx13.err' &&
+	 ! grep -q 'perm gate hello prompt' '$LOG/fx13.err' &&
+	 [ \"\$(cat '$LOG/fx13.ran')\" = 1 ]"
+printf '%b' "$FXOLD" >"$LOG/fx14.want"
+fx_is "fx14: a partly read file is not another app's: it and the Allow entry stay" sh -c \
+	"grep -q 'x7t: fread fails' '$LOG/fx14.err' &&
+	 cmp -s '$LOG/fx14.perms' '$LOG/fx14.want' && [ \"\$(cat '$LOG/fx14.rule')\" = 1 ]"
+fx_is "fx15: a partly read app.conf names no other owner: they stay" sh -c \
+	"grep -q 'x7t: fread fails' '$LOG/fx15.err' &&
+	 cmp -s '$LOG/fx15.perms' '$LOG/fx14.want' && [ \"\$(cat '$LOG/fx15.rule')\" = 1 ]"
+fx_is "fx16: a file longer than is read is not rewritten" \
+	cmp -s "$LOG/fx16.perms" "$LOG/fx16.want"
+fx_is "fx17: a switch is not written from a grant that could not be read" sh -c \
+	"grep -q 'perm row hello [0-9]* toggle .* | 1 | ' '$LOG/fx17.err' &&
+	 grep -q 'x7t: fread fails' '$LOG/fx17.err' &&
+	 ! grep -q 'perm write hello' '$LOG/fx17.err' &&
+	 cmp -s '$LOG/fx17.perms' '$LOG/fx17.want'"
 if [ -n "${FX_ALONE:-}" ]; then
 	echo "== fix3_appperm: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
