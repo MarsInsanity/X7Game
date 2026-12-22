@@ -29,6 +29,10 @@
 #                              it go, or a stop or start was cut short: stop
 #                              finishes it), busy (a start or stop at work:
 #                              ask again), off
+#   x7-usb-transfer gadget-state
+#                              the gadget's own storage-state (on, ejected,
+#                              off), without the guard's "ejected": ejected
+#                              here means the drive is still bound
 #   x7-usb-transfer stop [final]
 #                              the drive taken back from the PC and X7DATA
 #                              mounted here again. Exit 0 mounted and verified
@@ -490,6 +494,11 @@ status)
 	echo "$s"
 	exit 0
 	;;
+gadget-state)
+	# the gadget's own word: the guard does not make "off" read ejected
+	"$GADGET" storage-state
+	exit 0
+	;;
 charge)
 	rm -f "$AWAY"
 	: > "$CHARGE"
@@ -524,7 +533,7 @@ unplugged)
 	fi
 	;;
 *)
-	echo "usage: x7-usb-transfer start|status|stop [final]|charge|debug|unplugged" >&2
+	echo "usage: x7-usb-transfer start|status|gadget-state|stop [final]|charge|debug|unplugged" >&2
 	exit 64
 	;;
 esac

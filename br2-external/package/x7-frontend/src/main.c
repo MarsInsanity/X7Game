@@ -629,6 +629,7 @@ static void share_restore(void)
 			nav_games_state(ST_HOME);
 			cur_games = NULL;
 			cur_ngames = 0;
+			nav_card_reloaded();
 			if (nav_tab() == TAB_SETTINGS)
 				nav_refresh();
 		} else {

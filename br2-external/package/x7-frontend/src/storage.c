@@ -3263,3 +3263,13 @@ void storage_release(void)
 #endif
 	(void)had;
 }
+
+int storage_on_page(const struct page *p)
+{
+	const struct page_def *d = p ? p->def : NULL;
+
+	return d == &pd_storage || d == &pd_st_games ||
+	       d == &pd_st_saves || d == &pd_st_child ||
+	       d == &pd_st_cgame || d == &pd_st_files ||
+	       d == &pd_st_info;
+}
