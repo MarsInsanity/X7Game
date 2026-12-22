@@ -6,11 +6,8 @@
 #ifndef X7_FRAME_H
 #define X7_FRAME_H
 
-/* the rows the last frame presented, and a request for the next one
- * to be full: set by whatever draws on the screen outside
- * draw_frame() */
-extern int prev_hy0, prev_hy1;
-extern int force_next_full;
+#include "page.h"		/* prev_hy0, prev_hy1, force_next_full */
+
 extern int full_dirty;		/* test builds: every frame full */
 extern int crt_begun;		/* gfx_crt_begin() ran */
 extern int ram_pending;		/* say that memory is being prepared */

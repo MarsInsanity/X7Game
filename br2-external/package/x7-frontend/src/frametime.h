@@ -8,7 +8,8 @@
 #ifndef X7_FRAMETIME_H
 #define X7_FRAMETIME_H
 
-void frametime_reload(void);	/* read the two settings */
+#include "page.h"		/* frametime_reload() */
+
 int  frametime_on(void);
 void frametime_begin(void);	/* around one draw_frame() */
 void frametime_end(void);
