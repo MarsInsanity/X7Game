@@ -2745,7 +2745,7 @@ int storscan_clear_cache(struct storscan *s, int dry_run,
 		"system/retroarch/logs",
 		NULL
 	};
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0, 0, 0 };
 	int rc = 0, i;
 
 	if (freed)
@@ -2846,7 +2846,7 @@ static int by_state(const void *a, const void *b)
 int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 			       struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0, 0, 0 };
 	struct st_state *v;
 	int n = 0, i, rc = 0;
 
@@ -2922,16 +2922,60 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
 
 /* ------------------------------------------------ one game's saves */
 
+/* a file that has a row here but none on the Games page (games.c's
+ * sidecar() and hidden()): a soft patch beside its game, a read-me */
+static int no_game(const struct stors_game *h)
+{
+	return ext_is(h->file, "ips") || ext_is(h->file, "bps") ||
+	       ext_is(h->file, "ups") || ext_is(h->file, "xdelta") ||
+	       (ext_is(h->file, "md") && strcmp(h->sys, "megadrive") &&
+		strcmp(h->sys, "pico"));
+}
+
+/* Is there another game, still on the card, that saves in g's save folder:
+ * under the name key, or (key NULL) a game folder of the same name in
+ * another system's folder, whose saves/<folder>/ is then g's too? */
+static int other_game(const struct storscan *s, const struct stors_game *g,
+		      const char *key)
+{
+	int i, self = 0;
+
+	for (i = 0; i < storscan_ngames(s); i++) {
+		const struct stors_game *h = storscan_game(s, i);
+		char abs[600];
+		struct stat st;
+
+		if (strcmp(h->savedir, g->savedir) || no_game(h) ||
+		    (key ? strcmp(h->key, key) : !is_folder_game(h)))
+			continue;
+		if (!self && !strcmp(h->file, g->file)) {
+			self = 1;
+			continue;
+		}
+		/* one deleted since the scan holds nothing back (a path cut
+		 * to fit the row cannot be looked for: it counts) */
+		if (strlen(h->file) < sizeof(h->file) - 1 &&
+		    !abs_of(s, h->file, abs, sizeof(abs)) &&
+		    lstat(abs, &st) && errno == ENOENT)
+			continue;
+		return 1;
+	}
+	return 0;
+}
+
 /* does the file child (its name name), under saves/ or saves-child/
  * (plen: the length of that prefix and its slash), belong to g by the
  * scan's rules (save_match())? 1 a save, 2 a state (or its picture), 0
- * not g's */
-static int game_file_kind(const char *child, const char *name, size_t plen,
+ * not g's. -1 and -2: the same, but it cannot be shown to be g's alone, so
+ * a delete leaves it: two games may save under one name.
+ * del: the scan a delete asks for; NULL: only whose file it is is asked */
+static int game_file_kind(const struct storscan *del, const char *child,
+			  const char *name, size_t plen,
 			  const struct stors_game *g)
 {
 	char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF], lowkey[NAME_BUF];
 	const char *p = child + plen, *slash = strchr(p, '/');
-	int state;
+	int state, kind;
 
 	if (!slash || (size_t)(slash - p) >= sizeof(dir))
 		return 0;
@@ -2946,6 +2990,7 @@ static int game_file_kind(const char *child, const char *name, size_t plen,
 	else
 		save_key(key, sizeof(key), name);
 	lower_str(lowkey, sizeof(lowkey), key);
+	kind = state ? 2 : 1;
 	{
 		/* saves/.folders/<system>/<folder>/...: the folder's, as
 		 * save_match() gives it */
@@ -2958,12 +3003,15 @@ static int game_file_kind(const char *child, const char *name, size_t plen,
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))
 				return 0;
-			return state ? 2 : 1;
+			return kind;
 		}
 	}
 	if (strcmp(low, g->savedir) || strcmp(lowkey, g->key))
 		return 0;
-	return state ? 2 : 1;
+	if (del && (other_game(del, g, lowkey) ||
+		    (is_folder_game(g) && other_game(del, g, NULL))))
+		return -kind;
+	return kind;
 }
 
 /* walk saves/ (or saves-child/: plen 12) for the files save_match()
@@ -3013,10 +3061,14 @@ static int game_walk(struct storscan *s, const char *rel, int depth,
 		if (de->d_name[0] == '.')
 			continue;
 		/* the same split as the scan's (save_match()) */
-		kind = game_file_kind(child, de->d_name, plen, g);
-		if (!kind || !(what & (kind == 2 ? STORS_DEL_STATES :
-				       STORS_DEL_SAVES)))
+		kind = game_file_kind(s, child, de->d_name, plen, g);
+		if (!kind || !(what & (kind == 2 || kind == -2 ?
+				       STORS_DEL_STATES : STORS_DEL_SAVES)))
 			continue;
+		if (kind < 0) {
+			out->kept++;
+			continue;
+		}
 		if (!dry && unlink(abs)) {
 			rc = -1;
 			continue;
@@ -3080,7 +3132,7 @@ static int nested_walk(struct storscan *s, const char *base,
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 			       int what, int dry_run, struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0, 0, 0 };
 	char dir[600];
 	struct dirent *de;
 	struct stat st;
@@ -3199,9 +3251,11 @@ static void cf_walk(struct storscan *s, const char *rel, int depth,
 		}
 		if (!S_ISREG(st.st_mode))
 			continue;
-		kind = game_file_kind(child, de->d_name, 12, g);
+		kind = game_file_kind(NULL, child, de->d_name, 12, g);
 		if (!kind)
 			continue;
+		if (kind < 0)
+			kind = -kind;
 		/* a state's picture: its bytes go to the state (below) */
 		cf_add(kind == 2 && is_state_thumb(de->d_name) ? pics : w,
 		       child, &st, kind == 2);
@@ -3283,7 +3337,7 @@ int storscan_child_game_of(const struct storscan *s, const char *rel)
 		return -1;
 	name = strrchr(rel, '/') + 1;
 	for (i = 0; i < s->view.ngames; i++)
-		if (game_file_kind(rel, name, 12, &s->view.games[i]))
+		if (game_file_kind(NULL, rel, name, 12, &s->view.games[i]))
 			return i;
 	return -1;
 }
@@ -3291,7 +3345,7 @@ int storscan_child_game_of(const struct storscan *s, const char *rel)
 int storscan_delete_child_all(struct storscan *s, int dry_run,
 			      struct stors_free *freed)
 {
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0, 0, 0 };
 	char abs[600];
 	struct stat st;
 	int rc;
@@ -3396,7 +3450,7 @@ int storscan_delete_item(struct storscan *s, int cat, const char *rel,
 			 int dry_run, struct stors_free *freed)
 {
 	char buf[STORS_REL_MAX], *part, *next;
-	struct stors_free f = { 0, 0 };
+	struct stors_free f = { 0, 0, 0 };
 	struct stat st;
 	int dfd, rc = -1, first = 1;
 	size_t l;
