@@ -665,7 +665,7 @@ keeps backing off from a live server and accepts a segment of 64 bytes.
 the file the box shows at `/mnt/sdcard/cubegm/video_player`) is `exec
 /usr/bin/aplay -q -- "$1"`: ports play a sound by running it with the file as
 its argument. `aplay` uses the box's ALSA configuration (`etc/asound.conf`,
-the route plugin) like `x7-tfdriver.so`, and is in the image
+the mono plugin) like `x7-tfdriver.so`, and is in the image
 (`BR2_PACKAGE_ALSA_UTILS_APLAY`). A second player while the first plays (an
 effect over music) may fail to open the card if it does not mix: the port
 takes that for silence.

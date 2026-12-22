@@ -1,0 +1,77 @@
+From 6cd461f34a9a4981a97fff7e8c16e35eeeae7a83 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 20:22:03 -0800
+Subject: [PATCH] gpulib: with frame skip off, show a picture once per flip too
+
+With frame skip off, GPU_updateLace() sent the screen out in every vblank
+in which anything at all had been drawn. A game that takes two vblanks
+for a picture and draws in both of them (Bloody Roar II's 480-line fight)
+had every picture written to the screen twice, and a 60 fps game that
+misses a vblank now and then (Tekken 3) had its unfinished picture shown.
+Each output costs about 1.6 ms on the R36SX (the write and the flip).
+
+Frame skip auto and the fixed settings already wait for the game's flip
+(the display start being set), or for 9 frames without one. Do the same
+with frame skip off while the game draws outside the displayed area or
+is interlaced (frameskip.allow). A game that draws into the displayed
+area is shown in every vblank it draws in, as before.
+
+On screen, frame skip off, no frame limit, 1200 frames, 2 runs each:
+
+  Bloody Roar II         56.08 56.13 -> 59.28 59.44 fps  (1200 -> 600 outputs)
+  Bloody Roar II (BIOS)  54.92 54.89 -> 57.22 57.00      (1200 -> 600)
+  Tekken 3               59.56 59.47 -> 61.70 61.48      (1200 -> 1152)
+  Tekken 3 (BIOS)        59.45 59.50 -> 62.00 62.37      (1200 -> 1129)
+
+The other seven scenes are unchanged within the noise (they draw in one
+vblank of two, or flip every vblank). RAM and VRAM hashes are the same
+in all eleven. Nothing changes with frame skip on auto.
+---
+ src/gpu/gpulib/gpu.c | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/src/gpu/gpulib/gpu.c b/src/gpu/gpulib/gpu.c
+index d728995..2fb9b1b 100644
+--- a/src/gpu/gpulib/gpu.c
++++ b/src/gpu/gpulib/gpu.c
+@@ -398,6 +398,15 @@ void GPU_writeStatus(uint32_t data)
+           gpu.frameskip.last_flip_frame = *gpu.state.frame_count;
+         }
+       }
++      else {
++        // X7 Game: frame skip off counts the game's flips too, for
++        // GPU_updateLace() (the display moved: work "allow" out again)
++        decide_frameskip_allow(gpu.ex_regs[3]);
++        if (gpu.frameskip.last_flip_frame != *gpu.state.frame_count) {
++          gpu.frameskip.frame_ready = 1;
++          gpu.frameskip.last_flip_frame = *gpu.state.frame_count;
++        }
++      }
+       break;
+     case 0x06:
+       gpu.screen.x1 = data & 0xfff;
+@@ -771,6 +780,21 @@ void GPU_updateLace(void)
+     }
+     gpu.frameskip.frame_ready = 0;
+   }
++  else if (gpu.frameskip.allow) {
++    // X7 Game: frame skip off sent the screen out in every vblank in which
++    // anything at all was drawn. A 30 fps game draws its next picture
++    // somewhere else for two vblanks (or over the fields of a 480-line
++    // screen) and then flips, so each picture went out twice, the second
++    // time unchanged (or half drawn): about 1.6 ms a picture on the R36SX.
++    // Now it goes out once per flip, as with frame skip on, while the game
++    // draws outside the displayed area or is interlaced ("allow"). A game
++    // that draws into the displayed area, or has not flipped for 9 frames,
++    // is shown in every vblank it draws in, as before.
++    if (!gpu.frameskip.frame_ready
++        && *gpu.state.frame_count - gpu.frameskip.last_flip_frame < 9)
++      return;
++    gpu.frameskip.frame_ready = 0;
++  }
+ 
+   vout_update();
+   gpu.state.fb_dirty = 0;
+-- 
+2.55.0.windows.5
+

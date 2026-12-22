@@ -9,8 +9,9 @@ detailed write-ups have every measurement and how to check a port.
 
 | Change | Gain | Code | Details |
 |---|---|---|---|
-| PCSX4ALL: renderer, dynarec and output (patches 0010-0035) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch` | PCSX4ALL-PERF.md |
+| PCSX4ALL: renderer, dynarec and output (patches 0010-0035, 0042-0044) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`, `0042-*.patch` to `0044-*.patch` | PCSX4ALL-PERF.md |
 | Kernel: 16 KB pages | PCSX4ALL +2.4% to +6.3%; RetroArch cores +1.8% to +15% (Neo Geo +15%, picodrive +12-14%, gpsp +10%, Yoshi's Island +12%) | `linux-x7.fragment`, X7Game `ad37164` | KERNEL-PERF.md |
+| System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
 | FB Alpha 2012 Neo Geo: ROM cache | The 80 MB games (KOF '98 to 2003, Garou, Metal Slug 3-5, SNK vs. Capcom) run in 128 MB; without it they are killed for lack of memory | [X7-Game/fbalpha2012_neogeo](https://github.com/X7-Game/fbalpha2012_neogeo), branch `x7`, `e5a3800` | FBA-NEOGEO-ROM-CACHE.md |
 | PCSX-ReMIPSed: PCSX4ALL's MIPS recompiler in PCSX-ReARMed | Within 2-4% of PCSX4ALL on screen, with RetroArch's save states, rewind and achievements | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), `master`, `063378cd` | PCSX4ALL-PERF.md, section 9 |
 
@@ -54,6 +55,18 @@ that matter most:
   (0015).
 - **Screen output in one pass, without stack spills (0024, 0033):** about
   +6-7% on screen.
+- **Frame skip off: one output per flip (0042):** with frame skip off, a
+  480-line game's pictures went to the screen twice each. +5.8% in Bloody
+  Roar II and +3.5% in Tekken 3 on screen with that setting; nothing
+  changes on auto.
+- **Hi-res width half (0044), off by default:** in 512-wide games, shaded
+  and textured polygons are worked out two columns at a time where the
+  texture is stretched; every pixel is still written, and text and 2D art
+  keep every column. +3.6% to +8.3% (Bloody Roar II, Crash 3, WipEout 3,
+  CTR); Bloody Roar II drops half as many pictures in real play.
+- **A fix (0043):** a GPU setting changed in the emulator's menu during a
+  game now applies when the menu closes. "Hi-res lines" switched to full
+  used to leave every other line undrawn until the game was restarted.
 - **Dynarec:** `jalr` block entry (0013), GTE sums with `madd` (0014).
 - **Two dynarec correctness fixes (0028, 0031)** that any PCSX4ALL MIPS
   build should take, faster or not: hardware register reads through a
@@ -85,6 +98,74 @@ Measured in real time with sound (PCSX4ALL-PERF.md, sections 9.1 and 10):
   measured, Yoshi's Island's level 1-1 cave, needed 16 KB pages to get
   near full speed: 52.6 fps on screen before, 58.9 with them.
 
+## Sound: the mono mix cost 0.44 ms of every frame
+
+The console has one speaker, so X7 plays everything in mono by default.
+`/etc/asound.conf` did that with alsa-lib's `route` plugin (a `ttable` of
+four 0.5 entries) between `plug` and the card. That plugin is general: on
+this console it sums in floating point, one sample at a time. Measured
+with 60 s of 44.1 kHz 16-bit stereo played into a `null` device, so that
+only the mix is timed:
+
+| Mono mix | CPU time for 60 s of sound | Per 60 Hz frame |
+|---|---|---|
+| alsa-lib `route`, four 0.5 entries | 1.62-1.65 s | 0.44 ms |
+| `x7mono` | 0.10 s | 0.02 ms |
+| none (the `null` device alone) | 0.03 s | |
+
+`x7mono` (`br2-external/package/x7-alsa-mono/`, 160 lines, LGPL-2.1+) is
+an external alsa-lib plugin that takes 16-bit stereo and writes
+`(left + right) >> 1` to both channels in one integer loop. `plug` stays
+above it, so a program can still open any format, rate or channel count.
+The samples are the same as route's: 100,049 frames of test data through
+both under qemu, no sample differs, and a mono source comes out at the
+same level too (checked on the console's card). `tests/boot` builds the
+plugin for the host and checks every output frame of 20,000.
+
+On the console:
+
+- **PCSX4ALL, Bloody Roar II's fight with sound, every picture drawn, no
+  frame limit:** 56.4 and 56.6 fps with route, 57.7 and 57.8 with x7mono
+  (+2.2%).
+- **The same fight as it is played (real time, frame skip auto):** auto
+  dropped 74 and 81 of 600 pictures with route, 56 and 58 with x7mono.
+- **RetroArch with snes9x2005** (ActRaiser, 1800 frames in real time,
+  sound on, no picture): 9.06 and 9.12 s of CPU with route, 8.40 and
+  8.44 s with x7mono, which is 0.37 ms a frame. (CPU time is counted in
+  4 ms ticks here, so take it as about 0.4.)
+
+To take it into another firmware:
+
+- Build `pcm_x7mono.c` with `-fPIC -DPIC -shared` against alsa-lib and
+  install it as `libasound_module_pcm_x7mono.so` in alsa-lib's plugin
+  directory (`/usr/lib/alsa-lib`). Without `-DPIC`, alsa-lib's headers
+  register the plugin for a static link and it won't load.
+- alsa-lib needs its `extplug` plugin (Buildroot:
+  `BR2_PACKAGE_ALSA_LIB_PCM_PLUGINS` with `extplug`, or `"all"`).
+- In `asound.conf`: `pcm.NAME { type x7mono slave.pcm "hw:0,0" }`, with
+  `plug` above it as the default device.
+- A program with its own copy of alsa-lib (linked statically, or shipped
+  beside it) can't be relied on to load the system's plugin; X7's own
+  programs, SDL and RetroArch all use the shared library.
+- It only pays where the mix was alsa-lib's route plugin. A firmware that
+  plays stereo to the card has nothing to gain.
+
+What is left of the sound path, for whoever goes on:
+
+- **PCSX4ALL makes about 7 system calls per SPU update** (2 updates a
+  frame): on MIPS the kernel doesn't map the PCM status page, so every
+  `snd_pcm_avail()` is a system call. A profile puts about 0.13 ms a frame
+  in the kernel and 0.10 ms in libasound. Cutting the calls from 4 to 2
+  per update gained nothing measurable (57.6 and 58.0 fps before, 57.8
+  and 57.8 after), so that was dropped.
+- **RetroArch gives ALSA floating-point samples** whenever the device
+  takes them, and `plug` takes everything. Into a `null` device,
+  alsa-lib's conversion to 16 bits costs 0.13 ms a frame at 48 kHz
+  (0.18 ms against 0.04 ms for 16-bit input). Pointing RetroArch at the
+  mono device without `plug`, so that it converts itself, showed no clear
+  gain in the snes9x2005 run above (8.31 and 8.30 s of CPU with `plug`,
+  7.92 and 8.28 s without), so RetroArch stays on `default`.
+
 ## Hardware facts found on the way
 
 - **The OTG port doesn't charge the console.** A charger in the DC port at
@@ -112,6 +193,8 @@ Measured in real time with sound (PCSX4ALL-PERF.md, sections 9.1 and 10):
 | Block linking in PCSX4ALL's dynarec | -0.7% on average: each linked exit still loads the block-table entry the dispatcher misses on (`perf-drafts/pcsx4all-tried-blocklink.diff`) |
 | GPU status reads without C | nothing measurable (`perf-drafts/pcsx4all-tried-gpustat.diff`) |
 | A background thread reading the Neo Geo cache file at launch | +2-3%: the SD card is slower than the game's own reads |
+| Fewer ALSA calls per SPU update in PCSX4ALL (2 instead of 4) | nothing measurable |
+| Showing something for a picture that frame skip drops: a rough draw, or a blend of its neighbours | Bloody Roar II drops 13% of its pictures on auto. Rough draw: 2% dropped, but 45% of the pictures are blocky. Blend: more dropped (17%), everything 33 ms late, fast motion doubled (PCSX4ALL-PERF.md, section 11) |
 | Changing the emulated PS1 CPU clock | PCSX4ALL's higher cycle multiplier gained nothing and made Bloody Roar II miss frames; ReMIPSed's lower `psxclock` saved 0.3 ms a frame |
 
 ## Also in this folder

@@ -1,0 +1,23 @@
+config BR2_PACKAGE_X7_ALSA_MONO
+	bool "x7-alsa-mono"
+	depends on BR2_USE_MMU # alsa-lib
+	depends on BR2_TOOLCHAIN_HAS_THREADS # alsa-lib
+	depends on !BR2_STATIC_LIBS # alsa-lib loads it with dlopen
+	select BR2_PACKAGE_ALSA_LIB
+	help
+	  libasound_module_pcm_x7mono.so: an alsa-lib PCM plugin that
+	  plays (left + right) / 2 on both channels of a 16-bit stereo
+	  device. The console has one speaker, so etc/asound.conf puts
+	  it under "default" (the device x7-route-mono).
+
+	  alsa-lib's own route plugin gives the same samples, but its
+	  general code takes about 0.44 ms of every 16.7 ms video frame
+	  on the R36SX, in every emulator; this one takes about 0.02 ms
+	  (docs/EMULATOR-PERF.md).
+
+	  It needs alsa-lib's "extplug" PCM plugin
+	  (BR2_PACKAGE_ALSA_LIB_PCM_PLUGINS "all", or a list with it).
+
+comment "x7-alsa-mono needs a toolchain w/ threads, dynamic library"
+	depends on BR2_USE_MMU
+	depends on !BR2_TOOLCHAIN_HAS_THREADS || BR2_STATIC_LIBS

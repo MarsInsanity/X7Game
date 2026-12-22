@@ -69,10 +69,12 @@ BR2_PACKAGE_ALSA_UTILS_AMIXER=y
 # (docs/PORTS-PLAN.md, "Launcher scripts")
 BR2_PACKAGE_ALSA_UTILS_APLAY=y
 BR2_PACKAGE_ALSA_UTILS_SPEAKER_TEST=y
-# The mono default uses ALSA's route plugin (etc/asound.conf). alsa-lib's
+# The mono default (etc/asound.conf) is X7 Game's own plugin, x7-alsa-mono,
+# under alsa-lib's plug; it is built on alsa-lib's extplug. alsa-lib's
 # default is "all" on this MMU target; ask for it explicitly so that a
-# Buildroot default change cannot silently drop route and leave no sound.
+# Buildroot default change cannot silently drop them and leave no sound.
 BR2_PACKAGE_ALSA_LIB_PCM_PLUGINS="all"
+BR2_PACKAGE_X7_ALSA_MONO=y
 # shell-only tools nothing in X7 Game uses
 # BR2_PACKAGE_ALSA_UTILS_ALSACTL is not set
 # BR2_PACKAGE_ALSA_UTILS_ALSAMIXER is not set
