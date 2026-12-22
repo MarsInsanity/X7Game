@@ -94,7 +94,9 @@ table by hand. Programs that get a path that way and do not name it are in the
 
 The tables have only the first name. The files are in one folder (a script's
 parts are sourced by it, and by nothing else), their names begin like the
-program's (without `x7-`), and only one has a `main()`.
+program's (without `x7-`), and only one has a `main()`. The layer check
+(`tests/arch/check-layers.py`) reads this table too: a frontend program's
+parts are in one layer and share their lines of `layers.allow`.
 
 <!-- parts:begin -->
 

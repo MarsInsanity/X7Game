@@ -15,12 +15,18 @@ includes that break the rule today. That list may only shrink: a new upward
 include fails, and so does a listed one that is gone (remove it from the
 list). Every #include counts, also inside #ifdef.
 
+A program of several files is one file for the list: the files are the
+rows of docs/CONTRACTS.md between parts:begin and parts:end (check-paths.py
+holds that table to what a part may be), the list names the program's first
+file, and one line covers every part. The parts are all in one layer.
+
 ALLOW_MAX is the list's length and LAYER_FILES each layer's number of
 files; both must match exactly, so one edit of layers.allow or layers.map
 alone cannot add a violation or move a file.
 
 X7_SRC: other frontend sources, as for the other suites.
 """
+import fnmatch
 import os
 import re
 import sys
@@ -30,6 +36,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.environ.get("X7_SRC") or os.path.join(
     REPO, "br2-external/package/x7-frontend/src")
 COMMON = os.path.join(REPO, "br2-external/common")
+DOC = "docs/CONTRACTS.md"       # the programs of several files
 LAYERS = ["common", "draw", "widgets", "services", "pages", "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
@@ -161,6 +168,31 @@ def names_of(text):
     return own, public, declared
 
 
+def program_parts(files):
+    """{a frontend file: the first file of its program}, for the programs
+    the table says are several files"""
+    with open(os.path.join(REPO, DOC), encoding="utf-8") as f:
+        block = re.search(r"^<!-- parts:begin -->$(.*?)^<!-- parts:end -->$",
+                          f.read(), re.S | re.M)
+    if not block:
+        fail("%s: no parts:begin ... parts:end block" % DOC)
+        return {}
+    of = {}
+    rows = [x.strip() for x in block.group(1).split("\n")]
+    # (the first two are the titles and the line under them)
+    for row in [x for x in rows if x.startswith("|")][2:]:
+        cells = [re.sub(r"\([^()]*\)|`", "", c).strip()
+                 for c in row.strip("|").split("|")]
+        if len(cells) != 2:
+            fail("%s: not two cells: %s" % (DOC, row))
+        elif cells[0] in files:     # a program of the frontend's
+            for pattern in cells[1].split(","):
+                for name in files:
+                    if fnmatch.fnmatchcase(name, pattern.strip()):
+                        of[name] = cells[0]
+    return of
+
+
 def lines(name):
     with open(os.path.join(HERE, name), encoding="utf-8") as f:
         for line in f:
@@ -206,6 +238,20 @@ for name in sorted(set(layer_of) - files):
 for name in sorted(common & files):
     fail("%s is in the frontend and in br2-external/common" % name)
 
+parts = program_parts(files)
+
+
+def program(name):
+    """what layers.allow calls a file"""
+    return parts.get(name, name)
+
+
+for name, first in sorted(parts.items()):
+    a, b = layer_of.get(name), layer_of.get(first)
+    if a and b and a != b:
+        fail("%s is in %s and %s, the first file of its program, in %s: the "
+             "parts of a program are in one layer" % (name, a, first, b))
+
 # every source file: what it is called, where it is, its layer
 paths = {n: os.path.join(SRC, n) for n in files - excluded}
 for n in common:
@@ -234,7 +280,8 @@ def source(name):
     return COMMENT.sub(lambda m: m.group(1) or " ", text)
 
 
-found = set()
+# (a line of the list: the files whose text makes it)
+found = {}
 for name in sorted(paths):
     for quote, inc in INCLUDE.findall(source(name)):
         target = included(name, inc)
@@ -248,7 +295,7 @@ for name in sorted(paths):
         inc = target
         a, b = layer_of.get(name), layer_of.get(inc)
         if a and b and LAYERS.index(b) > LAYERS.index(a):
-            found.add((name, "->", inc))
+            found.setdefault((program(name), "->", inc), []).append(name)
 
 # prototypes and externs by hand, of what another .c file defines
 names = {n: names_of(source(n)) for n in sorted(paths) if n.endswith(".c")}
@@ -257,9 +304,13 @@ for n, (_, public, _) in names.items():
     for symbol in public:
         defined_in.setdefault(symbol, []).append(n)
 for n, (own, _, declared) in names.items():
+    # what another part of the same program defines is this program's own
+    for other in names:
+        if program(other) == program(n):
+            declared = declared - names[other][1]
     for symbol in declared - own:
         if symbol in defined_in:    # not the C library's (environ)
-            found.add((n, "declares", symbol))
+            found.setdefault((program(n), "declares", symbol), []).append(n)
 
 allowed = set()
 for line in lines("layers.allow"):
@@ -271,16 +322,23 @@ for line in lines("layers.allow"):
     else:
         allowed.add(m.groups())
 
-for a, how, b in sorted(found - allowed):
-    if how == "->":
-        fail('%s (%s) includes "%s" (%s): a lower layer never includes a '
-             "higher one" % (a, layer_of[a], b, layer_of[b]))
+for key in sorted(set(found) - allowed):
+    a, how, b = key
+    for name in found[key]:
+        if how == "->":
+            fail('%s (%s) includes "%s" (%s): a lower layer never includes a '
+                 "higher one" % (name, layer_of[name], b, layer_of[b]))
+        else:
+            fail("%s declares %s by hand (defined in %s): include a header of "
+                 "its layer or a lower one" %
+                 (name, b, ", ".join(defined_in[b])))
+for a, how, b in sorted(allowed - set(found)):
+    if program(a) != a:
+        fail("layers.allow names %s, a part of %s: one line, \"%s %s %s\", "
+             "covers every part" % (a, program(a), program(a), how, b))
     else:
-        fail("%s declares %s by hand (defined in %s): include a header of "
-             "its layer or a lower one" % (a, b, ", ".join(defined_in[b])))
-for a, how, b in sorted(allowed - found):
-    fail("layers.allow lists %s %s %s, which is no violation any more: "
-         "remove it from the list" % (a, how, b))
+        fail("layers.allow lists %s %s %s, which is no violation any more: "
+             "remove it from the list" % (a, how, b))
 
 if len(allowed) > ALLOW_MAX:
     fail("layers.allow has %d lines, ALLOW_MAX is %d: the list only shrinks - "
