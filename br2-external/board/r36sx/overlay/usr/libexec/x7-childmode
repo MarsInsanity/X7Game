@@ -6,8 +6,8 @@
 #	(the script could not run): the caller takes it for child mode.
 #   x7-childmode --port ID [security file]
 #	exit 0: child mode's lists let the port ID start; 1: they do not, or
-#	the file cannot be trusted; 2: no ID. Only 0 is a yes: the caller
-#	refuses the port on anything else.
+#	the file cannot be trusted; 2: no ID, or not 1-32 of a-z 0-9 . _ -.
+#	Only 0 is a yes: the caller refuses the port on anything else.
 # Note the two directions: 0 closes in the first form and opens in the second.
 #
 # The one reading of /boot/x7game/security's child= line for the shell:
@@ -70,8 +70,8 @@
 # security file: nothing is listed. A file not trusted or unreadable (above)
 # lets nothing through, and here that is asked of a security.tmp with no
 # file too.
-# The ID must have passed x7-launch's id rule (a-z 0-9 . _ -, 32 at most):
-# it is not checked again here.
+# The ID's characters and length are checked here too, not only by x7-launch:
+# awk -v would read a backslash in it as an escape ("de\155o" as "demo").
 #
 # tests/security/agree.sh holds both forms to the frontend and x7-remoted
 # over a table of files; its readers.expected has every answer.
@@ -85,7 +85,10 @@ closed=0
 nofile=1
 game=
 if test "$1" = --port; then
-	test -n "$2" || exit 2
+	case $2 in
+	''|*[!a-z0-9._-]*) exit 2 ;;
+	esac
+	test ${#2} -le 32 || exit 2
 	closed=1
 	nofile=0
 	game=ports/$2

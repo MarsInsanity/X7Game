@@ -2,7 +2,7 @@
 #   security.c: closed, child or open
 #   x7-childmode and x7-remoted: 1 child mode, 0 not
 #   each port id asked about: shown by security.c / let through by
-#     x7-launch (which asks only in child mode)
+#     x7-launch (which asks only in child mode; E: no answer, not a yes)
 #   why they differ (agree.sh's WHY), or -
 # Known differences, to be fixed after the release:
 #   finding-list: security.c drops a list's entries past 4096, x7-launch reads them all
@@ -192,7 +192,7 @@ child=0 with lists	open	0	0	demo:1/0 demo2:1/0	-
 4096 others, then the port allowed	child	1	1	demo:0/1 demo2:0/0	finding-list
 4096 others, then the port blocked	child	1	1	demo:1/0 demo2:1/1	finding-list
 4096 others, then the port hidden	child	1	1	demo:1/0 demo2:1/1	finding-list
-ids x7-launch refuses first	child	1	1	demo/x:0/1 de\155o:1/0	badid
+ids that are no id	child	1	1	demo/x:0/E de\155o:1/E	badid
 GOOD cut at byte 5	closed	1	1	demo:0/0	-
 GOOD cut at byte 10	closed	1	1	demo:0/0	-
 GOOD cut at byte 15	closed	1	1	demo:0/0	-
