@@ -54,6 +54,10 @@ struct fo {
 	 * source */
 	dev_t into_dev;
 	ino_t into_ino;
+	/* the folder being copied (kept open while it is, so its number
+	 * stays its own on FAT and exFAT too): a merge never enters it */
+	dev_t src_dev;
+	ino_t src_ino;
 	char path[PATH_MAX];		/* the item and where in it we are, for
 					   the messages */
 	char *buf;			/* CHUNK bytes, for the copy */
@@ -967,6 +971,13 @@ static int copy_dir(struct fo *f, int sfd, int dfd, const char *name,
 	if (db) {
 		if (!S_ISDIR(db->st_mode))
 			return fail(f, FO_E_KIND);
+		/* merging into a folder above the source can lead back
+		 * into the source (A/A moved to where A is): a move would
+		 * then delete the only copy. The top folder is the one way
+		 * in, so it is the one to look for */
+		if (f->depth && db->st_dev == f->src_dev &&
+		    db->st_ino == f->src_ino)
+			return fail(f, FO_E_INTO);
 		/* a folder met inside another that is merged is merged too:
 		 * only the one the user chose is asked about */
 		if (f->depth == 0 && ask_exists(f, 1) != FO_REPLACE)
@@ -987,6 +998,10 @@ static int copy_dir(struct fo *f, int sfd, int dfd, const char *name,
 		if (made)
 			ignore(unlinkat(dfd, name, AT_REMOVEDIR));
 		return fail(f, err);
+	}
+	if (!f->depth) {
+		f->src_dev = chk.st_dev;
+		f->src_ino = chk.st_ino;
 	}
 	ndfd = openat(dfd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (ndfd < 0) {
