@@ -89,6 +89,7 @@ struct stors_free {
 	/* storscan_delete_game_saves(): saves and states left alone, as they
 	 * cannot be shown to be this game's only */
 	uint32_t kept;
+	uint32_t thumbs;	/* of files: states' pictures, no state */
 };
 
 struct storscan;
