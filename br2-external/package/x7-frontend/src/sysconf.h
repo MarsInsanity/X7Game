@@ -25,9 +25,8 @@
 #define SC_DEV_FRAMETIME "dev_frametime"	/* 0/1: the frame time readout */
 #define SC_APPS_SORT	"apps_sort"	/* the Apps tab: "order" (the
 					   default) or "alpha" */
-#define SC_LANGUAGE	"language"	/* "en" (the default), "pt-BR",
-					   "zh-CN", "ru", "de", "it",
-					   "fr", "es", "ja", "ar" */
+#define SC_LANGUAGE	"language"	/* an i18n id (tools/i18n/gen.py's
+					   LANGS), "en" the default */
 #define SC_GAME_SWITCHER "game_switcher"	/* 0/1 (default 1): hold FN on
 						   Home for the Game
 						   Switcher; hold FN 3 s in a

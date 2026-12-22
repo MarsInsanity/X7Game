@@ -662,6 +662,12 @@ f=$FE/x7files.c
 v=$(sed -nE 's/.*static const char langs\[\] = "([^"]*)".*/\1/p' $f)
 [ -n "$v" ] && put "$f:$(lineof $f 'static const char langs\[\]')" "$(sorted "$v")" ||
 	miss "no comma_lang() list in $f"
+f=docs/I18N.md
+v=$(tr '\n' ' ' <$f |
+	sed -nE 's/.*uses a comma +in ([^.]*), a point otherwise.*/\1/p' |
+	sed 's/ and / /; s/,/ /g')
+[ -n "$v" ] && put "$f:$(lineof $f 'uses a comma')" "$(sorted "$v")" ||
+	miss "no 'uses a comma in ..., a point otherwise' in $f"
 agree
 # single ids: each one is a language there is
 in_c=$(grep -noE 'strcmp\(i18n_langs\[[a-z]+\]\.id, "[^"]+"|strcmp\(i18n_id\([^)]*\)\), "[^"]+"' \
@@ -685,6 +691,56 @@ for x in $v; do
 	esac
 done
 [ $bad = 0 ] && ok "single language ids ($n: i18n comparisons, .app names) are all listed"
+
+# The lists written out by hand, in documents and tests: each names every
+# language, English or not, in any order. A list: 12 or more ids in a row,
+# with no other word, bracket or full stop between them. After each file, how
+# many it has.
+lists_in() {	# lists_in <file>: "<line> <its ids>" of each list
+	awk -v ids="$ids" '
+	BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) is[a[i]] = 1 }
+	function done_() { if (len >= 12) print at run; len = 0; run = "" }
+	{
+		s = $0
+		gsub(/[().]/, " = ", s)
+		m = split(s, w, /[^A-Za-z0-9_=-]+/)
+		for (i = 1; i <= m; i++) {
+			if (w[i] == "")
+				continue
+			if (!(w[i] in is))
+				done_()
+			else {
+				if (!len++)
+					at = NR
+				run = run " " w[i]
+			}
+		}
+	}
+	END { done_() }' "$1"
+}
+all=$(sorted "$ids")
+drafts=$(sorted "${ids#en }")
+bad=0 n=0
+for at in docs/APP-PLATFORM.md:2 docs/MAKING-APPS.md:4 docs/I18N.md:1 \
+	tools/i18n/review.py:1 tests/sandbox/run-tests.sh:2 \
+	tests/frontend/scenarios2.sh:1; do
+	f=${at%:*}
+	found=0
+	while read -r line list; do
+		[ -n "$line" ] || continue
+		found=$((found + 1))
+		case $(sorted "$list") in
+		"$all" | "$drafts") ;;
+		*) fail "languages: $f:$line lists '$list', $GEN lists '$ids'"; bad=1 ;;
+		esac
+	done <<<"$(lists_in "$f")"
+	[ "$found" = "${at#*:}" ] || {
+		fail "languages: $f has $found written-out lists, not ${at#*:}"
+		bad=1
+	}
+	n=$((n + found))
+done
+[ $bad = 0 ] && ok "written-out language lists ($n: documents, tests) are complete"
 
 # ============================================================ file names
 echo "== file names two programs share =="
