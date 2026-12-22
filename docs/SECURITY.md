@@ -34,8 +34,12 @@ cable. Every part of this lives on the same SD card the games live on:
   try all of them off the card in minutes (see 3.3). The parent's lists of
   blocked systems, games and apps are plain text there too.
 - The USB shell (`x7-console`) is **off by default** (Settings > System >
-  Developer options > USB debug shell; a missing devopts file or line means
-  off, as does Reset all settings, and setting a first PIN or turning child
+  Developer options > USB debug shell, which also allows **remote view and
+  control** over the cable (REMOTE.md); a missing devopts file or line means
+  off (an update never turns it on; 0.4.0-rc1 to 0.5.0-rc2 did, when updating
+  from an older version: such a line is switched off once if the file and its
+  date show nobody touched it since, and stays otherwise), as does Reset all
+  settings, and setting a first PIN or turning child
   mode on turns it off - turning it back on asks for the PIN, and the shell
   scripts refuse it while child mode is on). Once it is on, it gives a root
   login (and the USB network) to anyone who plugs the cable in, except while

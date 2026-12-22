@@ -6,6 +6,8 @@ absent) and plain bilinear scaling: the same output window and aspect, but
 with no nearest prescale, so the GMA's filter does all the scaling. It is
 ignored with Integer Scale on or Bilinear Filtering off, as the menu
 sublabel says, and reaches the driver live through the state-changes hook.
+menu_displaylist.c lists the Video > Scaling rows by hand, so the row is
+added there too; RetroArch's generic uint code does the rest.
 
 diff --git a/menu/menu_defines.h b/menu/menu_defines.h
 index 27704d0..f7b1c9b 100644
@@ -197,6 +199,23 @@ index 6371398..82a7f07 100644
  #ifdef HAVE_ODROIDGO2
              CONFIG_BOOL(
                    list, list_info,
+diff --git a/menu/menu_displaylist.c b/menu/menu_displaylist.c
+index f976a49..28ca16c 100644
+--- a/menu/menu_displaylist.c
++++ b/menu/menu_displaylist.c
+@@ -10200,6 +10200,12 @@ unsigned menu_displaylist_build_list(
+                      MENU_ENUM_LABEL_VIDEO_SMOOTH,
+                      PARSE_ONLY_BOOL, false) == 0)
+                count++;
++#ifdef HAVE_X7FB
++            if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
++                     MENU_ENUM_LABEL_X7FB_FILTER_TYPE,
++                     PARSE_ONLY_UINT, false) == 0)
++               count++;
++#endif
+             if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+                      MENU_ENUM_LABEL_VIDEO_CROP_OVERSCAN,
+                      PARSE_ONLY_BOOL, false) == 0)
 diff --git a/menu/cbs/menu_cbs_sublabel.c b/menu/cbs/menu_cbs_sublabel.c
 index 57fa8db..d183f8a 100644
 --- a/menu/cbs/menu_cbs_sublabel.c
@@ -224,7 +243,7 @@ index 57fa8db..d183f8a 100644
              BIND_ACTION_SUBLABEL(cbs, action_bind_sublabel_video_ctx_scaling);
              break;
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
-index caf0a0a..7484a28 100644
+index a48e650..06462fc 100644
 --- a/gfx/drivers/x7fb_gfx.c
 +++ b/gfx/drivers/x7fb_gfx.c
 @@ -139,6 +139,7 @@ typedef struct x7fb_video
@@ -265,8 +284,8 @@ index caf0a0a..7484a28 100644
        bool filter;
  
        if (x7fb_hw_plan(src_w, src_h, out_w, out_h, vid->scale_integer,
--            vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
-+            vid->smooth, is_menu ? false : vid->bilinear_only,
+-            !is_menu && vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
++            !is_menu && vid->smooth, vid->bilinear_only,
 +            &hw_w, &hw_h, &ow, &oh, &s, &filter))
        {
           char line[48];

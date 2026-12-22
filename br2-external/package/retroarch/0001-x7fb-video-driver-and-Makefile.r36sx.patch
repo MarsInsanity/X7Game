@@ -567,7 +567,7 @@ index 0000000..7b225f7
 +      bool filter;
 +
 +      if (x7fb_hw_plan(src_w, src_h, out_w, out_h, vid->scale_integer,
-+            vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
++            !is_menu && vid->smooth, &hw_w, &hw_h, &ow, &oh, &s, &filter))
 +      {
 +         char line[48];
 +

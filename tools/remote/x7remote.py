@@ -508,7 +508,10 @@ class _Session:
 
     # -- the framing
     def send_json(self, obj):
-        payload = json.dumps(obj).encode()
+        # names as UTF-8, not \u escapes: an emoji would go as two halves. A
+        # file name's undecodable bytes go as they are (the console refuses)
+        payload = json.dumps(obj, ensure_ascii=False).encode(
+            "utf-8", "surrogateescape")
         if len(payload) > MAX_MSG:
             raise RemoteError("a command of %d bytes is too long" % len(payload))
         sock = self.sock
