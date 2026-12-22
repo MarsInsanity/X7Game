@@ -9,7 +9,7 @@ detailed write-ups have every measurement and how to check a port.
 
 | Change | Gain | Code | Details |
 |---|---|---|---|
-| PCSX4ALL: renderer, dynarec and output (patches 0010-0035) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch` | PCSX4ALL-PERF.md |
+| PCSX4ALL: renderer, dynarec and output (patches 0010-0035, 0042) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`, `0042-*.patch` | PCSX4ALL-PERF.md |
 | Kernel: 16 KB pages | PCSX4ALL +2.4% to +6.3%; RetroArch cores +1.8% to +15% (Neo Geo +15%, picodrive +12-14%, gpsp +10%, Yoshi's Island +12%) | `linux-x7.fragment`, X7Game `ad37164` | KERNEL-PERF.md |
 | System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
 | FB Alpha 2012 Neo Geo: ROM cache | The 80 MB games (KOF '98 to 2003, Garou, Metal Slug 3-5, SNK vs. Capcom) run in 128 MB; without it they are killed for lack of memory | [X7-Game/fbalpha2012_neogeo](https://github.com/X7-Game/fbalpha2012_neogeo), branch `x7`, `e5a3800` | FBA-NEOGEO-ROM-CACHE.md |
@@ -55,6 +55,10 @@ that matter most:
   (0015).
 - **Screen output in one pass, without stack spills (0024, 0033):** about
   +6-7% on screen.
+- **Frame skip off: one output per flip (0042):** with frame skip off, a
+  480-line game's pictures went to the screen twice each. +5.8% in Bloody
+  Roar II and +3.5% in Tekken 3 on screen with that setting; nothing
+  changes on auto.
 - **Dynarec:** `jalr` block entry (0013), GTE sums with `madd` (0014).
 - **Two dynarec correctness fixes (0028, 0031)** that any PCSX4ALL MIPS
   build should take, faster or not: hardware register reads through a
@@ -182,6 +186,7 @@ What is left of the sound path, for whoever goes on:
 | GPU status reads without C | nothing measurable (`perf-drafts/pcsx4all-tried-gpustat.diff`) |
 | A background thread reading the Neo Geo cache file at launch | +2-3%: the SD card is slower than the game's own reads |
 | Fewer ALSA calls per SPU update in PCSX4ALL (2 instead of 4) | nothing measurable |
+| Showing something for a picture that frame skip drops: a rough draw, or a blend of its neighbours | Bloody Roar II drops 13% of its pictures on auto. Rough draw: 2% dropped, but 45% of the pictures are blocky. Blend: more dropped (17%), everything 33 ms late, fast motion doubled (PCSX4ALL-PERF.md, section 11) |
 | Changing the emulated PS1 CPU clock | PCSX4ALL's higher cycle multiplier gained nothing and made Bloody Roar II miss frames; ReMIPSed's lower `psxclock` saved 0.3 ms a frame |
 
 ## Also in this folder

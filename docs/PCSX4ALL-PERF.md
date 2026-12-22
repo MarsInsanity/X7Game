@@ -7,9 +7,10 @@ TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (gameblabla's
 pcsx4all_rs97_rg350 at 3fa93ee plus X7's patches 0001-0009) with the MIPS
 dynarec, gpu_unai through gpulib and the HLE BIOS.
 
-The changes are patches 0010-0035 in X7 Game's
-`br2-external/package/pcsx4all/`, after X7's own 0001-0009 (in X7Game
-`main` since `958ae13`). They apply with `git am` to branch `x7` of the fork
+The changes are patches 0010-0035 and 0042 in X7 Game's
+`br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
+X7Game `main` since `958ae13`; 0036-0041 are the frontend's in-game
+commands, not speed work). They apply with `git am` to branch `x7` of the fork
 [X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL), which is upstream
 plus X7's nine patches. EMULATOR-PERF.md has the short version of this file
 and of the other emulator work (kernel, Neo Geo, PCSX-ReMIPSed).
@@ -513,9 +514,48 @@ and the 12 suite scenes; the GPU test (`tools/emu-perf/lrbench/gputest`, every
 rectangle kind with texture windows, mask bits and drawing into texture
 pages) gives the same 517 and 259 results under qemu.
 
+### 2.18 Frame skip off: a picture goes to the screen once per flip (0042): +5.8% in Bloody Roar II, +3.5% in Tekken 3
+
+With frame skip off, gpulib's `GPU_updateLace()` sent the screen out in
+every vblank in which anything at all had been drawn. Two kinds of game
+paid for that:
+
+- **A game that takes two vblanks for a picture and draws in both**
+  (Bloody Roar II's 480-line fight): every picture was written to the
+  screen twice, 1200 outputs for 600 pictures.
+- **A 60 fps game that misses a vblank now and then** (Tekken 3): its
+  unfinished picture was shown in between, 1200 outputs for about 1150
+  pictures.
+
+An output costs about 1.6 ms here (1.1 ms to write the picture, 0.5 ms
+for the flip when it follows the last one that closely). Frame skip auto
+and the fixed settings already wait for the game's flip (the display
+start being set), or for 9 frames without one. 0042 does the same with
+frame skip off, while the game draws outside the displayed area or is
+interlaced (gpulib's `frameskip.allow`). A game that draws into the
+displayed area is still shown in every vblank it draws in.
+
+| On screen, frame skip off, no frame limit, 1200 frames, 2 runs each | before | 0042 | outputs |
+|---|---|---|---|
+| Bloody Roar II | 56.08, 56.13 | 59.28, 59.44 (+5.8%) | 1200 -> 600 |
+| Bloody Roar II, real BIOS | 54.92, 54.89 | 57.22, 57.00 (+4.0%) | 1200 -> 600 |
+| Tekken 3 | 59.56, 59.47 | 61.70, 61.48 (+3.5%) | 1200 -> 1152 |
+| Tekken 3, real BIOS | 59.45, 59.50 | 62.00, 62.37 (+4.6%) | 1200 -> 1129 |
+| The other 7 scenes | | -0.2% to +0.9% | unchanged (CTR 474 -> 470) |
+
+In real time with sound, frame skip off, Bloody Roar II's fight ran at
+54.2 and 53.8 fps before and 55.6 and 55.6 with 0042 (56.7 and 56.7 with
+the mono plugin of section 12 as well).
+
+Checks: RAM and VRAM hashes unchanged in the 11 scenes. Nothing changes
+with frame skip on auto, X7's default. (Every on-screen number earlier in
+this file was measured with frame skip off, so in the 480-line scenes it
+includes the outputs that 0042 removes.)
+
 ## 3. Taking these into another PCSX4ALL (or gpu_unai) build
 
 Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`
+and `0042-*.patch`
 with `git am` (or as Buildroot package patches) on top of X7's 0001-0009, or
 port by hand:
 
@@ -544,6 +584,7 @@ port by hand:
 | 0032 bench: write the profile | 0011 | the r36sx port's bench mode; only matters for profile-gathering builds |
 | 0033 output without spills | 0024 | `x7_line15.h` works in any MIPS32r2 output path; the DSP part needs `-mdspr2` and a DSP r2 CPU (else the plain C conversion is used) |
 | 0034 4-bit sprites | nothing | the DSP part needs `-mdspr2` on the file that includes `gpu_inner.h` (`gpulib_if.o` here), else the plain C index loads are used |
+| 0042 frame skip off: one output per flip | nothing | any PCSX4ALL with gpulib; it pays where an output is expensive (a picture that is converted or scaled in software) |
 | 0035 bench: commands first | 0011 | the r36sx port's bench mode: X7's frontend commands are read before bench mode returns from `pad_update()` |
 
 Before enabling the DSP or PREF 30 parts on another console, check the CPU:
@@ -886,6 +927,9 @@ run, 2 runs each:
 | fixed 1 | 59.9–60.0 fps | 15 a second | 2 |
 | fixed 2 (no frame limit) | – | 10 a second | – |
 
+The "off" row is from before 0042 (section 2.18): with it, and the mono
+plugin of section 12, off runs at 56.7 fps.
+
 - **Bloody Roar II makes 30 new pictures a second**: in 1200 frames it
   moves the display start 600 times, which is when gpulib decides whether
   to skip. Each picture is on screen for two refreshes, so 30 a second is
@@ -915,3 +959,68 @@ to recover from one, and `_exit()`, which bench mode leaves through (so
 the count can be printed). The skip decisions and drawn words were
 counted with temporary counters in gpulib's `decide_frameskip()` and
 `do_cmd_buffer()`.
+
+## 11. Showing something for a skipped picture: rough draw and blend (tried, not kept)
+
+When auto frame skip drops a picture, the one before it stays on screen
+twice as long. Two ways to show something in its place were prototyped as
+an opt-in setting and measured like section 10's frame skip table (real
+time, sound on, Bloody Roar II's fight, 1200 frames, 600 pictures, 2 runs
+each):
+
+| Skipped pictures | Game speed | Pictures not shown | What it costs |
+|---|---|---|---|
+| hold the last one (plain skip) | 59.5–60.0 fps | 73 and 78 of 600 (13%) | |
+| rough draw | 59.5 fps | 10 and 13 (2%) | about 270 of the 600 are drawn rough (45%) |
+| blend of the neighbours | 59.1–59.9 fps | 98 and 106 (17%) | every picture 33 ms later; fast motion shows double |
+
+- **Rough draw** draws the late picture on half as many lines again (every
+  fourth line of a 480-line picture, every other line of a 240-line one)
+  and doubles them, instead of not drawing it. That saves 5.5 ms of the
+  21.6 ms a Bloody Roar II picture takes to draw, a quarter of what a skip
+  saves, so it is needed about four times as often: nearly half the
+  pictures come out blocky, and small text is hard to read on them. In a
+  240-line game it saves less: 1.5 ms a frame in CTR (93.6 fps with every
+  picture full, 108.5 with every picture rough).
+- **Blend** shows the mean of the pictures before and after the dropped
+  one. The picture after doesn't exist yet, so everything has to be shown
+  one picture (33 ms) late, all the time. Keeping a copy of each picture
+  and mixing costs more than it saves (0.86 ms a picture for the copy,
+  3.2 ms for a mixed one), so more pictures are dropped, and a mean of two
+  pictures is not motion: a fighter who moved shows up twice, half as
+  strong.
+- **Tekken 3** (60 pictures a second) skipped 14 of 1200 with plain skip:
+  there is next to nothing to fill.
+
+Neither is in X7's patches. What does help the same pictures is cheaper
+work around the game (section 12).
+
+## 12. What a frame costs around the game: sound and the screen (2026-12-21)
+
+Looking for the time the fills of section 11 were meant to buy, the same
+fight was run with every picture drawn and shown once and no frame limit:
+
+| Bloody Roar II's fight, 1200 frames | fps | ms a frame |
+|---|---|---|
+| no sound | 59.73 | 16.74 |
+| sound straight to the card (`ALSA_NAME=hw:0,0`) | 57.97 | 17.25 |
+| sound through X7's default device, as it was | 56.4–56.6 | 17.70 |
+| sound through X7's default device with the `x7mono` plugin | 57.7–57.8 | 17.32 |
+
+So the game is within half a percent of full speed, and sound output took
+1 ms of every frame. 0.44 ms of that was alsa-lib's `route` plugin doing
+X7's mono mix; X7 now does the mix in a plugin of its own that takes
+0.02 ms, for every program that plays sound (EMULATOR-PERF.md, "Sound").
+At X7's settings (real time, frame skip auto) the fight then drops 56 and
+58 of its 600 pictures instead of 74 and 81.
+
+What is left of the 1 ms: about 7 ALSA system calls per SPU update (a
+profile puts 0.13 ms a frame in the kernel and 0.10 ms in libasound), and
+the SPU making extra samples because the game is under full speed in this
+test (`iTempo`). Cutting PCSX4ALL's calls from 4 to 2 per update gained
+nothing measurable.
+
+The screen: one output is 1.1 ms for writing the picture into the
+display's buffer, and 0.04 ms for the flip when each picture is new. To
+take the write away, the display would have to show PS1 VRAM directly
+(kernel and emulator work; not tried).
