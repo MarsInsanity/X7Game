@@ -7,7 +7,7 @@ TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (gameblabla's
 pcsx4all_rs97_rg350 at 3fa93ee plus X7's patches 0001-0009) with the MIPS
 dynarec, gpu_unai through gpulib and the HLE BIOS.
 
-The changes are patches 0010-0035 and 0042-0044 in X7 Game's
+The changes are patches 0010-0035, 0042-0044 and 0049 in X7 Game's
 `br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
 X7Game `main` since `958ae13`; 0036-0041 and 0045-0048 are the frontend's
 in-game commands, not speed work). They apply with `git am` to branch `x7` of the fork
@@ -628,10 +628,62 @@ the same as before the change. With it on, the RAM hashes are still the
 same in all 11; the picture of a fight differs in about 10% of its
 pixels, by the position of a texel's edge.
 
+### 2.21 GTE: RTPS and RTPT in registers, with the DSP accumulators (0049): +2.6% to +3.4%
+
+`gteRTPT` (three vertices: rotate, translate, divide, project) was 8% of
+Bloody Roar II's frame, about 150 instructions a vertex. A profile by
+instruction (`tools/emu-perf/annotate.py`) showed no single hot spot
+except the divide (a tenth of it): the time was spread over the
+bookkeeping. The C kept every intermediate in `psxRegs`: MAC, IR and FLAG
+were stored as it went, most limits were tested on 64-bit values, and GCC
+built `IR * quotient` as a 64x64 multiply.
+
+0049 works a vertex out in registers and stores everything once at the
+end, flags included:
+
+- **32-bit arithmetic where it is exact.** `((TR << 12) + sum) >> 12` is
+  `TR + (sum >> 12)`, and `sum >> 12` fits 32 bits; limit A is the signed
+  overflow of that one addition. `(OFX + IR * q) >> 16` fits 32 bits, and
+  the sum left 32 bits (limit F) exactly when that is outside
+  -0x8000..0x7fff. The comment in `gte.c` gives the argument for each.
+- **The sums stay in a DSP accumulator** (`mult`/`madd`, then `EXTR.W`
+  takes the shifted word out), through GCC's `__builtin_mips_*`; plain C
+  without the DSP ASE.
+- The divide is unchanged, and the originals stay as `gteRTPS_ref` and
+  `gteRTPT_ref`.
+
+| On screen, frame skip off, no frame limit | before | 0049 | |
+|---|---|---|---|
+| Bloody Roar II (2 runs) | 59.84 | 61.88 | +3.4% |
+| Bloody Roar II, Hi-res width half (2 runs) | 63.39 | 65.10 | +2.7% |
+| Crash Bandicoot 3 (1 run) | 79.88 | 82.05 | +2.7% |
+| CTR (1 run) | 90.42 | 92.85 | +2.7% |
+
+Instructions per frame in Bloody Roar II: 9.44 M to 8.92 M.
+
+**How it was checked** (all on the console):
+
+- Builds with `-DX7_GTE_SELFTEST` run the original and the new function
+  on the same registers at every call and compare all of CP2 and the
+  cycle count; a difference prints the inputs and aborts.
+- `X7_GTE_FUZZ=N` (with `X7_GTE_FUZZ_ONLY=1` to stop after it) first does
+  N random calls: typical values, the full range, values right at the
+  limits, and vertices in view. 30 million calls, a third of them without
+  any flag: no difference.
+- The 11 test scenes in such a build: 13.7 million RTPS and 18.6 million
+  RTPT calls from the games, no difference. RAM and VRAM hashes of the
+  timed scenes are the same as before.
+
+**What did not work first:** a fast path that only handled a call without
+any limit, and otherwise left everything to the original. It was 5%
+*slower*: in Bloody Roar II 98% of RTPT calls set a flag (off-screen and
+far vertices), so nearly every call did the work twice. The limits have
+to be handled in place.
+
 ## 3. Taking these into another PCSX4ALL (or gpu_unai) build
 
-Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`
-and `0042-*.patch` to `0044-*.patch`
+Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`,
+`0042-*.patch` to `0044-*.patch` and `0049-*.patch`
 with `git am` (or as Buildroot package patches) on top of X7's 0001-0009, or
 port by hand:
 
@@ -663,6 +715,7 @@ port by hand:
 | 0042 frame skip off: one output per flip | nothing | any PCSX4ALL with gpulib; it pays where an output is expensive (a picture that is converted or scaled in software) |
 | 0043 GPU settings apply when the menu closes | 0022 (it names half480); the bench part needs 0011 | gpulib builds of gpu_unai: the settings were only read in `renderer_init()` |
 | 0044 Hi-res width: polygons in pairs | 0043, and 0012/0021/0025-0027 for the loop it copies | any gpu_unai; it only pays in 512- and 640-wide modes |
+| 0049 GTE: RTPS, RTPT in registers | 0014 for its context in gte.c; the bench part needs 0011 | any PCSX-derived gte.c (PCSX-ReARMed's is a relative); the DSP part needs `-mdsp`, the rest is plain C |
 | 0035 bench: commands first | 0011 | the r36sx port's bench mode: X7's frontend commands are read before bench mode returns from `pad_update()` |
 
 Before enabling the DSP or PREF 30 parts on another console, check the CPU:
@@ -1102,3 +1155,42 @@ The screen: one output is 1.1 ms for writing the picture into the
 display's buffer, and 0.04 ms for the flip when each picture is new. To
 take the write away, the display would have to show PS1 VRAM directly
 (kernel and emulator work; not tried).
+
+Looked at again on 2026-12-22, the sound side has nothing left worth
+taking in the emulator: of the 0.5 ms above, about 0.26 ms is the SPU
+making extra samples because this test runs under full speed, which goes
+away at full speed; the rest is 0.13 ms in the kernel and 0.10 ms in
+libasound for about 14 calls a frame. Halving PCSX4ALL's calls gained
+nothing measurable, and neither did `SpuUpdateFreq` (section 10).
+
+## 13. Where a textured polygon's time goes, by instruction (2026-12-22)
+
+`x7pcsx.py bench --profile` keeps the samples per address, and
+`tools/emu-perf/annotate.py PROFILE DISASM FUNCTION` prints them next to
+the instructions (DISASM is `objdump -d --no-show-raw-insn` of the same
+build). For the most used span function in Bloody Roar II's
+fight (4-bit texture, no lighting, Hi-res width half):
+
+| Part of `gpuPolySpanFn` | Share of its samples |
+|---|---|
+| the pair loop (22 instructions a pair) | 53% |
+| the plain loop (first and last pixels, spans kept whole) | 28% |
+| entry and set-up, before any pixel | 14% |
+
+- **The loops wait for their two loads.** In the pair loop 29% of the
+  samples sit on the colour-table load (`lhx`) and the branch on its
+  result, and 5% on the shift after the texel load (`lbux`). In the plain
+  loop the instruction after the texel load alone has 33%: that is the
+  first texel of a span, which the span's own prefetch (4 pixels ahead)
+  cannot cover.
+- **Entry costs as much as several pixels.** The first instruction of the
+  function has 4% of its samples: the call through a function pointer,
+  and the function's code not being in the instruction cache (13 000
+  instruction-cache misses a frame).
+
+Tried from that, and not kept: asking for the next line's first texel and
+for the next line's first screen pixels one line ahead, in the per-line
+code of the textured rasterizers. Bloody Roar II on screen, 2 runs each:
+texel -0.1%, screen line 0.0% and +0.5%, both together 0.0% at full width
+and +1.3% at half width. Within the noise of a run at full width, so it
+stays out.
