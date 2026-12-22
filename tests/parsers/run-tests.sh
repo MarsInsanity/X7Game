@@ -79,7 +79,7 @@ build() {	# build <name> <gcc words...>
 	build perm $CC $ONLY -I"$SRC" "$HERE/h_perm.c" "$SRC/security.c" \
 		"$SRC/bootfile.c"
 	build batname $CC $ONLY -I"$SRC" "$HERE/h_batname.c" -lm
-	build pid_fe $CC $ONLY -I"$SRC" "$HERE/h_pid_fe.c"
+	build pid_fe $CC $ONLY -I"$SRC" -I"$X7_COMMON_DIR" "$HERE/h_pid_fe.c"
 	build pid_hw $CC $ONLY -I"$W/gen" "$HERE/h_pid_hw.c" \
 		"$W/gen/hwmon-standby.c" "$W/gen/hwmon-util.c"
 	build remoted gcc -std=gnu11 -O0 $SAN "$REMOTE/x7-remoted.c" "$REMOTE/inject.c"
