@@ -2717,6 +2717,36 @@ static int rm_unit(const char *path, dev_t root_dev)
 		}
 		closedir(d);
 	}
+	/* a file of the game that another index names stays, and then so
+	 * must what that file names (a disc two playlists list keeps its
+	 * tracks). The list grows as it is walked, until nothing is added */
+	for (i = 0; i < others.n && !bad; i++) {
+		char rel[256], pre[256], sdir[1700];
+		size_t pl;
+
+		if (!ext_is_image(others.v[i]) ||
+		    !ref_has_raw(&set, others.v[i]))
+			continue;
+		snprintf(rel, sizeof(rel), "%s", others.v[i]);
+		pl = dir_part(rel);
+		memcpy(pre, rel, pl);
+		pre[pl] = 0;
+		/* i18n: no */
+		if (snprintf(sdir, sizeof(sdir), "%s/%.*s", dir, (int)pl, pre) >=
+		    (int)sizeof(sdir)) {
+			bad = 1;
+			break;
+		}
+		if (pl)
+			sdir[strlen(sdir) - 1] = 0;
+		refs.n = 0;
+		if (sheet_tracks(sdir, rel + pl, &refs)) {
+			bad = 1;
+			break;
+		}
+		for (j = 0; j < refs.n && !bad; j++)
+			bad = unit_add(&others, pre, refs.v[j]);
+	}
 	if (bad) {
 		rc = -1;	/* cannot be said: nothing goes */
 		goto out;
