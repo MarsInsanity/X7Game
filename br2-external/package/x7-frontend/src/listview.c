@@ -387,6 +387,13 @@ static int col_tick(struct col *c, int sys, int game, double dt)
 		if (c->console && sys != c->sys && !c->fast &&
 		    !slot_ready(&c->s[!c->cur], sys))
 			slot_scene(c, &c->s[!c->cur], sys);
+	} else if (!c->console && !c->spin.swapped && rested &&
+		   slot_key(c, sys, game) != FOLDER_KEY &&
+		   games_label_state(sys, game) == 0) {
+		/* the new pick's label now, in a frame after the press's:
+		 * the swap's frame draws the page whole and need not wait
+		 * for the card too */
+		games_label_load(sys, game);
 	}
 	r = spin_step(&c->spin, dt, rested);
 	if (r & SPIN_SWAP)
