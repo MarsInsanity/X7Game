@@ -948,6 +948,14 @@ for _swap in Demo Other; do
 		2>/dev/null || rm -f "$LOG/ux_grants$_swap.perms"
 done
 
+# SCAN AGAIN on a card that mounts again: at once, not after the back-off
+# (tries at 0, 15 and 45 s; the next would be at 105 s)
+ux_fresh
+ux_unmount
+ux_rc mount 2
+ux_run ux_scan_again "w60000,A,w4000,q" \
+	X7FE_SCAN_AGAIN_SH="rm -f '$PGROOT/run/fake-xfer.mount.rc'"
+
 python3 -B - "$LOG" "$OUT" "$FE/uxpng" "${UX_PNG:-1}" <<'EOF' || fail=1
 import os, re, struct, sys, zlib
 log, out, pngdir, want_png = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -1938,6 +1946,11 @@ ck("a card app's grants: kept when the same app comes back (%r)" %
    "app=" in (perms("ux_grantsDemo") or ""))
 ck("... removed when another app is under its name (%r)" %
    perms("ux_grantsOther"), not perms("ux_grantsOther"))
+
+_c = cmds("ux_scan_again")
+ck("SCAN AGAIN tries the mount at once: the card is back (%s; %s)" %
+   (_c, systems("ux_scan_again")),
+   _c.count("mount") == 4 and systems("ux_scan_again")[-1] == "3")
 
 for p in ("ux_ask", "ux_askdbg", "ux_files", "ux_eject", "ux_bstop",
           "ux_nomount", "ux_stopnomount", "ux_launch", "ux_boot_on", "ux_dirty",

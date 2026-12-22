@@ -106,7 +106,7 @@ rm -f /run/x7-data.dirty
 if mountpoint -q "$MNT"; then
 	echo "X7DATA: $msg."
 else
-	echo "X7DATA: $msg. It still can't be mounted: it needs formatting on a PC (exFAT), which erases it."
+	echo "X7DATA: $msg. It still can't be mounted: check it on a PC and copy your files off first. Format it only if that fails."
 	test $result -lt 2 && result=2
 fi
 exit $result

@@ -4056,6 +4056,19 @@ static void test_power_off_not_done(void)
 		CHECK(powering_off);
 		power_off_watch(uptime() + 2 * POWER_OFF_WATCH + 7);
 		CHECK(!powering_off);
+
+		/* a check that hangs: waited for POWER_OFF_BUSY_MAX, then
+		 * the screen is back and the mark gone, as for any other */
+		fake_proc(4242, "sh", 'S', repair, sizeof(repair));
+		power_off("test");
+		wait_powered_off();
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX - 1);
+		CHECK(powering_off);
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX + 0.5);
+		CHECK(powering_off);
+		power_off_watch(uptime() + POWER_OFF_BUSY_MAX + 2);
+		CHECK(!powering_off);
+		CHECK(access(POWER_OFF_MARK, F_OK) != 0);
 	}
 }
 
