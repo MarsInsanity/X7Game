@@ -4,16 +4,17 @@ X7 Game's programs talk to each other through small files. This page says, for
 each of them, who writes it, who reads it, what is in it, and what a reader
 does when it is missing or broken. It describes the code as it is.
 
-`tests/arch/check-paths.py` reads the two tables below and compares them with
-the code, so they cannot fall behind. It fails when
+`tests/arch/check-paths.py` reads the tables with a `begin` and an `end` mark
+and compares them with the code, so they cannot fall behind. It fails when
 
 - a program names a path under `/run`, `/boot/x7game`, `/share/system` or
   `/tmp/x7*` that has no row,
 - a program names a path and is not in its row, or writes one it is only a
   reader of,
-- a row lists a file that does not name the path any more,
-- a path has a second writer that is not in the exceptions, or an exception is
-  not needed any more.
+- a row lists a program that does not name the path any more,
+- a path gets a second writer, or one of the exceptions another one,
+- an exception, an `unclear:` or a `soon:` is not needed any more,
+- a function it does not know is given one of the paths.
 
 ## The rules
 
@@ -34,30 +35,87 @@ the code, so they cannot fall behind. It fails when
 6. **`/run/x7-*` goes into a bug report** (4000 bytes of each). Nothing secret
    goes there.
 
-## Changing the tables
+## When a branch changes something
+
+Run `tests/arch/check-paths.py` (10 seconds, it builds nothing). It names the
+file, the line and the cell. What to do:
+
+| The branch | Edit |
+|---|---|
+| splits a program into more files | One line in "Programs with more than one file". No row changes |
+| moves a writer to another file of the same program | Nothing |
+| moves code to a library (`br2-external/common`, a sourced `/usr/libexec/*.sh`) | The library takes the place of the programs in the cells it now does the work for. Its users: one line in "Libraries" |
+| moves a writer to another program | The new name in the *Writers* cell in place of the old one, and as *Owner*. For an exception also in `FROZEN` |
+| adds a path | A row, with one writer and every reader |
+| adds a reader | Its name in the *Readers* cell |
+| adds a second writer | Not taken: the owner does it, asked by a command or a request file |
+| takes a writer away | The *Writers* cell. For an exception `FROZEN` too; with one writer left the exception goes out of both |
+| removes a file from the console | The row goes |
+| adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `SH_WRITES`, `SH_READS`) in `check-paths.py` |
+
+1. Merge, run the test, and go through its lines from the top: one missing line
+   in "Programs" or "Libraries" can be the reason for many of them.
+2. "does not name it (any more)": first find out where the work went. A row or
+   a name goes only when the console does not do it any more.
+3. `FROZEN`, `UNCLEAR`, `OUTSIDE` and `SOON` in `check-paths.py` only lose
+   lines. `check-paths.py --frozen` prints them as the tables are now; a
+   review looks at any line that is new there.
+4. Run it again until it says `ok`.
+
+## How the tables are read
 
 - *Writers* make, change, rename or remove the file. *Readers* only look. A
-  file that does both is a writer.
+  program that does both is a writer. Who only changes the mode or the time is
+  no writer.
 - Files are named by their last part (`launch.c`), so two scanned files may not
   have the same name. All patches of a package are one program: `retroarch
   patches`, `pcsx4all patches`.
+- `post-image.sh` makes the image on the PC. The first copy of a file that it
+  puts there does not count as a second writer.
 - Text in `( )` after a name is for people: the test skips it. Only
   `x7-sandbox.c (box copy)` means something: it writes that file in an app's
   box, where `/run` is a folder of its own, and never the real one.
 - A path that ends in `/` stands for all that is in the folder. `<id>` stands
   for any text.
-- The temporary names (`.tmp`, `.x7new`, `.new`, `.taken`) belong to the file's
-  row.
+- The temporary names (`.tmp`, `.x7new`, `.new`, `.taken`, `.relay`) belong to
+  the file's row.
 - The *owner* is one of the writers. `unclear: ...` names the candidates;
   `outside: ...` is for files that no program here makes.
 - `soon:` in front of a format: agreed, but not in the code yet.
 - `check-paths.py --list` prints what the test sees in the code.
 
-What the test cannot see: a path put together from a folder that another
-function returned (`x7-position.c`), or kept in a structure (`x7-remoted.c`);
-a file reached through a descriptor, standard input or an argument. Those
-writers and readers are in the table by hand. Programs that get a path that way
-and do not name it are in the *Format* text.
+What the test cannot see: a file reached through a descriptor, standard input
+or an argument; a path another function returned, unless its last part is
+written out (`"boot-resume"`, `".pos"`). Those writers and readers are in the
+table by hand. Programs that get a path that way and do not name it are in the
+*Format* text.
+
+### Programs with more than one file
+
+The tables have only the first name. The files are in one folder (a script's
+parts are sourced by it, and by nothing else), their names begin like the
+program's (without `x7-`), and only one has a `main()`.
+
+<!-- parts:begin -->
+
+| Program | Its files |
+|---|---|
+
+<!-- parts:end -->
+
+### Libraries
+
+Code that more than one program runs. In the tables the library is the writer
+or the reader, and that means each program here.
+
+<!-- libraries:begin -->
+
+| Library | Used by |
+|---|---|
+| `x7-bootpage` | S07x7kexec, rcS |
+| `x7-initrun` | rcK, rcS |
+
+<!-- libraries:end -->
 
 ## The files
 
@@ -71,7 +129,7 @@ and do not name it are in the *Format* text.
 | `/run/x7-usb-transfer.check` | x7-usb-transfer | x7-usb-transfer, usbxfer.c (removes an old one) | - | A mark, empty: a read-only check of X7DATA runs | Missing: the wait screen does not say that a check runs |
 | `/run/x7-usb-transfer.lock/` | x7-usb-transfer | x7-usb-transfer | - | Lock folder (x7-lock.sh): `pid` | Missing: free. Owner dead or another program: taken over |
 | `/run/x7-data.dirty` | unclear: S05x7data, x7-usb-transfer or x7-datarepair | S05x7data, x7-usb-transfer, x7-datarepair (removes) | S07x7kexec, main.c, storage.c, x7-browser.c | X7DATA needs a check: `exfat` or `fat32`, or empty when the type is not known. S05x7data also writes the type its probe printed for a card it cannot mount | Missing: nothing to repair. Empty: x7-datarepair goes by its own probe. Another type than the probe's: x7-datarepair leaves the card alone (exit 3) |
-| `/run/x7-datarepair.lock/` | unclear: x7-datarepair or x7-usb-transfer | x7-datarepair, x7-usb-transfer | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
+| `/run/x7-datarepair.lock/` | x7-datarepair | x7-datarepair, x7-usb-transfer | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
 | `/run/x7-data.state` | S05x7data | S05x7data | x7-hwmon.c, x7-report | One sentence for people | Missing: the line is left out or says so |
 | `/run/x7-usb-storage` | x7-usb-gadget | x7-usb-gadget | S20x7usb | The gadget is (or was becoming) a USB drive: the partition's device | Missing: the gadget says `off`, unless the drive is still set up in configfs |
 | `/run/x7-usb-started` | usbxfer.c | usbxfer.c | - | A mark, `1`: the frontend has started once since power-on | Missing: this is the first start |
@@ -85,7 +143,7 @@ and do not name it are in the *Format* text.
 | `/run/x7-emu.cheats` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port), x7-launch (removes) | ingame.c | Lines `<index> TAB <0 or 1> TAB <text>` | Missing: no cheats. A bad line is skipped |
 | `/run/x7-emu.app` | x7-launch | x7-launch, launch.c (removes it when the app has ended) | ingame.c, x7-hwmon.c | The app's id, one line | Missing: no app (a game or a port). x7-hwmon.c: a name it cannot use is not counted |
 | `/run/x7-emu.port` | x7-launch | x7-launch, launch.c (removes it when the port has ended) | - | `id=<id>`, `type=native` or `type=libretro` (a script is `native`). launch.c asks only whether it is there | Missing after a port's launch: x7-launch refused it, and its exit code is the reason |
-| `/run/x7-emu.log` | unclear: nothing writes it | x7-launch (removes, with all `/run/x7-emu.*`) | x7-remoted.c, x7remote.py | The emulator's messages, by docs/REMOTE-PLAN.md. x7-launch sends them to last-game.log instead | Missing (always, today): x7-remoted answers `nolog` |
+| `/run/x7-emu.log` | outside: nothing writes it | x7-launch (removes, with all `/run/x7-emu.*`) | x7-remoted.c, x7remote.py | The emulator's messages, by docs/REMOTE-PLAN.md. x7-launch sends them to last-game.log instead | Missing (always, today): x7-remoted answers `nolog` |
 | `/run/x7-app.pid` | x7-launch | x7-launch, x7-sandbox.c (its child's pid, when the child leads the session), launch.c (removes it after a forced stop) | S90x7games, x7-bench, x7-hwmon.c | One pid | Not a number over 1: no app. The process must also be `x7-sandbox` or run from `/share/apps/`: a rule written out in x7-launch, launch.c, x7-hwmon.c, S90x7games and x7-bench |
 | `/run/x7-port.cfg` | x7-launch | x7-launch | x7-sandbox.c (box copy) | RetroArch config lines for a libretro port | Missing or over 64 KiB: x7-sandbox does not start the port |
 | `/run/x7-profile.cfg` | x7-launch | x7-launch | - | RetroArch config lines (`--appendconfig`): the child's save folders, no menu | Cannot be written: the game does not start |
@@ -114,8 +172,8 @@ real one.
 | `/share/system/positions` | x7-position.c | x7-position.c | positions.c | The folder. `<key>`: 16 hex digits, FNV-1a 64 of profile, folder and entry with newlines between; made in both files | Missing: no places |
 | `/share/system/positions/<key>.pos` | x7-position.c | x7-position.c, positions.c (removes) | - | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game |
 | `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, positions.c (removes) | - | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
-| `/share/system/positions/<key>.stale` | unclear: positions.c or x7-position.c | positions.c (makes and removes), x7-position.c (removes at a save) | - | `1`. The place was used once: it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too |
-| `/share/system/positions/boot-resume` | unclear: x7-position.c or positions.c | x7-position.c (`save --boot`), positions.c (makes, takes and removes) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
+| `/share/system/positions/<key>.stale` | positions.c | positions.c (makes and removes), x7-position.c (removes, at a save and with `clear`) | - | `1`. The place was used once: it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too |
+| `/share/system/positions/boot-resume` | unclear: x7-position.c or positions.c | x7-position.c (`save --boot` makes it, `clear` removes it when it names the game), positions.c (makes, takes and removes) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
 | `/share/system/logs/switcher.log` | unclear: launch.c or x7-position.c | launch.c, x7-position.c | x7-bugreport | Log lines. Over 48 KiB either writer cuts it to 32 KiB | Every error is ignored |
 
 ### PIN, child mode and what the frontend keeps on the boot partition
@@ -132,8 +190,8 @@ real one.
 | `/boot/x7game/language` | i18n.c | i18n.c | x7-launch, x7-bugreport | The language's id, a copy of the setting | Unknown: English |
 | `/boot/x7game/devopts` | devopts.c | devopts.c, S00x7boot (once, to switch the USB shell off) | x7-devopts, x7-remoted.c, x7-report (its heading), x7-bugreport | `usb_shell=on or off`, `boot_console=on or off`, `usb_connect=ask, files, debug or charge` (a copy of the setting) | Missing: both off. An unknown `usb_connect` counts as `charge`, so the shell stays off |
 | `/boot/x7game/usb-shell-off` | main.c | main.c | - | `off`: the shell was closed once for a card that had a PIN | Missing: done at the next start with a PIN |
-| `/boot/x7game/usb-shell-checked` | S00x7boot | S00x7boot | - | `checked`. The image has it too (post-image.sh) | Missing: S00x7boot looks once whether an old update switched the shell on |
-| `/boot/x7game/usb-shell-default` | S00x7boot | S00x7boot | - | `off`. Read by 0.4.0-rc1 to 0.5.0-rc2, after going back to one. The image has it too | Missing: written again |
+| `/boot/x7game/usb-shell-checked` | S00x7boot | S00x7boot, post-image.sh | - | `checked`. The image has it too | Missing: S00x7boot looks once whether an old update switched the shell on |
+| `/boot/x7game/usb-shell-default` | S00x7boot | S00x7boot, post-image.sh | - | `off`. Read by 0.4.0-rc1 to 0.5.0-rc2, after going back to one. The image has it too | Missing: written again |
 
 ### Settings on X7DATA
 
@@ -144,11 +202,11 @@ real one.
 | `/share/system/frontend-games.cfg` | settings.c | settings.c | x7-bugreport | The games' settings, a line for each | Missing: the defaults. Not read whole: nothing is written over it |
 | `/share/system/frontend.state` | launch.c | launch.c | x7-bugreport | `system=`, `game=`, and `key=` for a game in a folder: the last game started | Missing: Home starts at its first system |
 | `/share/system/x7-storage.cache` | storscan.c | storscan.c | - | The Storage page's numbers, with a version | Missing or another version: counted again |
-| `/share/system/logs` | x7-launch | x7-launch | x7-bugreport | The folder. launch.c and x7-position.c make it too, for switcher.log | Missing: the writers make it |
+| `/share/system/logs` | x7-launch | x7-launch, launch.c (makes it for switcher.log), x7-position.c (the same) | x7-bugreport | The folder | Missing: the writers make it |
 | `/share/system/logs/last-game.log` | x7-launch | x7-launch (and what it starts, as standard error) | x7-bugreport, launch.c (names it in messages), x7-browser.c (names it in messages) | Text: how the last game or app went | Missing: the bug report says so |
 | `/share/system/retroarch/` | x7-launch | x7-launch | retroarch-fixed.cfg (tells RetroArch the folders), x7-bench, x7-bugreport, x7-sandbox.c | RetroArch's settings, logs and remaps. RetroArch writes them too: it gets the paths from x7-launch. `defaults.version` says which defaults were merged | Missing or cut short: x7-launch puts the image's defaults in. For a port with the user's settings: it does not start |
-| `/share/system/retroarch/cache` | unclear: x7-launch, storscan.c or RetroArch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg | RetroArch's unpacked files | Missing: made again |
-| `/share/system/retroarch/logs` | unclear: x7-launch, storscan.c or RetroArch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg, x7-bugreport | RetroArch's logs | Missing: made again |
+| `/share/system/retroarch/cache` | x7-launch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg | RetroArch's unpacked files | Missing: made again |
+| `/share/system/retroarch/logs` | x7-launch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg, x7-bugreport | RetroArch's logs | Missing: made again |
 | `/share/system/pcsx4all/` | pcsx4all patches | pcsx4all patches | x7-bugreport, x7pcsx-bench | `pcsx4all.cfg`, `cheats/`, `patches/`: PCSX4All's own formats | Missing: its defaults |
 
 ### Screen, battery and standby (x7-hwmon)
@@ -176,7 +234,7 @@ real one.
 |---|---|---|---|---|---|
 | `/run/x7game.conf` | S00x7boot | S00x7boot | S01x7power, S05x7data, S30x7audio, S32x7display, S41x7zram, x7-update, fb.c, x7-hwmon.c | `key=value` lines: `/etc/x7game.conf`, then the card's x7game.cfg. The last line of a key wins. The five start scripts run it as shell, the others parse it | Missing: each reader's defaults |
 | `/run/x7game.cfg` | S00x7boot | S00x7boot | - | x7game.cfg cleaned up. Gone after the start script | - |
-| `/boot/x7game/x7game.cfg` | audiomono.c | audiomono.c (one key; the user edits it on a PC) | S00x7boot, x7-bugreport | `key=value` lines with `#` comments. The image brings it | Missing: the defaults. S00x7boot skips a bad line and logs it |
+| `/boot/x7game/x7game.cfg` | audiomono.c | audiomono.c (one key; the user edits it on a PC), post-image.sh | S00x7boot, x7-bugreport | `key=value` lines with `#` comments. The image brings it | Missing: the defaults. S00x7boot skips a bad line and logs it |
 | `/boot/x7game/clock` | unclear: x7-clock or sysclock.c | x7-clock, sysclock.c | S00x7boot, x7-bugreport | One line, `YYYY-MM-DD HH:MM:SS` | Missing or another form: the clock stays in 1970 |
 | `/run/x7-boot-fat.state` | S00x7boot | S00x7boot | x7-update | `clean`, `checked` or `unchecked` | Missing: counts as good. `unchecked`: x7-update writes no kernel |
 | `/run/x7-boot-battery` | S01x7power | S01x7power | x7-bootpage | The battery's level at power-on, a number | Missing: the start page asks the driver, or leaves the line out |
@@ -185,11 +243,11 @@ real one.
 | `/run/x7-kexec.state` | S07x7kexec | S07x7kexec | - | One word, why the other OS was not started: docs/OTHER-OS.md | Missing: there is no other OS. No program reads it |
 | `/run/x7-ram.state` | S40x7ram | S40x7ram | S41x7zram, x7-launch, launch.c | `none`, `pending`, `released` or `refused` | Missing: nobody waits. S41x7zram then takes the small swap |
 | `/run/x7-hwscale` | S32x7display | S32x7display | retroarch patches, pcsx4all patches, x7-bench | A mark, empty: the display hardware may scale | Missing: the emulators scale by themselves |
-| `/run/x7-asound.conf` | unclear: S30x7audio or audiomono.c | S30x7audio, audiomono.c | asound.conf (loads it), x7-sandbox.c (box copy) | ALSA config, one of two texts, mono or stereo. The texts are in both writers | Missing: mono |
-| `/run/x7-audio.mode` | unclear: S30x7audio or audiomono.c | S30x7audio, audiomono.c | x7-soundtest | `mono` or `stereo` | Missing: mono |
+| `/run/x7-asound.conf` | S30x7audio | S30x7audio, audiomono.c | asound.conf (loads it), x7-sandbox.c (box copy) | ALSA config, one of two texts, mono or stereo. The texts are in both writers | Missing: mono |
+| `/run/x7-audio.mode` | S30x7audio | S30x7audio, audiomono.c | x7-soundtest | `mono` or `stereo` | Missing: mono |
 | `/run/x7-padd.log` | x7-padd-log | x7-padd-log (and x7-padd, as standard error) | x7-report, x7-bugreport | Text, cut at each start of x7-padd | Missing: left out |
 | `/run/x7-fe-start.count` | x7-fe-start | x7-fe-start, safestart.c (removes it, or starts its time again) | - | `<starts> <uptime in s>`: starts close together that did not end on purpose | Missing or no such numbers: this is start 1 |
-| `/run/x7-frontend.log` | x7-fe-start | x7-fe-start | x7-bugreport | The frontend's standard error. safestart.c cuts it, by the name in X7FE_LOG | Missing: the frontend runs without a log |
+| `/run/x7-frontend.log` | x7-fe-start | x7-fe-start, safestart.c (cuts it, by the name in X7FE_LOG) | x7-bugreport | The frontend's standard error | Missing: the frontend runs without a log |
 | `/run/x7-frontend-crash.log` | x7-fe-start | x7-fe-start | x7-bugreport | Text: the end of the log of each start that died | Missing: nothing crashed |
 | `/run/x7-frontend.pid` | main.c | main.c | x7-bench, x7pcsx-bench | The frontend's pid | Missing, or not `/usr/bin/x7-frontend`: the benchmark does not pause it |
 | `/run` | outside: fstab mounts it | - | fstab, fileops.c, standby.c, x7-bugreport, x7-sandbox.c (box copy) | The folder: 4 MiB of RAM | standby.c without a watch on it: a plain wait |
@@ -222,12 +280,13 @@ real one.
 | `/boot/x7game/update-installed` | x7-update | x7-update | - | SHA-256 of the installed file's checksum list | Missing: the version is compared |
 | `/boot/x7game/update-tries` | x7-update | x7-update | - | `sum=`, `tries=` | Missing: no tries |
 | `/boot/x7game/*.x7new` | x7-update | x7-update | - | Temporary files left behind: an install removes them all | - |
-| `/boot/x7game/README.txt` | x7-update | x7-update | - | Text for the user. The image brings it | - |
-| `/boot/x7game/VERSION.txt` | x7-update | x7-update | - | Text for the user. The image brings it | - |
-| `/boot/x7game` | outside: the image | - | S07x7kexec, x7-bugreport | The folder | Missing: x7-bugreport stops |
+| `/boot/x7game/README.txt` | x7-update | x7-update, post-image.sh | - | Text for the user. The image brings it | - |
+| `/boot/x7game/VERSION.txt` | x7-update | x7-update, post-image.sh | - | Text for the user. The image brings it | - |
+| `/boot/x7game` | post-image.sh | post-image.sh | S07x7kexec, x7-bugreport | The folder | Missing: x7-bugreport stops |
 | `/boot/x7game/kexec-skip-once` | S07x7kexec | S07x7kexec | - | A mark: the last hand-over to the other OS came back | Missing: the other OS may start |
 | `/boot/x7game/reports-scrubbed` | S99x7done | S99x7done | - | `scrubbed`: old bug reports hold no button presses now | Missing: they are cleaned |
-| `/boot/x7game/logs` | S00x7boot | S00x7boot, x7-bugreport (makes it) | S07x7kexec, S99x7done | The folder. The image brings it | Missing: no logs |
+| `/boot/x7game/logs` | S00x7boot | S00x7boot, x7-bugreport (makes it), post-image.sh | S07x7kexec, S99x7done | The folder. The image brings it | Missing: no logs |
+| `/boot/x7game/logs/.keep` | post-image.sh | post-image.sh | - | Empty: the copy into the image needs a file in the folder | - |
 | `/boot/x7game/logs/boot.log` | S99x7done | S99x7done | x7-bugreport | x7-report's text | Missing: the report says so |
 | `/boot/x7game/logs/boot-previous.log` | S99x7done | S99x7done | x7-bugreport | The boot.log before | Missing: the report says so |
 | `/boot/x7game/logs/last-session.log` | S00x7boot | S00x7boot | x7-bugreport | x7-report's text, written at power-off | Missing: the report says so |
@@ -262,10 +321,11 @@ real one.
 
 ## Exceptions: more than one writer
 
-This list may only get shorter. When a row has one writer again, take its line
-out and lower `EXCEPTIONS_MAX` in `tests/arch/check-paths.py`; the test asks
-for it. "Settled by" is the step of the refactor that should do it; "stays"
-means that two writers are the design.
+This list may only get shorter, and no line of it may get another writer:
+`FROZEN` in `tests/arch/check-paths.py` has the same paths with their writers.
+When a row has one writer again, take its line out of both. "Settled by" is the
+step of the refactor that should do it; "stays" means that two writers are the
+design.
 
 <!-- exceptions:begin -->
 
@@ -285,6 +345,7 @@ means that two writers are the design.
 | `/share/system/positions/<key>.stale` | The frontend marks a place that was used, x7-position clears the mark with a new save | One positions library |
 | `/share/system/positions/boot-resume` | x7-position writes it at POWER; the frontend takes it, removes it, and writes it to start again into a place | One positions library |
 | `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | One positions library |
+| `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
 | `/run/x7-boot.state` | S07x7kexec unmounts /boot, and must say so when it cannot mount it again | stays |
 | `/boot/x7game/apps/<id>.perms` | Two pages uninstall an app, and each removes its grants itself | Frontend state and layers |
 | `/boot/x7game/devopts` | S00x7boot switches the USB shell off once on cards where an old update had switched it on | stays while those updates are in use |
@@ -297,6 +358,7 @@ means that two writers are the design.
 | `/run/x7-boot-console.log` | x7-say adds its messages to the log that x7-initrun starts | stays |
 | `/run/x7-asound.conf` | S30x7audio writes it at the start, the frontend when the setting changes | not planned |
 | `/run/x7-audio.mode` | As x7-asound.conf | not planned |
+| `/run/x7-frontend.log` | x7-fe-start starts the log, and only the frontend runs long enough to cut it | stays |
 | `/run/x7-fe-start.count` | x7-fe-start counts, and the frontend says that it left on purpose by removing the count | stays |
 | `/run/x7-usb-charge` | x7-devopts and x7-remoted end "Charge only" themselves when they find the cable out | Small shared helpers |
 | `/run/x7-usb-charge.away` | The rule for "the cable is out" is written in both of them | Small shared helpers |
