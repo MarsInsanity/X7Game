@@ -12,15 +12,6 @@ mirror.c -> icons.h
 
 # draw -> services
 fb.c -> movelog.h
-i18n.c -> bootfile.h
-i18n.c -> sysconf.h
-motion.c -> sysconf.h
-theme.c -> bootfile.h
-theme.c -> sysconf.h
-
-# widgets -> services
-handheld.c -> sysconf.h
-x7ui_core.c -> sysconf.h
 
 # services -> pages
 launch.c -> app.h
