@@ -18,9 +18,12 @@
 # It builds nothing. Binaries, unstripped:
 #   X7_ARCH_FE       an x7-frontend (the console's or a headless one); else
 #                    $X7TEST_WORK's, as tests/frontend/builds.sh
-#                    (buildsrc/, MIPS) and pages.sh (frontend/) leave them
+#                    (buildsrc/, MIPS), x7ui/run-tests.sh (x7ui/mk/, this
+#                    PC's, left only where there is no MIPS compiler) and
+#                    pages.sh (frontend/, headless) leave them
 #   X7_ARCH_X7UI, X7_ARCH_X7FILES, X7_ARCH_LIBX7UI
-#                    else the ones beside that frontend
+#                    else the ones beside the first frontend found: the
+#                    MIPS build's, or without a MIPS compiler this PC's
 #   X7_ARCH_NM       the nm to use (else one that fits the binary)
 # X7_SRC: other frontend sources, as for the other suites.
 set -o pipefail	# a check whose awk dies must not pass
@@ -146,6 +149,7 @@ if [ -n "${X7_ARCH_FE:-}" ]; then
 	fi
 elif [ -n "${X7TEST_WORK:-}" ]; then
 	for f in "$X7TEST_WORK/buildsrc/x7-frontend" \
+	    "$X7TEST_WORK/x7ui/mk/x7-frontend" \
 	    "$X7TEST_WORK/frontend/x7-frontend"; do
 		[ -f "$f" ] && fes+=("$f")
 	done
