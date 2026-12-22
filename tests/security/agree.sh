@@ -37,7 +37,9 @@
 #            until it has (docs/SECURITY.md 2)
 #   mount    /boot did not mount: only the frontend reads the marker
 #            (docs/SECURITY.md 2, "The marker is the frontend's")
-#   badid    an id x7-launch refuses (exit 7) before it asks about child mode
+#   badid    an id that is not 1-32 of a-z 0-9 . _ -: x7-childmode --port
+#            gives no answer (exit 2), which starts nothing; x7-launch has
+#            refused it before (exit 7)
 # and the known differences, left for after the release (readers.expected's
 # header has the same lines):
 #   finding-list    past 4096 entries a list security.c drops the rest
@@ -126,7 +128,7 @@ IDS=demo	# the port ids asked about
 	echo "#   security.c: closed, child or open"
 	echo "#   x7-childmode and x7-remoted: 1 child mode, 0 not"
 	echo "#   each port id asked about: shown by security.c / let through by"
-	echo "#     x7-launch (which asks only in child mode)"
+	echo "#     x7-launch (which asks only in child mode; E: no answer, not a yes)"
 	echo "#   why they differ (agree.sh's WHY), or -"
 	echo "# Known differences, to be fixed after the release:"
 	echo "#   finding-list: security.c drops a list's entries past 4096, x7-launch reads them all"
@@ -164,7 +166,7 @@ run_one() {
 			if [ "$cm" = 1 ] || [ "$sec" != open ]; then
 				[ "$pt" = "$ref" ] || diff=1
 			fi
-			if [ "$sec" != open ] && [ "$ref" = 0 ] && [ "$pt" != 0 ]; then
+			if [ "$sec" != open ] && [ "$ref" = 0 ] && [ "$pt" = 1 ]; then
 				risk="$risk pt_child_allows starts $id (frontend $sec)"
 			fi
 		done
@@ -187,7 +189,7 @@ run_one() {
 	done
 	# the open way: only what is recorded as such, never by surprise
 	case $WHY in
-	finding-*|mount|badid) ;;
+	finding-*|mount) ;;
 	*) bad="$bad$risk" ;;
 	esac
 	if [ -n "$diff" ] && [ -z "$WHY" ]; then
@@ -454,7 +456,7 @@ WHY=finding-list made "4096 others, then the port blocked" child 1 \
 WHY=finding-list made "4096 others, then the port hidden" child 1 \
 	'put security "${ALLOWS}allow_sys=ports\n"; many allow_hide_game >>security; echo allow_hide_game=ports/demo >>security'
 IDS='demo/x de\155o'
-WHY=badid row "ids x7-launch refuses first" child 1 "${BLOCK}block_game=ports/demo\n"
+WHY=badid row "ids that are no id" child 1 "${BLOCK}block_game=ports/demo\n"
 IDS=demo
 
 # each whole file cut after every line, and in the middle of every line
@@ -500,6 +502,10 @@ for n in "${!SHELLS[@]}"; do
 	PATH=${PATHS[$n]} status 0 "--port demo" "$W/cm.$n" --port demo "$W/case/security"
 	PATH=${PATHS[$n]} status 2 "--port with no id" "$W/cm.$n" --port
 	PATH=${PATHS[$n]} status 2 "--port with an empty id" "$W/cm.$n" --port "" "$W/case/security"
+	for id in 'de\155o' demo/x ../demo Demo 'de mo' 'demo*' $'demo\n' "${LONG}6"; do
+		PATH=${PATHS[$n]} status 2 "--port with the id '$id'" \
+			"$W/cm.$n" --port "$id" "$W/case/security"
+	done
 	PATH=$W/none status 1 "--port with no awk, wc or tr" \
 		"$W/cm.$n" --port demo "$W/case/security"
 	for cm in cm.none cm.broken cm.noshell; do
