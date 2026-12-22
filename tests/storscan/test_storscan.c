@@ -2263,6 +2263,21 @@ static void test_twins(void)
 	sheet("roms/psx/Oth.cue", "FILE \"Shr.bin\" BINARY\n", 23);
 	file("roms/psx/Shr.bin", 100, 0);
 	file("saves/psx/Shr.srm", 30, 0);
+	/* a folder game whose .cue still names its track's old name */
+	sheet("roms/psx/Ren/Ren.cue", "FILE \"Old.bin\" BINARY\n", 23);
+	file("roms/psx/Ren/Ren.bin", 100, 0);
+	file("saves/.folders/psx/Ren/Ren.srm", 31, 0);
+	/* another sheet names an image of the deleted game's name: Games
+	 * lists that image */
+	sheet("roms/psx/Two.cue", "FILE \"Two.bin\" BINARY\n", 23);
+	sheet("roms/psx/Oti.cue", "FILE \"Two.iso\" BINARY\n", 23);
+	file("roms/psx/Two.bin", 100, 0);
+	file("roms/psx/Two.iso", 100, 0);
+	file("saves/psx/Two.srm", 32, 0);
+	/* a line Games' delete does not read as a FILE line */
+	sheet("roms/psx/Rel.cue", "./FILE \"Rel.bin\" BINARY\n", 25);
+	file("roms/psx/Rel.bin", 100, 0);
+	file("saves/psx/Rel.srm", 33, 0);
 	sheet("roms/psx/Bare.cue", "REM nothing\n", 12);
 	file("roms/psx/Bare.bin", 100, 0);
 	file("saves/psx/Bare.srm", 26, 0);
@@ -2334,20 +2349,22 @@ static void test_twins(void)
 	      row_of(s, "roms/psx/Dot.cue", "Dot.cue", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
 	      f.files == 1 && f.kept == 0);
-	ck_ok("twins: and so is an image its cue names",
+	ck_ok("twins: an image its cue names is listed by itself: its saves "
+	      "stay",
 	      row_of(s, "roms/psx/Iso.cue", "Iso.cue", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
-	      f.files == 1 && f.kept == 0);
+	      f.files == 0 && f.kept == 1);
 	/* the game goes: what Games' delete does not take stays on the card
 	 * (games.c's track_add(): a bare name of a track's kind), a game of
 	 * its own from then on. The count before is the count after */
 	{
-		static const char *const n[] = { "Dot", "Iso", "Shr" };
+		static const char *const n[] = { "Dot", "Iso", "Shr", "Two",
+						 "Rel" };
 		/* Shr.bin stays too, but another sheet names it: no game */
-		static const unsigned goes[] = { 0, 0, 1 };
+		static const unsigned goes[] = { 0, 0, 1, 0, 0 };
 		int gone = all | STORS_DEL_GONE, i;
 
-		for (i = 0; i < 3; i++) {
+		for (i = 0; i < 5; i++) {
 			char rel[64], cue[32], path[700], msg[100];
 			int ok;
 
@@ -2366,6 +2383,25 @@ static void test_twins(void)
 							 &f) == 0 &&
 			      f.files == goes[i] && f.kept == 1 - goes[i]);
 		}
+	}
+	{
+		char path[700];
+		int gone = all | STORS_DEL_GONE, ok;
+
+		ok = row_of(s, "roms/psx/Ren", "Ren.cue", &c) &&
+		     storscan_delete_game_saves(s, &c, gone, 1, &f) == 0 &&
+		     f.files == 1 && f.kept == 0;
+		ck_ok("twins: a folder that goes whole holds no other game", ok);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren/Ren.cue", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren/Ren.bin", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren", root);
+		rmdir(path);
+		ck_ok("twins: and the delete takes what was counted",
+		      ok &&
+		      storscan_delete_game_saves(s, &c, gone, 0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0);
 	}
 	ck_ok("twins: a byte order mark hides no track",
 	      row_of(s, "roms/psx/Bom.cue", "Bom.cue", &c) &&
@@ -2420,6 +2456,7 @@ static void test_twins(void)
  * listing, look and removal fails as on a dead card (the Makefile's
  * -Wl,--wrap) */
 static int card_left = -1;	/* -1: it stays */
+static const char *lstat_bad;	/* a path ending so cannot be looked at */
 
 DIR *__real_opendir(const char *path);
 DIR *__wrap_opendir(const char *path);
@@ -2450,7 +2487,9 @@ struct dirent *__wrap_readdir(DIR *d)
 
 int __wrap_lstat(const char *path, struct stat *st)
 {
-	if (!card_left) {
+	size_t l = strlen(path), n = lstat_bad ? strlen(lstat_bad) : 0;
+
+	if (!card_left || (n && l >= n && !strcmp(path + l - n, lstat_bad))) {
 		errno = EIO;
 		return -1;
 	}
@@ -2513,6 +2552,11 @@ static void test_card_gone(void)
 	ck_ok("gone: in the middle of a game's delete: a failure, one file "
 	      "counted",
 	      rc == -1 && f.files == 1 && f.bytes == 10);
+	lstat_bad = "/saves/.folders/snes/Dir";
+	rc = storscan_delete_game_saves(s, &fc, all, 1, &f);
+	ck_ok("gone: a game's save folder that cannot be looked at: a failure",
+	      rc == -1);
+	lstat_bad = NULL;
 	card_left = 0;
 	rc = storscan_delete_old_states(s, 0, 0, &f);
 	card_left = -1;
@@ -2538,6 +2582,28 @@ static void test_card_gone(void)
 	card_left = -1;
 	ck_ok("gone: in the middle of clearing the cache: the same",
 	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+}
+
+/* an emptied folder of the cache that will not go is said */
+static void test_rmdir(void)
+{
+	struct storscan *s;
+	struct stors_free f;
+	char path[700];
+
+	use_root("rmdir");
+	file("system/retroarch/cache/empty/a", 1, 0);
+	snprintf(path, sizeof(path), "%s/system/retroarch/cache/empty/a", root);
+	unlink(path);
+	snprintf(path, sizeof(path), "%s/system/retroarch/cache", root);
+	chmod(path, 0555);
+	s = storscan_open(root);
+	ck_ok("rmdir: a folder that cannot be removed is a failure",
+	      s && storscan_clear_cache(s, 0, &f) == -1);
+	chmod(path, 0755);
+	ck_ok("rmdir: and with it removable, none",
+	      s && storscan_clear_cache(s, 0, &f) == 0);
 	storscan_close(s);
 }
 
@@ -2578,6 +2644,7 @@ int main(int argc, char **argv)
 	test_kept();
 	test_twins();
 	test_card_gone();
+	test_rmdir();
 	test_named_root_files();
 	test_case_aliases();
 	{
