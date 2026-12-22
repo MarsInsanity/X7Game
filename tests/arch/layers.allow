@@ -53,13 +53,10 @@ usbxfer.c -> nav.h
 
 # pages -> shell
 appperm.c -> frame.h
-batpage.c -> ui.h
 reset.c -> frametime.h
 search.c -> frame.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
-syspage.c -> ui.h
-views.c -> ui.h
 
 # declarations by hand: weak references, to files some builds leave out
 input.c declares sec_init

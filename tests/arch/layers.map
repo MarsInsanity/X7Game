@@ -85,6 +85,9 @@ services movelog.c movelog.h
 # page.h: the page type and the calls a page makes to move between
 # screens; nav.c and main.c (shell) define them.
 pages page.h
+# statusbar.h: the status bar's values pages read or set; ui.c
+# (shell) defines them.
+pages statusbar.h
 # app.h: the state of the screens (state, panel, sel_game, ui_seq ...),
 # defined by main.c and nav.c. In pages and not below: a service that sets
 # it (launch.c, usbxfer.c) drives the UI, and the allow list says so.
