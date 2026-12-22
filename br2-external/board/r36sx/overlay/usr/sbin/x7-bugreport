@@ -206,6 +206,8 @@ show_file "game switcher log" /share/system/logs/switcher.log 400
 show_file "hardware events" /run/x7-events.log 1000
 show_file "virtual gamepad log" /run/x7-padd.log 200
 show_file "frontend state (last game)" /share/system/frontend.state 200
+show_file "frontend errors" /run/x7-frontend.log 400
+show_file "frontend errors before a crash" /run/x7-frontend-crash.log 400
 show_file "system log" /var/log/messages 300
 
 section "log files on X7DATA and in RAM"

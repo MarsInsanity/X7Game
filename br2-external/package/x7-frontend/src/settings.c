@@ -155,6 +155,8 @@ void settings_init(void)
 		free(lines[i].raw);
 	nlines = 0;
 	loaded = 0;
+	if (getenv("X7FE_SAFE"))
+		return;		/* a safe start: the defaults, no writes */
 	path_of(path, sizeof(path), CFG_FILE);
 	f = fopen(path, "re");
 	if (!f) {

@@ -149,6 +149,7 @@ Blocked games	secpage.c:1650
 Blocked systems	secpage.c:1642
 Blue	tint.c:425; viewcards.c:1004
 Blue light care	dispage.c:88
+Safe start: settings are not saved	safestart.c:56
 blueMSX copies these files itself	biospage.c:266
 Bonk	sfx.c:105
 Books	appperm.c:607; storage.c:91; storage.c:106
