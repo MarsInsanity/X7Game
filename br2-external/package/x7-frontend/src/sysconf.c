@@ -23,7 +23,7 @@
 #include <unistd.h>
 
 #include "cfgwrite.h"
-#include "games.h"
+#include "pathof.h"
 #include "sysconf.h"
 
 #define CFG_FILE	"/share/system/x7-settings.cfg"

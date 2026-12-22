@@ -38,7 +38,7 @@
 #include "dialog.h"
 #include "ease.h"
 #include "fb.h"
-#include "games.h"
+#include "pathof.h"
 #include "gfx.h"
 #include "hints.h"
 #include "i18n.h"

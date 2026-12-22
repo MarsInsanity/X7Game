@@ -11,32 +11,7 @@ input.c -> toast.h
 mirror.c -> icons.h
 
 # draw -> services
-cjkfont.c -> games.h
-fb.c -> games.h
 fb.c -> movelog.h
-frame3d.c -> games.h
-i18n.c -> bootfile.h
-i18n.c -> sysconf.h
-input.c -> games.h
-motion.c -> sysconf.h
-theme.c -> bootfile.h
-theme.c -> games.h
-theme.c -> sysconf.h
-
-# widgets -> services
-handheld.c -> games.h
-handheld.c -> sysconf.h
-overlay.c -> games.h
-x7ui_core.c -> games.h
-x7ui_core.c -> sysconf.h
-
-# widgets -> pages
-lift.c -> app.h
-overlay.c -> app.h
-slide.c -> app.h
-themecards.c -> app.h
-toast.c -> app.h
-wlist.c -> app.h
 
 # services -> pages
 launch.c -> app.h
@@ -69,15 +44,10 @@ usbxfer.c -> nav.h
 
 # pages -> shell
 appperm.c -> frame.h
-batpage.c -> ui.h
-emptyhome.c -> frame.h
 reset.c -> frametime.h
 search.c -> frame.h
-storage.c -> frame.h
 switcher.c -> frame.h
 syspage.c -> frametime.h
-syspage.c -> ui.h
-views.c -> ui.h
 
 # declarations by hand: weak references, to files some builds leave out
 input.c declares sec_init

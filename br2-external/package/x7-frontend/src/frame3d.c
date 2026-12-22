@@ -16,7 +16,7 @@
 
 #include "binreader.h"
 #include "frame3d.h"
-#include "games.h"
+#include "pathof.h"
 #include "r3d.h"
 #include "scene.h"
 

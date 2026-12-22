@@ -20,7 +20,7 @@
 #include "shelfview.h"
 #include "sysconf.h"
 #include "toast.h"
-#include "ui.h"
+#include "statusbar.h"
 #include "viewcards.h"
 #include "views.h"
 
