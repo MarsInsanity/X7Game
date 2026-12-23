@@ -1,0 +1,67 @@
+# second-nested-digits: the first emulator, a sub-folder with a number for a name: its old saves come over
+
+## 1: x7-launch fceumm /share/roms/nes/1942/Game.nes
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/fceumm_libretro.so]
+    [/share/roms/nes/1942/Game.nes]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | fceumm
+  new file /run/x7-nested.cfg (644)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/nes/1942"
+    | savestate_directory = "/share/saves/.folders/nes/1942"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/nes/1942"
+    | savestate_directory = "/share/saves/.folders/nes/1942"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new folder /share/saves/.folders (755)
+  new folder /share/saves/.folders/nes (755)
+  new folder /share/saves/.folders/nes/1942 (755)
+  new file /share/saves/.folders/nes/1942/.x7-copied.Game (644)
+  new file /share/saves/.folders/nes/1942/Game.srm (644)
+    | old-save
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: fceumm: /share/roms/nes/1942/Game.nes
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [fceumm]
+  sync
+  mv /share/saves/.folders/nes/1942/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

@@ -9,6 +9,8 @@ stderr:
 exec: nothing
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2005
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/snes (755)
   new folder /share/saves/.folders/snes/Favorites (755)

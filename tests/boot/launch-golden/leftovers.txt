@@ -24,10 +24,13 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   removed file /run/x7-app.pid.tmp
+  removed file /run/x7-cores.cfg
   removed file /run/x7-display.req.app.tmp
   removed file /run/x7-emu.app
   removed file /run/x7-emu.cheats
   changed fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | snes9x2005
   removed file /run/x7-emu.info
   removed file /run/x7-emu.port
   removed file /run/x7-nested.cfg

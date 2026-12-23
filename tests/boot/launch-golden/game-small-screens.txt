@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | gambatte
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
@@ -75,6 +77,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for gb (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -124,6 +127,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for gbc (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -173,6 +177,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for gamegear (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -222,6 +227,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for ngp (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -271,6 +277,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for ngpc (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -320,6 +327,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for wswan (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -369,6 +377,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for wswanc (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -418,6 +427,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for lynx (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -467,6 +477,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # X7 Game: sharp-bilinear scaling for pico8 (small screen), made by x7-launch
     | video_scale_integer = "false"
@@ -516,6 +527,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | snes9x2005
   changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
     | # the fixed settings
     | savefile_directory = "/share/saves"

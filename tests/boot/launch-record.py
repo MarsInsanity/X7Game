@@ -62,6 +62,7 @@ class Names:
         (r'(?<=: )Path has non-directory component$', 'Not a directory'),
         (r"^(mkdir: cannot create directory '.*)/'", r"\1'"),
         (r"^rm: ('.*') is a directory$", r'rm: cannot remove \1: Is a directory'),
+        (r"^cp: cannot create regular file '", "cp: cannot create '"),
         # GNU "cat: F: why", BusyBox "cat: can't open 'F': why"
         (r"^(cat|sed): cannot (?:open|read) '?([^':]*)'?: ", r'\1: \2: '),
         (r"^mkfifo: (?:cannot create fifo )?'?([^':]*)'?: ", r'mkfifo: \1: '),

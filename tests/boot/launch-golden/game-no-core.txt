@@ -6,6 +6,8 @@ exit: 3
 exec: nothing
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | no_such_core
   new file /share/system/logs/last-game.log (644)
     | X7 Game: no_such_core: /share/roms/snes/game.smc
     | (the date)

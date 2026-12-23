@@ -19,6 +19,8 @@ exec: /usr/bin/pcsx4all
     X7_EXTERNAL_MENU=1
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | pcsx4all
   new file /share/system/logs/last-game.log (644)
     | X7 Game: pcsx4all: /share/roms/psx/game.cue
     | (the date)

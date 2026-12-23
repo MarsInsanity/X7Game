@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2005
   new file /run/x7-profile.cfg (644)
     | # X7 Game: child mode, made by x7-launch
     | menu_show_restart_retroarch = "false"
@@ -114,6 +116,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-profile.cfg (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   written again, as it was: file /share/system/logs/last-game.log (644)
@@ -146,6 +149,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-profile.cfg (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   written again, as it was: file /share/system/logs/last-game.log (644)
@@ -178,6 +182,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-profile.cfg (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   written again, as it was: file /share/system/logs/last-game.log (644)
@@ -203,6 +208,8 @@ exec: /usr/bin/pcsx4all
     X7_EXTERNAL_MENU=1
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | pcsx4all
   removed file /run/x7-profile.cfg
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: pcsx4all: /share/roms/psx/game.cue
