@@ -20,7 +20,7 @@ struct play {
 	long long over_at;		/* the limit was reached then; 0 not */
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
-					   to be loaded (slot POS_SLOT) */
+					   to be loaded (slot X7EMU_POS_SLOT) */
 	long long info_at;		/* the emulator's info was first seen
 					   then; 0 not there */
 	int info_late;			/* said once that it is not */

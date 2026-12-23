@@ -102,13 +102,21 @@ cc() {	# cc <program> <gcc arguments>...
 }
 
 echo "== the programs, from the sources =="
-lines "$INC/fe_defs.h" "$FE/ingame.c" '/^#define INFO_LINE_MAX/' \
-	'/^#define INFO_BYTES/'
-lines "$INC/fe_defs.h" "$FE/security.c" '/^#define SEC_LIMIT_SLOT/'
-take "$INC/fe_security.h" "$FE/security.c" sec_state_pattern_ok \
-	sec_state_path sec_play_banner
-take "$INC/fe_ingame.h" "$FE/ingame.c" next_line info_path_ok open_in \
-	x7_info_get parse_last read_info slot_path write_lines send_commands \
+# what common/x7emu.c has now is linked in; fe.c and pos.c still call it by
+# the names it had in the programs
+cat > "$INC/fe_defs.h" <<'EOF'
+#include "x7emu.h"
+#define INFO_LINE_MAX		X7EMU_LINE_MAX
+#define SEC_LIMIT_SLOT		X7EMU_LIMIT_SLOT
+#define parse_last		x7emu_last_save
+#define sec_state_path		x7emu_state_path
+#define slot_path(pattern, number, dst, n) x7emu_state_path(dst, n, pattern, \
+	*(number) ? atoi(number) : X7EMU_NO_NUMBER)
+EOF
+X7EMU=(-I"$X7_COMMON_DIR" "$X7_COMMON_DIR/x7emu.c")
+take "$INC/fe_security.h" "$FE/security.c" sec_play_banner
+take "$INC/fe_ingame.h" "$FE/ingame.c" info_path_ok \
+	x7_info_get read_info send_commands \
 	emu_has_reset resume_with slot_command
 # the frontend's side of a launch is in several files: looked for in any
 cat "$FE"/launch*.h "$FE"/launch*.c > "$WORK/launch-all.c"
@@ -117,6 +125,7 @@ lines "$INC/fe_launch_types.h" "$WORK/launch-all.c" '/^struct play {/,/^};/' \
 take "$INC/fe_launch.h" "$WORK/launch-all.c" emu_send limit_state_path \
 	limit_reached emu_info_ready resume_tick
 
+echo '#include "x7emu.h"' > "$INC/hw_send.h"
 lines "$INC/hw_send.h" "$HW/hwmon.h" '/^#define OVERLAY_LINE_MAX/' \
 	'/^enum overlay_kind/'
 lines "$INC/hw_send.h" "$HW/hwmon-osd.c" \
@@ -140,10 +149,10 @@ sed -i '0,/^static void reply(const char \*body)$/s//static void x7s_reply(const
 grep -q $'^\tx7s_reply(body);$' "$INC/x7-remoted-test.c" ||
 	die "x7-remoted's reply(body) not found"
 
-cc fe -I"$FE" -I"$X7_COMMON_DIR" "$HERE/fe.c"
-cc pos -DX7P_TEST -Dmain=x7p_main -I"$HW" -I"$X7_COMMON_DIR" "$HERE/pos.c" \
-	"$X7_COMMON_DIR/x7pos.c"
-cc hw "$HERE/hw.c"
+cc fe -I"$FE" "$HERE/fe.c" "${X7EMU[@]}"
+cc pos -DX7P_TEST -Dmain=x7p_main -Dstate_path=x7emu_state_path_lenient \
+	-I"$HW" "$HERE/pos.c" "$X7_COMMON_DIR/x7pos.c" "${X7EMU[@]}"
+cc hw "$HERE/hw.c" "${X7EMU[@]}"
 cc rem -Dmain=remoted_main -I"$REM" "$HERE/rem.c" "$REM/inject.c"
 cc relay -DSB_RUN="\"$WORK/box\"" "$HERE/relay.c"
 ok "the readers, fillers, senders and the relay build"

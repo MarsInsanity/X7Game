@@ -131,7 +131,7 @@ build_fe() {
 	fi
 	cp "$dir/gen/i18n_data.h" "$LOG/gen/"
 	objs=()
-	for f in $(mk_sources "$SRC") x7pos.c; do
+	for f in $(mk_sources "$SRC") x7pos.c x7emu.c; do
 		objs+=("$dir/obj/${f%.c}.o")
 	done
 	if X7_OBJDIR=$dir/obj x7_pcompile "$dir/build.log" \
@@ -140,7 +140,7 @@ build_fe() {
 	    "$@" -Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
 	    -Wmissing-declarations -I"$SRC" -I"$X7_COMMON_DIR" -I"$dir/gen" -- \
 	    $(mk_sources "$SRC" | tr ' ' '\n' | sed "s|^|$SRC/|") \
-	    "$X7_COMMON_DIR/x7pos.c" &&
+	    "$X7_COMMON_DIR/x7pos.c" "$X7_COMMON_DIR/x7emu.c" &&
 	   gcc -fsanitize=address,undefined -o "$dir/x7-frontend" "${objs[@]}" \
 	    -lm 2>>"$dir/build.log"; then
 		if [ -s "$dir/build.log" ]; then

@@ -146,7 +146,7 @@ game, whatever x7-launch did): read with a budget (16 KiB, 256 KiB), lines
 up to 1 KiB (a longer one skipped whole, never in parts). `state=` is taken
 only as an absolute path under `/share/` (or `/tmp/x7-system/`) of at most
 480 bytes, plain names, no control character, `%` only as `%%` or the one
-`%d`, in the file's name (`sec_state_pattern_ok()`); it is never given to
+`%d`, in the file's name (`x7emu_state_pattern_ok()`); it is never given to
 printf(). `cheats=` the same, without `%`. A cheat's text has its control
 characters made spaces. The time's-up save's old file is removed below
 `/share` without following a link (`unlink_state()`), and only a plain file

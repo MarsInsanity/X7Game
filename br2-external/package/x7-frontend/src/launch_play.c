@@ -36,6 +36,7 @@
 #include "positions.h"
 #include "security.h"
 #include "sysconf.h"
+#include "x7emu.h"
 
 /* ------------------------------------------------- while the game runs */
 
@@ -115,8 +116,6 @@ static void on_child(int sig)
 
 /* ------------------------------ the play time (security.h, SECURITY.md 5) */
 
-#define EMU_CMD		"/run/x7-emu.cmd"	/* the emulator's command FIFO */
-#define EMU_INFO	"/run/x7-emu.info"	/* written once the game is up */
 #define POWER_OFF_MARK	"/run/x7-power-off"	/* x7-hwmon: switching off */
 #define RESUME_WAIT_MS	30000	/* how long the resume's load waits for an
 				   emulator that has described itself to take
@@ -127,53 +126,41 @@ int time_up;		/* the allowance ran out in the last game or
 static int after_lock;		/* the state the play-time lock gives back */
 
 /* One whole line to the emulator's command FIFO, the channel ingame.c's
- * menu uses. No O_CREAT: the FIFO is there only while an emulator listens;
- * O_NONBLOCK fails at once when nobody has it open (the test build's
- * stand-in game may have none). A line is far below PIPE_BUF: it goes
- * whole or not at all. 0 sent, -1 not */
+ * menu uses (x7emu.h). The test build's stand-in game may have none. 0
+ * sent, -1 not */
 static int emu_send(const char *line)
 {
 	char path[600];
-	struct stat st;
-	size_t len = strlen(line);
-	ssize_t r = -1;
-	int fd;
+	int r;
 
-	path_of(path, sizeof(path), EMU_CMD);
-	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
-	if (fd >= 0) {
-		if (!fstat(fd, &st) && S_ISFIFO(st.st_mode))
-			do
-				r = write(fd, line, len);
-			while (r < 0 && errno == EINTR);
-		close(fd);
-	}
+	path_of(path, sizeof(path), X7EMU_CMD);
+	r = x7emu_send(path, line, 0, X7EMU_FOLLOW);
 #ifdef X7_HEADLESS
 	/* what the emulator took (a line not taken is tried again) */
-	if (r == (ssize_t)len)
+	if (r == X7EMU_SENT)
 		fprintf(stderr, "x7fe: t=%lld ms: to the emulator: %s",
 			vm_now, line);
 #endif
-	return r == (ssize_t)len ? 0 : -1;
+	return r == X7EMU_SENT ? 0 : -1;
 }
 
 /* The time's-up slot's file of the emulator that runs, from the state=
  * pattern of /run/x7-emu.info (ingame.c's x7_info_get is the one reader,
  * with the budget and CRLF handling), as this build finds it (path_of).
- * 0 ok, -1 no pattern yet or one that does not pass sec_state_path() */
+ * 0 ok, -1 no pattern yet or one that does not pass x7emu_state_path() */
 static int limit_state_path(char *dst, size_t n)
 {
 	char file[600], pattern[600];
 
 	if (x7_info_get("state=", pattern, sizeof(pattern)) ||
-	    sec_state_path(file, sizeof(file), pattern, sec_play_limit_slot()))
+	    x7emu_state_path(file, sizeof(file), pattern, X7EMU_LIMIT_SLOT))
 		return -1;
 	path_of(dst, n, file);
 	return 0;
 }
 
 /* Remove the time's-up slot's old file: path is a checked pattern's
- * (sec_state_pattern_ok(): under /share/ or /tmp/x7-system/, plain names)
+ * (x7emu_state_pattern_ok(): under /share/ or /tmp/x7-system/, plain names)
  * as path_of() gives it. Below the data partition no link is followed (the
  * save folders are the games' to write: a port could put a link there); a
  * plain file or a link goes, nothing else. 0 removed or not there, -1 not */
@@ -257,7 +244,7 @@ static void limit_reached(struct play *p, struct game *g, long long now)
 		fprintf(stderr, "x7-frontend: the time's-up slot's old file "
 			"was left (a link or no plain file): %s\n", p->state);
 	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n",
-		 sec_play_limit_slot());
+		 X7EMU_LIMIT_SLOT);
 	emu_send(cmd);
 }
 
@@ -311,7 +298,7 @@ static void place_mark_older(struct play *p, const struct position_id *id)
  * says nothing yet). The record goes whether or not the load works: a
  * state that cannot be read is not tried at every start.
  *
- * A position picked in the switcher (launch_position) is slot POS_SLOT:
+ * A position picked in the switcher (launch_position) is slot X7EMU_POS_SLOT:
  * nothing in a record to check, so it is sent as soon as the emulator
  * takes commands; if it never does, the game runs from its start. */
 /* An emulator writes its description only once its own start is over:
@@ -327,7 +314,7 @@ static int emu_info_ready(void)
 {
 	char path[600];
 
-	path_of(path, sizeof(path), EMU_INFO);
+	path_of(path, sizeof(path), X7EMU_INFO);
 	return access(path, F_OK) == 0;
 }
 
@@ -353,7 +340,7 @@ static void resume_tick(struct play *p, long long now)
 		p->info_at = now > 0 ? now : 1;
 	if (!p->resumed) {
 		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n",
-			 sec_play_limit_slot());
+			 X7EMU_LIMIT_SLOT);
 		if (!limit_state_path(want, sizeof(want)) &&
 		    !strcmp(want, sec_resume_state()) && !emu_send(cmd)) {
 			p->resumed = 1;
@@ -378,7 +365,8 @@ static void resume_tick(struct play *p, long long now)
 	 * position dropped above - the newer state wins, deterministically,
 	 * not by which line the emulator happened to take second */
 	if (p->pos_pending && p->resumed) {
-		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n", POS_SLOT);
+		snprintf(cmd, sizeof(cmd), "LOAD_STATE_SLOT %d\n",
+			 X7EMU_POS_SLOT);
 		if (!emu_send(cmd)) {
 			p->pos_pending = 0;
 			/* The place is used once: marked older now, so a plain
@@ -494,7 +482,7 @@ void save_profile_env(void)
  * for FN held alone (the Game Switcher); returns its wait status. group: a
  * user app, whose x7-sandbox leads the process group the in-game menu stops
  * (struct game). folder and entry: the game's (its resume, position and
- * time's-up save), NULL for an app. position: load slot POS_SLOT once the
+ * time's-up save), NULL for an app. position: load slot X7EMU_POS_SLOT once the
  * emulator is up. */
 int wait_game(pid_t pid, const char *emu, int group, int app,
 		     const char *folder, const char *entry, int position)
