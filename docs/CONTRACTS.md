@@ -131,6 +131,7 @@ or the reader, and that means each program here.
 |---|---|
 | `x7-bootpage` | S07x7kexec, rcS |
 | `x7-initrun` | rcK, rcS |
+| `x7pos.c` | positions.c, x7-position.c |
 
 <!-- libraries:end -->
 
@@ -186,11 +187,11 @@ real one.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/share/system/positions` | x7-position.c | x7-position.c | positions.c | The folder. `<key>`: 16 hex digits, FNV-1a 64 of profile, folder and entry with newlines between; made in both files | Missing: no places |
-| `/share/system/positions/<key>.pos` | x7-position.c | x7-position.c, positions.c (removes) | - | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game. Removed before the mark and the picture: when it cannot be removed, positions.c keeps those too |
-| `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, positions.c (removes) | switcher.c | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
-| `/share/system/positions/<key>.stale` | positions.c | positions.c (makes and removes), x7-position.c (removes, at a save and with `clear`) | - | `1`. The place may be older than the game's own saves (it was loaded, or a start did not load it): it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too. The card cannot say: a load takes it for marked, a removal for not marked, so an old state is never loaded. Without a record it means nothing |
-| `/share/system/positions/boot-resume` | unclear: x7-position.c or positions.c | x7-position.c (`save --boot` makes it, `clear` removes it when it names the game), positions.c (makes, takes and removes) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
+| `/share/system/positions` | x7-position.c | x7-position.c | positions.c | The folder. `<key>`: 16 hex digits, FNV-1a 64 of profile, folder and entry with newlines between (`x7pos_key()`). The record, the mark and `boot-resume` are written and read by common/x7pos.c alone | Missing: no places |
+| `/share/system/positions/<key>.pos` | x7pos.c | x7pos.c (x7-position saves it, both programs remove it) | positions.c | Four lines and no other: `profile=`, `folder=`, `entry=`, `saved=<seconds>`. Written after the state and the picture | Missing, or any line wrong or added: no place for that game. Removed before the mark and the picture: when it cannot be removed, those two stay as well, whichever program asked |
+| `/share/system/positions/<key>.x7th` | x7-position.c | x7-position.c, x7pos.c (removes it with the place) | positions.c, switcher.c | `X7TH`, width and height (16 bit), RGB565 pixels, all little-endian | Missing: a place without a picture |
+| `/share/system/positions/<key>.stale` | x7pos.c | x7pos.c (the frontend makes it; a save by x7-position and both programs' removals take it away) | - | `1`. The place may be older than the game's own saves (it was loaded, or a start did not load it): it stays in the switcher and is not loaded by itself | Missing: the place is fresh. Anything with that name counts, a link too. The card cannot say: a load takes it for marked, a removal for not marked, so an old state is never loaded. Without a record it means nothing |
+| `/share/system/positions/boot-resume` | x7pos.c | x7pos.c (x7-position `save --boot` and the frontend make it, the frontend takes it, both remove it when it names the game) | - | `<key>` and a newline: the game the next start goes back to | Missing or no key: no game is started. Removed before it is used, so it is tried once |
 | `/share/system/logs/switcher.log` | unclear: launch.c or x7-position.c | launch.c, x7-position.c | x7-bugreport | Log lines. Over 48 KiB either writer cuts it to 32 KiB | Every error is ignored |
 
 ### PIN, child mode and what the frontend keeps on the boot partition
@@ -357,11 +358,8 @@ design.
 | `/run/x7-emu.app` | x7-launch becomes the app, so only the frontend is there to remove it at the end | One emulator-session client |
 | `/run/x7-emu.port` | x7-launch becomes the port, so only the frontend is there to remove it at the end | One emulator-session client |
 | `/run/x7-app.pid` | x7-sandbox corrects the pid when its child leads the session; the frontend removes the file after a forced stop | Small shared helpers |
-| `/share/system/positions/<key>.pos` | x7-position saves, the frontend forgets a place | One positions library |
-| `/share/system/positions/<key>.x7th` | x7-position saves, the frontend forgets a place | One positions library |
-| `/share/system/positions/<key>.stale` | The frontend marks a place that may be old, x7-position clears the mark with a new save | One positions library |
-| `/share/system/positions/boot-resume` | x7-position writes it at POWER; the frontend takes it, removes it, and writes it to start again into a place | One positions library |
-| `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | One positions library |
+| `/share/system/positions/<key>.x7th` | x7-position makes the picture (and removes it when the record cannot be written), the library removes it with the place | open: the picture is x7-position's alone, its name and its removal are the library's |
+| `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | open: the positions library did not take the log |
 | `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
 | `/run/x7-boot.state` | S07x7kexec unmounts /boot, and must say so when it cannot mount it again | stays |
 | `/boot/x7game/apps/<id>.perms` | Two pages uninstall an app, and each removes its grants itself | Frontend state and layers |

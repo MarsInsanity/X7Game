@@ -71,14 +71,8 @@ FROZEN = {
         "x7-launch, launch.c",
     "/run/x7-app.pid":
         "x7-launch, x7-sandbox.c, launch.c",
-    "/share/system/positions/<key>.pos":
-        "x7-position.c, positions.c",
     "/share/system/positions/<key>.x7th":
-        "x7-position.c, positions.c",
-    "/share/system/positions/<key>.stale":
-        "positions.c, x7-position.c",
-    "/share/system/positions/boot-resume":
-        "x7-position.c, positions.c",
+        "x7-position.c, x7pos.c",
     "/share/system/logs/switcher.log":
         "launch.c, x7-position.c",
     "/run/x7-boot.state":
@@ -128,7 +122,6 @@ UNCLEAR = set([
     "/run/x7-data.dirty",
     "/run/x7-emu.info",
     "/run/x7-emu.cheats",
-    "/share/system/positions/boot-resume",
     "/share/system/logs/switcher.log",
     "/boot/x7game/clock",
     "/run/x7-usb-charge.away",
@@ -147,6 +140,7 @@ SOON = set([
 LIBRARIES = {
     "x7-bootpage": "S07x7kexec, rcS",
     "x7-initrun": "rcK, rcS",
+    "x7pos.c": "positions.c, x7-position.c",
 }
 # What a program writes in a folder the test does not know, and that is no
 # file of the table: somebody has looked where it is.
@@ -205,9 +199,9 @@ WRITES = {
     "bootfile_write": (0,), "bootfile_remove": (0,), "cfgwrite_file": (0,),
     "x7-hwmon.c:write_atomic": (0, 1), "x7-hwmon.c:battlog_write": (0, 1),
     "x7-hwmon.c:display_request_file": (1, 2),
-    "x7-position.c:write_atomic": (0,), "x7-position.c:log_trim": (0,),
-    "x7-position.c:make_dir": (0,),
-    "positions.c:put_small": (0,), "positions.c:drop": (0,),
+    "x7-position.c:log_trim": (0,), "x7-position.c:make_dir": (0,),
+    "x7pos_put": (0,), "x7pos.c:drop": (0,),
+    "x7pos.c:drop_part": (2,),			# (dir, key, extension)
     "security.c:write_whole": (0,), "security.c:take_tmp_copy": (0,),
     "launch.c:swlog_trim": (0,),
     "storscan.c:clear_walk": (1,),
@@ -233,8 +227,7 @@ READS = {
     "bootfile_read", "cfgwrite_folder",
     "x7-hwmon.c:battlog_load_file", "x7-hwmon.c:fg_watch_changed",
     "x7-hwmon.c:for_each_key", "x7-hwmon.c:read_file",
-    "x7-position.c:first_line", "x7-position.c:save_boot",
-    "x7-position.c:save_picture", "x7-position.c:save_record",
+    "x7-position.c:save_picture",
     "x7-remoted.c:read_cs_file", "x7-remoted.c:read_small",
     "x7-sandbox.c:cover", "x7-sandbox.c:open_dir_beneath",
     "batlog.c:changed", "batlog.c:open_file", "ingame.c:open_in",
@@ -244,12 +237,16 @@ READS = {
     "usbxfer.c:marker_exists",
     "retroarch patches:command_x7_file_is",
     # (the folder, or a name in it: what they do there is seen in them)
-    "positions.c:drop_mark_failed", "positions.c:drop_marker",
-    "positions.c:mark_exact", "positions.c:mark_there",
-    "positions.c:markable", "positions.c:may_be_marked",
-    "positions.c:no_file",
-    "positions.c:read_small", "positions.c:rec_id", "positions.c:rec_read",
-    "positions.c:sync_parent",
+    # these change files in it, which are x7pos.c's in the table, and who may
+    # call them is in LIBRARIES
+    "x7pos_clear", "x7pos_clear_line", "x7pos_drop_unmarked",
+    "x7pos_mark_clear", "x7pos_mark_older", "x7pos_note_drop",
+    "x7pos_note_save", "x7pos_note_take", "x7pos_record_save",
+    # and these only look
+    "x7pos_may_be_marked", "x7pos_no_record", "x7pos_note_id",
+    "x7pos_record_id", "x7pos_record_read", "x7pos_unmarked",
+    "x7pos.c:file_id", "x7pos.c:no_file", "x7pos.c:note_names",
+    "x7pos.c:note_starts", "x7pos.c:read_small", "x7pos.c:sync_parent",
 }
 # (open, openat, fopen, freopen: by their flags or mode)
 
@@ -261,13 +258,13 @@ INTO = {"path_of": 2, "strcpy": 1, "strncpy": 1, "strlcpy": 1, "stpcpy": 1,
         "strlcat": "append", "tmp_path": 2, "path_suffix": "suffix",
         "x7_atomic_tmp_path": "suffix", "snprintf": "format",
         "sprintf": "format1", "asprintf": "format1", "path_join": "join",
-        "pjoin": "join", "path_file": "file"}
+        "pjoin": "join", "path_file": "file", "x7pos_path": "file"}
 # functions of ours that put one path of the table into an argument: which
 # (from 0), and the path. The callers have it in their buffer then
 FILLS = {
     "appperm.c:grant_path": (0, "/boot/x7game/apps/<id>.perms"),
     "appperm.c:grant_full": (0, "/boot/x7game/apps/<id>.perms"),
-    "positions.c:mark_path": (0, "/share/system/positions/<key>.stale"),
+    "positions.c:pos_dir": (0, "/share/system/positions"),
     "positions_thumb_path": (1, "/share/system/positions/<key>.x7th"),
     "x7-position.c:positions_dir": (0, "/share/system/positions"),
 }

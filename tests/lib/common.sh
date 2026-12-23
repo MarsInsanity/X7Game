@@ -26,6 +26,9 @@
 
 X7_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 X7_REPO=$(cd "$X7_LIB/../.." && pwd)
+# the C files more than one package compiles (br2-external/common), which a
+# copy of a package's src does not have beside it
+X7_COMMON_DIR=${X7_COMMON_DIR:-$X7_REPO/br2-external/common}
 
 X7_JOBS=${X7TEST_JOBS:-$(nproc 2>/dev/null || echo 1)}
 
