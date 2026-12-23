@@ -50,7 +50,7 @@ rm -f "$W"/i18n_data.h
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" >/dev/null || { echo "FAIL: gen.py"; rc=1; }
 X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G -I$X7_COMMON_DIR"
 SRCS=$(make -s --no-print-directory -f Makefile -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources)
-SRCS="$SRCS $X7_COMMON_DIR/x7pos.c"
+SRCS="$SRCS $X7_COMMON_DIR/x7pos.c $X7_COMMON_DIR/x7emu.c"
 # pass <name> <compiler and flags...>: every source file, -c, in parallel
 pass() {
 	local name=$1

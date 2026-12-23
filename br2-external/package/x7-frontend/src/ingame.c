@@ -56,10 +56,9 @@
 #include "ripple.h"
 #include "security.h"
 #include "toast.h"
+#include "x7emu.h"
 
-#define INFO_FILE	"/run/x7-emu.info"
 #define CHEATS_FILE	"/run/x7-emu.cheats"
-#define CMD_FIFO	"/run/x7-emu.cmd"
 
 #define SLOTS		9
 #define TU		(SLOTS + 1)	/* used[]'s place of the "Time's up"
@@ -118,7 +117,7 @@ struct menu {
 	struct cheat *cheats;
 	int ncheats;
 	/* 0 the quick save, 1..SLOTS the menu's slots, TU the state the
-	 * play time's limit saved (its slot is sec_play_limit_slot()) */
+	 * play time's limit saved (its slot is X7EMU_LIMIT_SLOT) */
 	int used[SLOTS + 2];
 	time_t when[SLOTS + 2];
 	int slot;		/* the one to be overwritten */
@@ -339,54 +338,8 @@ static int term_pending(pid_t pid)
 
 /* Both files are the emulator's, and for a libretro port they come from
  * code on the card (x7-launch checks and copies them, the frontend checks
- * again): read with a budget (INFO_BYTES, CHEATS_BYTES), a line at most
- * INFO_LINE_MAX - 1 bytes (a longer one is skipped whole, never read in
- * parts that could pass for lines of their own) */
-#define INFO_LINE_MAX	1024
-#define INFO_BYTES	(16 << 10)
+ * again): read with a budget (x7emu.h; CHEATS_BYTES for the cheats) */
 #define CHEATS_BYTES	(256 << 10)
-
-/* the next line of f without its newline, into buf; *left: the bytes the
- * file may still give. 0 at the end (or the budget spent) */
-static int next_line(char *buf, size_t n, FILE *f, size_t *left)
-{
-	for (;;) {
-		size_t len;
-		int whole;
-
-		if (!*left || !fgets(buf, (int)n, f))
-			return 0;
-		len = strlen(buf);
-		if (len >= *left) {
-			*left = 0;
-			return 0;	/* past the budget: the rest is not read */
-		}
-		*left -= len;
-		whole = len && buf[len - 1] == '\n';
-		if (whole || feof(f)) {
-			if (whole)
-				buf[len - 1] = 0;
-			/* a file written on a PC, or by a port's own code,
-			 * can end its lines with CR LF: the CR is no part of
-			 * the value (launch_play.c reads it too) */
-			len = strlen(buf);
-			if (len && buf[len - 1] == '\r')
-				buf[len - 1] = 0;
-			return 1;
-		}
-		/* too long: skip to its end */
-		while (fgets(buf, (int)n, f)) {
-			len = strlen(buf);
-			if (len >= *left) {
-				*left = 0;
-				return 0;
-			}
-			*left -= len;
-			if (len && buf[len - 1] == '\n')
-				break;
-		}
-	}
-}
 
 /* a file named in x7-emu.info (cheats=): an absolute path on the data
  * partition, plain names, no control character, not too long */
@@ -394,7 +347,7 @@ static int info_path_ok(const char *p)
 {
 	const char *c, *slash;
 
-	if (strlen(p) > SEC_PATTERN_MAX ||
+	if (strlen(p) > X7EMU_PATTERN_MAX ||
 	    (strncmp(p, "/share/", 7) && strncmp(p, "/tmp/x7-system/", 15)))
 		return 0;
 	for (c = p; *c; c++)
@@ -421,74 +374,18 @@ static FILE *open_in(const char *file)
 	return fopen(path, "re");
 }
 
-/* x7-emu.info: one line's value, as the emulator writes it ("state=",
- * "cheats=", "last="). The one reader of that file: the menu
- * (read_info()) and the play time's limit (launch_play.c: limit_state_path())
- * share it, so the budget, the line-ending rule and "the first one wins"
- * exist once.
- *
- * The file is read with a budget (INFO_BYTES) and a line at most
- * INFO_LINE_MAX - 1 bytes (a longer one is skipped whole, never read in
- * parts that could pass for lines of their own). A key with nothing after
- * it says nothing. key is the whole prefix, "state=" for that line.
- *
- * Returns: 0 with the value in dst, -1 when there is no such line or it
- * does not fit n.
- */
+/* One value of x7-emu.info, from the file as this build finds it (path_of) */
 int x7_info_get(const char *key, char *dst, size_t n)
 {
-	char line[INFO_LINE_MAX];
-	size_t left = INFO_BYTES;
-	size_t klen = strlen(key);
-	int rc = -1;
-	FILE *f = open_in(INFO_FILE);
+	char path[600];
 
-	if (!f)
-		return -1;
-	while (next_line(line, sizeof(line), f, &left)) {
-		size_t len;
-
-		if (strncmp(line, key, klen))
-			continue;
-		len = strlen(line + klen);
-		if (!len)
-			continue;	/* "state=" with no value: none */
-		if (len + 1 > n)
-			break;
-		memcpy(dst, line + klen, len + 1);
-		rc = 0;
-		break;
-	}
-	fclose(f);
-	return rc;
-}
-
-/* last=save <slot> ok|fail, as the emulator writes it: the slot as digits
- * (0..999, none else), one space, "ok" or "fail" and nothing more. 0 ok,
- * -1 anything else */
-static int parse_last(const char *s, int *slot, int *ok)
-{
-	char *end;
-	long v;
-
-	if (strncmp(s, "save ", 5) || s[5] < '0' || s[5] > '9')
-		return -1;
-	v = strtol(s + 5, &end, 10);
-	if (v < 0 || v > 999 || *end != ' ')
-		return -1;
-	if (!strcmp(end + 1, "ok"))
-		*ok = 1;
-	else if (!strcmp(end + 1, "fail"))
-		*ok = 0;
-	else
-		return -1;
-	*slot = (int)v;
-	return 0;
+	path_of(path, sizeof(path), X7EMU_INFO);
+	return x7emu_info_get(path, key, dst, n);
 }
 
 static void read_info(struct menu *m)
 {
-	char val[INFO_LINE_MAX];
+	char val[X7EMU_LINE_MAX];
 
 	free(m->pattern);
 	free(m->cheat_file);
@@ -499,14 +396,14 @@ static void read_info(struct menu *m)
 	 * last= line that is not exactly the emulator's says nothing: it is
 	 * shown as a toast, so it may not be guessed at. */
 	if (!x7_info_get("state=", val, sizeof(val)) &&
-	    sec_state_pattern_ok(val))
+	    x7emu_state_pattern_ok(val))
 		m->pattern = strdup(val);
 	if (!x7_info_get("cheats=", val, sizeof(val)) && info_path_ok(val))
 		m->cheat_file = strdup(val);
 	if (!x7_info_get("last=", val, sizeof(val))) {
 		int slot, ok;
 
-		if (!parse_last(val, &slot, &ok)) {
+		if (!x7emu_last_save(val, &slot, &ok)) {
 			m->last_slot = slot;
 			m->last_ok = ok;
 		}
@@ -561,14 +458,14 @@ static void add_cheat(struct menu *m, char *line)
 
 static void read_cheats(struct menu *m)
 {
-	char line[INFO_LINE_MAX];
+	char line[X7EMU_LINE_MAX];
 	size_t left = CHEATS_BYTES;
 	FILE *f = open_in(CHEATS_FILE);
 
 	if (!f)
 		return;
 	while (m->ncheats < CHEATS_MAX &&
-	       next_line(line, sizeof(line), f, &left))
+	       x7emu_next_line(line, sizeof(line), f, &left))
 		add_cheat(m, line);
 	fclose(f);
 #ifdef X7_HEADLESS
@@ -583,45 +480,13 @@ static void read_cheats(struct menu *m)
 #endif
 }
 
-/* the save state file with number (the slot's, or nothing) for the %d:
- * the pattern is checked (sec_state_pattern_ok()) and never given to
- * printf(). 0 ok, -1 a bad pattern or the path does not fit */
-static int slot_path(const char *pattern, const char *number, char *dst,
-		     size_t n)
-{
-	size_t m = 0;
-
-	if (!n || !sec_state_pattern_ok(pattern))
-		return -1;
-	for (; *pattern; pattern++) {
-		if (pattern[0] == '%' && pattern[1] == 'd') {
-			const char *s = number;
-
-			pattern++;
-			while (*s) {
-				if (m + 1 >= n)
-					return -1;
-				dst[m++] = *s++;
-			}
-			continue;
-		}
-		if (pattern[0] == '%' && pattern[1] == '%')
-			pattern++;	/* an escaped percent is one */
-		if (m + 1 >= n)
-			return -1;
-		dst[m++] = *pattern;
-	}
-	dst[m] = 0;
-	return 0;
-}
-
 /* which slots hold a state, read each time the page opens: the emulator may
  * still have been writing one when the menu was last up */
 static void read_slots(struct menu *m)
 {
-	char file[4200], path[4600], number[16];
+	char file[4200], path[4600];
 	struct stat st;
-	int i;
+	int i, slot;
 
 	read_info(m);
 	for (i = 0; i <= TU; i++) {
@@ -631,13 +496,12 @@ static void read_slots(struct menu *m)
 		/* RetroArch's slot 0 has no number in its name; the
 		 * time's-up state is slot 10 for both (5.5) */
 		if (i == TU)
-			snprintf(number, sizeof(number), "%d",
-				 sec_play_limit_slot());
+			slot = X7EMU_LIMIT_SLOT;
 		else if (i || !m->retroarch)
-			snprintf(number, sizeof(number), "%d", i);
+			slot = i;
 		else
-			number[0] = 0;
-		if (slot_path(m->pattern, number, file, sizeof(file)))
+			slot = X7EMU_NO_NUMBER;
+		if (x7emu_state_path(file, sizeof(file), m->pattern, slot))
 			continue;
 		path_of(path, sizeof(path), file);
 		/* (lstat: a link there is no state of ours) */
@@ -699,28 +563,6 @@ static void last_toast(struct menu *m, pid_t game)
 	say(m, msg);
 }
 
-/* Whole lines, at most PIPE_BUF at a time: such a write to a pipe happens
- * entirely or not at all, so a full pipe never gets half a command */
-static int write_lines(int fd, const char *buf, size_t len)
-{
-	while (len) {
-		size_t n = len;
-		ssize_t r;
-
-		if (n > PIPE_BUF)
-			for (n = PIPE_BUF; n && buf[n - 1] != '\n'; n--)
-				;
-		r = n ? write(fd, buf, n) : -1;
-		if (r < 0 && n && errno == EINTR)
-			continue;
-		if (r != (ssize_t)n || !n)
-			return -1;	/* full: nobody is reading */
-		buf += n;
-		len -= n;
-	}
-	return 0;
-}
-
 /* The changed cheats and then action (or NULL) as lines to the emulator;
  * -1: it cannot take them. Nothing to say is success. The cheats are all
  * or nothing; the action is not part of that batch and is sent on its own
@@ -730,7 +572,6 @@ static int write_lines(int fd, const char *buf, size_t len)
 static int send_commands(struct menu *m, const char *action)
 {
 	char path[600], *buf = NULL;
-	struct stat st;
 	size_t len = 0;
 	int i, fd, ret = -1, cheat_ret = 0;
 	FILE *f;
@@ -762,24 +603,20 @@ static int send_commands(struct menu *m, const char *action)
 		ret = cheat_ret;
 		goto out;
 	}
-	path_of(path, sizeof(path), CMD_FIFO);
-	/* no O_CREAT: a FIFO that is not there must stay not there, and
-	 * O_NONBLOCK fails at once when nobody has it open */
-	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	path_of(path, sizeof(path), X7EMU_CMD);
+	fd = x7emu_open(path, X7EMU_FOLLOW);
 	if (fd < 0)
 		goto out;
-	if (!fstat(fd, &st) && S_ISFIFO(st.st_mode)) {
-		if (len) {
-			cheat_ret = write_lines(fd, buf, len);
-			if (!cheat_ret)
-				for (i = 0; i < m->ncheats; i++)
-					m->cheats[i].was = m->cheats[i].on;
-		}
-		if (action)
-			ret = write_lines(fd, action, strlen(action));
-		else
-			ret = cheat_ret;
+	if (len) {
+		cheat_ret = x7emu_write(fd, buf, 0) == X7EMU_SENT ? 0 : -1;
+		if (!cheat_ret)
+			for (i = 0; i < m->ncheats; i++)
+				m->cheats[i].was = m->cheats[i].on;
 	}
+	if (action)
+		ret = x7emu_write(fd, action, 0) == X7EMU_SENT ? 0 : -1;
+	else
+		ret = cheat_ret;
 	close(fd);
 out:
 	free(buf);
@@ -1082,7 +919,7 @@ static int row_slot(const struct menu *m, int row)
 /* the slot number the emulator knows the row's state by */
 static int slot_number(int slot)
 {
-	return slot == TU ? sec_play_limit_slot() : slot;
+	return slot == TU ? X7EMU_LIMIT_SLOT : slot;
 }
 
 static void draw_slots(struct menu *m)

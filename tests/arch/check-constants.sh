@@ -144,12 +144,19 @@ agree() {
 		fail "$fam: ${where[0]} says '${got[0]}', ${where[i]} says '${got[i]}'"
 		bad=1
 	done
-	# one definition in a shared home: its users must not write it again
+	# one definition in a shared home: its users must not write it again.
+	# x7-remoted is built without common/: a copy of its own may stay, when
+	# it is one of those compared above
 	case ${got[0]} in
 	/*)
 		if [ -n "$chome" ]; then
 			while read -r line; do
 				[ -n "$line" ] || continue
+				case $line in
+				$RM/*) case " ${where[*]} " in
+					*" ${line%:*} "*) continue ;;
+					esac ;;
+				esac
 				fail "$fam: ${line%:*} writes \"${got[0]}\" out again; $COMMON/ defines it"
 				bad=1
 			done <<<"$(grep -nF "\"${got[0]}\"" $C_USERS /dev/null | cut -d: -f1-3)"
@@ -226,7 +233,7 @@ while IFS=: read -r f line text; do
 	n=$((n + 1))
 	[ "$num" = "$pos" ] || [ "$num" = "$lim" ] || {
 		fail "slot in a command: $f:$line says $num;" \
-			"POS_SLOT ($FE/positions.h) is $pos, SEC_LIMIT_SLOT ($FE/security.c) is $lim"
+			"the position's slot is $pos, the time's-up state's $lim"
 		bad=1
 	}
 	case $slot_home:$f in
@@ -261,11 +268,11 @@ bad=0
 [ -n "$pos" ] && [ -n "$lim" ] && [ -n "$menu" ] || bad=1
 if [ $bad = 0 ]; then
 	[ "$menu" -lt "$lim" ] && [ "$menu" -lt "$pos" ] && [ "$lim" != "$pos" ] || {
-		fail "slot: the FN menu's SLOTS ($FE/ingame.c) is $menu, SEC_LIMIT_SLOT" \
-			"($FE/security.c) $lim, POS_SLOT ($FE/positions.h) $pos: they overlap"
+		fail "slot: the FN menu's SLOTS ($FE/ingame.c) is $menu, the" \
+			"time's-up state's slot $lim, the position's $pos: they overlap"
 		bad=1
 	}
-	for max in "$readmax:$FE/ingame.c (parse_last)" "$ramax:$RA/0002 (command_state_slot)" \
+	for max in "$readmax:the reader of last=" "$ramax:$RA/0002 (command_state_slot)" \
 		"$pxmax:${pxline%%:*} (X7_STATE_SLOT_MAX)"; do
 		m=${max%%:*}
 		[ -n "$m" ] && [ "$pos" -le "$m" ] && [ "$lim" -le "$m" ] || {

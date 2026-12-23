@@ -563,7 +563,7 @@ void read_state_file(void)
  * return animation ends */
 char launch_msg[160];
 
-/* the launch under way loads slot POS_SLOT once the emulator is up
+/* the launch under way loads slot X7EMU_POS_SLOT once the emulator is up
  * (launch_position); taken by the wait loop */
 static int position_pending;
 /* the 3-second FN hold ended the game: open the Game Switcher on the way

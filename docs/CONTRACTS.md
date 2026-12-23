@@ -131,6 +131,7 @@ or the reader, and that means each program here.
 |---|---|
 | `x7-bootpage` | S07x7kexec, rcS |
 | `x7-initrun` | rcK, rcS |
+| `x7emu.c` | ingame.c, launch.c, x7-hwmon.c, x7-position.c |
 | `x7pos.c` | positions.c, x7-position.c |
 
 <!-- libraries:end -->
@@ -156,8 +157,8 @@ or the reader, and that means each program here.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/run/x7-emu.cmd` | x7-launch | x7-launch (makes and removes it), ingame.c, launch.c, x7-hwmon.c, x7-position.c | - | FIFO, the emulator's standard input: it reads the lines without naming the file (RetroArch, PCSX4All, and x7-sandbox for a port). See "The emulator's commands" | Missing, no FIFO, nobody reads it: nothing is sent. No sender makes it. x7-hwmon.c and x7-position.c refuse a link, launch.c and ingame.c do not |
-| `/run/x7-emu.info` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port: checked lines from the box), x7-launch (removes) | ingame.c, launch.c, x7-hwmon.c, x7-position.c, x7-remoted.c | Lines `emu=retroarch` or `emu=pcsx4all`, `state=<path with one %d>`, `cheats=<path>`, `last=<save or load> <slot> <ok or fail>`. x7-sandbox.c passes the first three only, never `last=` | Missing: the game takes no state command yet (launch.c waits), and for x7-hwmon.c no game runs. No `state=`: no save states. ingame.c takes the first line of a key, x7-position.c the last. ingame.c checks a path before use, x7-position.c does not |
+| `/run/x7-emu.cmd` | x7-launch | x7-launch (makes and removes it), ingame.c, launch.c, x7-hwmon.c, x7-position.c | - | FIFO, the emulator's standard input: it reads the lines without naming the file (RetroArch, PCSX4All, and x7-sandbox for a port). The four senders all open and write it with common/x7emu.c. See "The emulator's commands" | Missing, no FIFO, nobody reads it: nothing is sent. No sender makes it. x7-hwmon.c and x7-position.c refuse a link, launch.c and ingame.c do not (`X7EMU_FOLLOW`) |
+| `/run/x7-emu.info` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port: checked lines from the box), x7-launch (removes) | ingame.c, launch.c, x7-hwmon.c, x7-position.c, x7-remoted.c | Lines `emu=retroarch` or `emu=pcsx4all`, `state=<path with one %d>`, `cheats=<path>`, `last=<save or load> <slot> <ok or fail>`. x7-sandbox.c passes the first three only, never `last=` | Missing: the game takes no state command yet (launch.c waits), and for x7-hwmon.c no game runs. No `state=`: no save states. x7emu.c's reader, which ingame.c uses (launch.c asks ingame.c), takes the first line of a key and skips one over 1023 bytes; x7-position.c has its own, which takes the last. The frontend checks the `state=` and `cheats=` paths before use, x7-position.c does not |
 | `/run/x7-emu.cheats` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port), x7-launch (removes) | ingame.c | Lines `<index> TAB <0 or 1> TAB <text>` | Missing: no cheats. A bad line is skipped |
 | `/run/x7-emu.app` | x7-launch | x7-launch, launch.c (removes it when the app has ended) | ingame.c, x7-hwmon.c | The app's id, one line | Missing: no app (a game or a port). x7-hwmon.c: a name it cannot use is not counted |
 | `/run/x7-emu.port` | x7-launch | x7-launch, launch.c (removes it when the port has ended) | - | `id=<id>`, `type=native` or `type=libretro` (a script is `native`). launch.c asks only whether it is there | Missing after a port's launch: x7-launch refused it, and its exit code is the reason |
@@ -323,7 +324,7 @@ real one.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/tmp/x7-system/` | x7-launch | x7-launch | x7-bugreport, ingame.c, launch.c, security.c (the last three: a state may be there) | Stands in for `/share/system` and the saves when X7DATA is not mounted | Missing: X7DATA was mounted |
+| `/tmp/x7-system/` | x7-launch | x7-launch | x7-bugreport, ingame.c, launch.c, x7emu.c (the last three: a state may be there) | Stands in for `/share/system` and the saves when X7DATA is not mounted | Missing: X7DATA was mounted |
 | `/tmp/x7-old-report` | S99x7done | S99x7done | - | The clean copy of an old bug report, to compare it with; removed after each | Cannot be made: the report stays as it is and is named in `/run/x7-old-reports` |
 | `/tmp/x7-last-session` | S00x7boot | S00x7boot | - | The clean copy of last-session.log | - |
 | `/tmp/x7-boot-fsck.log` | S00x7boot | S00x7boot | - | What fsck.fat printed | - |
@@ -352,7 +353,7 @@ design.
 | `/run/x7-usb-transfer.check` | The frontend removes a mark that a killed run may have left, before it starts a new one | One owner of card state |
 | `/run/x7-data.dirty` | Three scripts find out that the card needs a check, or that it does not any more | One owner of card state |
 | `/run/x7-datarepair.lock` | One lock for the two programs that check the card: whoever has it writes its pid | One owner of card state |
-| `/run/x7-emu.cmd` | x7-launch makes the FIFO; four programs send lines, three with a sender of their own | One emulator-session client |
+| `/run/x7-emu.cmd` | x7-launch makes the FIFO; four programs send lines, all with x7emu.c's sender | One emulator-session client (the sender is; who may send stays with this row) |
 | `/run/x7-emu.info` | Each emulator describes itself, x7-sandbox passes on what a boxed one says, x7-launch clears it before a start | One emulator-session client |
 | `/run/x7-emu.cheats` | Each emulator lists its own cheats, x7-sandbox passes on a boxed one's list, x7-launch clears it before a start | One emulator-session client |
 | `/run/x7-emu.app` | x7-launch becomes the app, so only the frontend is there to remove it at the end | One emulator-session client |
@@ -389,7 +390,8 @@ No test reads this part of the page.
 
 ### The emulator's commands
 
-Lines in `/run/x7-emu.cmd`, each ended by a newline and written in one piece.
+Lines in `/run/x7-emu.cmd`, each ended by a newline and written in one piece
+(`x7emu_write()`: all of them or none).
 
 | Line | Sent by | Meaning |
 |---|---|---|
@@ -398,9 +400,9 @@ Lines in `/run/x7-emu.cmd`, each ended by a newline and written in one piece.
 | `MENU_TOGGLE`, `RESET` | ingame.c | The emulator's own menu; the game's reset |
 | `X7_OSD <kind> <n>` | x7-hwmon.c (`volume`, `brightness`, `battery`), launch.c (the play time) | Drawn over the game |
 
-State slots: 0 to 9 are the menu's, 10 the time's-up save (`SEC_LIMIT_SLOT`,
-security.c), 99 the switcher's (`POS_SLOT` in positions.h, `STATE_SLOT` in
-x7-position.c).
+State slots: 0 to 9 are the menu's, 10 the time's-up save
+(`X7EMU_LIMIT_SLOT`), 99 the switcher's (`X7EMU_POS_SLOT`), both in
+common/x7emu.h.
 
 ### Exit codes
 

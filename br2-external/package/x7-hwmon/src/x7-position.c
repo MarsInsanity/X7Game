@@ -75,16 +75,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "x7emu.h"
 #include "x7pos.h"
 
 #define DATA_DEFAULT	"/share"
 #define POS_DIR		"system/positions"
 #define FB_DEV		"/dev/fb0"
 #define SCALE_ATTR	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
-#define EMU_CMD		"/run/x7-emu.cmd"	/* x7-launch made it */
-#define EMU_INFO	"/run/x7-emu.info"	/* written while a game runs */
-
-#define STATE_SLOT	99		/* ours; the FN menu stops at 9 */
 #define WAIT_MS		10000		/* the save's result, at most */
 
 #define PAGE_W		640		/* the panel, RGB565 */
@@ -468,7 +465,7 @@ static int info_read(struct emu_info *e)
 {
 	char buf[4096], *line, *next;
 	size_t n;
-	FILE *f = fopen(path_env("X7P_EMU_INFO", EMU_INFO), "re");
+	FILE *f = fopen(path_env("X7P_EMU_INFO", X7EMU_INFO), "re");
 
 	memset(e, 0, sizeof(*e));
 	if (!f)
@@ -490,74 +487,12 @@ static int info_read(struct emu_info *e)
 	return 0;
 }
 
-/* The state file's name from the info file's pattern. The pattern was
- * written for printf(): "%d" is the slot, "%%" a percent, anything else is
- * left as it is. 0 = it fits. */
-static int state_path(char *out, size_t len, const char *pattern, int slot)
-{
-	const char *s;
-	size_t o = 0;
-
-	for (s = pattern; *s; s++) {
-		char num[16];
-		const char *ins;
-		size_t n;
-
-		if (*s == '%' && s[1] == '%') {
-			ins = "%";
-			s++;
-		} else if (*s == '%' && s[1] == 'd') {
-			snprintf(num, sizeof(num), "%d", slot);
-			ins = num;
-			s++;
-		} else if (*s == '%') {
-			ins = "%";	/* the next character is a plain one */
-		} else {
-			if (o + 2 > len)
-				return -1;
-			out[o++] = *s;
-			continue;
-		}
-		n = strlen(ins);
-		if (o + n + 1 > len)
-			return -1;
-		memcpy(out + o, ins, n);
-		o += n;
-	}
-	out[o] = 0;
-	return 0;
-}
-
-/* One line to the running emulator's command FIFO, as x7-hwmon does it:
- * never created here, never blocking, and a planted file or link is not
- * written. 0 = sent. */
+/* One line to the running emulator's command FIFO; a full one is tried
+ * again for a second. 0 = sent. */
 static int emu_send(const char *line)
 {
-	struct stat st;
-	size_t len = strlen(line), done = 0;
-	int fd, tries;
-
-	fd = open(path_env("X7P_EMU_CMD", EMU_CMD),
-		  O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-	if (fd < 0)
-		return -1;
-	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
-		close(fd);
-		return -1;
-	}
-	for (tries = 0; tries < 20 && done < len; tries++) {
-		ssize_t n = write(fd, line + done, len - done);
-
-		if (n > 0)
-			done += (size_t)n;
-		else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK &&
-			 errno != EINTR)
-			break;
-		else
-			usleep(50000);
-	}
-	close(fd);
-	return done == len ? 0 : -1;
+	return x7emu_send(path_env("X7P_EMU_CMD", X7EMU_CMD), line, 1000, 0) ==
+	       X7EMU_SENT ? 0 : -1;
 }
 
 /* The state file as it was before the save. FAT keeps a coarse time, so
@@ -628,7 +563,8 @@ static int last_result(const char *last)
 	char what[16];
 	int slot;
 
-	if (sscanf(last, "save %d %15s", &slot, what) != 2 || slot != STATE_SLOT)
+	if (sscanf(last, "save %d %15s", &slot, what) != 2 ||
+	    slot != X7EMU_POS_SLOT)
 		return -1;
 	if (!strcmp(what, "ok"))
 		return 1;
@@ -658,25 +594,30 @@ static int save_state(void)
 {
 	struct emu_info before, now_info;
 	struct state_watch watch;
+	char cmd[32];
 	double until;
 
 	memset(&now_info, 0, sizeof(now_info));
 	if (info_read(&before))
 		return why("cannot read %s (the game quit?): %s",
-			   path_env("X7P_EMU_INFO", EMU_INFO), strerror(errno));
+			   path_env("X7P_EMU_INFO", X7EMU_INFO),
+			   strerror(errno));
 	/* No state= line: the emulator cannot save states for this game (a
 	 * core without serialization). Say so at once instead of asking and
 	 * waiting for an answer that never comes - the power key relies on it. */
 	if (!before.state[0])
 		return why("%s has no state= line (emulator '%s': it cannot "
 			   "save states for this game)",
-			   path_env("X7P_EMU_INFO", EMU_INFO), before.emu);
-	if (state_path(watch.path, sizeof(watch.path), before.state, STATE_SLOT))
+			   path_env("X7P_EMU_INFO", X7EMU_INFO), before.emu);
+	if (x7emu_state_path_lenient(watch.path, sizeof(watch.path),
+				     before.state, X7EMU_POS_SLOT))
 		return why("the state= pattern does not fit: %.100s", before.state);
 	watch_take(&watch);
-	if (emu_send("SAVE_STATE_SLOT 99\n"))
-		return why("could not send SAVE_STATE_SLOT 99 to %s: %s",
-			   path_env("X7P_EMU_CMD", EMU_CMD), strerror(errno));
+	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n", X7EMU_POS_SLOT);
+	if (emu_send(cmd))
+		return why("could not send SAVE_STATE_SLOT %d to %s: %s",
+			   X7EMU_POS_SLOT, path_env("X7P_EMU_CMD", X7EMU_CMD),
+			   strerror(errno));
 	until = now() + wait_ms() / 1000.0;
 	for (;;) {
 		int r;
@@ -911,9 +852,9 @@ static int save_inner(const char *profile, const char *folder,
 	x7pos_key(profile, folder, entry, key);
 	plog("save %s/%s profile=%s%s", folder, entry, profile,
 	     boot ? " --boot" : "");
-	if (access(path_env("X7P_EMU_INFO", EMU_INFO), F_OK)) {
+	if (access(path_env("X7P_EMU_INFO", X7EMU_INFO), F_OK)) {
 		plog("FAILED: no game is running (no %s)",
-		     path_env("X7P_EMU_INFO", EMU_INFO));
+		     path_env("X7P_EMU_INFO", X7EMU_INFO));
 		return 1;
 	}
 	fd = open(path_env("X7P_FB", FB_DEV),
