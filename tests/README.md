@@ -571,6 +571,23 @@ in order before `kexec -e`; refused files (symlink, pipe, folder, empty,
 too big, a bad command line); B held; `kexec -l` failing; the boot page's
 last line.
 
+The launch matrix (`launch-matrix.sh`): some three hundred starts of
+`x7-launch` in about a hundred cases (games, disc and arcade systems, apps,
+user apps, ports, child mode, save profiles, refusals), each recorded whole:
+the program it becomes with its arguments and environment, the files it
+makes, changes or removes, messages, exit status, the order of `sync` and
+`mv`. The golden files are in `launch-golden/`; a difference fails with a
+diff, and so does a missing file. After a change that is meant, write them
+again and read the git diff:
+
+    X7_LAUNCH_GOLDEN=write X7BOOT_ONLY=t_launchmatrix tests/boot/run-tests.sh
+
+The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
+`x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
+left nonsense on the card. The console still starts and switches off, and an
+update file is installed. `standins.sh` ends what a test starts on purpose
+to hang; use it for any new one.
+
 ### bootlogo (`tests/bootlogo/`)
 
 The power-on picture: `mklogo.py` run with Pillow and numpy made

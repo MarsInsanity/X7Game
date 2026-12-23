@@ -1,0 +1,201 @@
+# userapp-root-refused: root granted, but: child mode, a link inside, too long an Author, not asked
+
+## 1: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+stderr:
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--display]
+    [--saves-profile]
+    [child]
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [run.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new file /run/x7-emu.app (644)
+    | demo
+  new fifo /run/x7-emu.cmd (600)
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: Demo, entry run.sh
+    | X7 Game: user app demo: grants: --display --saves-profile child
+    | X7 Game: user app demo: root granted, but not in child mode: boxed
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--display]
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [run.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: file /run/x7-emu.app (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: Demo, entry run.sh
+    | X7 Game: user app demo: grants: --display
+    | X7 Game: user app demo: root granted, but not in child mode: boxed
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--display]
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [run.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: file /run/x7-emu.app (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: Demo, entry run.sh
+    | X7 Game: user app demo: grants: --display
+    | X7 Game: user app demo: root granted, but the app's folder cannot be checked (a link or a special file in it, a line break in a name, or more than 1000 files or 32 MiB): boxed
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 4: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [run.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: file /run/x7-emu.app (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: Demo, entry run.sh
+    | X7 Game: user app demo: grants: none
+    | X7 Game: user app demo: root not possible: Author or Version too long: boxed
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [run.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: file /run/x7-emu.app (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: Demo, entry run.sh
+    | X7 Game: user app demo: grants: none
+calls:
+  pidof retroarch pcsx4all x7-files
