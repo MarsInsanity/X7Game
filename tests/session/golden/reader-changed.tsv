@@ -1,0 +1,70 @@
+# What x7-position reads in a damaged info file, where that is not what its
+# own parser read, and the answers of that parser that were KEPT. It uses the
+# frontend's reader now (common/x7emu.c), and refuses a file with something in
+# it that this reader passes over. What it then does: saves-changed.tsv.
+# <input> <field> TAB <old answer> TAB <answer now> TAB <kind of damage>
+bad-crlf.info pos.emu	"retroarch\r"	"retroarch"	CR LF line ends
+bad-crlf.info pos.state	"/share/saves/snes/Game.state%d\r"	"/share/saves/snes/Game.state%d"	CR LF line ends
+bad-crlf.info pos.last	"save 99 ok\r"	"save 99 ok"	CR LF line ends
+bad-state-empty-last.info pos.state	""	"/share/saves/snes/Game.state%d"	an empty state= after a good one is passed over
+bad-line-1023.info pos.state	"/share/saves/snes/Other.state%d"	"/share/a{1006}.%d"	two state= lines: the first counts
+bad-two-state.info pos.state	"/share/saves/snes/Other.state%d"	"/share/saves/snes/Game.state%d"	two state= lines: the first counts
+bad-last-extra-text.info pos.verdict99	1	-1	a damaged "ok"
+bad-last-glued.info pos.verdict99	1	-1	a damaged "ok"
+bad-last-long.info pos.last	"save 99 ok {53}"	"save 99 ok {80}"	a damaged "ok"
+bad-last-long.info pos.verdict99	1	-1	a damaged "ok"
+bad-last-plus-sign.info pos.verdict99	1	-1	a damaged "ok"
+bad-last-two-spaces.info pos.verdict99	1	-1	a damaged "ok"
+bad-binary.info pos.emu	""	refused	a NUL byte: the file is refused
+bad-binary.info pos.state	""	refused	a NUL byte: the file is refused
+bad-binary.info pos.last	""	refused	a NUL byte: the file is refused
+bad-binary.info pos.verdict99	-1	refused	a NUL byte: the file is refused
+bad-last-ok-then-fail-nul.info pos.emu	"retroarch"	refused	a NUL byte: the file is refused
+bad-last-ok-then-fail-nul.info pos.state	"/share/saves/snes/Game.state%d"	refused	a NUL byte: the file is refused
+bad-last-ok-then-fail-nul.info pos.last	"save 99 fail"	refused	a NUL byte: the file is refused
+bad-last-ok-then-fail-nul.info pos.verdict99	0	refused	a NUL byte: the file is refused
+bad-nul-first.info pos.emu	"retroarch"	refused	a NUL byte: the file is refused
+bad-nul-first.info pos.state	""	refused	a NUL byte: the file is refused
+bad-nul-first.info pos.last	""	refused	a NUL byte: the file is refused
+bad-nul-first.info pos.verdict99	-1	refused	a NUL byte: the file is refused
+bad-nul-in-state.info pos.emu	"retroarch"	refused	a NUL byte: the file is refused
+bad-nul-in-state.info pos.state	"/share/a"	refused	a NUL byte: the file is refused
+bad-nul-in-state.info pos.last	""	refused	a NUL byte: the file is refused
+bad-nul-in-state.info pos.verdict99	-1	refused	a NUL byte: the file is refused
+bad-nul-own-line.info pos.emu	""	refused	a NUL byte: the file is refused
+bad-nul-own-line.info pos.state	""	refused	a NUL byte: the file is refused
+bad-nul-own-line.info pos.last	""	refused	a NUL byte: the file is refused
+bad-nul-own-line.info pos.verdict99	-1	refused	a NUL byte: the file is refused
+bad-last-ok-then-fail-long.info pos.emu	"retroarch"	refused	a line over 1023 bytes: the file is refused
+bad-last-ok-then-fail-long.info pos.state	"/share/saves/snes/Game.state%d"	refused	a line over 1023 bytes: the file is refused
+bad-last-ok-then-fail-long.info pos.last	"save 99 fail {51}"	refused	a line over 1023 bytes: the file is refused
+bad-last-ok-then-fail-long.info pos.verdict99	0	refused	a line over 1023 bytes: the file is refused
+bad-line-1024.info pos.emu	""	refused	a line over 1023 bytes: the file is refused
+bad-line-1024.info pos.state	"/share/saves/snes/Other.state%d"	refused	a line over 1023 bytes: the file is refused
+bad-line-1024.info pos.last	""	refused	a line over 1023 bytes: the file is refused
+bad-line-1024.info pos.verdict99	-1	refused	a line over 1023 bytes: the file is refused
+bad-line-too-long-first.info pos.emu	"retroarch"	refused	a line over 1023 bytes: the file is refused
+bad-line-too-long-first.info pos.state	"/share/saves/snes/Game.state%d"	refused	a line over 1023 bytes: the file is refused
+bad-line-too-long-first.info pos.last	"save 99 ok"	refused	a line over 1023 bytes: the file is refused
+bad-line-too-long-first.info pos.verdict99	1	refused	a line over 1023 bytes: the file is refused
+bad-state-too-long.info pos.emu	""	refused	a line over 1023 bytes: the file is refused
+bad-state-too-long.info pos.state	"/share/saves/snes/Other.state%d"	refused	a line over 1023 bytes: the file is refused
+bad-state-too-long.info pos.last	""	refused	a line over 1023 bytes: the file is refused
+bad-state-too-long.info pos.verdict99	-1	refused	a line over 1023 bytes: the file is refused
+bad-nuls.info pos.emu	""	refused	over 4095 bytes: the file is refused
+bad-nuls.info pos.state	""	refused	over 4095 bytes: the file is refused
+bad-nuls.info pos.last	""	refused	over 4095 bytes: the file is refused
+bad-nuls.info pos.verdict99	-1	refused	over 4095 bytes: the file is refused
+bad-past-16k.info pos.emu	""	refused	over 4095 bytes: the file is refused
+bad-past-16k.info pos.state	""	refused	over 4095 bytes: the file is refused
+bad-past-16k.info pos.last	""	refused	over 4095 bytes: the file is refused
+bad-past-16k.info pos.verdict99	-1	refused	over 4095 bytes: the file is refused
+bad-past-4k.info pos.emu	""	refused	over 4095 bytes: the file is refused
+bad-past-4k.info pos.state	""	refused	over 4095 bytes: the file is refused
+bad-past-4k.info pos.last	""	refused	over 4095 bytes: the file is refused
+bad-past-4k.info pos.verdict99	-1	refused	over 4095 bytes: the file is refused
+bad-cr-only.info pos.emu	"retroarch\rstate"	"retroarch\rstate=/share/saves/snes/Game.state%d\rlast=save 99 ok"	no LF at all
+bad-emu-long.info pos.emu	"retroarch-and-m"	"retroarch-and-much-more"	a long emu= (only the log shows it)
+bad-two-emu.info pos.emu	"pcsx4all"	"retroarch"	two emu= lines (only the log shows it)
+bad-two-last.info pos.last	"save 1 fail"	"save 1 fail"	KEPT: of two last= lines the last counts
+bad-two-last.info pos.verdict99	-1	-1	KEPT: of two last= lines the last counts
