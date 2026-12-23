@@ -1053,8 +1053,9 @@ once. The details, for people who write their own firmware, are in
 If the menu stops working time after time, each time within a minute of the
 last, the console helps itself:
 
-1. The first two times it just starts again.
-2. The third time it does a **safe start**: the menu as it was when the console
+1. At first it just starts again: once, or twice if the menu had been running
+   for more than a minute before.
+2. The next time it does a **safe start**: the menu as it was when the console
    was new. A message says so. Your settings are not read and changes to them
    are not saved. Games start without their saved position, holding FN saves no
    position, and a game is not resumed after power off. The Game Switcher still
@@ -1065,7 +1066,7 @@ last, the console helps itself:
    per-game settings, so a file you add later under the same name gets them. Your PIN and child mode work as usual, and so
    does **Charge only** if you chose it for USB. Your settings and saves stay
    as they were.
-3. The fourth time it shows a small **safe menu** in plain English: **Try
+3. If the menu stops once more, it shows a small **safe menu** in plain English: **Try
    again**, **Save bug report**, **Restart** and **Power off**. Move with the
    D-pad, choose with A.
 

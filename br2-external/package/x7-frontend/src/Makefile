@@ -16,6 +16,7 @@ PREFIX ?= /usr
 
 PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
+	launch_play.c launch_fnhold.c launch_apps.c \
 	games.c gamelist.c gmeta.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
 	scene.c colors.c tint.c ingame.c setmodel.c icons.c sysconf.c sysinfo.c \
 	binreader.c cfgwrite.c \
@@ -27,7 +28,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	devopts.c audiomono.c bugrep.c emptyhome.c \
 	batlog.c batpage.c standby.c handheld.c \
 	appspage.c appstore.c \
-	hints.c hooks.c textshape.c mirror.c \
+	hints.c hooks.c hooktab.c textshape.c mirror.c \
 	security.c pinwheel.c pinpick.c secpage.c \
 	views.c listview.c shelfview.c listkit.c viewcards.c sndpage.c \
 	memstat.c mempage.c labelfit.c movelog.c \
@@ -62,7 +63,7 @@ clean: clean-thumb
 X7UI_LIB_SOURCES = gfx.c fb.c input.c icons.c cjkfont.c i18n.c theme.c \
 	kbd.c wlist.c toast.c ease.c ripple.c lift.c layer.c themecards.c \
 	overlay.c motion.c sysconf.c cfgwrite.c bootfile.c hints.c textshape.c \
-	mirror.c dialog.c pinwheel.c x7ui_core.c
+	mirror.c dialog.c pinwheel.c hooktab.c x7ui_core.c
 X7UI_LIB_OBJS = $(X7UI_LIB_SOURCES:.c=.o)
 # the binutils of the compiler (mipsel-linux-gnu-gcc: mipsel-linux-gnu-ar),
 # unless they are given (Buildroot gives them)

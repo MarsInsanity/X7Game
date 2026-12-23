@@ -60,10 +60,11 @@ else
 	echo "FAIL: tsdump"; cat "$TS/tsdump.log"; fail=1
 fi
 
+# (hooktab.c: the table of hooks theme.c and i18n.c call through, left empty)
 echo "== drawing: measure = draw, cuts, lines, mirror.h, the sheet =="
 GT="$HERE/gfxtest.c $SRC/gfx.c $SRC/cjkfont.c $SRC/textshape.c \
 $SRC/mirror.c $SRC/icons.c $SRC/theme.c $SRC/bootfile.c $SRC/sysconf.c \
-$SRC/cfgwrite.c"
+$SRC/cfgwrite.c $SRC/hooktab.c"
 GTROOT=$TS/root
 mkdir -p "$GTROOT/usr/share/x7game/frontend/fonts"
 cp "$REPO"/assets/i18n/fonts/*.x7f "$GTROOT/usr/share/x7game/frontend/fonts/"
@@ -78,7 +79,7 @@ fi
 
 echo "== plurals: i18n.c's six forms =="
 PL="$HERE/pltest.c $SRC/i18n.c $SRC/bootfile.c $SRC/sysconf.c \
-$SRC/cjkfont.c $SRC/gfx.c $SRC/textshape.c $SRC/cfgwrite.c"
+$SRC/cjkfont.c $SRC/gfx.c $SRC/textshape.c $SRC/cfgwrite.c $SRC/hooktab.c"
 mkdir -p "$TS/plroot"
 if gcc -std=gnu11 -DX7_HEADLESS $ASAN $STRICT -I"$SRC" \
     -I"$TS/gen" -o "$TS/pltest" $PL -lm 2>"$TS/pltest.log"; then

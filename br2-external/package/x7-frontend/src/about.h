@@ -6,7 +6,7 @@
 #ifndef X7_ABOUT_H
 #define X7_ABOUT_H
 
-#include "nav.h"
+#include "page.h"
 
 extern const struct page_def pd_about;
 extern const struct page_def pd_rename;		/* the device name's keyboard */

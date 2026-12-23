@@ -13,7 +13,7 @@
 #include "bioscheck.h"
 #include "biospage.h"
 #include "i18n.h"
-#include "nav.h"
+#include "page.h"
 #include "wlist.h"
 
 /* the row ids: 1 + the index in the ordered systems */

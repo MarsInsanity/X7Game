@@ -1,0 +1,4 @@
+emu=pcsx4all
+state=/share/saves/psx/states/.%d.sav
+cheats=/share/system/pcsx4all/cheats
+last=load 99 ok

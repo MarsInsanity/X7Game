@@ -13,7 +13,7 @@
 
 #include "appstore.h"
 #include "games.h"		/* path_of() */
-#include "main.h"		/* now_ms() */
+#include "frameclock.h"		/* now_ms() */
 
 #define USER_APPS_DIR	"/share/apps"
 #define USER_DATA_DIR	"/share/appdata"

@@ -243,6 +243,7 @@ fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
+suite_bg parsers bash "$HERE/parsers/run-tests.sh"
 suite_bg files bash "$HERE/files/run-tests.sh"
 # the in-game menu's way to the buttons (input.c's watch_*) over fake devices
 suite_bg input bash "$HERE/input/run-tests.sh"
@@ -267,7 +268,14 @@ suite_bg image bash "$HERE/image/run-tests.sh"
 # the kernel patches' range checks (0020's page-flip offsets), compiled out
 # of the patch itself and run against the edge values
 suite_bg kernel bash "$HERE/kernel/run-tests.sh"
+# the emulator session: writers, readers, pattern fillers and senders
+suite_bg session bash "$HERE/session/run-tests.sh"
 suite_join
+
+# the structure checks (docs/CONTRACTS.md's paths, the copied constants, the
+# frontend's layers): after the others, as two of them read what
+# frontend/builds left in the work directory (weak symbols, sizes)
+suite arch bash "$HERE/arch/run-tests.sh"
 
 suite clean-tree clean_tree
 
@@ -296,6 +304,11 @@ ok_re='Pillow|PNG|base-phase1|phase 1 baseline|no pyserial|no pygame|no tkinter|
 # the ports' libraries are only checked in a firmware build's output
 [ -n "${X7_BR_OUT:-}" ] || ok_re="$ok_re|no Buildroot output"
 have_mips || ok_re="$ok_re|mipsel|MIPS"
+# the size budget's baseline is one compiler's; another one's sizes say nothing
+ok_re="$ok_re|baseline is from another compiler"
+# the lists that may only get shorter are compared with the base branch:
+# not where git or that branch is missing, or while it has no lists yet
+ok_re="$ok_re|lists against the base branch"
 [ -n "${X7TEST_SKIP_OK:-}" ] && ok_re="$ok_re|$X7TEST_SKIP_OK"
 bad_skips=0
 echo
@@ -321,6 +334,23 @@ fi
 if [ "${X7TEST_STRICT:-0}" = 1 ] && [ "$bad_skips" != 0 ]; then
 	failed=$((failed + 1))
 fi
+
+# --- the suites' warnings (WARN: lines, as the size budget's): they fail
+# --- nothing, so they are said again here, where somebody looks
+warns=0
+for i in "${!names[@]}"; do
+	log=$(logof "${names[$i]}")
+	[ -f "$log" ] || continue
+	while IFS= read -r line; do
+		[ "$warns" != 0 ] || { echo; echo "== warnings =="; }
+		echo "  ${names[$i]}: $line"
+		# on GitHub also as a note on the run's page: nobody opens
+		# the log of a green run
+		[ "${GITHUB_ACTIONS:-}" != true ] ||
+			echo "::warning::${names[$i]}: ${line#WARN: }"
+		warns=$((warns + 1))
+	done < <(grep -aE '^WARN:' "$log")
+done
 
 echo
 if [ "$failed" -eq 0 ]; then

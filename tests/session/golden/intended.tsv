@@ -1,0 +1,32 @@
+# Where x7_info_get() (ingame.c) and x7-position's info_read() answer
+# differently (golden/differences.txt), and why. All are on damaged
+# files: on every writer's own output the two agree.
+# <input> TAB <field> TAB <reason>
+bad-cr-only.info	emu	a file with no LF is one line to both; only the frontend's takes the last CR off, and x7-position cuts emu= to 15 bytes
+bad-crlf.info	emu	ingame.c's next_line() takes a CR off the line's end; x7-position's info_read() splits at LF only and keeps it
+bad-crlf.info	last	ingame.c's next_line() takes a CR off the line's end; x7-position's info_read() splits at LF only and keeps it
+bad-crlf.info	state	ingame.c's next_line() takes a CR off the line's end; x7-position's info_read() splits at LF only and keeps it
+bad-emu-long.info	emu	info_read() keeps 15 bytes of emu=; x7_info_get()'s callers give more room
+bad-last-extra-text.info	verdict99	parse_last() wants exactly 'save <digits> ok|fail'; x7-position's last_result() is sscanf(), which takes more
+bad-last-glued.info	verdict99	parse_last() wants exactly 'save <digits> ok|fail'; x7-position's last_result() is sscanf(), which takes more
+bad-last-long.info	last	info_read() keeps 63 bytes of last=; x7_info_get() the whole line
+bad-last-long.info	verdict99	parse_last() wants exactly 'save <digits> ok|fail'; x7-position's last_result() is sscanf(), which takes more
+bad-last-plus-sign.info	verdict99	parse_last() wants exactly 'save <digits> ok|fail'; x7-position's last_result() is sscanf(), which takes more
+bad-last-two-spaces.info	verdict99	parse_last() wants exactly 'save <digits> ok|fail'; x7-position's last_result() is sscanf(), which takes more
+bad-line-1023.info	state	x7_info_get() returns the first such line; info_read() goes on to the end, so the last one wins
+bad-nul-first.info	emu	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-first.info	last	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-first.info	verdict99	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-in-state.info	state	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-own-line.info	last	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-own-line.info	state	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-nul-own-line.info	verdict99	next_line() takes a line with a NUL byte for one too long and skips it AND the line after it; info_read() sees one C string, which ends at the NUL
+bad-past-4k.info	emu	info_read() reads the first 4095 bytes only; x7_info_get() reads 16 KiB
+bad-past-4k.info	last	info_read() reads the first 4095 bytes only; x7_info_get() reads 16 KiB
+bad-past-4k.info	state	info_read() reads the first 4095 bytes only; x7_info_get() reads 16 KiB
+bad-past-4k.info	verdict99	info_read() reads the first 4095 bytes only; x7_info_get() reads 16 KiB
+bad-state-empty-last.info	state	x7_info_get() passes over a key with no value; info_read() takes it as the last word
+bad-two-emu.info	emu	x7_info_get() returns the first such line; info_read() goes on to the end, so the last one wins
+bad-two-last.info	last	x7_info_get() returns the first such line; info_read() goes on to the end, so the last one wins
+bad-two-last.info	verdict99	x7_info_get() returns the first such line; info_read() goes on to the end, so the last one wins
+bad-two-state.info	state	x7_info_get() returns the first such line; info_read() goes on to the end, so the last one wins

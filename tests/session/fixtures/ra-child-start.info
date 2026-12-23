@@ -1,0 +1,3 @@
+emu=retroarch
+state=/share/saves-child/gba/Game.state%d
+cheats=/share/cheats/mGBA/Game.cht

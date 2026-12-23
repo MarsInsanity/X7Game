@@ -72,6 +72,7 @@
 #include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "launch.h"
@@ -83,7 +84,7 @@
 #include "sysconf.h"
 #include "syspage.h"
 #include "thumb.h"
-#include "ui.h"
+#include "toast.h"
 #include "usbxfer.h"
 #include "views.h"
 
@@ -177,7 +178,7 @@ static void (*held)(void);	/* the launch the question is about */
 
 /* ------------------------------------------------------------- the log */
 
-/* The cable's and the transfer's lines go to the switcher log (launch.c's
+/* The cable and transfer lines go to the switcher log (launch_fnhold.c's
  * fe_log, which the bug report carries) at the default log level: what the
  * udc said and when, why a connection did not open the dialog, what
  * x7-usb-transfer answered. Bounded: a line per change, never per look,

@@ -30,7 +30,16 @@ X7_FRONTEND_MAKE_OPTS = CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" \
 	I18N_DIR=$(X7_FRONTEND_ROOT)/assets/i18n \
 	I18N_GEN=$(X7_FRONTEND_ROOT)/tools/i18n/gen.py
 
+# Buildroot fills the build folder with rsync -u, which keeps a file that is
+# newer there: one filled from another checkout can keep its old sources, the
+# Makefile too, and build the old program. So they are compared here, but for
+# i18n_data.h, which the build makes
 define X7_FRONTEND_BUILD_CMDS
+	@for f in $(X7_FRONTEND_OVERRIDE_SRCDIR)/*.[ch] $(X7_FRONTEND_OVERRIDE_SRCDIR)/*.sh $(X7_FRONTEND_OVERRIDE_SRCDIR)/Makefile; do \
+		test "$${f##*/}" = i18n_data.h || cmp -s "$$f" "$(@D)/$${f##*/}" || { \
+			echo "ERROR: $(@D)/$${f##*/} is not the source's: an old build folder. Run: make x7-frontend-dirclean" >&2; \
+			exit 1; }; \
+	done
 	# objects of a PC test build ("make host" in src/) come along with
 	# the local copy, and would be newer than the sources
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) clean

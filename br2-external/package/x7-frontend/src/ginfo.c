@@ -21,6 +21,7 @@
 #include "ginfo.h"
 #include "gfx.h"
 #include "gmeta.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "mirror.h"
@@ -29,7 +30,6 @@
 #include "stars.h"
 #include "thumb.h"
 #include "toast.h"
-#include "ui.h"
 
 #define DOT		" \xC2\xB7 "	/* " · " between the fields */
 

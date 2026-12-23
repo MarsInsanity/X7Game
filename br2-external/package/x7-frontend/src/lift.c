@@ -4,12 +4,13 @@
  */
 #include <math.h>
 
-#include "app.h"
 #include "ease.h"
 #include "gfx.h"
+#include "hooktab.h"
 #include "lift.h"
 #include "motion.h"
 #include "ripple.h"
+#include "theme.h"
 
 #define SHADOW_BLUR	6	/* px of the soft edge */
 #define SHADOW_DROP	2	/* the shadow reaches this far below the box
@@ -22,7 +23,7 @@ static long screen;		/* the screen it was drawn on */
 
 float lift_amount(int key)
 {
-	long s = screen_id();
+	long s = hook_screen_id();
 
 	seen = 1;
 	if (key != cur_key) {

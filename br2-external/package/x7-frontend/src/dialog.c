@@ -20,7 +20,7 @@
 #include "icons.h"
 #include "i18n.h"
 #include "input.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
 #include "theme.h"
