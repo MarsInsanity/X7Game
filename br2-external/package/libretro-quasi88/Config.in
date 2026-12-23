@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_QUASI88
+	bool "libretro-quasi88"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  QUASI88 libretro core: NEC PC-8800.
+
+	  https://github.com/libretro/quasi88-libretro

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_BEETLE_SUPERGRAFX
+	bool "libretro-beetle-supergrafx"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Beetle SuperGrafx (Mednafen) libretro core: PC Engine SuperGrafx.
+
+	  https://github.com/libretro/beetle-supergrafx-libretro

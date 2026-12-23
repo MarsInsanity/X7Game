@@ -1,0 +1,9 @@
+config BR2_PACKAGE_LIBRETRO_PCSX_REARMED
+	bool "libretro-pcsx-rearmed"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  PCSX ReARMed libretro core: PlayStation, with the Lightrec
+	  recompiler.
+
+	  https://github.com/libretro/pcsx_rearmed

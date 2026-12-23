@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_POKKET
+	bool "libretro-pokket"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Pokket libretro core: PocketStation.
+
+	  https://github.com/mentalfoundry/Pokket

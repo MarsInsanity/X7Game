@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_OPENBOR
+	bool "libretro-openbor"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  OpenBOR libretro core: the OpenBOR beat 'em up engine.
+
+	  https://github.com/tzubertowski/TreeFrogUI_openbor
