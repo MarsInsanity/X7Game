@@ -140,8 +140,9 @@ sed -i '0,/^static void reply(const char \*body)$/s//static void x7s_reply(const
 grep -q $'^\tx7s_reply(body);$' "$INC/x7-remoted-test.c" ||
 	die "x7-remoted's reply(body) not found"
 
-cc fe -I"$FE" "$HERE/fe.c"
-cc pos -DX7P_TEST -Dmain=x7p_main -I"$HW" "$HERE/pos.c"
+cc fe -I"$FE" -I"$X7_COMMON_DIR" "$HERE/fe.c"
+cc pos -DX7P_TEST -Dmain=x7p_main -I"$HW" -I"$X7_COMMON_DIR" "$HERE/pos.c" \
+	"$X7_COMMON_DIR/x7pos.c"
 cc hw "$HERE/hw.c"
 cc rem -Dmain=remoted_main -I"$REM" "$HERE/rem.c" "$REM/inject.c"
 cc relay -DSB_RUN="\"$WORK/box\"" "$HERE/relay.c"
