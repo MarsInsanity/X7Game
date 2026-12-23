@@ -11,6 +11,7 @@
 
 #include "gfx.h"
 #include "icons_data.h"
+#include "mirror.h"
 
 #define NHEIGHTS \
 	((int)(sizeof(x7_icon_heights) / sizeof(x7_icon_heights[0])))
@@ -98,4 +99,14 @@ int icon_width(int id, int h)
 	const struct x7_icon_img *img = icon_for(id, h);
 
 	return img ? img->w : 0;
+}
+
+void rtl_icon(int id, int x, int y, int h, uint16_t c, int flip)
+{
+	int mx = rtl_x(x, icon_width(id, h));	/* x itself left to right */
+
+	if (flip && rtl_on())
+		icon_draw_flipped(id, mx, y, h, c);
+	else
+		icon_draw(id, mx, y, h, c);
 }
