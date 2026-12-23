@@ -1004,6 +1004,11 @@ than the panel refreshes (2.16), so ReMIPSed's gap there is at least the
 
 ### 9.1 In X7 Game, and its frame skip
 
+Since the table above, ReMIPSed got the GTE sums of section 2.21 and the 4-bit
+sprite loop of patch 0034 as well (`a7d86ba1`, `fafd0558`). Headless, with the
+real BIOS: Bloody Roar II's fight +5.2%, Tekken 3 and Crash Bandicoot 3 +2.3%,
+Street Fighter Alpha 3 +10.7%, Castlevania - Symphony of the Night +4.4%.
+
 X7Game `main` ships ReMIPSed as a second PlayStation core next to
 PCSX4ALL (package `libretro-pcsx-remipsed`), with the picture held at 4:3.
 
