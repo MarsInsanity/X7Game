@@ -77,7 +77,11 @@ if [ -x "$WORK/bin/x7-arcadeset" ]; then
 	expect 0 '^fbalpha2012_cps1$' SF2 "$ALL"
 	expect 0 '^fbalpha2012_neogeo$' mslug fbalpha2012_neogeo
 	expect 1 'runs on fbalpha2012_cps1, not on fbalpha2012_neogeo' sf2 fbalpha2012_neogeo
-	expect 1 'not one this console.s arcade cores run' pacman "$ALL"
+	expect 1 'not one this console.s arcade cores run' tekken3 "$ALL,mame2000"
+	expect 1 'Pac.* runs on mame2000, not on fbalpha2012_cps1,' pacmanm "$ALL"
+	expect 0 '^mame2000$' pacman "$ALL,fbalpha2012_cps3,mame2000"
+	expect 0 '^fbalpha2012_cps1$' sf2 "$ALL,fbalpha2012_cps3,mame2000"
+	expect 0 '^fbalpha2012_cps3$' sfiii3 "$ALL,fbalpha2012_cps3,mame2000"
 	expect 2 '^$' sf2 snes9x2005
 	expect 3 '^$' sf2
 	expect 3 '^$' "" "$ALL"
@@ -111,10 +115,10 @@ launch_test() {	# launch_test <shell>
 	}
 	gamelog() { cat "$L/tmpsys/logs/last-game.log" 2>/dev/null; }
 
-	run "$ALL" "$L/share/roms/mame/pacman.zip"
+	run "$ALL" "$L/share/roms/mame/tekken3.zip"
 	code=$?
-	[ "$code" = 5 ] && gamelog | grep -q 'pacman.zip: not started: the arcade set "pacman" is not one' &&
-		grep -q 'pacman' "$L/err" || { echo "$sh: unknown set: exit $code FAILED"; ok=0; }
+	[ "$code" = 5 ] && gamelog | grep -q 'tekken3.zip: not started: the arcade set "tekken3" is not one' &&
+		grep -q 'tekken3' "$L/err" || { echo "$sh: unknown set: exit $code FAILED"; ok=0; }
 	[ ! -e "$L/run/x7-emu.cmd" ] || { echo "$sh: unknown set touched /run FAILED"; ok=0; }
 
 	run fbalpha2012_neogeo "$L/share/roms/mame/sf2.zip"

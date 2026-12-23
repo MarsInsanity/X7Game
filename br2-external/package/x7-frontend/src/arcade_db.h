@@ -2,20 +2,22 @@
  *   libretro-fbalpha2012-cps1-5542c1848ef81e92db311193b01dc349bc29d7cc.tar.gz
  *   libretro-fbalpha2012-cps2-e3f3ae46f120228b74d41e2b2862f1fbf1d7eb5b.tar.gz
  *   libretro-fbalpha2012-neogeo-e5a38005c272fd976f03044d1f7cc938e10ae5f2.tar.gz
+ *   libretro-fbalpha2012-cps3-57f8015c2e0cdebcf42d3add2c314bb7448f9421.tar.gz
+ *   libretro-mame2000-181b42e5da0d2f0c7a2e59244f23633ed594de2e.tar.gz
  * Do not edit; run the script again when a core's version changes. */
 #ifndef X7_ARCADE_DB_H
 #define X7_ARCADE_DB_H
 
 #include <stdint.h>
 
-#define ARCADE_DB_ROWS 826
-#define ARCADE_DB_POOL 26594
+#define ARCADE_DB_ROWS 3034
+#define ARCADE_DB_POOL 71031
 #define ARCADE_BIOS 1
 #define ARCADE_CLONE 2
 #define ARCADE_ROM_CACHE 4
 /* a set with a ROM cache: its first start's estimate, seconds */
 #define ARCADE_CACHE_SECS(flags) (((flags) >> 3) * 5)
-typedef uint16_t arcade_off_t;
+typedef uint32_t arcade_off_t;
 
 struct arcade_db_row {
 	arcade_off_t set, base, qual, parent, maker;	/* into the pool */
@@ -30,6 +32,8 @@ static const char *const arcade_db_cores[] = {
 	"fbalpha2012_cps1",
 	"fbalpha2012_cps2",
 	"fbalpha2012_neogeo",
+	"fbalpha2012_cps3",
+	"mame2000",
 };
 
 static const char *const arcade_db_genres[] = {
@@ -1791,6 +1795,3967 @@ static const char arcade_db_pool[ARCADE_DB_POOL + 1] =
 	"Neo CD conversion" "\0"
 	"zupapa" "\0"
 	"Zupapa!" "\0"
+	"jojo" "\0"
+	"JoJo's Venture / JoJo No Kimyou Na Bouken" "\0"
+	"jojoba" "\0"
+	"JoJo's Bizarre Adventure: Heritage for the Future / JoJo No Kimyou Na Bouken: Mirai E No Isan" "\0"
+	"jojoban" "\0"
+	"Japan 990927, NO CD" "\0"
+	"jojobane" "\0"
+	"Euro 990927, NO CD" "\0"
+	"jojobaner1" "\0"
+	"Euro 990913, NO CD" "\0"
+	"jojobanr1" "\0"
+	"Japan 990913, NO CD" "\0"
+	"jojobar1" "\0"
+	"Japan 990913" "\0"
+	"jojoj" "\0"
+	"Japan 990128" "\0"
+	"jojojr1" "\0"
+	"Japan 990108" "\0"
+	"jojojr2" "\0"
+	"Japan 981202" "\0"
+	"jojon" "\0"
+	"Asia 990128, NO CD" "\0"
+	"jojonr1" "\0"
+	"Asia 990108, NO CD" "\0"
+	"jojonr2" "\0"
+	"Asia 981202, NO CD" "\0"
+	"jojor1" "\0"
+	"USA 990108" "\0"
+	"jojor2" "\0"
+	"USA 981202" "\0"
+	"redearth" "\0"
+	"Red Earth / War-Zard" "\0"
+	"redearthr1" "\0"
+	"Euro 961023" "\0"
+	"sfiii" "\0"
+	"Street Fighter III: New Generation" "\0"
+	"sfiii2" "\0"
+	"Street Fighter III 2Nd Impact: Giant Attack" "\0"
+	"sfiii2j" "\0"
+	"Japan 970930" "\0"
+	"sfiii2n" "\0"
+	"Asia 970930, NO CD" "\0"
+	"sfiii3" "\0"
+	"Street Fighter III 3Rd Strike: Fight for the Future" "\0"
+	"sfiii3n" "\0"
+	"Japan 990608, NO CD" "\0"
+	"sfiii3nr1" "\0"
+	"Japan 990512, NO CD" "\0"
+	"sfiii3r1" "\0"
+	"Euro 990512" "\0"
+	"sfiii3u" "\0"
+	"USA 990608" "\0"
+	"sfiii3ur1" "\0"
+	"USA 990512" "\0"
+	"sfiiih" "\0"
+	"Hispanic 970204" "\0"
+	"sfiiij" "\0"
+	"Japan 970204" "\0"
+	"sfiiin" "\0"
+	"Asia 970204, NO CD" "\0"
+	"warzard" "\0"
+	"War-Zard / Red Earth" "\0"
+	"Japan 961121" "\0"
+	"warzardr1" "\0"
+	"Japan 961023" "\0"
+	"005" "\0"
+	"Sega" "\0"
+	"1942" "\0"
+	"1942a" "\0"
+	"1942b" "\0"
+	"1943" "\0"
+	"1943: The Battle of Midway" "\0"
+	"1943j" "\0"
+	"1943kai" "\0"
+	"1943 Kai" "\0"
+	"280zzzap" "\0"
+	"Datsun 280 Zzzap" "\0"
+	"Midway" "\0"
+	"3stooges" "\0"
+	"Three Stooges" "\0"
+	"Mylstar" "\0"
+	"4dwarrio" "\0"
+	"4-D Warriors" "\0"
+	"Coreland / Sega" "\0"
+	"600" "\0"
+	"turtles" "\0"
+	"Konami" "\0"
+	"64streej" "\0"
+	"64Th. Street: A Detective Story" "\0"
+	"64street" "\0"
+	"Jaleco" "\0"
+	"720" "\0"
+	"720 Degrees" "\0"
+	"Atari Games" "\0"
+	"720b" "\0"
+	"800fath" "\0"
+	"800 Fathoms" "\0"
+	"mariner" "\0"
+	"Amenip (US Billiards Inc. license)" "\0"
+	"88games" "\0"
+	"'88 Games" "\0"
+	"99lstwar" "\0"
+	"'99 The Last War" "\0"
+	"sonofphx" "\0"
+	"Proma" "\0"
+	"99lstwra" "\0"
+	"alternate" "\0"
+	"aafb" "\0"
+	"All American Football" "\0"
+	"Leland Corp." "\0"
+	"aafbb" "\0"
+	"rev B" "\0"
+	"aafbd2p" "\0"
+	"rev D, 2 Players" "\0"
+	"abaseb" "\0"
+	"Atari Baseball" "\0"
+	"Atari" "\0"
+	"abaseb2" "\0"
+	"actfanc1" "\0"
+	"Act-Fancer Cybernetick Hyper Weapon" "\0"
+	"World revision 1" "\0"
+	"actfancr" "\0"
+	"actfancj" "\0"
+	"Japan revision 1" "\0"
+	"aerofgt" "\0"
+	"Aero Fighters" "\0"
+	"aerofgtb" "\0"
+	"Turbo Force hardware set 1" "\0"
+	"aerofgtc" "\0"
+	"Turbo Force hardware set 2" "\0"
+	"airbustr" "\0"
+	"Air Buster" "\0"
+	"Kaneko (Namco license)" "\0"
+	"airduel" "\0"
+	"Air Duel" "\0"
+	"Irem" "\0"
+	"airwolf" "\0"
+	"Air Wolf" "\0"
+	"Kyugo" "\0"
+	"ajax" "\0"
+	"Ajax" "\0"
+	"ajaxj" "\0"
+	"alexkida" "\0"
+	"Alex Kidd" "\0"
+	"alexkidd" "\0"
+	"alibaba" "\0"
+	"Ali Baba and 40 Thieves" "\0"
+	"alieninv" "\0"
+	"Alien Invasion Part II" "\0"
+	"invaders" "\0"
+	"aliens" "\0"
+	"Aliens" "\0"
+	"aliens2" "\0"
+	"World set 2" "\0"
+	"aliensj" "\0"
+	"aliensu" "\0"
+	"aliensyn" "\0"
+	"Alien Syndrome" "\0"
+	"alleymas" "\0"
+	"Alley Master" "\0"
+	"Cinematronics" "\0"
+	"alpine" "\0"
+	"Alpine Ski" "\0"
+	"Taito Corporation" "\0"
+	"alpinea" "\0"
+	"altbeas2" "\0"
+	"Altered Beast" "\0"
+	"Version 2" "\0"
+	"altbeast" "\0"
+	"ambush" "\0"
+	"Ambush" "\0"
+	"Nippon Amuse Co-Ltd" "\0"
+	"amidar" "\0"
+	"Amidar" "\0"
+	"amidaro" "\0"
+	"Olympia" "\0"
+	"Konami (Olympia license)" "\0"
+	"amidars" "\0"
+	"Scramble hardware" "\0"
+	"amidaru" "\0"
+	"Stern" "\0"
+	"Konami (Stern license)" "\0"
+	"amigo" "\0"
+	"Amigo" "\0"
+	"anteater" "\0"
+	"Anteater" "\0"
+	"[Stern] (Tago license)" "\0"
+	"apb" "\0"
+	"APB: All Points Bulletin" "\0"
+	"apb2" "\0"
+	"appoooh" "\0"
+	"Appoooh" "\0"
+	"arabian" "\0"
+	"Arabian" "\0"
+	"Sun Electronics" "\0"
+	"arabiana" "\0"
+	"[Sun Electronics] (Atari license)" "\0"
+	"arbalest" "\0"
+	"Arbalester" "\0"
+	"Seta" "\0"
+	"arcadecl" "\0"
+	"Arcade Classics" "\0"
+	"archriv2" "\0"
+	"Arch Rivals" "\0"
+	"rev 2.0" "\0"
+	"archrivl" "\0"
+	"Bally Midway" "\0"
+	"argus" "\0"
+	"Argus" "\0"
+	"[NMK] (Jaleco license)" "\0"
+	"ark2jp" "\0"
+	"Arkanoid: Revenge of DOH" "\0"
+	"arkanoi2" "\0"
+	"ark2us" "\0"
+	"Taito America Corporation (Romstar license)" "\0"
+	"arkangc" "\0"
+	"Arkanoid" "\0"
+	"Game Corporation bootleg" "\0"
+	"arkanoid" "\0"
+	"Taito Corporation Japan" "\0"
+	"arkarea" "\0"
+	"Ark Area" "\0"
+	"UPL" "\0"
+	"arkatayt" "\0"
+	"Tayto bootleg, Japanese" "\0"
+	"arkatour" "\0"
+	"Tournament Arkanoid" "\0"
+	"arkbloc2" "\0"
+	"Block" "\0"
+	"arknoidj" "\0"
+	"arknoidu" "\0"
+	"armedf" "\0"
+	"Armed Formation" "\0"
+	"Nichibutsu" "\0"
+	"armora" "\0"
+	"Armor Attack" "\0"
+	"armorca2" "\0"
+	"Armored Car" "\0"
+	"armorcar" "\0"
+	"armwrest" "\0"
+	"Arm Wrestling" "\0"
+	"Nintendo" "\0"
+	"ashura" "\0"
+	"Ashura Blaster" "\0"
+	"ashurau" "\0"
+	"Taito America Corporation" "\0"
+	"aso" "\0"
+	"ASO: Armored Scrum Object" "\0"
+	"assault" "\0"
+	"Assault" "\0"
+	"Namco" "\0"
+	"assaultj" "\0"
+	"assaultp" "\0"
+	"Assault Plus" "\0"
+	"astdelu1" "\0"
+	"Asteroids Deluxe" "\0"
+	"rev 1" "\0"
+	"astdelux" "\0"
+	"asteroi1" "\0"
+	"Asteroids" "\0"
+	"asteroid" "\0"
+	"asteroib" "\0"
+	"bootleg on Lunar Lander hardware" "\0"
+	"astinvad" "\0"
+	"Astro Invader" "\0"
+	"astormbl" "\0"
+	"Alien Storm" "\0"
+	"astorm" "\0"
+	"astrob" "\0"
+	"Astro Blaster" "\0"
+	"astrob2" "\0"
+	"version 2" "\0"
+	"astrof" "\0"
+	"Astro Fighter" "\0"
+	"Data East" "\0"
+	"astrof2" "\0"
+	"astrof3" "\0"
+	"astyanax" "\0"
+	"The Astyanax" "\0"
+	"atarifb" "\0"
+	"Atari Football" "\0"
+	"atarifb1" "\0"
+	"revision 1" "\0"
+	"atarifb4" "\0"
+	"4 players" "\0"
+	"ataxx" "\0"
+	"Ataxx" "\0"
+	"ataxxa" "\0"
+	"ataxxj" "\0"
+	"atetckt2" "\0"
+	"Tetris" "\0"
+	"Cocktail set 2" "\0"
+	"atetris" "\0"
+	"atetcktl" "\0"
+	"Cocktail set 1" "\0"
+	"atetrisa" "\0"
+	"atetrisb" "\0"
+	"athena" "\0"
+	"Athena" "\0"
+	"atlantis" "\0"
+	"Battle of Atlantis" "\0"
+	"Comsoft" "\0"
+	"atlants2" "\0"
+	"atomicp" "\0"
+	"Atomic Point" "\0"
+	"Philko" "\0"
+	"aurail" "\0"
+	"Aurail" "\0"
+	"Sega / Westone" "\0"
+	"auraila" "\0"
+	"avalnche" "\0"
+	"Avalanche" "\0"
+	"avspirit" "\0"
+	"Avenging Spirit" "\0"
+	"aztarac" "\0"
+	"Aztarac" "\0"
+	"Centuri" "\0"
+	"azurian" "\0"
+	"Azurian Attack" "\0"
+	"Rait Electronics Ltd" "\0"
+	"baddudes" "\0"
+	"Bad Dudes vs. Dragonninja" "\0"
+	"Data East USA" "\0"
+	"badlands" "\0"
+	"Bad Lands" "\0"
+	"bagman" "\0"
+	"Bagman" "\0"
+	"Valadon Automation" "\0"
+	"bagmans" "\0"
+	"Stern set 1" "\0"
+	"Valadon Automation (Stern license)" "\0"
+	"bagmans2" "\0"
+	"Stern set 2" "\0"
+	"bagnard" "\0"
+	"Le Bagnard" "\0"
+	"Bakatonosama Mahjong Manyuki" "\0"
+	"ballbomb" "\0"
+	"Balloon Bomber" "\0"
+	"baluba" "\0"
+	"Baluba-louk No Densetsu" "\0"
+	"Able Corp, Ltd." "\0"
+	"bandido" "\0"
+	"Bandido" "\0"
+	"sheriff" "\0"
+	"Exidy" "\0"
+	"bankp" "\0"
+	"Bank Panic" "\0"
+	"baraduke" "\0"
+	"Baraduke" "\0"
+	"barrier" "\0"
+	"Barrier" "\0"
+	"Vectorbeam" "\0"
+	"basebal2" "\0"
+	"Baseball The Season II" "\0"
+	"batman" "\0"
+	"Batman" "\0"
+	"batsugun" "\0"
+	"Batsugun" "\0"
+	"Toaplan" "\0"
+	"battlan2" "\0"
+	"Battle Lane Vol. 5" "\0"
+	"battlane" "\0"
+	"Technos (Taito license)" "\0"
+	"battlan3" "\0"
+	"battlera" "\0"
+	"Battle Rangers" "\0"
+	"battlntj" "\0"
+	"Battlantis" "\0"
+	"battlnts" "\0"
+	"battroad" "\0"
+	"The Battle-Road" "\0"
+	"batugnsp" "\0"
+	"Batsugun Special Ver." "\0"
+	"bayroute" "\0"
+	"Bay Route" "\0"
+	"Sunsoft / Sega" "\0"
+	"bbros" "\0"
+	"Buster Bros" "\0"
+	"pang" "\0"
+	"bchopper" "\0"
+	"Battle Chopper" "\0"
+	"beastf" "\0"
+	"Beastie Feastie" "\0"
+	"theglob" "\0"
+	"Epos Corporation" "\0"
+	"berabohm" "\0"
+	"Beraboh Man" "\0"
+	"berlwall" "\0"
+	"The Berlin Wall" "\0"
+	"Kaneko" "\0"
+	"berlwalt" "\0"
+	"bermudaa" "\0"
+	"Bermuda Triangle" "\0"
+	"US early version" "\0"
+	"bermudat" "\0"
+	"bermudaj" "\0"
+	"berzerk" "\0"
+	"Berzerk" "\0"
+	"berzerk1" "\0"
+	"bigkarnk" "\0"
+	"Big Karnak" "\0"
+	"Gaelco" "\0"
+	"bigprowr" "\0"
+	"The Big Pro Wrestling!" "\0"
+	"bigstrik" "\0"
+	"Big Striker" "\0"
+	"billiard" "\0"
+	"The Billiards" "\0"
+	"hustler" "\0"
+	"bioatack" "\0"
+	"Bio Attack" "\0"
+	"Taito Corporation (Fox Video Games license)" "\0"
+	"biomtoy" "\0"
+	"Biomechanical Toy" "\0"
+	"bionicc" "\0"
+	"Bionic Commando" "\0"
+	"bionicc2" "\0"
+	"bjtwin" "\0"
+	"Bombjack Twin" "\0"
+	"bking2" "\0"
+	"Birdie King 2" "\0"
+	"bktigerb" "\0"
+	"Black Tiger" "\0"
+	"blktiger" "\0"
+	"bladestl" "\0"
+	"Blades of Steel" "\0"
+	"bladstle" "\0"
+	"version E" "\0"
+	"blandia" "\0"
+	"Blandia [Prototype]" "\0"
+	"Allumer" "\0"
+	"blasted" "\0"
+	"Blasted" "\0"
+	"blaster" "\0"
+	"Blaster" "\0"
+	"Williams" "\0"
+	"blasto" "\0"
+	"Blasto" "\0"
+	"Gremlin" "\0"
+	"blastoff" "\0"
+	"Blast Off" "\0"
+	"blazer" "\0"
+	"Blazer" "\0"
+	"blckout2" "\0"
+	"Block Out" "\0"
+	"blockout" "\0"
+	"Technos + California Dreams" "\0"
+	"bldwolf" "\0"
+	"Bloody Wolf" "\0"
+	"blkdrgnb" "\0"
+	"Black Dragon" "\0"
+	"blkdrgon" "\0"
+	"blkhole" "\0"
+	"Black Hole" "\0"
+	"TDS" "\0"
+	"block" "\0"
+	"Block Block" "\0"
+	"blockade" "\0"
+	"Blockade" "\0"
+	"blockbl" "\0"
+	"blocken" "\0"
+	"Blocken" "\0"
+	"KID / Visco" "\0"
+	"blockhl" "\0"
+	"Block Hole" "\0"
+	"blockj" "\0"
+	"bloodbro" "\0"
+	"Blood Bros." "\0"
+	"Tad" "\0"
+	"blsthead" "\0"
+	"Blasteroids" "\0"
+	"with heads" "\0"
+	"blstroid" "\0"
+	"blstroi2" "\0"
+	"blswhstl" "\0"
+	"Bells & Whistles" "\0"
+	"blueprnj" "\0"
+	"Blue Print" "\0"
+	"blueprnt" "\0"
+	"[Zilec] Jaleco" "\0"
+	"[Zilec] Bally Midway" "\0"
+	"blueshrk" "\0"
+	"Blue Shark" "\0"
+	"bmaster" "\0"
+	"Blade Master" "\0"
+	"bnj" "\0"
+	"Bump 'N' Jump" "\0"
+	"brubber" "\0"
+	"Data East USA (Bally Midway license)" "\0"
+	"boblbobl" "\0"
+	"Bobble Bobble" "\0"
+	"bublbobl" "\0"
+	"bodyslam" "\0"
+	"Body Slam" "\0"
+	"bogeyman" "\0"
+	"Bogey Manor" "\0"
+	"Technos Japan" "\0"
+	"bombbee" "\0"
+	"Bomb Bee" "\0"
+	"bombjac2" "\0"
+	"Bomb Jack" "\0"
+	"bombjack" "\0"
+	"Tehkan" "\0"
+	"bootcamp" "\0"
+	"Boot Camp" "\0"
+	"combasc" "\0"
+	"boothill" "\0"
+	"Boot Hill" "\0"
+	"bosco" "\0"
+	"Bosconian" "\0"
+	"boscomd" "\0"
+	"Midway, new version" "\0"
+	"[Namco] (Midway license)" "\0"
+	"boscomdo" "\0"
+	"Midway, old version" "\0"
+	"boscoo" "\0"
+	"old version" "\0"
+	"boscoo2" "\0"
+	"older version" "\0"
+	"bottom9" "\0"
+	"Bottom of the Ninth" "\0"
+	"bottom9n" "\0"
+	"version N" "\0"
+	"bouldash" "\0"
+	"Boulder Dash / Boulder Dash Part 2" "\0"
+	"Data East Corporation (licensed from First Star)" "\0"
+	"bowler" "\0"
+	"4 Player Bowling" "\0"
+	"bowlrama" "\0"
+	"Bowl-O-Rama" "\0"
+	"P & P Marketing" "\0"
+	"boxingb" "\0"
+	"Boxing Bugs" "\0"
+	"brain" "\0"
+	"Brain" "\0"
+	"breywood" "\0"
+	"Breywood" "\0"
+	"Japan revision 2" "\0"
+	"shackled" "\0"
+	"brix" "\0"
+	"Brix" "\0"
+	"zzyzzyxx" "\0"
+	"Cinematronics + Advanced Microcomputer Systems" "\0"
+	"brkthru" "\0"
+	"Break Thru" "\0"
+	"brkthruj" "\0"
+	"Kyohkoh-Toppa" "\0"
+	"Burnin' Rubber" "\0"
+	"brutforc" "\0"
+	"Brute Force" "\0"
+	"bsktball" "\0"
+	"Basketball" "\0"
+	"btime" "\0"
+	"Burger Time" "\0"
+	"btime2" "\0"
+	"Data East set 2" "\0"
+	"btimem" "\0"
+	"Data East (Bally Midway license)" "\0"
+	"btlfield" "\0"
+	"Battle Field" "\0"
+	"timesold" "\0"
+	"bubbles" "\0"
+	"Bubbles" "\0"
+	"bubblesr" "\0"
+	"Solid Red label" "\0"
+	"bubbobr1" "\0"
+	"Bubble Bobble" "\0"
+	"bublbobr" "\0"
+	"US with mode select" "\0"
+	"bullfgtj" "\0"
+	"The Tougyuu" "\0"
+	"Sega / Coreland" "\0"
+	"burnforc" "\0"
+	"Burning Force" "\0"
+	"burningh" "\0"
+	"butasan" "\0"
+	"Butasan" "\0"
+	"bwidow" "\0"
+	"Black Widow" "\0"
+	"bzone" "\0"
+	"Battle Zone" "\0"
+	"bzone2" "\0"
+	"cabalbl" "\0"
+	"Cabal" "\0"
+	"cabal" "\0"
+	"cachat" "\0"
+	"Cachat" "\0"
+	"calibr50" "\0"
+	"Caliber 50" "\0"
+	"Athena / Seta" "\0"
+	"calipso" "\0"
+	"Calipso" "\0"
+	"cameltru" "\0"
+	"Camel Try" "\0"
+	"cameltry" "\0"
+	"canbprot" "\0"
+	"Canyon Bomber" "\0"
+	"canyon" "\0"
+	"capbowl" "\0"
+	"Capcom Bowling" "\0"
+	"Incredible Technologies" "\0"
+	"capbowl2" "\0"
+	"captcomj" "\0"
+	"captcomu" "\0"
+	"caractn" "\0"
+	"Car Action" "\0"
+	"carnival" "\0"
+	"Carnival" "\0"
+	"carnvckt" "\0"
+	"cocktail" "\0"
+	"cavenger" "\0"
+	"Cosmic Avenger" "\0"
+	"Universal" "\0"
+	"cbasebal" "\0"
+	"Capcom Baseball" "\0"
+	"cbuster" "\0"
+	"Crude Buster" "\0"
+	"cbusterj" "\0"
+	"cbusterw" "\0"
+	"World FU version" "\0"
+	"ccastle2" "\0"
+	"Crystal Castles" "\0"
+	"ccastles" "\0"
+	"ccboot" "\0"
+	"Crazy Climber" "\0"
+	"cclimber" "\0"
+	"ccboot2" "\0"
+	"cchasm" "\0"
+	"Cosmic Chasm" "\0"
+	"Cinematronics / GCE" "\0"
+	"cchasm1" "\0"
+	"cclimbr2" "\0"
+	"Crazy Climber 2" "\0"
+	"cclimbrj" "\0"
+	"centipb2" "\0"
+	"Centipede" "\0"
+	"centiped" "\0"
+	"centipd2" "\0"
+	"revision 2" "\0"
+	"centipdb" "\0"
+	"cerberus" "\0"
+	"Cerberus" "\0"
+	"challeng" "\0"
+	"Challenger" "\0"
+	"GamePlan (Centuri license)" "\0"
+	"champbas" "\0"
+	"Champion Baseball" "\0"
+	"champwr" "\0"
+	"Champion Wrestler" "\0"
+	"champwrj" "\0"
+	"champwru" "\0"
+	"changes" "\0"
+	"Changes" "\0"
+	"Orca" "\0"
+	"checkmaj" "\0"
+	"Checkman" "\0"
+	"checkman" "\0"
+	"Zilec-Zenitone" "\0"
+	"checkmat" "\0"
+	"Checkmate" "\0"
+	"cheekyms" "\0"
+	"Cheeky Mouse" "\0"
+	"chelnov" "\0"
+	"Chelnov: Atomic Runner" "\0"
+	"chelnovj" "\0"
+	"cheyenne" "\0"
+	"Cheyenne" "\0"
+	"chiller" "\0"
+	"Chiller" "\0"
+	"chimerab" "\0"
+	"Chimera Beast" "\0"
+	"chopper" "\0"
+	"Chopper I" "\0"
+	"chplftb" "\0"
+	"Choplifter" "\0"
+	"chplft" "\0"
+	"chplftbl" "\0"
+	"chukatai" "\0"
+	"Chuka Taisen" "\0"
+	"circus" "\0"
+	"Circus" "\0"
+	"circusc" "\0"
+	"Circus Charlie" "\0"
+	"circusc2" "\0"
+	"no level select" "\0"
+	"circuscc" "\0"
+	"Konami (Centuri licence)" "\0"
+	"circusce" "\0"
+	"Centuri, earlier" "\0"
+	"cischeat" "\0"
+	"Cisco Heat" "\0"
+	"citycon" "\0"
+	"City Connection" "\0"
+	"citycona" "\0"
+	"ckong" "\0"
+	"Crazy Kong" "\0"
+	"Falcon" "\0"
+	"ckonga" "\0"
+	"ckongalc" "\0"
+	"Alca bootleg" "\0"
+	"ckongjeu" "\0"
+	"Jeutel bootleg" "\0"
+	"ckongo" "\0"
+	"Orca bootleg" "\0"
+	"ckongs" "\0"
+	"claypign" "\0"
+	"Clay Pigeon" "\0"
+	"clbowl" "\0"
+	"Coors Light Bowling" "\0"
+	"cloak" "\0"
+	"Cloak & Dagger" "\0"
+	"cloud9" "\0"
+	"Cloud 9" "\0"
+	"clowns" "\0"
+	"Clowns" "\0"
+	"cninja" "\0"
+	"Caveman Ninja" "\0"
+	"cninja0" "\0"
+	"World revision 0" "\0"
+	"cninjau" "\0"
+	"cobracmj" "\0"
+	"Cobra-Command" "\0"
+	"cobracom" "\0"
+	"colony7" "\0"
+	"Colony 7" "\0"
+	"colony7a" "\0"
+	"Combat School" "\0"
+	"combascb" "\0"
+	"combascj" "\0"
+	"Japan trackball" "\0"
+	"combasct" "\0"
+	"trackball" "\0"
+	"combat" "\0"
+	"Combat" "\0"
+	"commandj" "\0"
+	"Senjo No Ookami" "\0"
+	"commando" "\0"
+	"Commando" "\0"
+	"commandu" "\0"
+	"Capcom (Data East USA license)" "\0"
+	"commsega" "\0"
+	"comotion" "\0"
+	"Comotion" "\0"
+	"congo" "\0"
+	"Congo Bongo" "\0"
+	"contra" "\0"
+	"Contra" "\0"
+	"contrab" "\0"
+	"US bootleg" "\0"
+	"contraj" "\0"
+	"contrajb" "\0"
+	"Japan bootleg" "\0"
+	"cookrace" "\0"
+	"Cook Race" "\0"
+	"cop01" "\0"
+	"Cop 01" "\0"
+	"cop01a" "\0"
+	"copsnrob" "\0"
+	"Cops'n Robbers" "\0"
+	"cosmica" "\0"
+	"Cosmic Alien" "\0"
+	"cosmica2" "\0"
+	"older" "\0"
+	"cosmicg" "\0"
+	"Cosmic Guerilla" "\0"
+	"cosmicmo" "\0"
+	"Cosmic Monsters" "\0"
+	"cosmogng" "\0"
+	"Cosmo Gang the Video" "\0"
+	"cosmognj" "\0"
+	"cottong" "\0"
+	"Cotocoto Cottong" "\0"
+	"locomotn" "\0"
+	"cracksht" "\0"
+	"Crackshot" "\0"
+	"crash" "\0"
+	"Crash" "\0"
+	"crater" "\0"
+	"Crater Raider" "\0"
+	"crazyblk" "\0"
+	"Crazy Blocks" "\0"
+	"mrjong" "\0"
+	"Kiwako (ECI license)" "\0"
+	"crazycop" "\0"
+	"Crazy Cop" "\0"
+	"gbusters" "\0"
+	"crbalon2" "\0"
+	"Crazy Balloon" "\0"
+	"crbaloon" "\0"
+	"crimec" "\0"
+	"Crime City" "\0"
+	"crimecj" "\0"
+	"crimecu" "\0"
+	"crimfght" "\0"
+	"Crime Fighters" "\0"
+	"crimfgt2" "\0"
+	"World 2 Players" "\0"
+	"crimfgtj" "\0"
+	"Japan 2 Players" "\0"
+	"crossbow" "\0"
+	"Crossbow" "\0"
+	"cruisin" "\0"
+	"Cruisin" "\0"
+	"Jaleco (Kitkorp license)" "\0"
+	"crush" "\0"
+	"Crush Roller" "\0"
+	"Kural Samno Electric" "\0"
+	"crush2" "\0"
+	"Kural Esco - bootleg\?" "\0"
+	"Kural Esco Electric" "\0"
+	"crush3" "\0"
+	"Kural - bootleg\?" "\0"
+	"Kural Electric" "\0"
+	"cshift" "\0"
+	"Chicken Shift" "\0"
+	"Bally/Sente" "\0"
+	"csilver" "\0"
+	"Captain Silver" "\0"
+	"csprint" "\0"
+	"Championship Sprint" "\0"
+	"ctribe" "\0"
+	"The Combatribes" "\0"
+	"ctribeb" "\0"
+	"cubybop" "\0"
+	"Cuby Bop" "\0"
+	"cuebrick" "\0"
+	"Cuebrick" "\0"
+	"curvebal" "\0"
+	"Curve Ball" "\0"
+	"cutieq" "\0"
+	"Cutie Q" "\0"
+	"cworld" "\0"
+	"Capcom World" "\0"
+	"cybattlr" "\0"
+	"Cybattler" "\0"
+	"cyberb2p" "\0"
+	"Cyberball 2072" "\0"
+	"2 player" "\0"
+	"cyberbal" "\0"
+	"cyberba2" "\0"
+	"Cyberball" "\0"
+	"cyberbt" "\0"
+	"Tournament Cyberball 2072" "\0"
+	"dairesya" "\0"
+	"Dai Ressya Goutou" "\0"
+	"ironhors" "\0"
+	"[Konami] (Kawakusu license)" "\0"
+	"dangar" "\0"
+	"Dangar: Ufo Robo" "\0"
+	"dangar2" "\0"
+	"9/26/1986" "\0"
+	"dangarb" "\0"
+	"dangerz" "\0"
+	"Danger Zone" "\0"
+	"dangseed" "\0"
+	"Dangerous Seed" "\0"
+	"darkadv" "\0"
+	"Dark Adventure" "\0"
+	"devilw" "\0"
+	"darksea1" "\0"
+	"Dark Seal" "\0"
+	"darkseal" "\0"
+	"darkseaj" "\0"
+	"darwin" "\0"
+	"Darwin 4078" "\0"
+	"dbldyn" "\0"
+	"The Double Dynamites" "\0"
+	"dynduke" "\0"
+	"Seibu Kaihatsu (Fabtek license)" "\0"
+	"dblplay" "\0"
+	"Super Baseball Double Play Home Run Derby" "\0"
+	"Leland Corp. / Tradewest" "\0"
+	"dbreed" "\0"
+	"Dragon Breed" "\0"
+	"dcon" "\0"
+	"D-Con" "\0"
+	"Success (Seibu hardware)" "\0"
+	"dday" "\0"
+	"D-Day" "\0"
+	"ddayc" "\0"
+	"Olympia (Centuri license)" "\0"
+	"ddonpach" "\0"
+	"Dodonpachi" "\0"
+	"Atlus/Cave" "\0"
+	"ddrago3b" "\0"
+	"Double Dragon 3: The Rosetta Stone" "\0"
+	"ddragon3" "\0"
+	"ddragon" "\0"
+	"ddragon2" "\0"
+	"Double Dragon II: The Revenge" "\0"
+	"ddragonb" "\0"
+	"ddragonu" "\0"
+	"[Technos] (Taito America license)" "\0"
+	"ddribble" "\0"
+	"Double Dribble" "\0"
+	"dduxbl" "\0"
+	"Dynamite Dux" "\0"
+	"deadconj" "\0"
+	"Dead Connection" "\0"
+	"deadconx" "\0"
+	"deadeye" "\0"
+	"Dead Eye" "\0"
+	"Meadows" "\0"
+	"defcmnd" "\0"
+	"Defense Command" "\0"
+	"defender" "\0"
+	"defence" "\0"
+	"Defence Command" "\0"
+	"Outer Limits" "\0"
+	"Defender" "\0"
+	"defendg" "\0"
+	"Green label" "\0"
+	"defendw" "\0"
+	"White label" "\0"
+	"demon" "\0"
+	"Demon" "\0"
+	"Rock-ola" "\0"
+	"demonwld" "\0"
+	"Demon's World / Horror Story" "\0"
+	"Toaplan (Taito license)" "\0"
+	"depthch" "\0"
+	"Depthcharge" "\0"
+	"desertgu" "\0"
+	"Desert Gun" "\0"
+	"destderb" "\0"
+	"Demolition Derby" "\0"
+	"destderm" "\0"
+	"2-Player Mono Board Version" "\0"
+	"desterth" "\0"
+	"Destination Earth" "\0"
+	"lrescue" "\0"
+	"detatwin" "\0"
+	"Detana!! Twin Bee" "\0"
+	"devilfsg" "\0"
+	"Devil Fish" "\0"
+	"Galaxian hardware, bootleg\?" "\0"
+	"devilfsh" "\0"
+	"Vision / Artic" "\0"
+	"Artic" "\0"
+	"Devil World" "\0"
+	"devstor2" "\0"
+	"Devastators" "\0"
+	"version X" "\0"
+	"devstors" "\0"
+	"devstor3" "\0"
+	"version V" "\0"
+	"devzone" "\0"
+	"Devil Zone" "\0"
+	"dfeveron" "\0"
+	"Dangun Feveron" "\0"
+	"Cave (Nihon System license)" "\0"
+	"diamond" "\0"
+	"Diamond Run" "\0"
+	"KH Video" "\0"
+	"digdug" "\0"
+	"Dig Dug" "\0"
+	"digdug2" "\0"
+	"Dig Dug II" "\0"
+	"digdug2a" "\0"
+	"digdugat" "\0"
+	"[Namco] (Atari license)" "\0"
+	"digdugb" "\0"
+	"digger" "\0"
+	"Digger" "\0"
+	"dinorex" "\0"
+	"Dino Rex" "\0"
+	"dinorexj" "\0"
+	"dinorexu" "\0"
+	"disco" "\0"
+	"Disco No.1" "\0"
+	"dkgensan" "\0"
+	"Daiku No Gensan" "\0"
+	"hharry" "\0"
+	"dkjrbl" "\0"
+	"Donkey Kong Junior" "\0"
+	"bootleg\?" "\0"
+	"dkongjr" "\0"
+	"Nintendo of America" "\0"
+	"dkjrjp" "\0"
+	"dkngjrjp" "\0"
+	"Donkey Kong Jr." "\0"
+	"Original Japanese" "\0"
+	"dkong" "\0"
+	"Donkey Kong" "\0"
+	"dkong3" "\0"
+	"Donkey Kong 3" "\0"
+	"dkong3j" "\0"
+	"dkongjp" "\0"
+	"Japan set 1" "\0"
+	"dkongjpo" "\0"
+	"Japan set 2" "\0"
+	"docastl2" "\0"
+	"Mr. Do's Castle" "\0"
+	"docastle" "\0"
+	"dogfight" "\0"
+	"Dog Fight" "\0"
+	"[Orca] Thunderbolt" "\0"
+	"dogosoke" "\0"
+	"Dogou Souken" "\0"
+	"victroad" "\0"
+	"dogpatch" "\0"
+	"Dog Patch" "\0"
+	"dogyuun" "\0"
+	"Dogyuun" "\0"
+	"dokaben" "\0"
+	"Dokaben" "\0"
+	"domino" "\0"
+	"Domino Man" "\0"
+	"dominos" "\0"
+	"Dominos" "\0"
+	"dondokod" "\0"
+	"Don Doko Don" "\0"
+	"dorunru2" "\0"
+	"Do! Run Run" "\0"
+	"dorunrun" "\0"
+	"dorunruc" "\0"
+	"Do's Castle hardware" "\0"
+	"dotriku2" "\0"
+	"Dottori Kun" "\0"
+	"dotrikun" "\0"
+	"dotron" "\0"
+	"Discs of Tron" "\0"
+	"dotrone" "\0"
+	"Environmental" "\0"
+	"Neo-Geo" "\0"
+	"douni" "\0"
+	"Mr. Do vs. Unicorns" "\0"
+	"dowild" "\0"
+	"Mr. Do's Wild Ride" "\0"
+	"downtown" "\0"
+	"DownTown" "\0"
+	"dplay" "\0"
+	"Double Play" "\0"
+	"einnings" "\0"
+	"dremshpr" "\0"
+	"Dream Shopper" "\0"
+	"Sanritsu" "\0"
+	"drgnbstr" "\0"
+	"Dragon Buster" "\0"
+	"drgninja" "\0"
+	"Dragonninja" "\0"
+	"drgnunit" "\0"
+	"Dragon Unit / Castle of Dragon" "\0"
+	"driftout" "\0"
+	"Drift Out" "\0"
+	"driveout" "\0"
+	"Drive Out" "\0"
+	"drtoppel" "\0"
+	"Dr. Toppel's Tankentai" "\0"
+	"dsaber" "\0"
+	"Dragon Saber" "\0"
+	"dsaberj" "\0"
+	"dsoccr94" "\0"
+	"Dream Soccer '94" "\0"
+	"Irem (Data East Corporation license)" "\0"
+	"dspirit" "\0"
+	"Dragon Spirit" "\0"
+	"dspirito" "\0"
+	"dumpmtmt" "\0"
+	"Dump Matsumoto" "\0"
+	"dwj" "\0"
+	"dyger" "\0"
+	"Dyger" "\0"
+	"dygera" "\0"
+	"Dynamite Duke" "\0"
+	"dzigzag" "\0"
+	"Zig Zag" "\0"
+	"Dig Dug hardware" "\0"
+	"eagle" "\0"
+	"Eagle" "\0"
+	"mooncrst" "\0"
+	"eagle2" "\0"
+	"earthinv" "\0"
+	"Super Earth Invasion" "\0"
+	"ebases" "\0"
+	"Extra Bases" "\0"
+	"edf" "\0"
+	"Earth Defense Force" "\0"
+	"eggs" "\0"
+	"Eggs" "\0"
+	"scregg" "\0"
+	"[Technos] Universal USA" "\0"
+	"Extra Innings" "\0"
+	"elecyoy2" "\0"
+	"The Electric Yo-Yo" "\0"
+	"elecyoyo" "\0"
+	"elevatob" "\0"
+	"Elevator Action" "\0"
+	"elevator" "\0"
+	"elim2" "\0"
+	"Eliminator" "\0"
+	"elim2a" "\0"
+	"2 Players, set 2" "\0"
+	"elim4" "\0"
+	"4 Players" "\0"
+	"empcity" "\0"
+	"Empire City: 1931" "\0"
+	"Seibu Kaihatsu" "\0"
+	"empcityj" "\0"
+	"[Seibu Kaihatsu] (Taito license)" "\0"
+	"endurob2" "\0"
+	"Enduro Racer" "\0"
+	"enduror" "\0"
+	"endurobl" "\0"
+	"eprom" "\0"
+	"Escape from the Planet of the Robot Monsters" "\0"
+	"eprom2" "\0"
+	"esb" "\0"
+	"The Empire Strikes Back" "\0"
+	"espial" "\0"
+	"Espial" "\0"
+	"espiale" "\0"
+	"Europe" "\0"
+	"esprade" "\0"
+	"ESP Ra.De." "\0"
+	"eswatbl" "\0"
+	"E-Swat" "\0"
+	"eswat" "\0"
+	"euroch92" "\0"
+	"Euro Champ '92" "\0"
+	"footchmp" "\0"
+	"excthour" "\0"
+	"Exciting Hour" "\0"
+	"matmania" "\0"
+	"exctscca" "\0"
+	"Exciting Soccer" "\0"
+	"alternate music" "\0"
+	"exctsccr" "\0"
+	"exctsccb" "\0"
+	"exedexes" "\0"
+	"Exed Exes" "\0"
+	"exerion" "\0"
+	"Exerion" "\0"
+	"exerionb" "\0"
+	"exeriont" "\0"
+	"Jaleco (Taito America license)" "\0"
+	"exerizrb" "\0"
+	"Exerizer" "\0"
+	"Japan, bootleg" "\0"
+	"skyfox" "\0"
+	"exodus" "\0"
+	"Exodus" "\0"
+	"redufo" "\0"
+	"Subelectro" "\0"
+	"exprraid" "\0"
+	"Express Raider" "\0"
+	"exterm" "\0"
+	"Exterminator" "\0"
+	"Gottlieb / Premier Technology" "\0"
+	"extrmatn" "\0"
+	"Extermination" "\0"
+	"[Taito] World Games" "\0"
+	"eyes" "\0"
+	"Eyes" "\0"
+	"Digitrex Techstar (Rock-ola license)" "\0"
+	"eyes2" "\0"
+	"Techstar Inc." "\0"
+	"Techstar Inc. (Rock-ola license)" "\0"
+	"f1dream" "\0"
+	"F-1 Dream" "\0"
+	"f1dreamb" "\0"
+	"f1gpstar" "\0"
+	"F1 Grand Prix Star" "\0"
+	"faceoff" "\0"
+	"Face Off" "\0"
+	"fantasy" "\0"
+	"Fantasy" "\0"
+	"[SNK] (Rock-ola license)" "\0"
+	"fantasyj" "\0"
+	"fantazia" "\0"
+	"Fantazia" "\0"
+	"fantzone" "\0"
+	"Fantasy Zone" "\0"
+	"fantzono" "\0"
+	"Old Ver." "\0"
+	"fastfred" "\0"
+	"Fast Freddie" "\0"
+	"flyboy" "\0"
+	"fax" "\0"
+	"Fax" "\0"
+	"ffantasy" "\0"
+	"Fighting Fantasy" "\0"
+	"hippodrm" "\0"
+	"fhawk" "\0"
+	"Fighting Hawk" "\0"
+	"Fight Fever / Crystal Legacy" "\0"
+	"finalb" "\0"
+	"Final Blow" "\0"
+	"finalbj" "\0"
+	"finalizb" "\0"
+	"Finalizer: Super Transformation" "\0"
+	"finalizr" "\0"
+	"finehour" "\0"
+	"Finest Hour" "\0"
+	"fireone" "\0"
+	"Fire One" "\0"
+	"fireshrk" "\0"
+	"Fire Shark" "\0"
+	"firetpbl" "\0"
+	"Fire Trap" "\0"
+	"firetrap" "\0"
+	"firetrk" "\0"
+	"Fire Truck" "\0"
+	"fitegolf" "\0"
+	"Fighting Golf" "\0"
+	"fitter" "\0"
+	"Fitter" "\0"
+	"roundup" "\0"
+	"flashgal" "\0"
+	"Flash Gal" "\0"
+	"flicky" "\0"
+	"Flicky" "\0"
+	"flicky2" "\0"
+	"flkatck" "\0"
+	"Flak Attack" "\0"
+	"mx5000" "\0"
+	"flstory" "\0"
+	"FairyLand Story, The" "\0"
+	"flstoryj" "\0"
+	"flyboyb" "\0"
+	"Fly-Boy" "\0"
+	"fnkyfish" "\0"
+	"Funky Fish" "\0"
+	"foodf" "\0"
+	"Food Fight" "\0"
+	"Football Champ" "\0"
+	"fpointbl" "\0"
+	"Flash Point" "\0"
+	"fpoint" "\0"
+	"freeze" "\0"
+	"Freeze" "\0"
+	"frenzy" "\0"
+	"Frenzy" "\0"
+	"friskyt" "\0"
+	"Frisky Tom" "\0"
+	"frogger" "\0"
+	"Frogger" "\0"
+	"froggers" "\0"
+	"Frog" "\0"
+	"froggrmc" "\0"
+	"modified Moon Cresta hardware" "\0"
+	"frogs" "\0"
+	"Frogs" "\0"
+	"frogseg1" "\0"
+	"Sega set 1" "\0"
+	"[Konami] (Sega license)" "\0"
+	"frogseg2" "\0"
+	"Sega set 2" "\0"
+	"frontlin" "\0"
+	"Front Line" "\0"
+	"fround" "\0"
+	"Final Round" "\0"
+	"fshark" "\0"
+	"Flying Shark" "\0"
+	"[Toaplan] Taito Corporation" "\0"
+	"fsharkbt" "\0"
+	"fstarfrc" "\0"
+	"Final Star Force" "\0"
+	"ftsoccer" "\0"
+	"Fighting Soccer" "\0"
+	"funkybee" "\0"
+	"Funky Bee" "\0"
+	"Orca Corporation" "\0"
+	"futspy" "\0"
+	"Future Spy" "\0"
+	"gaiden" "\0"
+	"Ninja Gaiden" "\0"
+	"galag88b" "\0"
+	"Galaga '88" "\0"
+	"galaga88" "\0"
+	"galag88j" "\0"
+	"galaga" "\0"
+	"Galaga" "\0"
+	"galaga3" "\0"
+	"Galaga 3" "\0"
+	"gaplus" "\0"
+	"galaga3a" "\0"
+	"galaga84" "\0"
+	"Galaga '84" "\0"
+	"galagab2" "\0"
+	"galagads" "\0"
+	"fast shoot" "\0"
+	"galagamw" "\0"
+	"galap1" "\0"
+	"Space Invaders Galactica" "\0"
+	"galaxian" "\0"
+	"galap4" "\0"
+	"Galaxian Part 4" "\0"
+	"galapx" "\0"
+	"Galaxian Part X" "\0"
+	"galaxb" "\0"
+	"Galaxian" "\0"
+	"galivan" "\0"
+	"Galivan: Cosmo Police" "\0"
+	"galivan2" "\0"
+	"12/11/1985" "\0"
+	"gallag" "\0"
+	"Gallag" "\0"
+	"gallop" "\0"
+	"Gallop: Armed Police Unit" "\0"
+	"galmidw" "\0"
+	"galpanic" "\0"
+	"Gals Panic" "\0"
+	"galturbo" "\0"
+	"Galaxian Turbo" "\0"
+	"galxwars" "\0"
+	"Galaxy Wars" "\0"
+	"gangwarb" "\0"
+	"Gang Wars" "\0"
+	"gangwars" "\0"
+	"Gaplus" "\0"
+	"gaplusa" "\0"
+	"garuka" "\0"
+	"Garuka" "\0"
+	"garyoret" "\0"
+	"Garyo Retsuden" "\0"
+	"gatedom1" "\0"
+	"Gate of Doom" "\0"
+	"US revision 1" "\0"
+	"gatedoom" "\0"
+	"US revision 4" "\0"
+	"gaunt2" "\0"
+	"Gauntlet II" "\0"
+	"gaunt2p" "\0"
+	"Gauntlet" "\0"
+	"2 Players" "\0"
+	"gauntlet" "\0"
+	"gauntir1" "\0"
+	"Intermediate Release 1" "\0"
+	"gauntir2" "\0"
+	"Intermediate Release 2" "\0"
+	"gberet" "\0"
+	"Green Beret" "\0"
+	"gberetb" "\0"
+	"Gang Busters" "\0"
+	"geebee" "\0"
+	"Gee Bee" "\0"
+	"geebeeg" "\0"
+	"[Namco] (Gremlin license)" "\0"
+	"gemini" "\0"
+	"Gemini Wing" "\0"
+	"genpeitd" "\0"
+	"Genpei ToumaDen" "\0"
+	"gensitou" "\0"
+	"Genshi-Tou 1930'S" "\0"
+	"prehisle" "\0"
+	"getstarb" "\0"
+	"Get Star" "\0"
+	"getstar" "\0"
+	"gghost" "\0"
+	"Goalie Ghost" "\0"
+	"ghostb" "\0"
+	"The Real Ghostbusters" "\0"
+	"ghostb3" "\0"
+	"US 3 Players" "\0"
+	"ghoulsj" "\0"
+	"ghox" "\0"
+	"Ghox" "\0"
+	"gimeabrk" "\0"
+	"Gimme A Break" "\0"
+	"ginganin" "\0"
+	"Ginga NinkyouDen" "\0"
+	"ginkun" "\0"
+	"Ganbare Ginkun" "\0"
+	"gladiatr" "\0"
+	"Gladiator" "\0"
+	"gmissile" "\0"
+	"Guided Missile" "\0"
+	"gng" "\0"
+	"Ghosts'n Goblins" "\0"
+	"gnga" "\0"
+	"World\? set 2" "\0"
+	"gngt" "\0"
+	"Capcom (Taito America license)" "\0"
+	"goindol" "\0"
+	"Goindol" "\0"
+	"Sun a Electronics" "\0"
+	"goldnaxa" "\0"
+	"Golden Axe" "\0"
+	"goldnaxe" "\0"
+	"gondo" "\0"
+	"Gondomania" "\0"
+	"gorf" "\0"
+	"Gorf" "\0"
+	"gorfpgm1" "\0"
+	"Program 1" "\0"
+	"gotya" "\0"
+	"Got-Ya" "\0"
+	"Game-A-Tron" "\0"
+	"gradius" "\0"
+	"Gradius" "\0"
+	"nemesis" "\0"
+	"gradius2" "\0"
+	"Gradius II: Gofer No Yabou" "\0"
+	"vulcan" "\0"
+	"gradius3" "\0"
+	"Gradius III" "\0"
+	"gravitar" "\0"
+	"Gravitar" "\0"
+	"gravitr2" "\0"
+	"grdius2a" "\0"
+	"grdius2b" "\0"
+	"Japan set 3" "\0"
+	"grdius3a" "\0"
+	"Asia" "\0"
+	"grescue" "\0"
+	"Galaxy Rescue" "\0"
+	"Taito (Universal license\?)" "\0"
+	"gridiron" "\0"
+	"Gridiron Fight" "\0"
+	"grindstm" "\0"
+	"Grind Stormer" "\0"
+	"vfive" "\0"
+	"grobda" "\0"
+	"Grobda" "\0"
+	"grobda2" "\0"
+	"Old version set 1" "\0"
+	"grobda3" "\0"
+	"Old version set 2" "\0"
+	"growl" "\0"
+	"Growl" "\0"
+	"growlu" "\0"
+	"gryzor" "\0"
+	"Gryzor" "\0"
+	"gsword" "\0"
+	"Great Swordsman" "\0"
+	"gteikoku" "\0"
+	"Gingateikoku No Gyakushu" "\0"
+	"uniwars" "\0"
+	"gtmr" "\0"
+	"Great 1000 Miles Rally" "\0"
+	"gtmre" "\0"
+	"Evolution Model" "\0"
+	"gunbird" "\0"
+	"Gun Bird" "\0"
+	"gundeala" "\0"
+	"Gun Dealer" "\0"
+	"gundealr" "\0"
+	"Dooyong" "\0"
+	"gunfight" "\0"
+	"Gun Fight" "\0"
+	"gunforce" "\0"
+	"Gunforce: Battle Fire Engulfed Terror Island" "\0"
+	"gunforcu" "\0"
+	"Irem America" "\0"
+	"gunfronj" "\0"
+	"Gun Frontier" "\0"
+	"gunfront" "\0"
+	"Gun & Frontier" "\0"
+	"gunhohki" "\0"
+	"Gun Hohki" "\0"
+	"mysticri" "\0"
+	"gunsmoka" "\0"
+	"Gun.Smoke" "\0"
+	"gunsmoke" "\0"
+	"gunsmokj" "\0"
+	"gunsmrom" "\0"
+	"US set 1" "\0"
+	"gutangtn" "\0"
+	"Guttang Gottong" "\0"
+	"Konami (Sega license)" "\0"
+	"guwange" "\0"
+	"Guwange" "\0"
+	"guzzler" "\0"
+	"Guzzler" "\0"
+	"gwar" "\0"
+	"Guerrilla War" "\0"
+	"gwarb" "\0"
+	"gwarj" "\0"
+	"Guevara" "\0"
+	"gwarrior" "\0"
+	"Galactic Warriors" "\0"
+	"gypsyjug" "\0"
+	"Gypsy Juggler" "\0"
+	"gyrodine" "\0"
+	"Gyrodine" "\0"
+	"gyruss" "\0"
+	"Gyruss" "\0"
+	"gyrussce" "\0"
+	"Konami (Centuri license)" "\0"
+	"hachoo" "\0"
+	"Hachoo!" "\0"
+	"hal21" "\0"
+	"HAL21" "\0"
+	"hal21j" "\0"
+	"hanaawas" "\0"
+	"Hana Awase" "\0"
+	"hangly" "\0"
+	"Hangly-Man" "\0"
+	"pacman" "\0"
+	"hangly2" "\0"
+	"hangon" "\0"
+	"Hang-On" "\0"
+	"hardhat" "\0"
+	"Hard Hat" "\0"
+	"hardhead" "\0"
+	"Hard Head" "\0"
+	"SunA" "\0"
+	"hardhedb" "\0"
+	"Bootleg" "\0"
+	"hatena" "\0"
+	"Adventure Quiz 2 Hatena Hatena No Dai-Bouken" "\0"
+	"hatris" "\0"
+	"Hatris" "\0"
+	"hattrick" "\0"
+	"Hat Trick" "\0"
+	"hbarrel" "\0"
+	"Heavy Barrel" "\0"
+	"hbarrelw" "\0"
+	"hcastle" "\0"
+	"Haunted Castle" "\0"
+	"hcastlea" "\0"
+	"hcastlej" "\0"
+	"Akuma-Jou Dracula" "\0"
+	"headon" "\0"
+	"Head On" "\0"
+	"headon2" "\0"
+	"Head On 2" "\0"
+	"headonb" "\0"
+	"1 player" "\0"
+	"heberpop" "\0"
+	"Hebereke No Popoon" "\0"
+	"Sunsoft / Atlus" "\0"
+	"heiankyo" "\0"
+	"Heiankyo Alien" "\0"
+	"Denki Onkyo" "\0"
+	"helifira" "\0"
+	"HeliFire" "\0"
+	"revision A" "\0"
+	"helifire" "\0"
+	"hellfire" "\0"
+	"Hellfire" "\0"
+	"herbiedk" "\0"
+	"Herbie at the Olympics" "\0"
+	"CVS" "\0"
+	"hexa" "\0"
+	"Hexa" "\0"
+	"D. R. Korea" "\0"
+	"Hammerin' Harry" "\0"
+	"hharryu" "\0"
+	"higemaru" "\0"
+	"Pirate Ship HigeMaru" "\0"
+	"hiimpact" "\0"
+	"High Impact Football" "\0"
+	"Hippodrome" "\0"
+	"hishouza" "\0"
+	"Hishou Zame" "\0"
+	"hitice" "\0"
+	"Hit the Ice" "\0"
+	"hitnmis2" "\0"
+	"Hit 'N Miss" "\0"
+	"version 2.0" "\0"
+	"hitnmiss" "\0"
+	"hoccer" "\0"
+	"Hoccer" "\0"
+	"Eastern Micro Electronics, Inc." "\0"
+	"hoccer2" "\0"
+	"homo" "\0"
+	"Homo" "\0"
+	"hook" "\0"
+	"Hook" "\0"
+	"hooku" "\0"
+	"hopmappy" "\0"
+	"Hopping Mappy" "\0"
+	"hopprobo" "\0"
+	"Hopper Robo" "\0"
+	"horshoes" "\0"
+	"American Horseshoes" "\0"
+	"hotchase" "\0"
+	"Hot Chase" "\0"
+	"hotshock" "\0"
+	"Hot Shocker" "\0"
+	"E.G. Felaco" "\0"
+	"hpolym84" "\0"
+	"Hyper Olympics '84" "\0"
+	"hyperspt" "\0"
+	"hpuncher" "\0"
+	"Hard Puncher" "\0"
+	"hthero" "\0"
+	"Hat Trick Hero" "\0"
+	"hunchbkd" "\0"
+	"Hunchback" "\0"
+	"Century" "\0"
+	"hunchbks" "\0"
+	"hustle" "\0"
+	"Hustle" "\0"
+	"Video Hustler" "\0"
+	"hustlerb" "\0"
+	"hvymetal" "\0"
+	"Heavy Metal" "\0"
+	"hwchamp" "\0"
+	"Heavyweight Champ" "\0"
+	"hwrace" "\0"
+	"High Way Race" "\0"
+	"hydra" "\0"
+	"Hydra" "\0"
+	"hydrap" "\0"
+	"Hyper Sports" "\0"
+	"hyprolyb" "\0"
+	"Hyper Olympic" "\0"
+	"trackfld" "\0"
+	"hyprolym" "\0"
+	"hypsptsp" "\0"
+	"Hyper Sports Special" "\0"
+	"iganinju" "\0"
+	"Iga Ninjyutsuden" "\0"
+	"ikari" "\0"
+	"Ikari Warriors" "\0"
+	"ikari3" "\0"
+	"Ikari III: The Rescue" "\0"
+	"ikarijp" "\0"
+	"ikarijpb" "\0"
+	"imgfight" "\0"
+	"Image Fight" "\0"
+	"imsorry" "\0"
+	"I'm Sorry" "\0"
+	"imsorryj" "\0"
+	"indyheat" "\0"
+	"Danny Sullivan's Indy Heat" "\0"
+	"indytem2" "\0"
+	"Indiana Jones and the Temple of Doom" "\0"
+	"indytemp" "\0"
+	"indytem3" "\0"
+	"indytem4" "\0"
+	"set 4" "\0"
+	"inferno" "\0"
+	"Inferno" "\0"
+	"insector" "\0"
+	"Insector" "\0"
+	"Gottlieb" "\0"
+	"insectx" "\0"
+	"Insector X" "\0"
+	"inthunt" "\0"
+	"In The Hunt" "\0"
+	"inthuntu" "\0"
+	"intrepi2" "\0"
+	"Intrepid" "\0"
+	"intrepid" "\0"
+	"Nova Games Ltd." "\0"
+	"invad2ct" "\0"
+	"Space Invaders II" "\0"
+	"invaddlx" "\0"
+	"Space Invaders Deluxe" "\0"
+	"invadpt2" "\0"
+	"invaderl" "\0"
+	"Space Invaders" "\0"
+	"Logitec" "\0"
+	"Space Invaders Part II" "\0"
+	"invds" "\0"
+	"Invinco / Deep Scan" "\0"
+	"invho2" "\0"
+	"Invinco / Head On 2" "\0"
+	"invinco" "\0"
+	"Invinco" "\0"
+	"invrvnga" "\0"
+	"Invader's Revenge" "\0"
+	"Dutchford" "\0"
+	"invrvnge" "\0"
+	"Zenitone Microsec (Dutchford license)" "\0"
+	"Zenitone Microsec" "\0"
+	"irobot" "\0"
+	"I, Robot" "\0"
+	"Iron Horse" "\0"
+	"jack" "\0"
+	"Jack the Giantkiller" "\0"
+	"jack2" "\0"
+	"jack3" "\0"
+	"jackal" "\0"
+	"Jackal" "\0"
+	"jackalj" "\0"
+	"Tokushu Butai Jackal" "\0"
+	"jackrab2" "\0"
+	"Jack Rabbit" "\0"
+	"jackrabt" "\0"
+	"Zaccaria" "\0"
+	"jackrabs" "\0"
+	"special" "\0"
+	"jailbrek" "\0"
+	"Jail Break" "\0"
+	"jedi" "\0"
+	"Return of the Jedi" "\0"
+	"jjack" "\0"
+	"Jumping Jack" "\0"
+	"joemac" "\0"
+	"Joe & Mac" "\0"
+	"journey" "\0"
+	"Journey" "\0"
+	"joust" "\0"
+	"Joust" "\0"
+	"joust2" "\0"
+	"Joust 2: Survival of the Fittest" "\0"
+	"joustr" "\0"
+	"joustwr" "\0"
+	"White/Red label" "\0"
+	"joyfulr" "\0"
+	"Joyful Road" "\0"
+	"jrpacman" "\0"
+	"Jr. Pac-Man" "\0"
+	"jspecter" "\0"
+	"Jatre Specter" "\0"
+	"Jatre" "\0"
+	"jumpbug" "\0"
+	"Jump Bug" "\0"
+	"jumpbugb" "\0"
+	"jumpcoas" "\0"
+	"Jump Coaster" "\0"
+	"jumping" "\0"
+	"Jumping" "\0"
+	"rainbow" "\0"
+	"jungleh" "\0"
+	"Jungle Hunt" "\0"
+	"junglek" "\0"
+	"Jungle King" "\0"
+	"jungler" "\0"
+	"Jungler" "\0"
+	"junglers" "\0"
+	"[Konami] (Stern license)" "\0"
+	"junglkj2" "\0"
+	"Japan, earlier" "\0"
+	"junofrst" "\0"
+	"Juno First" "\0"
+	"junofstg" "\0"
+	"Konami (Gottlieb license)" "\0"
+	"Kabuki Klash: Far East of Eden / Tengai Makyou Shinden: Far East of Eden" "\0"
+	"kageki" "\0"
+	"Kageki" "\0"
+	"kagekij" "\0"
+	"kaitei" "\0"
+	"Kaitei Takara Sagashi" "\0"
+	"K.K. Tokki" "\0"
+	"kaiteids" "\0"
+	"Kaitei Daisensou" "\0"
+	"kaitein" "\0"
+	"kamikaze" "\0"
+	"Kamikaze" "\0"
+	"Leijac Corporation" "\0"
+	"kangaroa" "\0"
+	"Kangaroo" "\0"
+	"kangaroo" "\0"
+	"kangarob" "\0"
+	"kaos" "\0"
+	"Kaos" "\0"
+	"GamePlan" "\0"
+	"karatblu" "\0"
+	"Karate Blazers" "\0"
+	"karatblz" "\0"
+	"karatedo" "\0"
+	"Karate Dou" "\0"
+	"kchamp" "\0"
+	"karatevs" "\0"
+	"Taisen Karate Dou" "\0"
+	"Japan VS version" "\0"
+	"karianx" "\0"
+	"Karian Cross" "\0"
+	"Deniam" "\0"
+	"karnov" "\0"
+	"Karnov" "\0"
+	"karnovj" "\0"
+	"kbash" "\0"
+	"Knuckle Bash" "\0"
+	"Karate Champ" "\0"
+	"kchampvs" "\0"
+	"US VS version" "\0"
+	"kick" "\0"
+	"Kick" "\0"
+	"kicka" "\0"
+	"kicker" "\0"
+	"Kicker" "\0"
+	"kicknrun" "\0"
+	"Kick and Run" "\0"
+	"kickoff" "\0"
+	"Kick Off" "\0"
+	"kickridr" "\0"
+	"Kick Rider" "\0"
+	"kidniki" "\0"
+	"Kid Niki: Radical Ninja" "\0"
+	"Irem (Data East USA license)" "\0"
+	"kikcubic" "\0"
+	"Meikyu Jima" "\0"
+	"killcom" "\0"
+	"Killer Comet" "\0"
+	"kingbalj" "\0"
+	"King & Balloon" "\0"
+	"kingball" "\0"
+	"kingofb" "\0"
+	"King of Boxer" "\0"
+	"Woodplace Inc." "\0"
+	"klax" "\0"
+	"Klax" "\0"
+	"klax2" "\0"
+	"klax3" "\0"
+	"klaxj" "\0"
+	"kncljoe" "\0"
+	"Knuckle Joe" "\0"
+	"kncljoea" "\0"
+	"knockout" "\0"
+	"Knock Out !!" "\0"
+	"triplep" "\0"
+	"KKK" "\0"
+	"kodure" "\0"
+	"Kodure Ookami" "\0"
+	"konami88" "\0"
+	"Konami '88" "\0"
+	"konamigt" "\0"
+	"Konami GT" "\0"
+	"koshien" "\0"
+	"Ah Eikou No Koshien" "\0"
+	"kram" "\0"
+	"Kram" "\0"
+	"kram2" "\0"
+	"kroozr" "\0"
+	"Kozmik Kroozr" "\0"
+	"krull" "\0"
+	"Krull" "\0"
+	"ktiger" "\0"
+	"Kyukyoku Tiger" "\0"
+	"twincobr" "\0"
+	"kuhga" "\0"
+	"Kuhga: Operation Code 'Vapor Trail'" "\0"
+	"Japan revision 3" "\0"
+	"vaportra" "\0"
+	"kungfub" "\0"
+	"Kung Fu Master" "\0"
+	"kungfum" "\0"
+	"kungfub2" "\0"
+	"kungfud" "\0"
+	"Irem (Data East license)" "\0"
+	"kuniokub" "\0"
+	"Nekketsu Kouha Kunio-kun" "\0"
+	"renegade" "\0"
+	"kuniokun" "\0"
+	"kurikina" "\0"
+	"Kuri Kinton" "\0"
+	"prototype\?" "\0"
+	"kurikint" "\0"
+	"kyros" "\0"
+	"Kyros" "\0"
+	"World Games Inc" "\0"
+	"ladybug" "\0"
+	"Lady Bug" "\0"
+	"ladybugb" "\0"
+	"lagunar" "\0"
+	"Laguna Racer" "\0"
+	"laser" "\0"
+	"Laser" "\0"
+	"spclaser" "\0"
+	"<unknown>" "\0"
+	"lasso" "\0"
+	"Lasso" "\0"
+	"The Last Blade / Bakumatsu Roman: Gekkano Kenshi" "\0"
+	"The Last Blade 2 / Bakumatsu Roman: Dai Ni Maku Gekkano Kenshi" "\0"
+	"lastduel" "\0"
+	"Last Duel" "\0"
+	"lastmiss" "\0"
+	"Last Mission" "\0"
+	"lastmss2" "\0"
+	"US revision 5" "\0"
+	"lazercmd" "\0"
+	"Lazer Command" "\0"
+	"Meadows Games, Inc." "\0"
+	"ldrun" "\0"
+	"Lode Runner" "\0"
+	"Irem (licensed from Broderbund)" "\0"
+	"ldrun2" "\0"
+	"Lode Runner II: The Bungeling Strikes Back" "\0"
+	"ldrun3" "\0"
+	"Lode Runner III: Majin No Fukkatsu" "\0"
+	"ldrun4" "\0"
+	"Lode Runner IV: Teikoku Karano Dasshutsu" "\0"
+	"ldruna" "\0"
+	"ledstorm" "\0"
+	"Led Storm" "\0"
+	"madgear" "\0"
+	"legofair" "\0"
+	"Koukuu Kihei Monogatari: The Legend of Air Cavalry" "\0"
+	"leprechn" "\0"
+	"Leprechaun" "\0"
+	"Tong Electronic" "\0"
+	"lethalth" "\0"
+	"Lethal Thunder" "\0"
+	"levers" "\0"
+	"Levers" "\0"
+	"lgtnfght" "\0"
+	"Lightning Fighters" "\0"
+	"liberatr" "\0"
+	"Liberator" "\0"
+	"lifefrce" "\0"
+	"Lifeforce" "\0"
+	"salamand" "\0"
+	"lifefrcj" "\0"
+	"liquidk" "\0"
+	"Liquid Kids" "\0"
+	"liquidku" "\0"
+	"lizwiz" "\0"
+	"Lizard Wizard" "\0"
+	"Techstar (Sunn license)" "\0"
+	"lkage" "\0"
+	"The Legend of Kage" "\0"
+	"lkageb2" "\0"
+	"lkageb3" "\0"
+	"llander" "\0"
+	"Lunar Lander" "\0"
+	"llander1" "\0"
+	"lnc" "\0"
+	"Lock'n'Chase" "\0"
+	"Loco-Motion" "\0"
+	"logicpr2" "\0"
+	"Logic Pro 2" "\0"
+	"logicpro" "\0"
+	"Logic Pro" "\0"
+	"loht" "\0"
+	"Legend of Hero Tonma" "\0"
+	"lomakai" "\0"
+	"Legend of Makai" "\0"
+	"looper" "\0"
+	"Looper" "\0"
+	"lordofk" "\0"
+	"The Lord of King" "\0"
+	"losttmbh" "\0"
+	"Lost Tomb" "\0"
+	"hard" "\0"
+	"losttomb" "\0"
+	"lotlot" "\0"
+	"Lot Lot" "\0"
+	"Irem (licensed from Tokuma Shoten)" "\0"
+	"Lunar Rescue" "\0"
+	"lsasquad" "\0"
+	"Land Sea Air Squad / Riku Kai Kuu Saizensen" "\0"
+	"lstduela" "\0"
+	"lstduelb" "\0"
+	"lupin3" "\0"
+	"Lupin III" "\0"
+	"lwings" "\0"
+	"Legendary Wings" "\0"
+	"lwings2" "\0"
+	"lwingsjp" "\0"
+	"Ales No Tsubasa" "\0"
+	"m4" "\0"
+	"M-4" "\0"
+	"m79amb" "\0"
+	"M79 Ambush" "\0"
+	"Ramtek" "\0"
+	"machomou" "\0"
+	"Macho Mouse" "\0"
+	"Techstar" "\0"
+	"madcrash" "\0"
+	"Mad Crasher" "\0"
+	"Mad Gear" "\0"
+	"madgearj" "\0"
+	"madmotor" "\0"
+	"Mad Motor" "\0"
+	"magix" "\0"
+	"Magix" "\0"
+	"Yun Sung" "\0"
+	"magspot2" "\0"
+	"Magical Spot II" "\0"
+	"mahoudai" "\0"
+	"Mahou Daisakusen" "\0"
+	"Raizing (Able license)" "\0"
+	"Mahjong Kyoretsuden" "\0"
+	"mainevt" "\0"
+	"The Main Event" "\0"
+	"mainevt2" "\0"
+	"version F" "\0"
+	"majest12" "\0"
+	"Majestic Twelve: The Space Invaders Part IV" "\0"
+	"ssi" "\0"
+	"majtitl2" "\0"
+	"Major Title 2" "\0"
+	"majuu" "\0"
+	"Majuu No Ohkoku" "\0"
+	"makaiden" "\0"
+	"Makai Densetsu" "\0"
+	"makaimuc" "\0"
+	"Makai-Mura" "\0"
+	"Revision C" "\0"
+	"makaimug" "\0"
+	"Revision G" "\0"
+	"makaimur" "\0"
+	"maketrax" "\0"
+	"Make Trax" "\0"
+	"[Kural] (Williams license)" "\0"
+	"makyosen" "\0"
+	"Makyou Senshi" "\0"
+	"maniach" "\0"
+	"Mania Challenge" "\0"
+	"Technos (Taito America license)" "\0"
+	"maniach2" "\0"
+	"mappy" "\0"
+	"Mappy" "\0"
+	"mappyjp" "\0"
+	"marble" "\0"
+	"Marble Madness" "\0"
+	"marble2" "\0"
+	"marblea" "\0"
+	"marineb" "\0"
+	"Marine Boy" "\0"
+	"Mariner" "\0"
+	"Amenip" "\0"
+	"mario" "\0"
+	"Mario Bros." "\0"
+	"mariojp" "\0"
+	"mars" "\0"
+	"Mars" "\0"
+	"marukin" "\0"
+	"Super Marukin-Ban" "\0"
+	"Yuga" "\0"
+	"marvins" "\0"
+	"Marvin's Maze" "\0"
+	"marvland" "\0"
+	"Marvel Land" "\0"
+	"marvlanj" "\0"
+	"masao" "\0"
+	"Masao" "\0"
+	"masterw" "\0"
+	"Master of Weapon" "\0"
+	"Mat Mania" "\0"
+	"maxrpm" "\0"
+	"Max RPM" "\0"
+	"mayday" "\0"
+	"Mayday" "\0"
+	"maydaya" "\0"
+	"mayhem" "\0"
+	"Mayhem 2002" "\0"
+	"maze" "\0"
+	"Amazing Maze" "\0"
+	"mbrush" "\0"
+	"Magic Brush" "\0"
+	"medlanes" "\0"
+	"Meadows Lanes" "\0"
+	"megaforc" "\0"
+	"Mega Force" "\0"
+	"starforc" "\0"
+	"Tehkan (Video Ware license)" "\0"
+	"megatack" "\0"
+	"MegaTack" "\0"
+	"megaznik" "\0"
+	"Mega Zone" "\0"
+	"Kosuka" "\0"
+	"megazone" "\0"
+	"Konami / Interlogic + Kosuka" "\0"
+	"meikyuh" "\0"
+	"Meikyuu Hunter G" "\0"
+	"metafox" "\0"
+	"Meta Fox" "\0"
+	"meteor" "\0"
+	"Meteoroids" "\0"
+	"Venture Line" "\0"
+	"metrocrs" "\0"
+	"Metro-Cross" "\0"
+	"mexico86" "\0"
+	"Mexico 86" "\0"
+	"mgakuen" "\0"
+	"Mahjong Gakuen" "\0"
+	"mgakuen2" "\0"
+	"Mahjong Gakuen 2 Gakuen-chou No Fukushuu" "\0"
+	"mhavoc" "\0"
+	"Major Havoc" "\0"
+	"mhavoc2" "\0"
+	"rev 2" "\0"
+	"mhavocp" "\0"
+	"mhavocrv" "\0"
+	"Return to Vax" "\0"
+	"mia" "\0"
+	"Missing in Action" "\0"
+	"mia2" "\0"
+	"version S" "\0"
+	"miaj" "\0"
+	"midres" "\0"
+	"Midnight Resistance" "\0"
+	"midresj" "\0"
+	"midresu" "\0"
+	"mikie" "\0"
+	"Mikie" "\0"
+	"mikiehs" "\0"
+	"High School Graffiti" "\0"
+	"mikiej" "\0"
+	"Shinnyuushain Tooru-kun" "\0"
+	"milliped" "\0"
+	"Millipede" "\0"
+	"Minnasanno Okagesamadesu" "\0"
+	"minefld" "\0"
+	"Minefield" "\0"
+	"minigol2" "\0"
+	"Mini Golf" "\0"
+	"minigolf" "\0"
+	"minivadr" "\0"
+	"Minivader" "\0"
+	"mirninja" "\0"
+	"Mirai Ninja" "\0"
+	"missile" "\0"
+	"Missile Command" "\0"
+	"missile2" "\0"
+	"mizubaku" "\0"
+	"Mizubaku Daibouken" "\0"
+	"mjleague" "\0"
+	"Major League" "\0"
+	"mjnquesb" "\0"
+	"Mahjong Quest" "\0"
+	"No Nudity" "\0"
+	"mjnquest" "\0"
+	"mk" "\0"
+	"Mortal Kombat" "\0"
+	"mk2" "\0"
+	"Mortal Kombat II" "\0"
+	"mk2r14" "\0"
+	"rev L1.4" "\0"
+	"mk2r32" "\0"
+	"rev L3.2 (European)" "\0"
+	"mk3" "\0"
+	"Mortal Kombat 3" "\0"
+	"mk3r10" "\0"
+	"rev 1.0" "\0"
+	"mk3r20" "\0"
+	"mkla1" "\0"
+	"rev 1.0 08/08/92" "\0"
+	"mkla2" "\0"
+	"rev 2.0 08/18/92" "\0"
+	"mkla3" "\0"
+	"rev 3.0 08/31/92" "\0"
+	"mkla4" "\0"
+	"rev 4.0 09/28/92" "\0"
+	"mmaze" "\0"
+	"Marchen Maze" "\0"
+	"mmonkey" "\0"
+	"Minky Monkey" "\0"
+	"Technos + Roller Tron" "\0"
+	"mnchmobl" "\0"
+	"Munch Mobile" "\0"
+	"SNK (Centuri license)" "\0"
+	"mnight" "\0"
+	"Mutant Night" "\0"
+	"UPL (Kawakus license)" "\0"
+	"moguchan" "\0"
+	"Moguchan" "\0"
+	"Orca (Eastern Commerce Inc. license) (bootleg\?)" "\0"
+	"mole" "\0"
+	"Mole Attack" "\0"
+	"Yachiyo Electronics, Ltd." "\0"
+	"momoko" "\0"
+	"Momoko 120%" "\0"
+	"monkeyd" "\0"
+	"Monkey Donkey" "\0"
+	"monsterb" "\0"
+	"Monster Bash" "\0"
+	"monwar2a" "\0"
+	"Moon War II" "\0"
+	"moonwar2" "\0"
+	"monymony" "\0"
+	"Money Money" "\0"
+	"moonal2" "\0"
+	"Moon Alien Part 2" "\0"
+	"moonal2b" "\0"
+	"moonbase" "\0"
+	"Moon Base" "\0"
+	"mooncrgx" "\0"
+	"Moon Cresta" "\0"
+	"bootleg on Galaxian hardware" "\0"
+	"mooncrs2" "\0"
+	"mooncrsb" "\0"
+	"mooncrsg" "\0"
+	"moonqsr" "\0"
+	"Moon Quasar" "\0"
+	"moonwlkb" "\0"
+	"Moon Walker" "\0"
+	"moonwalk" "\0"
+	"motorace" "\0"
+	"MotoRace USA" "\0"
+	"travrusa" "\0"
+	"Irem (Williams license)" "\0"
+	"motos" "\0"
+	"Motos" "\0"
+	"mpatrol" "\0"
+	"Moon Patrol" "\0"
+	"mpatrolw" "\0"
+	"mplanets" "\0"
+	"Mad Planets" "\0"
+	"mranger" "\0"
+	"Moon Ranger" "\0"
+	"mrdo" "\0"
+	"Mr. Do!" "\0"
+	"mrdofix" "\0"
+	"bugfixed" "\0"
+	"Universal (Taito license)" "\0"
+	"mrdot" "\0"
+	"mrdoy" "\0"
+	"Yukidaruma" "\0"
+	"mrdu" "\0"
+	"Mr. Du!" "\0"
+	"mrgoemon" "\0"
+	"Mr. Goemon" "\0"
+	"mrheli" "\0"
+	"Mr. HELI No Dai-Bouken" "\0"
+	"Mr. Jong" "\0"
+	"Kiwako" "\0"
+	"mrlo" "\0"
+	"Mr. Lo!" "\0"
+	"mrtnt" "\0"
+	"Mr. TNT" "\0"
+	"Telko" "\0"
+	"mrviking" "\0"
+	"Mister Viking" "\0"
+	"mrvikinj" "\0"
+	"mspacatk" "\0"
+	"Ms. Pac-Man Plus" "\0"
+	"mspacman" "\0"
+	"Ms. Pac-Man" "\0"
+	"mtrap" "\0"
+	"Mouse Trap" "\0"
+	"mtrap3" "\0"
+	"version 3" "\0"
+	"mtrap4" "\0"
+	"version 4" "\0"
+	"MX5000" "\0"
+	"myhero" "\0"
+	"My Hero" "\0"
+	"myheroj" "\0"
+	"Seishun Scandal" "\0"
+	"myherok" "\0"
+	"Korea" "\0"
+	"mysticm" "\0"
+	"Mystic Marathon" "\0"
+	"Mystic Riders" "\0"
+	"mystston" "\0"
+	"Mysterious Stones" "\0"
+	"nametune" "\0"
+	"Name That Tune" "\0"
+	"narc" "\0"
+	"Narc" "\0"
+	"narc3" "\0"
+	"rev 3.20" "\0"
+	"nastar" "\0"
+	"Nastar" "\0"
+	"nastarw" "\0"
+	"Nastar Warrior" "\0"
+	"naughtya" "\0"
+	"Naughty Boy" "\0"
+	"naughtyb" "\0"
+	"naughtyc" "\0"
+	"Jaleco (Cinematronics license)" "\0"
+	"navalone" "\0"
+	"Navalone" "\0"
+	"nbajam" "\0"
+	"NBA Jam" "\0"
+	"nbajamr2" "\0"
+	"rev 2.00 02/10/93" "\0"
+	"nbajamt1" "\0"
+	"NBA Jam TE" "\0"
+	"rev 1.0 01/17/94" "\0"
+	"nbajamt2" "\0"
+	"rev 2.0 01/28/94" "\0"
+	"nbajamt3" "\0"
+	"rev 3.0 03/04/94" "\0"
+	"nbajamte" "\0"
+	"rev 4.0 03/23/94" "\0"
+	"nbamaxht" "\0"
+	"NBA Maximum Hangtime" "\0"
+	"nebulbee" "\0"
+	"Nebulous Bee" "\0"
+	"Nemesis" "\0"
+	"nemesuk" "\0"
+	"World\?" "\0"
+	"newsin7" "\0"
+	"New Sinbad 7" "\0"
+	"ATW USA, Inc." "\0"
+	"nibbler" "\0"
+	"Nibbler" "\0"
+	"nibblera" "\0"
+	"ninjak" "\0"
+	"Ninja Kids" "\0"
+	"ninjak2a" "\0"
+	"Ninja Kid II" "\0"
+	"ninjakd2" "\0"
+	"ninjak2b" "\0"
+	"ninjakj" "\0"
+	"ninjemak" "\0"
+	"Ninja Emaki" "\0"
+	"nitedrvr" "\0"
+	"Night Driver" "\0"
+	"nomnlnd" "\0"
+	"No Man's Land" "\0"
+	"nomnlndg" "\0"
+	"Universal (Gottlieb license)" "\0"
+	"nov2001u" "\0"
+	"Nova 2001" "\0"
+	"nova2001" "\0"
+	"UPL (Universal license)" "\0"
+	"npacmod" "\0"
+	"PuckMan" "\0"
+	"harder\?" "\0"
+	"nprinces" "\0"
+	"Ninja Princess" "\0"
+	"seganinj" "\0"
+	"nprincsb" "\0"
+	"nprincsu" "\0"
+	"nrallyx" "\0"
+	"New Rally X" "\0"
+	"nspirit" "\0"
+	"Ninja Spirit" "\0"
+	"nspiritj" "\0"
+	"Saigo No Nindou" "\0"
+	"nstocker" "\0"
+	"Night Stocker" "\0"
+	"nunchaku" "\0"
+	"Nunchackun" "\0"
+	"offroad" "\0"
+	"Ironman Stewart's Super Off-Road" "\0"
+	"offroadt" "\0"
+	"Ironman Stewart's Super Off-Road Track Pack" "\0"
+	"offtwalc" "\0"
+	"Off the Wall" "\0"
+	"2-player cocktail" "\0"
+	"offtwall" "\0"
+	"2/3-player upright" "\0"
+	"ogonsiro" "\0"
+	"Ohgon No Siro" "\0"
+	"ohmygod" "\0"
+	"Oh My God!" "\0"
+	"Atlus" "\0"
+	"olibochu" "\0"
+	"Oli-Boo-Chu" "\0"
+	"Irem + GDI" "\0"
+	"omegrace" "\0"
+	"Omega Race" "\0"
+	"openice" "\0"
+	"2 On 2 Open Ice Challenge" "\0"
+	"orbitron" "\0"
+	"Orbitron" "\0"
+	"Signatron USA" "\0"
+	"ordyne" "\0"
+	"Ordyne" "\0"
+	"oscar" "\0"
+	"Psycho-Nics Oscar" "\0"
+	"oscarj" "\0"
+	"oscarj0" "\0"
+	"Japan revision 0" "\0"
+	"oscarj1" "\0"
+	"otwalls" "\0"
+	"Sente" "\0"
+	"outrun" "\0"
+	"Out Run" "\0"
+	"outruna" "\0"
+	"outrunb" "\0"
+	"outzone" "\0"
+	"Out Zone" "\0"
+	"outzonep" "\0"
+	"ozmawars" "\0"
+	"Ozma Wars" "\0"
+	"p47" "\0"
+	"P-47: The Phantom Fighter" "\0"
+	"p47j" "\0"
+	"P-47: The Freedom Fighter" "\0"
+	"pacgal" "\0"
+	"Pac-Gal" "\0"
+	"pacheart" "\0"
+	"Pac-Man" "\0"
+	"Hearts" "\0"
+	"pacland" "\0"
+	"Pac-Land" "\0"
+	"pacland2" "\0"
+	"pacland3" "\0"
+	"paclandm" "\0"
+	"[Namco] (Bally Midway license)" "\0"
+	"pacmanbl" "\0"
+	"pacmania" "\0"
+	"Pac-Mania" "\0"
+	"pacmanij" "\0"
+	"pacmanjp" "\0"
+	"pacmanm" "\0"
+	"pacmod" "\0"
+	"Midway, harder" "\0"
+	"pacnchmp" "\0"
+	"Pac-Man & Chomp Chomp" "\0"
+	"pacnpal" "\0"
+	"Pac & Pal" "\0"
+	"pacnpal2" "\0"
+	"pacplus" "\0"
+	"Pac-Man Plus" "\0"
+	"paintrlr" "\0"
+	"Paint Roller" "\0"
+	"palamed" "\0"
+	"Palamedes" "\0"
+	"pandoras" "\0"
+	"Pandora's Palace" "\0"
+	"Konami/Interlogic" "\0"
+	"Pang" "\0"
+	"pangb" "\0"
+	"panic" "\0"
+	"Space Panic" "\0"
+	"panica" "\0"
+	"panicger" "\0"
+	"German" "\0"
+	"Universal (ADP Automaten license)" "\0"
+	"paperboy" "\0"
+	"Paperboy" "\0"
+	"parodius" "\0"
+	"Parodius DA!" "\0"
+	"passht4b" "\0"
+	"Passing Shot" "\0"
+	"4 Players, bootleg" "\0"
+	"passsht" "\0"
+	"passshtb" "\0"
+	"2 Players, bootleg" "\0"
+	"pbactio2" "\0"
+	"Pinball Action" "\0"
+	"pbaction" "\0"
+	"pballoon" "\0"
+	"Pioneer Balloon" "\0"
+	"pbobble" "\0"
+	"pcktgal" "\0"
+	"Pocket Gal" "\0"
+	"pcktgal2" "\0"
+	"Pocket Gal 2" "\0"
+	"pcktgalb" "\0"
+	"peekaboo" "\0"
+	"Peek-a-Boo!" "\0"
+	"pengo" "\0"
+	"Pengo" "\0"
+	"pengo2" "\0"
+	"pengo2u" "\0"
+	"set 2 not encrypted" "\0"
+	"penta" "\0"
+	"Penta" "\0"
+	"pepper2" "\0"
+	"Pepper II" "\0"
+	"percuss" "\0"
+	"The Percussor" "\0"
+	"peterpak" "\0"
+	"Peter Pack-Rat" "\0"
+	"phantasm" "\0"
+	"Phantasm" "\0"
+	"phantom2" "\0"
+	"Phantom II" "\0"
+	"phelios" "\0"
+	"Phelios" "\0"
+	"phoenix" "\0"
+	"Phoenix" "\0"
+	"Amstar" "\0"
+	"phoenix3" "\0"
+	"T.P.N." "\0"
+	"phoenixa" "\0"
+	"Amstar (Centuri license)" "\0"
+	"phoenixc" "\0"
+	"IRECSA, G.G.I Corp" "\0"
+	"phoenixt" "\0"
+	"phozon" "\0"
+	"Phozon" "\0"
+	"pickin" "\0"
+	"Pickin'" "\0"
+	"pignewt" "\0"
+	"Pig Newton" "\0"
+	"pignewta" "\0"
+	"version A" "\0"
+	"pigout" "\0"
+	"Pigout" "\0"
+	"pigouta" "\0"
+	"pigskin" "\0"
+	"Pigskin 621AD" "\0"
+	"pinbo" "\0"
+	"Pinbo" "\0"
+	"pinbos" "\0"
+	"Strike" "\0"
+	"pingpong" "\0"
+	"Ping Pong" "\0"
+	"pipedrm" "\0"
+	"Pipe Dream" "\0"
+	"pipibibi" "\0"
+	"Pipi & Bibis / Whoopee (Japan) [Bootleg \?]" "\0"
+	"pipibibs" "\0"
+	"[Toaplan] Ryouta Kikaku" "\0"
+	"Pipi & Bibis / Whoopee" "\0"
+	"piranha" "\0"
+	"Piranha" "\0"
+	"pisces" "\0"
+	"Pisces" "\0"
+	"pistoldm" "\0"
+	"Pistol Daimyo No Bouken" "\0"
+	"pitfall2" "\0"
+	"Pitfall II" "\0"
+	"pitfallu" "\0"
+	"pitfigh3" "\0"
+	"Pit Fighter" "\0"
+	"pitfight" "\0"
+	"pkladies" "\0"
+	"Poker Ladies" "\0"
+	"pkunwar" "\0"
+	"Penguin-Kun Wars" "\0"
+	"pkunwarj" "\0"
+	"pleiadbl" "\0"
+	"Pleiads" "\0"
+	"pleiads" "\0"
+	"pleiadce" "\0"
+	"Tehkan (Centuri license)" "\0"
+	"plgirls" "\0"
+	"Play Girls" "\0"
+	"Hot-B." "\0"
+	"plgirls2" "\0"
+	"Play Girls 2" "\0"
+	"plotting" "\0"
+	"Plotting" "\0"
+	"plumppop" "\0"
+	"Plump Pop" "\0"
+	"plusalph" "\0"
+	"Plus Alpha" "\0"
+	"Capcom (licensed from Compile)" "\0"
+	"polaris" "\0"
+	"Polaris" "\0"
+	"polarisa" "\0"
+	"polepos" "\0"
+	"Pole Position" "\0"
+	"polepos1" "\0"
+	"Atari version 1" "\0"
+	"polepos2" "\0"
+	"Pole Position II" "\0"
+	"poleposa" "\0"
+	"Atari version 2" "\0"
+	"Namco (Atari license)" "\0"
+	"poleps2a" "\0"
+	"poleps2b" "\0"
+	"Atari bootleg 1" "\0"
+	"poleps2c" "\0"
+	"Atari bootleg 2" "\0"
+	"polyplay" "\0"
+	"Poly-Play" "\0"
+	"VEB Polytechnik Karl-Marx-Stadt" "\0"
+	"pompingw" "\0"
+	"Pomping World" "\0"
+	"ponpoko" "\0"
+	"Ponpoko" "\0"
+	"Sigma Ent. Inc." "\0"
+	"ponpokov" "\0"
+	"Sigma Ent. Inc. (Venture Line license)" "\0"
+	"pootan" "\0"
+	"Pootan" "\0"
+	"pooyan" "\0"
+	"Pooyan" "\0"
+	"pooyans" "\0"
+	"popeyebl" "\0"
+	"Popeye" "\0"
+	"popeye" "\0"
+	"popflama" "\0"
+	"Pop Flamer" "\0"
+	"popflame" "\0"
+	"portman" "\0"
+	"Port Man" "\0"
+	"potogold" "\0"
+	"Pot of Gold" "\0"
+	"poundfor" "\0"
+	"Pound for Pound" "\0"
+	"poundfou" "\0"
+	"pow" "\0"
+	"P.O.W.: Prisoners of War" "\0"
+	"powerdrv" "\0"
+	"Power Drive" "\0"
+	"powerins" "\0"
+	"Power Instinct (USA) [Bootleg]" "\0"
+	"powj" "\0"
+	"Datsugoku: Prisoners of War" "\0"
+	"Prehistoric Isle in 1930" "\0"
+	"prehislu" "\0"
+	"SNK of America" "\0"
+	"psoldier" "\0"
+	"Perfect Soldiers" "\0"
+	"pspikes" "\0"
+	"Power Spikes" "\0"
+	"psurge" "\0"
+	"Power Surge" "\0"
+	"psychic5" "\0"
+	"Psychic 5" "\0"
+	"psychos" "\0"
+	"Psycho Soldier" "\0"
+	"psychosj" "\0"
+	"puckman" "\0"
+	"New Puck-X" "\0"
+	"pulirula" "\0"
+	"PuLiRuLa" "\0"
+	"pulirulj" "\0"
+	"pulsar" "\0"
+	"Pulsar" "\0"
+	"punchout" "\0"
+	"Punch-Out!!" "\0"
+	"punishrj" "\0"
+	"punishru" "\0"
+	"punkshot" "\0"
+	"Punk Shot" "\0"
+	"punksht2" "\0"
+	"puzbobb" "\0"
+	"Puzzle Bobble" "\0"
+	"puzlclub" "\0"
+	"Puzzle Club" "\0"
+	"Puzzle De Pon R" "\0"
+	"Puzzle De Pon" "\0"
+	"puzznic" "\0"
+	"Puzznic" "\0"
+	"pyros" "\0"
+	"Pyros" "\0"
+	"wardner" "\0"
+	"[Toaplan] Taito America Corporation" "\0"
+	"qadj" "\0"
+	"qbert" "\0"
+	"Q*bert" "\0"
+	"qbertjp" "\0"
+	"Gottlieb (Konami license)" "\0"
+	"qbertqub" "\0"
+	"Q*bert's Qubes" "\0"
+	"qcrayon" "\0"
+	"Quiz Crayon Shinchan" "\0"
+	"qcrayon2" "\0"
+	"Crayon Shinchan Orato Asobo" "\0"
+	"qix" "\0"
+	"Qix" "\0"
+	"qix2" "\0"
+	"Qix II" "\0"
+	"Tournament" "\0"
+	"qixa" "\0"
+	"qixb" "\0"
+	"qjinsei" "\0"
+	"Quiz Jinsei Gekijoh" "\0"
+	"qsangoku" "\0"
+	"Quiz Sangokushi" "\0"
+	"qtono1" "\0"
+	"Quiz Tonosama No Yabou" "\0"
+	"qtono2" "\0"
+	"qtorimon" "\0"
+	"Quiz Torimonochou" "\0"
+	"quantum" "\0"
+	"Quantum" "\0"
+	"quantum1" "\0"
+	"quantump" "\0"
+	"quarterb" "\0"
+	"Quarterback" "\0"
+	"quartet" "\0"
+	"Quartet" "\0"
+	"quartet2" "\0"
+	"Quartet II" "\0"
+	"quartetj" "\0"
+	"quarth" "\0"
+	"Quarth" "\0"
+	"quartrba" "\0"
+	"quester" "\0"
+	"Quester" "\0"
+	"Quiz Meintantei Neo Geo: Quiz Daisousa Sen Part 2" "\0"
+	"quizhq" "\0"
+	"Quiz HQ" "\0"
+	"qwakprot" "\0"
+	"Qwak" "\0"
+	"qzchikyu" "\0"
+	"Quiz Chikyu Bouei Gun" "\0"
+	"qzquest" "\0"
+	"Quiz Quest: Hime to Yuusha No Monogatari" "\0"
+	"qzshowby" "\0"
+	"Quiz Sekai Wa SHOW by Shobai" "\0"
+	"rabiolep" "\0"
+	"Rabio Lepus" "\0"
+	"V-System Co." "\0"
+	"rackemup" "\0"
+	"Rack 'Em Up" "\0"
+	"thehustl" "\0"
+	"radarscp" "\0"
+	"Radar Scope" "\0"
+	"radrad" "\0"
+	"Radical Radial" "\0"
+	"Nichibutsu USA" "\0"
+	"Operation Ragnagard / Shin-Oh-Ken" "\0"
+	"raiden" "\0"
+	"Raiden" "\0"
+	"raidena" "\0"
+	"Alternate Hardware" "\0"
+	"raidenk" "\0"
+	"Seibu Kaihatsu (IBL Corporation license)" "\0"
+	"raimais" "\0"
+	"Raimais" "\0"
+	"Rainbow Islands" "\0"
+	"rallybik" "\0"
+	"Rally Bike / Dash Yarou" "\0"
+	"rallyx" "\0"
+	"Rally X" "\0"
+	"rallyxm" "\0"
+	"rambo3" "\0"
+	"Rambo III" "\0"
+	"Taito Europe Corporation" "\0"
+	"rambo3a" "\0"
+	"set 2, US" "\0"
+	"rampage" "\0"
+	"Rampage" "\0"
+	"rampage2" "\0"
+	"rampart" "\0"
+	"Rampart" "\0"
+	"rampartj" "\0"
+	"Japan, 2-player Joystick" "\0"
+	"ramprt2p" "\0"
+	"2-player Joystick" "\0"
+	"rastan" "\0"
+	"Rastan" "\0"
+	"rastanu" "\0"
+	"rastanu2" "\0"
+	"rastsag2" "\0"
+	"Rastan Saga 2" "\0"
+	"rastsaga" "\0"
+	"Rastan Saga" "\0"
+	"razmataz" "\0"
+	"Razzmatazz" "\0"
+	"rbtapper" "\0"
+	"Tapper" "\0"
+	"Root Beer" "\0"
+	"tapper" "\0"
+	"rdaction" "\0"
+	"Rad Action" "\0"
+	"UPL (World Games license)" "\0"
+	"reactor" "\0"
+	"Reactor" "\0"
+	"redalert" "\0"
+	"Red Alert" "\0"
+	"redbaron" "\0"
+	"Red Baron" "\0"
+	"redlin2p" "\0"
+	"Redline Racer" "\0"
+	"Cinematronics (Tradewest license)" "\0"
+	"Defend the Terra Attack on the Red UFO" "\0"
+	"regulus" "\0"
+	"Regulus" "\0"
+	"regulusu" "\0"
+	"relief" "\0"
+	"Relief Pitcher" "\0"
+	"relief2" "\0"
+	"Renegade" "\0"
+	"repulse" "\0"
+	"Repulse" "\0"
+	"rescraid" "\0"
+	"Rescue Raider" "\0"
+	"rescrdsa" "\0"
+	"Stand-Alone" "\0"
+	"rescue" "\0"
+	"Rescue" "\0"
+	"retofin1" "\0"
+	"Return of the Invaders" "\0"
+	"retofinv" "\0"
+	"retofin2" "\0"
+	"rf2" "\0"
+	"Konami RF2: Red Fighter" "\0"
+	"ringkin3" "\0"
+	"Ring King" "\0"
+	"ringking" "\0"
+	"ringohja" "\0"
+	"Ring No Ohja" "\0"
+	"riotcity" "\0"
+	"Riot City" "\0"
+	"ripoff" "\0"
+	"Rip Off" "\0"
+	"rmpgwt" "\0"
+	"Rampage: World Tour" "\0"
+	"rmpgwt11" "\0"
+	"rev 1.1" "\0"
+	"roadblst" "\0"
+	"Road Blasters" "\0"
+	"roadf" "\0"
+	"Road Fighter" "\0"
+	"roadf2" "\0"
+	"roadrunn" "\0"
+	"Road Runner" "\0"
+	"robby" "\0"
+	"Robby Roto" "\0"
+	"robocop" "\0"
+	"robocopb" "\0"
+	"World bootleg" "\0"
+	"robocopu" "\0"
+	"robocpu0" "\0"
+	"US revision 0" "\0"
+	"robotbwl" "\0"
+	"Robot Bowl" "\0"
+	"robotron" "\0"
+	"Robotron" "\0"
+	"robotryo" "\0"
+	"Yellow/Orange label" "\0"
+	"rockrage" "\0"
+	"Rock 'N Rage" "\0"
+	"rockragj" "\0"
+	"Koi No Hotrock" "\0"
+	"rocnrope" "\0"
+	"Roc'n Rope" "\0"
+	"rocnropk" "\0"
+	"Konami + Kosuka" "\0"
+	"rodland" "\0"
+	"RodLand" "\0"
+	"rodlandj" "\0"
+	"roishtar" "\0"
+	"The Return of Ishtar" "\0"
+	"rollerg" "\0"
+	"Rollergames" "\0"
+	"rollergj" "\0"
+	"rollingc" "\0"
+	"Rolling Crash / Moon Base" "\0"
+	"rompers" "\0"
+	"Rompers" "\0"
+	"romperso" "\0"
+	"Japan old version" "\0"
+	"Round-Up" "\0"
+	"Amenip/Centuri" "\0"
+	"route16" "\0"
+	"Route 16" "\0"
+	"Tehkan/Sun (Centuri license)" "\0"
+	"route16b" "\0"
+	"royalmah" "\0"
+	"Royal Mahjong" "\0"
+	"rpatrolb" "\0"
+	"River Patrol" "\0"
+	"rpunch" "\0"
+	"Rabbit Punch" "\0"
+	"V-System Co. (Bally/Midway/Sente license)" "\0"
+	"rranger" "\0"
+	"Rough Ranger" "\0"
+	"rthun2" "\0"
+	"Rolling Thunder 2" "\0"
+	"rthun2j" "\0"
+	"rthunder" "\0"
+	"Rolling Thunder" "\0"
+	"rthundro" "\0"
+	"rtype" "\0"
+	"R-Type" "\0"
+	"rtype2" "\0"
+	"R-Type II" "\0"
+	"rtype2j" "\0"
+	"rtypeleo" "\0"
+	"R-Type Leo" "\0"
+	"rtypepj" "\0"
+	"Japan prototype" "\0"
+	"rtypeu" "\0"
+	"Irem (Nintendo of America license)" "\0"
+	"rugrats" "\0"
+	"Rug Rats" "\0"
+	"wiping" "\0"
+	"runark" "\0"
+	"Runark" "\0"
+	"rushatck" "\0"
+	"Rush'n Attack" "\0"
+	"rushcrsh" "\0"
+	"Rush & Crash" "\0"
+	"srumbler" "\0"
+	"rygar" "\0"
+	"Rygar" "\0"
+	"rygar2" "\0"
+	"rygarj" "\0"
+	"Argus No Senshi" "\0"
+	"ryukendn" "\0"
+	"Ninja Ryukenden" "\0"
+	"safari" "\0"
+	"Safari" "\0"
+	"safarir" "\0"
+	"Safari Rally" "\0"
+	"Salamander" "\0"
+	"samesame" "\0"
+	"Same! Same! Same!" "\0"
+	"samurai" "\0"
+	"Samurai" "\0"
+	"sarge" "\0"
+	"Sarge" "\0"
+	"sasuke" "\0"
+	"Sasuke vs. Commander" "\0"
+	"satansat" "\0"
+	"Satan of Saturn" "\0"
+	"saturn" "\0"
+	"Saturn" "\0"
+	"sauro" "\0"
+	"Sauro" "\0"
+	"Tecfri" "\0"
+	"savgbees" "\0"
+	"Savage Bees" "\0"
+	"Capcom (Memetron license)" "\0"
+	"sbagman" "\0"
+	"Super Bagman" "\0"
+	"sbagmans" "\0"
+	"sbasebal" "\0"
+	"Super Champion Baseball" "\0"
+	"SNK of America (licensed from Alpha)" "\0"
+	"sbasketb" "\0"
+	"Super Basketball" "\0"
+	"sbbros" "\0"
+	"Super Buster Bros" "\0"
+	"spang" "\0"
+	"Mitchell + Capcom" "\0"
+	"sboblbob" "\0"
+	"Super Bobble Bobble" "\0"
+	"sbrkout" "\0"
+	"Super Breakout" "\0"
+	"schaser" "\0"
+	"Space Chaser" "\0"
+	"schasrcv" "\0"
+	"CV version" "\0"
+	"scion" "\0"
+	"Scion" "\0"
+	"Seibu Denshi" "\0"
+	"scionc" "\0"
+	"Seibu Denshi [Cinematronics license]" "\0"
+	"scobra" "\0"
+	"Super Cobra" "\0"
+	"scobrab" "\0"
+	"scobras" "\0"
+	"scontra" "\0"
+	"Super Contra" "\0"
+	"scontraj" "\0"
+	"scramblb" "\0"
+	"Scramble" "\0"
+	"scramble" "\0"
+	"scrambls" "\0"
+	"Scrambled Egg" "\0"
+	"screwloo" "\0"
+	"Screw Loose" "\0"
+	"sctionza" "\0"
+	"Section Z" "\0"
+	"sectionz" "\0"
+	"sdi" "\0"
+	"SDI: Strategic Defense Initiative" "\0"
+	"sdungeon" "\0"
+	"Space Dungeon" "\0"
+	"searchar" "\0"
+	"SAR: Search And Rescue" "\0"
+	"seawolf" "\0"
+	"Sea Wolf" "\0"
+	"seawolf2" "\0"
+	"Sea Wolf II" "\0"
+	"secretag" "\0"
+	"Secret Agent" "\0"
+	"slyspy" "\0"
+	"sectrzon" "\0"
+	"Sector Zone" "\0"
+	"seicross" "\0"
+	"Nichibutsu + Alice" "\0"
+	"Sega Ninja" "\0"
+	"seganinu" "\0"
+	"Seicross" "\0"
+	"sengokh" "\0"
+	"senjyo" "\0"
+	"Senjyo" "\0"
+	"sentetst" "\0"
+	"Sente Diagnostic Cartridge" "\0"
+	"sercharu" "\0"
+	"sf1" "\0"
+	"Street Fighter" "\0"
+	"sf1jp" "\0"
+	"sf1us" "\0"
+	"sf2a" "\0"
+	"US 910206" "\0"
+	"Accelerator Pt.II" "\0"
+	"sf2b" "\0"
+	"US 910214" "\0"
+	"sf2cea" "\0"
+	"US rev A" "\0"
+	"sf2ceb" "\0"
+	"US rev B" "\0"
+	"sf2cej" "\0"
+	"sf2e" "\0"
+	"US 910228" "\0"
+	"Japan 911210" "\0"
+	"sf2jb" "\0"
+	"Japan 910214" "\0"
+	"Rainbow" "\0"
+	"Red Wave" "\0"
+	"sf2t" "\0"
+	"sf2tj" "\0"
+	"sfeverbw" "\0"
+	"Space Fever" "\0"
+	"black and white" "\0"
+	"sfootbal" "\0"
+	"Street Football" "\0"
+	"sformula" "\0"
+	"Super Formula" "\0"
+	"tail2nos" "\0"
+	"sfposeid" "\0"
+	"Sea Fighter Poseidon" "\0"
+	"Shackled" "\0"
+	"shadowld" "\0"
+	"Shadow Land" "\0"
+	"shadoww" "\0"
+	"Shadow Warriors" "\0"
+	"shangha3" "\0"
+	"Shanghai III" "\0"
+	"shangonb" "\0"
+	"Super Hang-On" "\0"
+	"shangon" "\0"
+	"shaolins" "\0"
+	"Shao-Lin's Road" "\0"
+	"sharkatt" "\0"
+	"Shark Attack" "\0"
+	"Pacific Novelty" "\0"
+	"sharrier" "\0"
+	"Space Harrier" "\0"
+	"shdancer" "\0"
+	"Shadow Dancer" "\0"
+	"shdancrj" "\0"
+	"Sheriff" "\0"
+	"shinobi" "\0"
+	"Shinobi" "\0"
+	"shinobl" "\0"
+	"shippumd" "\0"
+	"Shippu Mahou Daisakusen" "\0"
+	"Raizing" "\0"
+	"shisen" "\0"
+	"Shisensho: Joshiryo-Hen" "\0"
+	"sichuan2" "\0"
+	"Tamtex" "\0"
+	"shollow" "\0"
+	"Satan's Hollow" "\0"
+	"shollow2" "\0"
+	"shootoub" "\0"
+	"Shoot Out" "\0"
+	"Korean Bootleg" "\0"
+	"shootout" "\0"
+	"shootouj" "\0"
+	"showdown" "\0"
+	"Showdown" "\0"
+	"shuffle" "\0"
+	"Shuffleboard" "\0"
+	"shuuz" "\0"
+	"Shuuz" "\0"
+	"shuuz2" "\0"
+	"version 7.1" "\0"
+	"Sichuan II" "\0"
+	"sichuana" "\0"
+	"hack \?, set 2" "\0"
+	"sicv" "\0"
+	"CV Version" "\0"
+	"sidearjp" "\0"
+	"Side Arms: Hyper Dyne" "\0"
+	"sidearms" "\0"
+	"sidearmr" "\0"
+	"sidepckt" "\0"
+	"Side Pocket" "\0"
+	"sidepctb" "\0"
+	"sidepctj" "\0"
+	"sidetrac" "\0"
+	"Side Track" "\0"
+	"silentd" "\0"
+	"Silent Dragon" "\0"
+	"silkworm" "\0"
+	"Silkworm" "\0"
+	"silkwrm2" "\0"
+	"silvland" "\0"
+	"Silver Land" "\0"
+	"simps2pj" "\0"
+	"The Simpsons" "\0"
+	"2 Players Japan" "\0"
+	"simpsons" "\0"
+	"simpsn2p" "\0"
+	"sindbadm" "\0"
+	"Sindbad Mystery" "\0"
+	"sinista1" "\0"
+	"Sinistar" "\0"
+	"prototype version" "\0"
+	"sinistar" "\0"
+	"sinista2" "\0"
+	"sinvemag" "\0"
+	"Super Invaders" "\0"
+	"EMAG" "\0"
+	"sinvzen" "\0"
+	"Zenitone-Microsec" "\0"
+	"Zenitone-Microsec Ltd" "\0"
+	"sisv" "\0"
+	"SV Version" "\0"
+	"sisv2" "\0"
+	"SV Version 2" "\0"
+	"sitv" "\0"
+	"TV Version" "\0"
+	"skingam2" "\0"
+	"The Irem Skins Game" "\0"
+	"skingame" "\0"
+	"skullxb2" "\0"
+	"Skull & Crossbones" "\0"
+	"skullxbo" "\0"
+	"skyadvnt" "\0"
+	"Sky Adventure" "\0"
+	"skychut" "\0"
+	"Sky Chuter" "\0"
+	"skydiver" "\0"
+	"Sky Diver" "\0"
+	"Sky Fox" "\0"
+	"Jaleco (Nichibutsu USA License)" "\0"
+	"skykid" "\0"
+	"Sky Kid" "\0"
+	"skykiddo" "\0"
+	"Sky Kid Deluxe" "\0"
+	"skykiddx" "\0"
+	"skylancr" "\0"
+	"Sky Lancer" "\0"
+	"Orca (Esco Trading Co license)" "\0"
+	"skyshark" "\0"
+	"Sky Shark" "\0"
+	"[Toaplan] Taito America Corporation (Romstar license)" "\0"
+	"skysoldr" "\0"
+	"Sky Soldiers" "\0"
+	"SNK / Romstar" "\0"
+	"skywolf" "\0"
+	"Sky Wolf" "\0"
+	"skywolf2" "\0"
+	"slapbtjp" "\0"
+	"Slap Fight" "\0"
+	"slapfigh" "\0"
+	"slapbtuk" "\0"
+	"English bootleg" "\0"
+	"Sly Spy" "\0"
+	"slyspy2" "\0"
+	"US revision 2" "\0"
+	"smashtv" "\0"
+	"Smash T.V." "\0"
+	"smashtv4" "\0"
+	"rev 4.00" "\0"
+	"smashtv5" "\0"
+	"rev 5.00" "\0"
+	"smashtv6" "\0"
+	"rev 6.00" "\0"
+	"smooncrs" "\0"
+	"Super Moon Cresta" "\0"
+	"snakepit" "\0"
+	"Snake Pit" "\0"
+	"snakjack" "\0"
+	"Snacks'n Jaxson" "\0"
+	"snapjack" "\0"
+	"Snap Jack" "\0"
+	"sngkace" "\0"
+	"Sengoku Ace" "\0"
+	"snowbro2" "\0"
+	"Snow Bros. 2: With New Elves" "\0"
+	"[Toaplan] Hanafram" "\0"
+	"snowbroa" "\0"
+	"Snow Bros.: Nick & Tom" "\0"
+	"snowbros" "\0"
+	"Toaplan (Romstar license)" "\0"
+	"snowbrob" "\0"
+	"snowbroj" "\0"
+	"soccer" "\0"
+	"Atari Soccer" "\0"
+	"solarfox" "\0"
+	"Solar Fox" "\0"
+	"solarq" "\0"
+	"Solar Quest" "\0"
+	"solarwar" "\0"
+	"Solar Warrior" "\0"
+	"xsleena" "\0"
+	"[Technos] Taito (Memetron license)" "\0"
+	"soldamj" "\0"
+	"Soldam" "\0"
+	"solfight" "\0"
+	"Solar Fight" "\0"
+	"solfigtr" "\0"
+	"Solitary Fighter" "\0"
+	"solomon" "\0"
+	"Solomon's Key" "\0"
+	"sonicwi" "\0"
+	"Sonic Wings" "\0"
+	"Son of Phoenix" "\0"
+	"Associated Overseas MFR, Inc" "\0"
+	"sonson" "\0"
+	"Son Son" "\0"
+	"sos" "\0"
+	"SOS" "\0"
+	"soukobdx" "\0"
+	"Souko Ban Deluxe" "\0"
+	"spacbatt" "\0"
+	"Space Battle" "\0"
+	"spacduel" "\0"
+	"Space Duel" "\0"
+	"spaceatt" "\0"
+	"Space Attack II" "\0"
+	"spacebrd" "\0"
+	"Space Bird" "\0"
+	"spacefb" "\0"
+	"spacedem" "\0"
+	"Space Demon" "\0"
+	"Nintendo / Fortrek" "\0"
+	"spacedx" "\0"
+	"Space Invaders DX" "\0"
+	"Space Firebird" "\0"
+	"spacefbb" "\0"
+	"spacefbg" "\0"
+	"spacefev" "\0"
+	"color" "\0"
+	"spaceint" "\0"
+	"Space Intruder" "\0"
+	"Shoei" "\0"
+	"spaceinv" "\0"
+	"Space Invasion" "\0"
+	"spaceod" "\0"
+	"Space Odyssey" "\0"
+	"spaceph" "\0"
+	"Space Phantoms" "\0"
+	"Zilec Games" "\0"
+	"spaceplt" "\0"
+	"Space Pilot" "\0"
+	"timeplt" "\0"
+	"spaceskr" "\0"
+	"Space Seeker" "\0"
+	"spacetrk" "\0"
+	"Space Trek" "\0"
+	"spacewar" "\0"
+	"Space Wars" "\0"
+	"spacewr3" "\0"
+	"Space War Part 3" "\0"
+	"spacezap" "\0"
+	"Space Zap" "\0"
+	"spacfura" "\0"
+	"Space Fury" "\0"
+	"spacfury" "\0"
+	"Super Pang" "\0"
+	"sparkz" "\0"
+	"Sparkz" "\0"
+	"spartanx" "\0"
+	"Spartan X" "\0"
+	"spceking" "\0"
+	"Space King" "\0"
+	"Leijac (Konami)" "\0"
+	"spcenctr" "\0"
+	"Space Encounters" "\0"
+	"spcewarl" "\0"
+	"Space War" "\0"
+	"Leijac" "\0"
+	"spcewars" "\0"
+	"Space Laser" "\0"
+	"Game Plan, Inc. (Taito)" "\0"
+	"spdcoin" "\0"
+	"Speed Coin" "\0"
+	"speakres" "\0"
+	"Speak & Rescue" "\0"
+	"stratvox" "\0"
+	"spectar" "\0"
+	"Spectar" "\0"
+	"spectar1" "\0"
+	"revision 1\?" "\0"
+	"speedbal" "\0"
+	"Speed Ball" "\0"
+	"speedfrk" "\0"
+	"Speed Freak" "\0"
+	"spelunk2" "\0"
+	"Spelunker II" "\0"
+	"spelunkr" "\0"
+	"Spelunker" "\0"
+	"spiders" "\0"
+	"Spiders" "\0"
+	"spiders2" "\0"
+	"spiero" "\0"
+	"Super Pierrot" "\0"
+	"spiker" "\0"
+	"Spiker" "\0"
+	"spinlbrj" "\0"
+	"Spinal Breakers" "\0"
+	"spinlbrk" "\0"
+	"spinlbru" "\0"
+	"Spinmaster / Miracle Adventure" "\0"
+	"splash" "\0"
+	"Splash!" "\0"
+	"splat" "\0"
+	"Splat!" "\0"
+	"splatter" "\0"
+	"Splatter House" "\0"
+	"spnchotj" "\0"
+	"Super Punch-Out!!" "\0"
+	"spnchout" "\0"
+	"spool3" "\0"
+	"Super Pool III" "\0"
+	"spool3i" "\0"
+	"I-Vics" "\0"
+	"Data East Corporation (I-Vics license)" "\0"
+	"springer" "\0"
+	"Springer" "\0"
+	"sprint1" "\0"
+	"Sprint 1" "\0"
+	"sprint2" "\0"
+	"Sprint 2" "\0"
+	"sptrekct" "\0"
+	"spyhnt2a" "\0"
+	"Spy Hunter 2" "\0"
+	"spyhunt2" "\0"
+	"spyhunt" "\0"
+	"Spy Hunter" "\0"
+	"sqbert" "\0"
+	"Faster, Harder, More Challenging Q*bert" "\0"
+	"sqixbl" "\0"
+	"Super Qix" "\0"
+	"superqix" "\0"
+	"srdarwin" "\0"
+	"Super Real Darwin" "\0"
+	"srdmissn" "\0"
+	"S.R.D. Mission" "\0"
+	"The Speed Rumbler" "\0"
+	"srumblr2" "\0"
+	"Super Space Invaders '91" "\0"
+	"Super Sidekicks 3: The Next Glory / Tokuten Ou 3: Eikoue No Michi" "\0"
+	"The Ultimate 11 / Tokuten Ou: Honoo No Libero" "\0"
+	"ssozumo" "\0"
+	"Syusse Oozumou" "\0"
+	"sspacat2" "\0"
+	"Space Attack" "\0"
+	"upright, older" "\0"
+	"sspaceat" "\0"
+	"sspacatc" "\0"
+	"ssprint" "\0"
+	"Super Sprint" "\0"
+	"ssrdrabd" "\0"
+	"Sunset Riders" "\0"
+	"Asia 2 Players ver. ABD" "\0"
+	"ssriders" "\0"
+	"ssrdrebc" "\0"
+	"World 2 Players ver. EBC" "\0"
+	"ssrdrebd" "\0"
+	"World 2 Players ver. EBD" "\0"
+	"ssrdrjbd" "\0"
+	"Japan 2 Players ver. JBD" "\0"
+	"ssrdruac" "\0"
+	"US 4 Players ver. UAC" "\0"
+	"ssrdrubc" "\0"
+	"US 2 Players ver. UBC" "\0"
+	"ssrdruda" "\0"
+	"US 4 Players ver. UDA" "\0"
+	"sstingry" "\0"
+	"Super Stingray" "\0"
+	"stactics" "\0"
+	"Space Tactics" "\0"
+	"stadhero" "\0"
+	"Stadium Hero" "\0"
+	"Stakes Winner / Stakes Winner: GI Kinzen Seihae No Michi" "\0"
+	"starcas" "\0"
+	"Star Castle" "\0"
+	"starcas1" "\0"
+	"starcrus" "\0"
+	"Star Cruiser" "\0"
+	"starfire" "\0"
+	"Star Fire" "\0"
+	"Star Force" "\0"
+	"starfore" "\0"
+	"encrypted" "\0"
+	"stargate" "\0"
+	"Stargate" "\0"
+	"starhawk" "\0"
+	"Star Hawk" "\0"
+	"starjack" "\0"
+	"Star Jacker" "\0"
+	"starjacs" "\0"
+	"startrek" "\0"
+	"Star Trek" "\0"
+	"starw" "\0"
+	"Star Wars" "\0"
+	"starwar1" "\0"
+	"starwars" "\0"
+	"stdragon" "\0"
+	"Saint Dragon" "\0"
+	"stfight" "\0"
+	"Street Fight" "\0"
+	"Germany" "\0"
+	"stinger" "\0"
+	"Stinger" "\0"
+	"stocker" "\0"
+	"Stocker" "\0"
+	"stoneage" "\0"
+	"Stoneage" "\0"
+	"storming" "\0"
+	"Storming Party / Riku Kai Kuu Saizensen" "\0"
+	"stratgys" "\0"
+	"Strategy X" "\0"
+	"stratgyx" "\0"
+	"Stratovox" "\0"
+	"stratvxb" "\0"
+	"streakng" "\0"
+	"Streaking" "\0"
+	"streets1" "\0"
+	"Street Smart" "\0"
+	"US version 1" "\0"
+	"streetsm" "\0"
+	"streetsj" "\0"
+	"Japan version 1" "\0"
+	"stridrja" "\0"
+	"strkforc" "\0"
+	"Strike Force" "\0"
+	"strkzone" "\0"
+	"Strike Zone" "\0"
+	"subs" "\0"
+	"Subs" "\0"
+	"sucasino" "\0"
+	"Super Casino" "\0"
+	"Data Amusement" "\0"
+	"supbtime" "\0"
+	"Super Burger Time" "\0"
+	"supbtimj" "\0"
+	"superbon" "\0"
+	"Super Bond" "\0"
+	"superg" "\0"
+	"Super Galaxians" "\0"
+	"superinv" "\0"
+	"superman" "\0"
+	"Superman" "\0"
+	"superpac" "\0"
+	"Super Pac-Man" "\0"
+	"superpcm" "\0"
+	"suprloco" "\0"
+	"Super Locomotive" "\0"
+	"suprmatk" "\0"
+	"Super Missile Attack" "\0"
+	"Atari + Gencomp" "\0"
+	"suprmou2" "\0"
+	"Funny Mouse" "\0"
+	"suprmous" "\0"
+	"Chu Co. Ltd" "\0"
+	"Super Mouse" "\0"
+	"surpratk" "\0"
+	"Surprise Attack" "\0"
+	"sutapper" "\0"
+	"Suntory" "\0"
+	"svolley" "\0"
+	"Super Volleyball" "\0"
+	"svolleyk" "\0"
+	"svolly91" "\0"
+	"Super Volley '91" "\0"
+	"swarm" "\0"
+	"Swarm" "\0"
+	"swat" "\0"
+	"SWAT" "\0"
+	"swimmer" "\0"
+	"Swimmer" "\0"
+	"swimmera" "\0"
+	"sws92" "\0"
+	"Super World Stadium '92" "\0"
+	"sws93" "\0"
+	"Super World Stadium '93" "\0"
+	"sxevious" "\0"
+	"Super Xevious" "\0"
+	"xevious" "\0"
+	"szaxxon" "\0"
+	"Super Zaxxon" "\0"
+	"tacscan" "\0"
+	"Tac/Scan" "\0"
+	"tagteam" "\0"
+	"Tag Team Wrestling" "\0"
+	"Technos (Data East license)" "\0"
+	"Tail to Nose: Great Championship" "\0"
+	"tailg" "\0"
+	"Tailgunner" "\0"
+	"tankbatt" "\0"
+	"Tank Battalion" "\0"
+	"tankfrce" "\0"
+	"Tank Force" "\0"
+	"tankfrcj" "\0"
+	"tappera" "\0"
+	"targ" "\0"
+	"Targ" "\0"
+	"tatsujn2" "\0"
+	"Truxton II / Tatsujin II / Tatsujin Oh" "\0"
+	"tazmani2" "\0"
+	"Tazz-Mania" "\0"
+	"Strategy X hardware" "\0"
+	"tazmania" "\0"
+	"tdfever" "\0"
+	"TouchDown Fever" "\0"
+	"tdfeverj" "\0"
+	"teamqb" "\0"
+	"John Elway's Team Quarterback" "\0"
+	"teamqb2" "\0"
+	"teddybb" "\0"
+	"TeddyBoy Blues" "\0"
+	"tehkanwc" "\0"
+	"Tehkan World Cup" "\0"
+	"tekipaki" "\0"
+	"Teki Paki" "\0"
+	"tempest" "\0"
+	"Tempest" "\0"
+	"tempest1" "\0"
+	"tempest2" "\0"
+	"temptube" "\0"
+	"Tempest Tubes" "\0"
+	"term2" "\0"
+	"Terminator 2: Judgment Day" "\0"
+	"terracra" "\0"
+	"Terra Cresta" "\0"
+	"YM2203" "\0"
+	"terracre" "\0"
+	"terracrb" "\0"
+	"YM3526 set 2" "\0"
+	"terraf" "\0"
+	"Terra Force" "\0"
+	"terrafu" "\0"
+	"tetrisbl" "\0"
+	"Sega bootleg" "\0"
+	"tetris" "\0"
+	"tetrist" "\0"
+	"Japan, B-System" "\0"
+	"theend" "\0"
+	"The End" "\0"
+	"theends" "\0"
+	"The Glob" "\0"
+	"thehustj" "\0"
+	"The Hustler" "\0"
+	"Japan version J" "\0"
+	"thepit" "\0"
+	"The Pit" "\0"
+	"thndblst" "\0"
+	"Thunder Blaster" "\0"
+	"thndrx2" "\0"
+	"Thunder Cross II" "\0"
+	"thunderj" "\0"
+	"ThunderJaws" "\0"
+	"thundfox" "\0"
+	"Thunder Fox" "\0"
+	"tigerhb1" "\0"
+	"Tiger Heli" "\0"
+	"bootleg 1" "\0"
+	"tigerh" "\0"
+	"tigerhb2" "\0"
+	"bootleg 2" "\0"
+	"tigeroad" "\0"
+	"Tiger Road" "\0"
+	"timber" "\0"
+	"Timber" "\0"
+	"Time Pilot" "\0"
+	"timepltc" "\0"
+	"timesol1" "\0"
+	"Time Soldiers" "\0"
+	"US Rev 1" "\0"
+	"timetunl" "\0"
+	"Time Tunnel" "\0"
+	"timscanr" "\0"
+	"Time Scanner" "\0"
+	"tinstar" "\0"
+	"The Tin Star" "\0"
+	"tiptop" "\0"
+	"Tip Top" "\0"
+	"tknight" "\0"
+	"Tecmo Knight" "\0"
+	"tmht" "\0"
+	"Teenage Mutant Hero Turtles" "\0"
+	"4 Players UK" "\0"
+	"tmnt" "\0"
+	"tmht2p" "\0"
+	"2 Players UK" "\0"
+	"tmnt2" "\0"
+	"Teenage Mutant Ninja Turtles: Turtles in Time" "\0"
+	"tmnt22p" "\0"
+	"2 Players US" "\0"
+	"tmnt2a" "\0"
+	"4 Players Asia" "\0"
+	"tmnt2pj" "\0"
+	"tmnt2po" "\0"
+	"2 Players Oceania" "\0"
+	"tmntj" "\0"
+	"4 Players Japan" "\0"
+	"tndrcade" "\0"
+	"Thundercade / Twin Formation" "\0"
+	"[Seta] (Taito license)" "\0"
+	"tndrcadj" "\0"
+	"Tokusyu Butai UAG" "\0"
+	"tnk3" "\0"
+	"TNK III" "\0"
+	"tnk3j" "\0"
+	"Tank" "\0"
+	"tnzs" "\0"
+	"The NewZealand Story" "\0"
+	"tnzs2" "\0"
+	"The NewZealand Story 2" "\0"
+	"tnzsb" "\0"
+	"World, bootleg" "\0"
+	"todruaga" "\0"
+	"Tower of Druaga" "\0"
+	"todruagb" "\0"
+	"toggle" "\0"
+	"Toggle" "\0"
+	"tokib" "\0"
+	"Toki" "\0"
+	"toki" "\0"
+	"tokiob" "\0"
+	"Tokio / Scramble Formation" "\0"
+	"tokio" "\0"
+	"tokisens" "\0"
+	"Toki No Senshi: Chrono Soldier" "\0"
+	"tomahaw5" "\0"
+	"Tomahawk 777" "\0"
+	"Revision 5" "\0"
+	"tomahawk" "\0"
+	"toobin" "\0"
+	"Toobin'" "\0"
+	"toobin2" "\0"
+	"toobinp" "\0"
+	"Prototype" "\0"
+	"topgunbl" "\0"
+	"Top Gunner" "\0"
+	"topgunr" "\0"
+	"topracer" "\0"
+	"Top Racer" "\0"
+	"topsecex" "\0"
+	"Top Secret" "\0"
+	"topsecrt" "\0"
+	"toramich" "\0"
+	"Tora Eno Michi" "\0"
+	"tornbase" "\0"
+	"Tornado Baseball" "\0"
+	"toryumon" "\0"
+	"Toryumon" "\0"
+	"totcarn" "\0"
+	"Total Carnage" "\0"
+	"totcarnp" "\0"
+	"prototype, rev 1.0 01/25/92" "\0"
+	"toypop" "\0"
+	"Toypop" "\0"
+	"tp84" "\0"
+	"Time Pilot '84" "\0"
+	"tp84a" "\0"
+	"trackflc" "\0"
+	"Track & Field" "\0"
+	"tranqgun" "\0"
+	"Tranquilizer Gun" "\0"
+	"Traverse USA / Zippy Race" "\0"
+	"treahunt" "\0"
+	"Treasure Hunt" "\0"
+	"Japan\?" "\0"
+	"Hara Industries" "\0"
+	"trigon" "\0"
+	"Trigon" "\0"
+	"triothep" "\0"
+	"Trio The Punch: Never Forget Me..." "\0"
+	"Triple Punch" "\0"
+	"KKI" "\0"
+	"trisport" "\0"
+	"Tri-Sports" "\0"
+	"triviabb" "\0"
+	"Trivial Pursuit" "\0"
+	"Baby Boomer Edition" "\0"
+	"triviag1" "\0"
+	"Genus I" "\0"
+	"triviag2" "\0"
+	"Genus II" "\0"
+	"triviasp" "\0"
+	"All Star Sports Edition" "\0"
+	"triviayp" "\0"
+	"Young Players Edition" "\0"
+	"troangel" "\0"
+	"Tropical Angel" "\0"
+	"trog" "\0"
+	"Trog" "\0"
+	"trog3" "\0"
+	"rev LA3 02/14/91" "\0"
+	"trogp" "\0"
+	"prototype, rev 4.00 07/27/90" "\0"
+	"trojan" "\0"
+	"Trojan" "\0"
+	"trojanj" "\0"
+	"Tatakai No Banka" "\0"
+	"trojanr" "\0"
+	"Romstar" "\0"
+	"tron" "\0"
+	"Tron" "\0"
+	"tron2" "\0"
+	"truxton" "\0"
+	"Truxton / Tatsujin" "\0"
+	"tsamura2" "\0"
+	"Samurai Nihon-ichi" "\0"
+	"tsamurai" "\0"
+	"tshingen" "\0"
+	"Takeda Shingen" "\0"
+	"tshoot" "\0"
+	"Turkey Shoot" "\0"
+	"ttmahjng" "\0"
+	"T.T. Mahjong" "\0"
+	"tturf" "\0"
+	"Tough Turf" "\0"
+	"Sega / Sunsoft" "\0"
+	"tturfbl" "\0"
+	"tturfu" "\0"
+	"tubeit" "\0"
+	"Tube-It" "\0"
+	"tumblep" "\0"
+	"Tumble Pop" "\0"
+	"tumblep2" "\0"
+	"tumblepb" "\0"
+	"tumblepj" "\0"
+	"turbo" "\0"
+	"Turbo" "\0"
+	"turboa" "\0"
+	"encrypted set 1" "\0"
+	"turbob" "\0"
+	"encrypted set 2" "\0"
+	"turbofrc" "\0"
+	"Turbo Force" "\0"
+	"turbotag" "\0"
+	"Turbo Tag" "\0"
+	"turpin" "\0"
+	"Turpin" "\0"
+	"Turtles" "\0"
+	"turtship" "\0"
+	"Turtle Ship" "\0"
+	"tutankhm" "\0"
+	"Tutankham" "\0"
+	"tutankst" "\0"
+	"twinbee" "\0"
+	"TwinBee" "\0"
+	"Twin Cobra" "\0"
+	"twincobu" "\0"
+	"twineagl" "\0"
+	"Twin Eagle" "\0"
+	"Seta (Taito license)" "\0"
+	"twocrude" "\0"
+	"Two Crude" "\0"
+	"twotiger" "\0"
+	"Two Tigers" "\0"
+	"uccops" "\0"
+	"Undercover Cops" "\0"
+	"uccopsj" "\0"
+	"ultraman" "\0"
+	"Ultraman" "\0"
+	"Banpresto/Bandai" "\0"
+	"umk3" "\0"
+	"Ultimate Mortal Kombat 3" "\0"
+	"rev 1.2" "\0"
+	"umk3r11" "\0"
+	"UniWar S" "\0"
+	"uopoko" "\0"
+	"Uo Poko" "\0"
+	"Cave (Jaleco license)" "\0"
+	"upndown" "\0"
+	"Up'n Down" "\0"
+	"usclssic" "\0"
+	"U.S. Classic" "\0"
+	"valkyrie" "\0"
+	"Legend of the Valkyrie" "\0"
+	"valtric" "\0"
+	"Valtric" "\0"
+	"vangrd2" "\0"
+	"Vanguard II" "\0"
+	"vangrdce" "\0"
+	"Vanguard" "\0"
+	"vanguard" "\0"
+	"vanvan" "\0"
+	"Van Van Car" "\0"
+	"Karateco" "\0"
+	"vanvans" "\0"
+	"Vapor Trail: Hyper Offence Formation" "\0"
+	"vaportru" "\0"
+	"vastar" "\0"
+	"Vastar" "\0"
+	"Sesame Japan" "\0"
+	"vastar2" "\0"
+	"vendett2" "\0"
+	"Vendetta" "\0"
+	"Asia set 2" "\0"
+	"vendetta" "\0"
+	"vendettj" "\0"
+	"Crime Fighters 2" "\0"
+	"venture" "\0"
+	"Venture" "\0"
+	"venture2" "\0"
+	"version 5 set 2" "\0"
+	"venture4" "\0"
+	"venus" "\0"
+	"Venus" "\0"
+	"V-Five" "\0"
+	"victorba" "\0"
+	"Victor Banana" "\0"
+	"victory" "\0"
+	"Victory" "\0"
+	"Victory Road" "\0"
+	"Sammy" "\0"
+	"vigilant" "\0"
+	"Vigilante" "\0"
+	"vigilntj" "\0"
+	"vigilntu" "\0"
+	"vimana" "\0"
+	"Vimana" "\0"
+	"vimana2" "\0"
+	"vimanan" "\0"
+	"Nova Apparate GMBH & Co" "\0"
+	"Toaplan (Nova Apparate GMBH & Co license)" "\0"
+	"vindctr2" "\0"
+	"Vindicators Part II" "\0"
+	"vindictr" "\0"
+	"Vindicators" "\0"
+	"viofight" "\0"
+	"Violence Fight" "\0"
+	"viper" "\0"
+	"Viper" "\0"
+	"vsyard" "\0"
+	"10 Yard Fight" "\0"
+	"Vs. version 11/05/84" "\0"
+	"yard" "\0"
+	"vsyard2" "\0"
+	"Vs. version, set 2" "\0"
+	"Vulcan Venture" "\0"
+	"vulgus" "\0"
+	"Vulgus" "\0"
+	"vulgus2" "\0"
+	"vulgusj" "\0"
+	"wacko" "\0"
+	"Wacko" "\0"
+	"wanted" "\0"
+	"Wanted" "\0"
+	"Wardner" "\0"
+	"[Toaplan] Taito Corporation Japan" "\0"
+	"wardnerj" "\0"
+	"Wardna No Mori" "\0"
+	"warlord" "\0"
+	"Warlords" "\0"
+	"warofbug" "\0"
+	"War of the Bugs" "\0"
+	"Armenia" "\0"
+	"warpwar2" "\0"
+	"Warp Warp" "\0"
+	"Rock-ola set 2" "\0"
+	"warpwarp" "\0"
+	"[Namco] (Rock-ola license)" "\0"
+	"Warp & Warp" "\0"
+	"warpwarr" "\0"
+	"Rock-ola set 1" "\0"
+	"warrior" "\0"
+	"Warrior" "\0"
+	"waterski" "\0"
+	"Water Ski" "\0"
+	"wb3" "\0"
+	"Wonder Boy III: Monster Lair" "\0"
+	"wb3bl" "\0"
+	"wbdeluxe" "\0"
+	"Wonder Boy Deluxe" "\0"
+	"wboy" "\0"
+	"Sega (Escape license)" "\0"
+	"wbml" "\0"
+	"Wonder Boy in Monster Land" "\0"
+	"wbmlju" "\0"
+	"Japan not encrypted" "\0"
+	"Wonder Boy" "\0"
+	"wboy2" "\0"
+	"wboy4" "\0"
+	"wboy4u" "\0"
+	"set 4 not encrypted" "\0"
+	"wboyu" "\0"
+	"wc90" "\0"
+	"World Cup 90" "\0"
+	"wc90b" "\0"
+	"Euro League" "\0"
+	"wecleman" "\0"
+	"WEC Le Mans 24" "\0"
+	"weststry" "\0"
+	"West Story" "\0"
+	"wexpresb" "\0"
+	"Western Express" "\0"
+	"wexpress" "\0"
+	"whodunit" "\0"
+	"Who Dunit" "\0"
+	"whoopee" "\0"
+	"Whoopee (Japan) / Pipi & Bibis" "\0"
+	"wildfang" "\0"
+	"Wild Fang" "\0"
+	"Wiping" "\0"
+	"wiseguy" "\0"
+	"Wise Guy" "\0"
+	"yamyam" "\0"
+	"wiz" "\0"
+	"Wiz" "\0"
+	"Seibu Kaihatsu Inc." "\0"
+	"wizt" "\0"
+	"Taito Corp." "\0"
+	"wldcourt" "\0"
+	"World Court" "\0"
+	"wndrmomo" "\0"
+	"Wonder Momo" "\0"
+	"worldwar" "\0"
+	"World Wars" "\0"
+	"wotw" "\0"
+	"War of the Worlds" "\0"
+	"wow" "\0"
+	"Wizard of Wor" "\0"
+	"wrestwar" "\0"
+	"Wrestle War" "\0"
+	"wrofaero" "\0"
+	"War of Aero: Project MEIOU" "\0"
+	"Yang Cheng" "\0"
+	"ws" "\0"
+	"World Stadium" "\0"
+	"ws89" "\0"
+	"World Stadium '89" "\0"
+	"ws90" "\0"
+	"World Stadium '90" "\0"
+	"wseries" "\0"
+	"World Series: The Season" "\0"
+	"wsf" "\0"
+	"World Soccer Finals" "\0"
+	"wtennis" "\0"
+	"World Tennis" "\0"
+	"wwester1" "\0"
+	"Wild Western" "\0"
+	"wwestern" "\0"
+	"wwfmania" "\0"
+	"WWF: Wrestlemania" "\0"
+	"xenophob" "\0"
+	"Xenophobe" "\0"
+	"xevios" "\0"
+	"Xevios" "\0"
+	"Xevious" "\0"
+	"xeviousa" "\0"
+	"xmen" "\0"
+	"X-Men" "\0"
+	"xmen2pj" "\0"
+	"xmultipl" "\0"
+	"X Multiply" "\0"
+	"Xain'd Sleena" "\0"
+	"xsleenab" "\0"
+	"xybots" "\0"
+	"Xybots" "\0"
+	"yamagchi" "\0"
+	"Go Go Mr. Yamaguchi / Yuke Yuke Yamaguchi-kun" "\0"
+	"yamato" "\0"
+	"Yamato" "\0"
+	"yamato2" "\0"
+	"Yam! Yam!\?" "\0"
+	"yanchamr" "\0"
+	"Kaiketsu Yanchamaru" "\0"
+	"yankeedo" "\0"
+	"Yankee DO!" "\0"
+	"yesnoj" "\0"
+	"Yes/No Sinri Tokimeki Chart" "\0"
+	"yiear" "\0"
+	"Yie Ar Kung-Fu" "\0"
+	"yiear2" "\0"
+	"yokaidko" "\0"
+	"Yokai Douchuuki" "\0"
+	"yosakdon" "\0"
+	"Yosaku To Donbee" "\0"
+	"youkaidk" "\0"
+	"Japan new version" "\0"
+	"youma" "\0"
+	"Youma Ninpou Chou" "\0"
+	"yuyugogo" "\0"
+	"Yuuyu No Quiz De GO!GO!" "\0"
+	"zarzon" "\0"
+	"Zarzon" "\0"
+	"[SNK] (Taito America license)" "\0"
+	"zaxxon" "\0"
+	"Zaxxon" "\0"
+	"zaxxon2" "\0"
+	"zaxxonb" "\0"
+	"Jackson" "\0"
+	"zektor" "\0"
+	"Zektor" "\0"
+	"zerotime" "\0"
+	"Zero Time" "\0"
+	"Petaco S.A." "\0"
+	"zerowing" "\0"
+	"Zero Wing" "\0"
+	"zerozone" "\0"
+	"Zero Zone" "\0"
+	"Comad" "\0"
+	"zigzag" "\0"
+	"LAX" "\0"
+	"zigzag2" "\0"
+	"Galaxian hardware, set 2" "\0"
+	"zingzip" "\0"
+	"Zing Zing Zip" "\0"
+	"Allumer + Tecmo" "\0"
+	"zoar" "\0"
+	"Zoar" "\0"
+	"zodiack" "\0"
+	"Zodiack" "\0"
+	"Orca (Esco Trading Co, Inc)" "\0"
+	"zookeep" "\0"
+	"Zoo Keeper" "\0"
+	"zookeep2" "\0"
+	"zookeep3" "\0"
+	"zwackery" "\0"
+	"Zwackery" "\0"
+	"zzyzzyx2" "\0"
+	"Zzyzzyxx" "\0"
 ;
 
 /* sorted by core, then set name (strcmp order) */
@@ -2621,6 +6586,2214 @@ static const struct arcade_db_row arcade_db_rows[ARCADE_DB_ROWS] = {
 	{ 26499, 26508, 0, 0, 26537, 1996, 2, 12, 2, 0 },
 	{ 26552, 26508, 26561, 26499, 2183, 1996, 2, 12, 2, 2 },
 	{ 26579, 26586, 0, 0, 15867, 2001, 2, 11, 2, 0 },
+	{ 26594, 26599, 0, 0, 27, 1998, 3, 5, 2, 0 },
+	{ 26641, 26648, 0, 0, 27, 1999, 3, 5, 2, 0 },
+	{ 26742, 26648, 26750, 26641, 27, 1999, 3, 5, 2, 2 },
+	{ 26770, 26648, 26779, 26641, 27, 1999, 3, 5, 2, 2 },
+	{ 26798, 26648, 26809, 26641, 27, 1999, 3, 5, 2, 2 },
+	{ 26828, 26648, 26838, 26641, 27, 1999, 3, 5, 2, 2 },
+	{ 26858, 26648, 26867, 26641, 27, 1999, 3, 5, 2, 2 },
+	{ 26880, 26599, 26886, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 26899, 26599, 26907, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 26920, 26599, 26928, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 26941, 26599, 26947, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 26966, 26599, 26974, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 26993, 26599, 27001, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 27020, 26599, 27027, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 27038, 26599, 27045, 26594, 27, 1998, 3, 5, 2, 2 },
+	{ 27056, 27065, 0, 0, 27, 1996, 3, 5, 2, 0 },
+	{ 27086, 27065, 27097, 27056, 27, 1996, 3, 5, 2, 2 },
+	{ 27109, 27115, 0, 0, 27, 1997, 3, 5, 2, 0 },
+	{ 27150, 27157, 0, 0, 27, 1997, 3, 5, 2, 0 },
+	{ 27201, 27157, 27209, 27150, 27, 1997, 3, 5, 2, 2 },
+	{ 27222, 27157, 27230, 27150, 27, 1997, 3, 5, 2, 2 },
+	{ 27249, 27256, 0, 0, 27, 1999, 3, 5, 2, 0 },
+	{ 27308, 27256, 27316, 27249, 27, 1999, 3, 5, 2, 2 },
+	{ 27336, 27256, 27346, 27249, 27, 1999, 3, 5, 2, 2 },
+	{ 27366, 27256, 27375, 27249, 27, 1999, 3, 5, 2, 2 },
+	{ 27387, 27256, 27395, 27249, 27, 1999, 3, 5, 2, 2 },
+	{ 27406, 27256, 27416, 27249, 27, 1999, 3, 5, 2, 2 },
+	{ 27427, 27115, 27434, 27109, 27, 1997, 3, 5, 2, 2 },
+	{ 27450, 27115, 27457, 27109, 27, 1997, 3, 5, 2, 2 },
+	{ 27470, 27115, 27477, 27109, 27, 1997, 3, 5, 2, 2 },
+	{ 27496, 27504, 27525, 27056, 27, 1996, 3, 5, 2, 2 },
+	{ 27538, 27504, 27548, 27056, 27, 1996, 3, 5, 2, 2 },
+	{ 27561, 27561, 0, 0, 27565, 1981, 4, 7, 0, 0 },
+	{ 1, 6, 0, 0, 27, 1990, 4, 15, 0, 0 },
+	{ 34, 6, 40, 1, 27, 1990, 4, 15, 0, 2 },
+	{ 27570, 27570, 0, 0, 27, 1984, 4, 15, 0, 0 },
+	{ 27575, 27570, 15812, 27570, 27, 1984, 4, 15, 0, 2 },
+	{ 27581, 27570, 15826, 27570, 27, 1984, 4, 15, 0, 2 },
+	{ 27587, 27592, 0, 0, 27, 1987, 4, 15, 0, 0 },
+	{ 27619, 27592, 40, 27587, 27, 1987, 4, 15, 0, 2 },
+	{ 27625, 27633, 0, 0, 27, 1987, 4, 15, 0, 0 },
+	{ 15764, 15771, 0, 0, 15791, 1991, 4, 16, 0, 0 },
+	{ 15818, 15771, 15812, 15764, 15791, 1991, 4, 16, 0, 2 },
+	{ 27642, 27651, 0, 0, 27668, 1976, 4, 14, 0, 0 },
+	{ 15832, 15840, 0, 0, 15867, 1993, 4, 5, 0, 0 },
+	{ 27675, 27684, 0, 0, 27698, 1984, 4, 15, 0, 0 },
+	{ 76, 85, 0, 0, 27, 1991, 4, 8, 0, 0 },
+	{ 27706, 27715, 0, 0, 27728, 1985, 4, 15, 0, 0 },
+	{ 27744, 27744, 27744, 27748, 27756, 1981, 4, 7, 0, 2 },
+	{ 27763, 27772, 40, 27804, 27813, 1991, 4, 2, 0, 2 },
+	{ 27804, 27772, 0, 0, 27813, 1991, 4, 2, 0, 0 },
+	{ 27820, 27824, 0, 0, 27836, 1986, 4, 16, 0, 0 },
+	{ 27848, 27824, 15812, 27820, 27836, 1986, 4, 16, 0, 2 },
+	{ 27853, 27861, 27853, 27873, 27881, 1981, 4, 15, 0, 2 },
+	{ 27916, 27924, 0, 0, 27756, 1988, 4, 16, 0, 0 },
+	{ 27934, 27943, 27934, 27960, 27969, 1985, 4, 15, 0, 2 },
+	{ 27975, 27943, 27984, 27960, 27969, 1985, 4, 15, 0, 2 },
+	{ 27994, 27999, 0, 0, 28021, 1989, 4, 16, 0, 0 },
+	{ 28034, 27999, 28040, 27994, 28021, 1989, 4, 16, 0, 2 },
+	{ 28046, 27999, 28054, 27994, 28021, 1989, 4, 16, 0, 2 },
+	{ 28071, 28078, 0, 0, 28093, 1979, 4, 16, 0, 0 },
+	{ 28099, 28078, 15812, 28071, 28093, 1979, 4, 16, 0, 2 },
+	{ 28107, 28116, 28152, 28169, 18017, 1989, 4, 11, 0, 2 },
+	{ 28178, 28116, 28187, 28169, 18017, 1989, 4, 11, 0, 2 },
+	{ 28169, 28116, 0, 0, 18017, 1989, 4, 11, 0, 0 },
+	{ 28204, 28212, 0, 0, 23138, 1992, 4, 15, 0, 0 },
+	{ 28226, 28212, 28235, 28204, 23138, 1992, 4, 15, 0, 2 },
+	{ 28262, 28212, 28271, 28204, 23138, 1992, 4, 15, 0, 2 },
+	{ 28298, 28307, 0, 0, 28318, 1990, 4, 15, 0, 0 },
+	{ 28341, 28349, 0, 0, 28358, 1990, 4, 15, 0, 0 },
+	{ 28363, 28371, 0, 0, 28380, 1987, 4, 15, 0, 0 },
+	{ 28386, 28391, 0, 0, 27756, 1987, 4, 15, 0, 0 },
+	{ 28396, 28391, 40, 28386, 27756, 1987, 4, 15, 0, 2 },
+	{ 28402, 28411, 15812, 28421, 27565, 1986, 4, 11, 0, 2 },
+	{ 28430, 28438, 0, 0, 27565, 1982, 4, 7, 0, 0 },
+	{ 28462, 28471, 28462, 28494, 305, 0, 4, 15, 0, 2 },
+	{ 28503, 28510, 0, 0, 27756, 1990, 4, 11, 0, 0 },
+	{ 28517, 28510, 28525, 28503, 27756, 1990, 4, 11, 0, 2 },
+	{ 28537, 28510, 40, 28503, 27756, 1990, 4, 11, 0, 2 },
+	{ 28545, 28510, 1934, 28503, 27756, 1990, 4, 11, 0, 2 },
+	{ 28553, 28562, 0, 0, 27565, 1987, 4, 7, 0, 0 },
+	{ 28577, 28586, 0, 0, 28599, 1986, 4, 16, 0, 0 },
+	{ 15897, 15905, 0, 0, 15867, 1991, 4, 15, 0, 0 },
+	{ 28613, 28620, 0, 0, 28631, 1982, 4, 16, 0, 0 },
+	{ 28649, 28620, 15812, 28613, 28631, 1982, 4, 16, 0, 2 },
+	{ 28657, 28666, 28680, 28690, 27565, 1988, 4, 2, 0, 2 },
+	{ 28690, 28666, 0, 0, 27565, 1988, 4, 2, 0, 0 },
+	{ 28699, 28706, 0, 0, 28713, 1983, 4, 15, 0, 0 },
+	{ 28733, 28740, 0, 0, 27756, 1981, 4, 7, 0, 0 },
+	{ 28747, 28740, 28755, 28733, 28763, 1982, 4, 7, 0, 2 },
+	{ 28788, 28740, 28796, 28733, 27756, 1982, 4, 7, 0, 2 },
+	{ 28814, 28740, 28822, 28733, 28828, 1982, 4, 7, 0, 2 },
+	{ 28851, 28857, 28851, 28733, 305, 1982, 4, 7, 0, 2 },
+	{ 15965, 15974, 0, 0, 15986, 1992, 4, 15, 0, 0 },
+	{ 28863, 28872, 0, 0, 28881, 1982, 4, 7, 0, 0 },
+	{ 15992, 15997, 0, 0, 16053, 1994, 4, 5, 0, 0 },
+	{ 16063, 16067, 0, 0, 15867, 1992, 4, 5, 0, 0 },
+	{ 16099, 16104, 0, 0, 15867, 1994, 4, 5, 0, 0 },
+	{ 16154, 16159, 0, 0, 15867, 1996, 4, 5, 0, 0 },
+	{ 28904, 28908, 0, 0, 27836, 1987, 4, 14, 0, 0 },
+	{ 28933, 28908, 15812, 28904, 27836, 1987, 4, 14, 0, 2 },
+	{ 28938, 28946, 0, 0, 27565, 1984, 4, 5, 0, 0 },
+	{ 28954, 28962, 0, 0, 28970, 1983, 4, 11, 0, 0 },
+	{ 28986, 28962, 28093, 28954, 28995, 1983, 4, 11, 0, 2 },
+	{ 29029, 29038, 0, 0, 29049, 1989, 4, 15, 0, 0 },
+	{ 29054, 29063, 0, 0, 27836, 1992, 4, 8, 0, 0 },
+	{ 29079, 29088, 29100, 29108, 29117, 1989, 4, 16, 0, 2 },
+	{ 29108, 29088, 0, 0, 29117, 1989, 4, 16, 0, 0 },
+	{ 168, 175, 40, 183, 27, 1989, 4, 15, 0, 2 },
+	{ 29130, 29136, 0, 0, 29142, 1986, 4, 0, 0, 0 },
+	{ 29165, 29172, 40, 29197, 28631, 1987, 4, 3, 0, 2 },
+	{ 29206, 29172, 1934, 29197, 29213, 1987, 4, 3, 0, 2 },
+	{ 29257, 29265, 29274, 29299, 305, 1986, 4, 3, 0, 2 },
+	{ 29197, 29172, 0, 0, 29308, 1987, 4, 3, 0, 0 },
+	{ 29299, 29265, 0, 0, 29308, 1986, 4, 3, 0, 0 },
+	{ 29332, 29340, 0, 0, 29349, 1988, 4, 15, 0, 0 },
+	{ 29353, 29265, 29362, 29299, 305, 1986, 4, 3, 0, 2 },
+	{ 29386, 29395, 1934, 29299, 29213, 1987, 4, 3, 0, 2 },
+	{ 29415, 29424, 29274, 29299, 305, 1986, 4, 3, 0, 2 },
+	{ 29430, 29265, 40, 29299, 28631, 1986, 4, 3, 0, 2 },
+	{ 29439, 29265, 1934, 29299, 29213, 1986, 4, 3, 0, 2 },
+	{ 29448, 29455, 0, 0, 29471, 1988, 4, 15, 0, 0 },
+	{ 29482, 29489, 0, 0, 28599, 1980, 4, 7, 0, 0 },
+	{ 29502, 29511, 15812, 29523, 28822, 1981, 4, 7, 0, 2 },
+	{ 29523, 29511, 0, 0, 28822, 1981, 4, 7, 0, 0 },
+	{ 29532, 29541, 0, 0, 29555, 1985, 4, 16, 0, 0 },
+	{ 29564, 29571, 0, 0, 28631, 1990, 4, 15, 0, 0 },
+	{ 29586, 29571, 1934, 29564, 29594, 1990, 4, 15, 0, 2 },
+	{ 29620, 29624, 0, 0, 15867, 1985, 4, 15, 0, 0 },
+	{ 29650, 29658, 0, 0, 29666, 1988, 4, 15, 0, 0 },
+	{ 29672, 29658, 40, 29650, 29666, 1988, 4, 15, 0, 2 },
+	{ 29681, 29690, 40, 29650, 29666, 1988, 4, 15, 0, 2 },
+	{ 29703, 29712, 29729, 29735, 28093, 1980, 4, 15, 0, 2 },
+	{ 29735, 29712, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 29744, 29753, 29729, 29763, 28093, 1979, 4, 15, 0, 2 },
+	{ 29772, 29753, 29781, 29763, 305, 1979, 4, 15, 0, 2 },
+	{ 29763, 29753, 0, 0, 28093, 1979, 4, 15, 0, 0 },
+	{ 29814, 29823, 0, 0, 28822, 1980, 4, 15, 0, 0 },
+	{ 29837, 29846, 305, 29858, 305, 1990, 4, 11, 0, 2 },
+	{ 29865, 29872, 0, 0, 27565, 1981, 4, 15, 0, 0 },
+	{ 29886, 29872, 29894, 29865, 27565, 1981, 4, 15, 0, 2 },
+	{ 29904, 29911, 0, 0, 29925, 1980, 4, 15, 0, 0 },
+	{ 29935, 29911, 15812, 29904, 29925, 1980, 4, 15, 0, 2 },
+	{ 29943, 29911, 15826, 29904, 29925, 1980, 4, 15, 0, 2 },
+	{ 29951, 29960, 0, 0, 27813, 1989, 4, 2, 0, 0 },
+	{ 29973, 29981, 0, 0, 28093, 1978, 4, 16, 0, 0 },
+	{ 29996, 29981, 30005, 29973, 28093, 1978, 4, 16, 0, 2 },
+	{ 30016, 29981, 30025, 29973, 28093, 1979, 4, 16, 0, 2 },
+	{ 30035, 30041, 0, 0, 28021, 1990, 4, 9, 0, 0 },
+	{ 30047, 30041, 15812, 30035, 28021, 1990, 4, 9, 0, 2 },
+	{ 30054, 30041, 40, 30035, 28021, 1990, 4, 9, 0, 2 },
+	{ 30061, 30070, 30077, 30092, 27836, 1989, 4, 12, 0, 2 },
+	{ 30100, 30070, 30109, 30092, 27836, 1989, 4, 12, 0, 2 },
+	{ 30092, 30070, 0, 0, 27836, 1988, 4, 12, 0, 0 },
+	{ 30124, 30070, 15812, 30092, 27836, 1988, 4, 12, 0, 2 },
+	{ 30133, 30070, 305, 30092, 305, 1988, 4, 12, 0, 2 },
+	{ 30142, 30149, 0, 0, 15867, 1986, 4, 2, 0, 0 },
+	{ 30156, 30165, 0, 0, 30184, 1981, 4, 15, 0, 0 },
+	{ 30192, 30165, 15812, 30156, 30184, 1981, 4, 15, 0, 2 },
+	{ 30201, 30209, 0, 0, 30222, 1990, 4, 12, 0, 0 },
+	{ 30229, 30236, 0, 0, 30243, 1990, 4, 15, 0, 0 },
+	{ 30258, 30236, 15812, 30229, 30243, 1990, 4, 15, 0, 2 },
+	{ 30266, 30275, 0, 0, 28093, 1978, 4, 1, 0, 0 },
+	{ 30285, 30294, 0, 0, 27813, 1991, 4, 2, 0, 0 },
+	{ 30310, 30318, 0, 0, 30326, 1983, 4, 15, 0, 0 },
+	{ 30334, 30342, 0, 0, 30357, 1982, 4, 15, 0, 0 },
+	{ 30378, 30387, 0, 0, 30413, 1988, 4, 2, 0, 0 },
+	{ 30427, 30436, 0, 0, 27836, 1989, 4, 14, 0, 0 },
+	{ 30446, 30453, 0, 0, 30460, 1982, 4, 11, 0, 0 },
+	{ 30479, 30453, 30487, 30446, 30499, 1982, 4, 11, 0, 2 },
+	{ 30534, 30453, 30543, 30446, 30499, 1982, 4, 11, 0, 2 },
+	{ 30555, 30563, 30555, 30446, 30460, 1982, 4, 11, 0, 2 },
+	{ 16330, 30574, 0, 0, 16369, 1991, 4, 6, 0, 0 },
+	{ 30603, 30612, 0, 0, 22967, 1980, 4, 15, 0, 0 },
+	{ 30627, 30634, 0, 0, 30658, 1986, 4, 11, 0, 0 },
+	{ 30674, 30682, 30674, 30690, 30698, 1980, 4, 15, 0, 2 },
+	{ 30704, 30710, 0, 0, 27565, 1984, 4, 15, 0, 0 },
+	{ 30721, 30730, 0, 0, 29666, 1985, 4, 7, 0, 0 },
+	{ 30739, 30747, 0, 0, 30755, 1979, 4, 12, 0, 0 },
+	{ 30766, 30775, 0, 0, 28599, 1987, 4, 16, 0, 0 },
+	{ 30798, 30805, 0, 0, 27836, 1991, 4, 2, 0, 0 },
+	{ 30812, 30821, 0, 0, 30830, 1993, 4, 15, 0, 0 },
+	{ 30838, 30847, 15812, 30866, 30875, 1986, 4, 15, 0, 2 },
+	{ 30899, 30847, 15826, 30866, 30875, 1986, 4, 15, 0, 2 },
+	{ 30866, 30847, 0, 0, 30875, 1986, 4, 15, 0, 0 },
+	{ 30908, 30917, 0, 0, 18017, 1988, 4, 15, 0, 0 },
+	{ 30932, 30941, 40, 30952, 27756, 1987, 4, 15, 0, 2 },
+	{ 30952, 30941, 0, 0, 27756, 1987, 4, 15, 0, 0 },
+	{ 30961, 30970, 0, 0, 28358, 1984, 4, 15, 0, 0 },
+	{ 30986, 30995, 30986, 30812, 30830, 1993, 4, 0, 0, 2 },
+	{ 31017, 31026, 0, 0, 31036, 1989, 4, 11, 0, 0 },
+	{ 31051, 31057, 1934, 31069, 27, 1989, 4, 15, 0, 2 },
+	{ 31074, 31083, 0, 0, 28358, 1987, 4, 15, 0, 0 },
+	{ 31098, 31105, 31098, 31121, 31129, 1984, 4, 11, 0, 2 },
+	{ 31146, 31155, 0, 0, 29666, 1988, 4, 2, 0, 0 },
+	{ 31167, 31176, 0, 0, 31192, 1991, 4, 11, 0, 0 },
+	{ 31199, 31176, 15812, 31167, 31192, 1991, 4, 11, 0, 2 },
+	{ 31208, 31217, 31234, 31251, 15867, 1987, 4, 15, 0, 2 },
+	{ 31260, 31217, 40, 31251, 15867, 1987, 4, 15, 0, 2 },
+	{ 31251, 31217, 0, 0, 15867, 1987, 4, 15, 0, 0 },
+	{ 31269, 31277, 0, 0, 28822, 1980, 4, 7, 0, 0 },
+	{ 31285, 31277, 15812, 31269, 28822, 1980, 4, 7, 0, 2 },
+	{ 31294, 31303, 0, 0, 31314, 1991, 4, 0, 0, 0 },
+	{ 31321, 31330, 0, 0, 17170, 1983, 4, 5, 0, 0 },
+	{ 31353, 31362, 0, 0, 27813, 1992, 4, 16, 0, 0 },
+	{ 31374, 31383, 31374, 31397, 305, 1981, 4, 16, 0, 2 },
+	{ 31405, 31414, 0, 0, 31425, 1983, 4, 15, 0, 0 },
+	{ 31469, 31477, 0, 0, 31314, 1995, 4, 0, 0, 0 },
+	{ 31495, 31503, 0, 0, 27, 1987, 4, 11, 0, 0 },
+	{ 31519, 31503, 1414, 31495, 27, 1987, 4, 11, 0, 2 },
+	{ 16460, 16469, 0, 0, 16492, 1990, 4, 2, 0, 0 },
+	{ 31528, 31535, 0, 0, 26495, 1993, 4, 11, 0, 0 },
+	{ 31549, 31556, 0, 0, 28631, 1983, 4, 16, 0, 0 },
+	{ 31570, 31579, 305, 31591, 305, 1987, 4, 2, 0, 2 },
+	{ 31600, 31609, 0, 0, 27756, 1987, 4, 16, 0, 0 },
+	{ 31625, 31609, 31634, 31600, 27756, 1987, 4, 16, 0, 2 },
+	{ 31644, 31652, 0, 0, 31672, 1992, 4, 5, 0, 0 },
+	{ 31680, 31688, 0, 0, 29117, 1988, 4, 15, 0, 0 },
+	{ 31696, 31704, 0, 0, 31712, 1983, 4, 15, 0, 0 },
+	{ 31721, 31728, 0, 0, 31735, 1978, 4, 7, 0, 0 },
+	{ 31743, 31752, 0, 0, 29666, 1989, 4, 15, 0, 0 },
+	{ 31762, 31769, 0, 0, 29666, 1987, 4, 15, 0, 0 },
+	{ 16509, 16518, 0, 0, 16531, 1998, 4, 15, 0, 0 },
+	{ 31776, 31785, 15812, 31795, 31804, 1989, 4, 12, 0, 2 },
+	{ 31832, 31840, 1934, 30908, 30413, 1988, 4, 15, 0, 2 },
+	{ 31852, 31861, 305, 31591, 305, 1987, 4, 2, 0, 2 },
+	{ 31874, 31861, 31874, 31591, 27, 1987, 4, 2, 0, 2 },
+	{ 31883, 31891, 0, 0, 31902, 0, 4, 15, 0, 0 },
+	{ 31591, 31579, 0, 0, 27, 1987, 4, 2, 0, 0 },
+	{ 31906, 31912, 0, 0, 27, 1991, 4, 3, 0, 0 },
+	{ 31924, 31933, 0, 0, 31735, 1976, 4, 7, 0, 0 },
+	{ 31942, 31912, 305, 31906, 305, 1991, 4, 3, 0, 2 },
+	{ 31950, 31958, 0, 0, 31966, 1994, 4, 3, 0, 0 },
+	{ 31978, 31986, 0, 0, 27756, 1989, 4, 12, 0, 0 },
+	{ 31997, 31912, 40, 31906, 27, 1991, 4, 3, 0, 2 },
+	{ 31795, 31785, 0, 0, 31804, 1989, 4, 12, 0, 0 },
+	{ 32004, 32013, 0, 0, 32025, 1990, 4, 15, 0, 0 },
+	{ 32029, 32038, 32050, 32061, 27836, 1987, 4, 15, 0, 2 },
+	{ 32070, 32038, 29894, 32061, 27836, 1987, 4, 15, 0, 2 },
+	{ 32061, 32038, 0, 0, 27836, 1987, 4, 15, 0, 0 },
+	{ 32079, 32088, 0, 0, 27756, 1991, 4, 15, 0, 0 },
+	{ 32105, 32114, 27813, 32125, 32134, 1982, 4, 7, 0, 2 },
+	{ 32125, 32114, 0, 0, 32149, 1982, 4, 7, 0, 0 },
+	{ 32170, 32179, 0, 0, 27668, 1978, 4, 15, 0, 0 },
+	{ 32190, 32198, 0, 0, 28358, 1991, 4, 2, 0, 0 },
+	{ 32211, 32215, 32211, 32229, 32237, 1982, 4, 14, 0, 2 },
+	{ 32274, 32283, 32274, 32297, 305, 1986, 4, 11, 0, 2 },
+	{ 32306, 32315, 0, 0, 27565, 1986, 4, 5, 0, 0 },
+	{ 32325, 32334, 0, 0, 32346, 1985, 4, 2, 0, 0 },
+	{ 32360, 32368, 0, 0, 29666, 1979, 4, 3, 0, 0 },
+	{ 32377, 32386, 15812, 32396, 32405, 1984, 4, 11, 0, 2 },
+	{ 32396, 32386, 0, 0, 32405, 1984, 4, 11, 0, 0 },
+	{ 32412, 32421, 32412, 32431, 27756, 1987, 4, 16, 0, 2 },
+	{ 32439, 32448, 0, 0, 27668, 1977, 4, 15, 0, 0 },
+	{ 32458, 32464, 0, 0, 29666, 1981, 4, 15, 0, 0 },
+	{ 32474, 32464, 32482, 32458, 32502, 1981, 4, 15, 0, 2 },
+	{ 32527, 32464, 32536, 32458, 32502, 1981, 4, 15, 0, 2 },
+	{ 32556, 32464, 32563, 32458, 29666, 1981, 4, 15, 0, 2 },
+	{ 32575, 32464, 32583, 32458, 29666, 1981, 4, 15, 0, 2 },
+	{ 32597, 32605, 0, 0, 27756, 1989, 4, 16, 0, 0 },
+	{ 32625, 32605, 32634, 32597, 27756, 1989, 4, 16, 0, 2 },
+	{ 32644, 32653, 0, 0, 32688, 1990, 4, 7, 0, 0 },
+	{ 32737, 32744, 0, 0, 27668, 1978, 4, 16, 0, 0 },
+	{ 32761, 32770, 0, 0, 32782, 1991, 4, 16, 0, 0 },
+	{ 32798, 32806, 0, 0, 28599, 1981, 4, 15, 0, 0 },
+	{ 32818, 32824, 0, 0, 27728, 1986, 4, 15, 0, 0 },
+	{ 16540, 16549, 0, 0, 15986, 1996, 4, 5, 0, 0 },
+	{ 16558, 16567, 16558, 16540, 15986, 1998, 4, 5, 0, 2 },
+	{ 32830, 32839, 32848, 32865, 18017, 1986, 4, 7, 0, 2 },
+	{ 32874, 32879, 32874, 32884, 32893, 1982, 4, 7, 0, 2 },
+	{ 32940, 32948, 0, 0, 30413, 1986, 4, 15, 0, 0 },
+	{ 32959, 32968, 40, 32940, 18017, 1986, 4, 15, 0, 2 },
+	{ 32229, 32982, 0, 0, 29925, 1982, 4, 14, 0, 0 },
+	{ 32997, 33006, 0, 0, 28021, 1991, 4, 2, 0, 0 },
+	{ 33018, 33027, 0, 0, 28093, 1979, 4, 16, 0, 0 },
+	{ 16584, 16591, 0, 0, 15867, 1990, 4, 16, 0, 0 },
+	{ 16619, 16627, 0, 0, 15867, 1992, 4, 16, 0, 0 },
+	{ 33038, 33044, 0, 0, 18017, 1982, 4, 11, 0, 0 },
+	{ 33056, 33044, 33063, 33038, 18017, 1982, 4, 11, 0, 2 },
+	{ 33079, 33044, 27668, 33038, 33086, 1982, 4, 11, 0, 2 },
+	{ 33119, 33128, 40, 33141, 15867, 1987, 4, 15, 0, 2 },
+	{ 33150, 33158, 0, 0, 31712, 1982, 4, 9, 0, 0 },
+	{ 33166, 33158, 33175, 33150, 31712, 1982, 4, 9, 0, 2 },
+	{ 33191, 33200, 1934, 32297, 29213, 1986, 4, 11, 0, 2 },
+	{ 32297, 33200, 0, 0, 28631, 1986, 4, 11, 0, 0 },
+	{ 33214, 33200, 33223, 32297, 29213, 1986, 4, 11, 0, 2 },
+	{ 33243, 33252, 0, 0, 33264, 1984, 4, 16, 0, 0 },
+	{ 33280, 33289, 0, 0, 29666, 1989, 4, 15, 0, 0 },
+	{ 16660, 16669, 0, 0, 15867, 1991, 4, 2, 0, 0 },
+	{ 33303, 16669, 15812, 16660, 15867, 1991, 4, 2, 0, 2 },
+	{ 33312, 33320, 0, 0, 29142, 1987, 4, 0, 0, 0 },
+	{ 33328, 33335, 0, 0, 28093, 1982, 4, 15, 0, 0 },
+	{ 33347, 33353, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 33365, 33353, 15812, 33347, 28093, 1980, 4, 15, 0, 2 },
+	{ 33372, 33380, 305, 33386, 305, 1988, 4, 15, 0, 2 },
+	{ 33392, 33399, 0, 0, 28631, 1993, 4, 12, 0, 0 },
+	{ 33406, 33415, 0, 0, 33426, 1989, 4, 15, 0, 0 },
+	{ 33440, 33448, 0, 0, 28881, 1982, 4, 7, 0, 0 },
+	{ 33456, 33465, 1934, 33475, 29594, 1989, 4, 7, 0, 2 },
+	{ 33475, 33465, 0, 0, 28631, 1989, 4, 7, 0, 0 },
+	{ 33484, 33493, 15955, 33507, 28093, 1977, 4, 15, 0, 2 },
+	{ 33507, 33493, 0, 0, 28093, 1977, 4, 15, 0, 0 },
+	{ 33514, 33522, 0, 0, 33537, 1988, 4, 16, 0, 0 },
+	{ 33561, 33522, 15812, 33514, 33537, 1988, 4, 16, 0, 2 },
+	{ 33570, 242, 40, 233, 27, 1991, 4, 2, 0, 2 },
+	{ 233, 242, 0, 0, 27, 1991, 4, 2, 0, 0 },
+	{ 33579, 242, 1934, 233, 27, 1991, 4, 2, 0, 2 },
+	{ 33588, 33596, 33588, 32229, 305, 1983, 4, 14, 0, 2 },
+	{ 33607, 33616, 0, 0, 27565, 1980, 4, 15, 0, 0 },
+	{ 33625, 33616, 33634, 33607, 27565, 1980, 4, 15, 0, 2 },
+	{ 33643, 33652, 0, 0, 33667, 1981, 4, 15, 0, 0 },
+	{ 487, 494, 0, 0, 27, 1990, 4, 15, 0, 0 },
+	{ 657, 665, 40, 487, 27, 1990, 4, 15, 0, 2 },
+	{ 33677, 33686, 0, 0, 27, 1989, 4, 16, 0, 0 },
+	{ 33702, 33710, 0, 0, 18017, 1990, 4, 2, 0, 0 },
+	{ 33723, 33710, 40, 33702, 18017, 1990, 4, 2, 0, 2 },
+	{ 33732, 33710, 33741, 33702, 18017, 1990, 4, 2, 0, 2 },
+	{ 33758, 33767, 15812, 33783, 28093, 1983, 4, 7, 0, 2 },
+	{ 33783, 33767, 0, 0, 28093, 1983, 4, 7, 0, 0 },
+	{ 33792, 33799, 18979, 33813, 305, 1980, 4, 7, 0, 2 },
+	{ 33822, 33799, 18892, 33813, 305, 1980, 4, 7, 0, 2 },
+	{ 33830, 33837, 0, 0, 33850, 1983, 4, 15, 0, 0 },
+	{ 33870, 33837, 15812, 33830, 33850, 1983, 4, 15, 0, 2 },
+	{ 33813, 33799, 0, 0, 29471, 1980, 4, 7, 0, 0 },
+	{ 33878, 33887, 0, 0, 29471, 1988, 4, 7, 0, 0 },
+	{ 33903, 33799, 40, 33813, 29471, 1980, 4, 7, 0, 2 },
+	{ 33912, 33921, 18892, 33931, 305, 1980, 4, 15, 0, 2 },
+	{ 33940, 33921, 33949, 33931, 28093, 1980, 4, 15, 0, 2 },
+	{ 33960, 33921, 18979, 33931, 305, 1980, 4, 15, 0, 2 },
+	{ 33931, 33921, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 33969, 33978, 0, 0, 28599, 1985, 4, 15, 0, 0 },
+	{ 33987, 33996, 0, 0, 34007, 1980, 4, 15, 0, 0 },
+	{ 34034, 34043, 0, 0, 27565, 1983, 4, 16, 0, 0 },
+	{ 34061, 34069, 0, 0, 29308, 1989, 4, 5, 0, 0 },
+	{ 34087, 34069, 40, 34061, 28631, 1989, 4, 5, 0, 2 },
+	{ 34096, 34069, 1934, 34061, 29594, 1989, 4, 5, 0, 2 },
+	{ 34105, 34113, 0, 0, 34121, 1982, 4, 7, 0, 0 },
+	{ 34126, 34135, 40, 34144, 27813, 1982, 4, 7, 0, 2 },
+	{ 34144, 34135, 0, 0, 34153, 1982, 4, 7, 0, 0 },
+	{ 34168, 34177, 0, 0, 27668, 1977, 4, 7, 0, 0 },
+	{ 34187, 34196, 0, 0, 33667, 1980, 4, 2, 0, 0 },
+	{ 34209, 34217, 0, 0, 30413, 1988, 4, 11, 0, 0 },
+	{ 34240, 34217, 40, 34209, 18017, 1988, 4, 11, 0, 2 },
+	{ 34249, 34258, 0, 0, 30698, 1984, 4, 15, 0, 0 },
+	{ 747, 754, 40, 784, 27, 1990, 4, 2, 0, 2 },
+	{ 34267, 34275, 0, 0, 30698, 1986, 4, 15, 0, 0 },
+	{ 34283, 34292, 0, 0, 27813, 1993, 4, 15, 0, 0 },
+	{ 34306, 34314, 0, 0, 15867, 1988, 4, 15, 0, 0 },
+	{ 34324, 34332, 27984, 34343, 27565, 1985, 4, 15, 0, 2 },
+	{ 34350, 34332, 305, 34343, 305, 1985, 4, 15, 0, 2 },
+	{ 34359, 34368, 0, 0, 28631, 1988, 4, 15, 0, 0 },
+	{ 34381, 34388, 0, 0, 30698, 1977, 4, 3, 0, 0 },
+	{ 34395, 34403, 0, 0, 27756, 1984, 4, 11, 0, 0 },
+	{ 34418, 34403, 34427, 34395, 27756, 1984, 4, 11, 0, 2 },
+	{ 34443, 34403, 30326, 34395, 34452, 1984, 4, 11, 0, 2 },
+	{ 34477, 34403, 34486, 34395, 34452, 1984, 4, 11, 0, 2 },
+	{ 34503, 34512, 0, 0, 27813, 1990, 4, 14, 0, 0 },
+	{ 34523, 34531, 0, 0, 27813, 1985, 4, 11, 0, 0 },
+	{ 34547, 34531, 15812, 34523, 27813, 1985, 4, 11, 0, 2 },
+	{ 34556, 34562, 0, 0, 34573, 1981, 4, 11, 0, 0 },
+	{ 34580, 34562, 15812, 34556, 34573, 1981, 4, 11, 0, 2 },
+	{ 34587, 34562, 34596, 34556, 305, 1981, 4, 11, 0, 2 },
+	{ 34609, 34562, 34618, 34556, 305, 1981, 4, 11, 0, 2 },
+	{ 34633, 34562, 34640, 34556, 305, 1981, 4, 11, 0, 2 },
+	{ 34653, 34562, 28796, 34556, 305, 1981, 4, 11, 0, 2 },
+	{ 34660, 34669, 0, 0, 30698, 1986, 4, 15, 0, 0 },
+	{ 34681, 34688, 34681, 33514, 33537, 1989, 4, 16, 0, 2 },
+	{ 34708, 34714, 0, 0, 28093, 1983, 4, 15, 0, 0 },
+	{ 34729, 34736, 0, 0, 28093, 1983, 4, 15, 0, 0 },
+	{ 34744, 34751, 0, 0, 27668, 1978, 4, 3, 0, 0 },
+	{ 34758, 34765, 0, 0, 18017, 1991, 4, 11, 0, 0 },
+	{ 34779, 34765, 34787, 34758, 18017, 1991, 4, 11, 0, 2 },
+	{ 34804, 34765, 1934, 34758, 18017, 1991, 4, 11, 0, 2 },
+	{ 34812, 34821, 40, 34835, 18017, 1988, 4, 15, 0, 2 },
+	{ 34835, 34821, 0, 0, 18017, 1988, 4, 15, 0, 0 },
+	{ 34844, 34852, 0, 0, 22967, 1981, 4, 15, 0, 0 },
+	{ 34861, 34852, 15812, 34844, 22967, 1981, 4, 15, 0, 2 },
+	{ 32431, 34870, 0, 0, 27756, 1988, 4, 16, 0, 0 },
+	{ 34884, 34870, 305, 32431, 305, 1988, 4, 16, 0, 2 },
+	{ 34893, 34870, 34902, 32431, 27756, 1987, 4, 16, 0, 2 },
+	{ 34918, 34870, 34927, 32431, 27756, 1987, 4, 16, 0, 2 },
+	{ 34937, 34944, 0, 0, 30698, 1985, 4, 15, 0, 0 },
+	{ 34951, 34960, 34951, 34976, 27, 1985, 4, 15, 0, 2 },
+	{ 34976, 34985, 53, 0, 27, 1985, 4, 15, 0, 0 },
+	{ 34994, 34985, 1934, 34976, 35003, 1985, 4, 15, 0, 2 },
+	{ 35034, 34985, 27565, 0, 27565, 1983, 4, 15, 0, 0 },
+	{ 35043, 35052, 0, 0, 31735, 1976, 4, 7, 0, 0 },
+	{ 35061, 35067, 0, 0, 27565, 1983, 4, 11, 0, 0 },
+	{ 35079, 35086, 0, 0, 27756, 1987, 4, 11, 0, 0 },
+	{ 35093, 35086, 35101, 35079, 305, 1987, 4, 11, 0, 2 },
+	{ 35112, 35086, 40, 35079, 27756, 1987, 4, 11, 0, 2 },
+	{ 35120, 35086, 35129, 35079, 305, 1987, 4, 11, 0, 2 },
+	{ 35143, 35152, 35143, 33038, 305, 1982, 4, 11, 0, 2 },
+	{ 35162, 35168, 0, 0, 29471, 1985, 4, 11, 0, 0 },
+	{ 35175, 35168, 15812, 35162, 29471, 1985, 4, 11, 0, 2 },
+	{ 35182, 35191, 0, 0, 28093, 1976, 4, 15, 0, 0 },
+	{ 35206, 35214, 0, 0, 33667, 1979, 4, 15, 0, 0 },
+	{ 35227, 35214, 35236, 35206, 33667, 1979, 4, 15, 0, 2 },
+	{ 35242, 35250, 0, 0, 33667, 1979, 4, 15, 0, 0 },
+	{ 35266, 35275, 35266, 28494, 33667, 1979, 4, 15, 0, 2 },
+	{ 35291, 35300, 0, 0, 29666, 1991, 4, 15, 0, 0 },
+	{ 35321, 35300, 40, 35291, 29666, 1991, 4, 15, 0, 2 },
+	{ 35330, 35338, 35330, 35355, 305, 1982, 4, 12, 0, 2 },
+	{ 35364, 35373, 0, 0, 30698, 1985, 4, 15, 0, 0 },
+	{ 35383, 35389, 0, 0, 30698, 1979, 4, 7, 0, 0 },
+	{ 35395, 35402, 0, 0, 29117, 1984, 4, 15, 0, 0 },
+	{ 35416, 35425, 35416, 35438, 35445, 1983, 4, 7, 0, 2 },
+	{ 35466, 35475, 40, 35485, 27756, 1988, 4, 15, 0, 2 },
+	{ 35494, 35503, 15812, 35517, 28631, 1980, 4, 7, 0, 2 },
+	{ 35517, 35503, 0, 0, 28631, 1980, 4, 7, 0, 0 },
+	{ 35526, 35533, 0, 0, 29308, 1989, 4, 11, 0, 0 },
+	{ 35544, 35533, 40, 35526, 28631, 1989, 4, 11, 0, 2 },
+	{ 35552, 35533, 1934, 35526, 29594, 1989, 4, 11, 0, 2 },
+	{ 35560, 35569, 0, 0, 27756, 1989, 4, 2, 0, 0 },
+	{ 35584, 35569, 35593, 35560, 27756, 1989, 4, 2, 0, 2 },
+	{ 35609, 35569, 35618, 35560, 27756, 1989, 4, 2, 0, 2 },
+	{ 35634, 35643, 0, 0, 30698, 1983, 4, 15, 0, 0 },
+	{ 16850, 16858, 0, 0, 16492, 1991, 4, 2, 0, 0 },
+	{ 35652, 35660, 35652, 34523, 35668, 1985, 4, 11, 0, 2 },
+	{ 35693, 35699, 0, 0, 35712, 1981, 4, 7, 0, 0 },
+	{ 35733, 35699, 35740, 35693, 35762, 1981, 4, 7, 0, 2 },
+	{ 35782, 35699, 35789, 35693, 35806, 1981, 4, 7, 0, 2 },
+	{ 35821, 35828, 0, 0, 35842, 1984, 4, 12, 0, 0 },
+	{ 35854, 35862, 0, 0, 18017, 1987, 4, 2, 0, 0 },
+	{ 35877, 35885, 0, 0, 27836, 1986, 4, 14, 0, 0 },
+	{ 35905, 35912, 0, 0, 17170, 1990, 4, 2, 0, 0 },
+	{ 35928, 35912, 305, 35905, 305, 1990, 4, 2, 0, 2 },
+	{ 35936, 35944, 0, 0, 28631, 0, 4, 0, 0, 0 },
+	{ 35953, 35962, 0, 0, 27756, 1989, 4, 12, 0, 0 },
+	{ 35971, 35980, 0, 0, 27698, 1984, 4, 16, 0, 0 },
+	{ 35991, 35998, 0, 0, 29666, 1979, 4, 3, 0, 0 },
+	{ 36006, 36013, 0, 0, 27, 1989, 4, 13, 0, 0 },
+	{ 859, 868, 0, 0, 27, 1992, 4, 13, 0, 0 },
+	{ 36026, 36035, 0, 0, 27813, 1993, 4, 15, 0, 0 },
+	{ 36045, 36054, 36069, 36078, 27836, 1989, 4, 16, 0, 2 },
+	{ 36087, 36096, 28680, 36078, 27836, 1988, 4, 16, 0, 2 },
+	{ 36078, 36096, 0, 0, 27836, 1988, 4, 16, 0, 0 },
+	{ 36106, 36114, 36106, 36078, 27836, 1989, 4, 16, 0, 2 },
+	{ 17094, 17103, 0, 0, 15867, 1990, 4, 11, 0, 0 },
+	{ 36140, 36149, 40, 36167, 36176, 1986, 4, 11, 0, 2 },
+	{ 36204, 36211, 0, 0, 29471, 1986, 4, 15, 0, 0 },
+	{ 36228, 36211, 36236, 36204, 29471, 1986, 4, 15, 0, 2 },
+	{ 36246, 36211, 305, 36204, 305, 1986, 4, 15, 0, 2 },
+	{ 36254, 36262, 0, 0, 28599, 1986, 4, 15, 0, 0 },
+	{ 36274, 36283, 0, 0, 29666, 1989, 4, 15, 0, 0 },
+	{ 36298, 36306, 36298, 36321, 27756, 1987, 4, 15, 0, 2 },
+	{ 36328, 36337, 28152, 36347, 18017, 1990, 4, 7, 0, 2 },
+	{ 36356, 36337, 40, 36347, 18017, 1990, 4, 7, 0, 2 },
+	{ 36347, 36337, 0, 0, 18017, 1990, 4, 7, 0, 0 },
+	{ 36365, 36372, 0, 0, 18017, 1986, 4, 15, 0, 0 },
+	{ 36384, 36391, 36384, 36412, 36420, 1989, 4, 15, 0, 2 },
+	{ 36452, 36460, 0, 0, 36502, 1987, 4, 16, 0, 0 },
+	{ 36527, 36534, 0, 0, 28358, 1989, 4, 15, 0, 0 },
+	{ 36547, 36552, 0, 0, 36558, 1992, 4, 15, 0, 0 },
+	{ 36583, 36588, 0, 0, 28755, 1982, 4, 15, 0, 0 },
+	{ 36594, 36588, 30326, 36583, 36600, 1982, 4, 15, 0, 2 },
+	{ 36626, 36635, 0, 0, 36646, 1997, 4, 15, 0, 0 },
+	{ 36657, 36666, 305, 36701, 305, 1990, 4, 2, 0, 2 },
+	{ 36710, 17156, 40, 0, 17170, 1987, 4, 2, 0, 0 },
+	{ 36718, 36727, 0, 0, 17170, 1988, 4, 2, 0, 0 },
+	{ 36701, 36666, 0, 0, 17170, 1990, 4, 2, 0, 0 },
+	{ 36757, 17156, 305, 36710, 305, 1987, 4, 2, 0, 2 },
+	{ 36766, 17156, 1934, 36710, 36775, 1987, 4, 2, 0, 2 },
+	{ 36809, 36818, 0, 0, 27756, 1986, 4, 16, 0, 0 },
+	{ 36833, 36840, 0, 0, 305, 1989, 4, 2, 0, 0 },
+	{ 36853, 36862, 40, 36878, 28631, 1992, 4, 15, 0, 2 },
+	{ 36878, 36862, 0, 0, 29308, 1992, 4, 15, 0, 0 },
+	{ 36887, 36895, 0, 0, 36904, 1978, 4, 15, 0, 0 },
+	{ 36912, 36920, 17043, 36936, 305, 1980, 4, 15, 0, 2 },
+	{ 36945, 36953, 36945, 36936, 36969, 1981, 4, 15, 0, 2 },
+	{ 36936, 36982, 0, 0, 31712, 1980, 4, 15, 0, 0 },
+	{ 36991, 36982, 36999, 36936, 31712, 1980, 4, 15, 0, 2 },
+	{ 37011, 36982, 37019, 36936, 31712, 1980, 4, 15, 0, 2 },
+	{ 37031, 37037, 0, 0, 37043, 1982, 4, 15, 0, 0 },
+	{ 37052, 37061, 0, 0, 37090, 1989, 4, 11, 0, 0 },
+	{ 37114, 37122, 0, 0, 31735, 1977, 4, 15, 0, 0 },
+	{ 37134, 37143, 0, 0, 27668, 1977, 4, 15, 0, 0 },
+	{ 37154, 37163, 0, 0, 29117, 1984, 4, 14, 0, 0 },
+	{ 37180, 37163, 37189, 37154, 29117, 1984, 4, 14, 0, 2 },
+	{ 37217, 37226, 37217, 37244, 305, 1979, 4, 7, 0, 2 },
+	{ 37252, 37261, 40, 32079, 27756, 1991, 4, 15, 0, 2 },
+	{ 37279, 37288, 37299, 37327, 37336, 1984, 4, 7, 0, 2 },
+	{ 37327, 37288, 0, 0, 37351, 1982, 4, 7, 0, 0 },
+	{ 36321, 37357, 0, 0, 27756, 1987, 4, 15, 0, 0 },
+	{ 37369, 37378, 37390, 37400, 27756, 1988, 4, 15, 0, 2 },
+	{ 37409, 37378, 37418, 37400, 27756, 1988, 4, 15, 0, 2 },
+	{ 37400, 37378, 0, 0, 27756, 1988, 4, 15, 0, 0 },
+	{ 37428, 37436, 0, 0, 33667, 1980, 4, 15, 0, 0 },
+	{ 37447, 37456, 0, 0, 37471, 1998, 4, 15, 0, 0 },
+	{ 37499, 37507, 0, 0, 37519, 1989, 4, 7, 0, 0 },
+	{ 37528, 37535, 0, 0, 29666, 1982, 4, 7, 0, 0 },
+	{ 37543, 37551, 0, 0, 29666, 1985, 4, 2, 0, 0 },
+	{ 37562, 37551, 15812, 37543, 29666, 1985, 4, 2, 0, 2 },
+	{ 37571, 37535, 28093, 37528, 37580, 1982, 4, 7, 0, 2 },
+	{ 37604, 37535, 15812, 37528, 29666, 1982, 4, 7, 0, 2 },
+	{ 37612, 37619, 0, 0, 27565, 1980, 4, 7, 0, 0 },
+	{ 967, 1001, 0, 0, 27, 1993, 4, 2, 0, 0 },
+	{ 1135, 1141, 40, 967, 27, 1993, 4, 2, 0, 2 },
+	{ 37626, 37634, 0, 0, 29308, 1992, 4, 5, 0, 0 },
+	{ 37643, 37634, 40, 37626, 28631, 1992, 4, 5, 0, 2 },
+	{ 37652, 37634, 1934, 37626, 29594, 1992, 4, 5, 0, 2 },
+	{ 37661, 37667, 0, 0, 29925, 1982, 4, 7, 0, 0 },
+	{ 37678, 37687, 40, 37703, 28358, 1990, 4, 2, 0, 2 },
+	{ 37710, 37717, 37736, 37745, 37753, 1982, 4, 11, 0, 2 },
+	{ 37773, 37717, 40, 37745, 29555, 1982, 4, 11, 0, 2 },
+	{ 37780, 37789, 37805, 37745, 37736, 1982, 4, 11, 0, 2 },
+	{ 37823, 37829, 0, 0, 37753, 1981, 4, 11, 0, 0 },
+	{ 37841, 37848, 0, 0, 37753, 1983, 4, 11, 0, 0 },
+	{ 37862, 37848, 40, 37841, 29555, 1983, 4, 11, 0, 2 },
+	{ 37870, 37829, 37878, 37823, 29555, 1981, 4, 11, 0, 2 },
+	{ 37890, 37829, 37899, 37823, 29555, 1981, 4, 11, 0, 2 },
+	{ 37745, 37717, 0, 0, 37753, 1982, 4, 11, 0, 0 },
+	{ 37911, 37920, 15812, 37936, 33667, 1983, 4, 11, 0, 2 },
+	{ 37936, 37920, 0, 0, 33667, 1983, 4, 11, 0, 0 },
+	{ 37945, 37954, 0, 0, 37964, 1983, 4, 15, 0, 0 },
+	{ 37983, 37992, 37983, 38005, 15867, 1986, 4, 15, 0, 2 },
+	{ 38014, 38023, 0, 0, 27668, 1977, 4, 15, 0, 0 },
+	{ 38033, 38041, 0, 0, 30830, 1991, 4, 15, 0, 0 },
+	{ 38049, 38057, 0, 0, 27, 1989, 4, 16, 0, 0 },
+	{ 38065, 38072, 0, 0, 29117, 1982, 4, 9, 0, 0 },
+	{ 38083, 38091, 0, 0, 28093, 1977, 4, 7, 0, 0 },
+	{ 38099, 38108, 0, 0, 28631, 1989, 4, 11, 0, 0 },
+	{ 38121, 38130, 15812, 38142, 33667, 1984, 4, 7, 0, 2 },
+	{ 38151, 38130, 38160, 38142, 33667, 1984, 4, 7, 0, 2 },
+	{ 38142, 38130, 0, 0, 33667, 1984, 4, 7, 0, 0 },
+	{ 38181, 38190, 32563, 38202, 27565, 1990, 4, 7, 0, 2 },
+	{ 38202, 38190, 0, 0, 27565, 1990, 4, 7, 0, 0 },
+	{ 38211, 38218, 0, 0, 29117, 1983, 4, 9, 0, 0 },
+	{ 38232, 38218, 38240, 38211, 29117, 1983, 4, 9, 0, 2 },
+	{ 17147, 17156, 38254, 0, 17170, 1995, 4, 5, 0, 0 },
+	{ 38262, 38268, 38262, 37936, 33667, 1983, 4, 11, 0, 2 },
+	{ 38288, 38295, 0, 0, 33667, 1984, 4, 11, 0, 0 },
+	{ 38314, 38323, 0, 0, 29049, 1989, 4, 2, 0, 0 },
+	{ 38332, 38338, 38332, 38350, 27668, 1977, 4, 16, 0, 2 },
+	{ 38359, 38368, 0, 0, 38382, 1982, 4, 7, 0, 0 },
+	{ 38391, 38400, 0, 0, 29666, 1984, 4, 2, 0, 0 },
+	{ 38414, 38423, 40, 30378, 18017, 1988, 4, 2, 0, 2 },
+	{ 38435, 38444, 0, 0, 29049, 1989, 4, 2, 0, 0 },
+	{ 38475, 38484, 0, 0, 15986, 1991, 4, 14, 0, 0 },
+	{ 38494, 38503, 38494, 38475, 305, 1991, 4, 14, 0, 2 },
+	{ 38513, 38522, 0, 0, 28631, 1987, 4, 15, 0, 0 },
+	{ 38545, 38552, 0, 0, 29666, 1990, 4, 15, 0, 0 },
+	{ 38565, 38552, 40, 38545, 29666, 1990, 4, 15, 0, 2 },
+	{ 38573, 38582, 0, 0, 38599, 1994, 4, 16, 0, 0 },
+	{ 38636, 38644, 0, 0, 29666, 1987, 4, 15, 0, 0 },
+	{ 38658, 38644, 32563, 38636, 29666, 1987, 4, 15, 0, 2 },
+	{ 38667, 38676, 40, 32306, 27565, 1986, 4, 5, 0, 2 },
+	{ 38691, 1431, 0, 0, 27, 1989, 4, 2, 0, 0 },
+	{ 38695, 38701, 0, 0, 30222, 1989, 4, 15, 0, 0 },
+	{ 38707, 38701, 15812, 38695, 30222, 1989, 4, 15, 0, 2 },
+	{ 36412, 38714, 0, 0, 36420, 1989, 4, 15, 0, 0 },
+	{ 38728, 38736, 38744, 37528, 305, 1982, 4, 7, 0, 2 },
+	{ 38761, 38767, 17043, 38773, 30326, 1980, 4, 15, 0, 2 },
+	{ 38782, 38767, 15812, 38773, 30326, 1980, 4, 15, 0, 2 },
+	{ 38789, 38798, 38789, 28494, 305, 1980, 4, 15, 0, 2 },
+	{ 38819, 38826, 0, 0, 27668, 1980, 4, 16, 0, 0 },
+	{ 38838, 38842, 0, 0, 27813, 1991, 4, 15, 0, 0 },
+	{ 38862, 38867, 38862, 38872, 38879, 1983, 4, 7, 0, 2 },
+	{ 17294, 17303, 0, 0, 15791, 1991, 4, 2, 0, 0 },
+	{ 38350, 38903, 0, 0, 27668, 1978, 4, 16, 0, 0 },
+	{ 38917, 38926, 15812, 38945, 29594, 1982, 4, 7, 0, 2 },
+	{ 38945, 38926, 0, 0, 29594, 1982, 4, 7, 0, 0 },
+	{ 38954, 38963, 305, 38979, 305, 1983, 4, 11, 0, 2 },
+	{ 38979, 38963, 0, 0, 28631, 1983, 4, 11, 0, 0 },
+	{ 38988, 38994, 0, 0, 31735, 1981, 4, 15, 0, 0 },
+	{ 39005, 38994, 39012, 38988, 31735, 1981, 4, 15, 0, 2 },
+	{ 39029, 38994, 39035, 38988, 31735, 1981, 4, 15, 0, 2 },
+	{ 39045, 39053, 0, 0, 39071, 1986, 4, 15, 0, 0 },
+	{ 39086, 39053, 40, 39045, 39095, 1986, 4, 15, 0, 2 },
+	{ 39128, 39137, 18892, 39150, 305, 1985, 4, 14, 0, 2 },
+	{ 39158, 39137, 18979, 39150, 305, 1985, 4, 14, 0, 2 },
+	{ 39167, 39173, 0, 0, 27836, 1989, 4, 7, 0, 0 },
+	{ 39218, 39173, 15812, 39167, 27836, 1989, 4, 7, 0, 2 },
+	{ 39225, 39229, 0, 0, 27836, 1985, 4, 15, 0, 0 },
+	{ 39253, 39260, 0, 0, 37964, 1983, 4, 15, 0, 0 },
+	{ 39267, 39260, 39275, 39253, 37964, 1983, 4, 15, 0, 2 },
+	{ 39282, 39290, 0, 0, 36646, 1998, 4, 15, 0, 0 },
+	{ 39301, 39309, 305, 39316, 305, 1989, 4, 11, 0, 2 },
+	{ 39322, 39331, 53, 39346, 29308, 1992, 4, 16, 0, 2 },
+	{ 39355, 39364, 39355, 39378, 30875, 1985, 4, 5, 0, 2 },
+	{ 39387, 39396, 39412, 39428, 16492, 1983, 4, 16, 0, 2 },
+	{ 39437, 39396, 305, 39428, 305, 1984, 4, 16, 0, 2 },
+	{ 39428, 39396, 0, 0, 16492, 1983, 4, 16, 0, 0 },
+	{ 39446, 39455, 0, 0, 27, 1985, 4, 15, 0, 0 },
+	{ 39465, 39473, 0, 0, 27813, 1983, 4, 15, 0, 0 },
+	{ 39481, 39473, 305, 39465, 27813, 1983, 4, 15, 0, 2 },
+	{ 39490, 39473, 22967, 39465, 39499, 1983, 4, 15, 0, 2 },
+	{ 39530, 39539, 39548, 39563, 27813, 1987, 4, 0, 0, 2 },
+	{ 39570, 39577, 37736, 39584, 39591, 0, 4, 15, 0, 2 },
+	{ 39602, 39611, 0, 0, 30413, 1986, 4, 2, 0, 0 },
+	{ 39626, 39633, 0, 0, 39646, 1989, 4, 15, 0, 0 },
+	{ 39676, 39685, 0, 0, 39699, 1987, 4, 15, 0, 0 },
+	{ 39719, 39724, 0, 0, 39729, 1982, 4, 7, 0, 0 },
+	{ 39766, 39724, 39772, 39719, 39786, 1982, 4, 7, 0, 2 },
+	{ 39819, 39827, 0, 0, 6950, 1988, 4, 14, 0, 0 },
+	{ 39837, 39827, 305, 39819, 305, 1988, 4, 14, 0, 2 },
+	{ 39846, 39855, 0, 0, 27813, 1991, 4, 14, 0, 0 },
+	{ 39874, 39882, 0, 0, 29666, 1988, 4, 16, 0, 0 },
+	{ 39891, 39899, 0, 0, 39907, 1981, 4, 9, 0, 0 },
+	{ 39932, 39899, 40, 39891, 15867, 1981, 4, 9, 0, 2 },
+	{ 39941, 39950, 39941, 38773, 305, 1980, 4, 15, 0, 2 },
+	{ 39959, 39968, 0, 0, 27565, 1986, 4, 15, 0, 0 },
+	{ 39981, 39968, 39990, 39959, 27565, 1986, 4, 15, 0, 2 },
+	{ 39999, 40008, 39999, 40021, 28093, 1982, 4, 16, 0, 2 },
+	{ 17313, 17322, 0, 0, 15867, 1993, 4, 5, 0, 0 },
+	{ 17400, 17409, 0, 0, 15867, 1991, 4, 5, 0, 0 },
+	{ 17476, 17485, 0, 0, 15867, 1992, 4, 5, 0, 0 },
+	{ 17537, 17546, 0, 0, 15867, 1995, 4, 5, 0, 0 },
+	{ 40028, 40032, 0, 0, 30698, 1983, 4, 13, 0, 0 },
+	{ 17626, 17635, 0, 0, 15867, 1992, 4, 16, 0, 0 },
+	{ 40036, 40045, 40, 40062, 18017, 1989, 4, 5, 0, 2 },
+	{ 1511, 1527, 0, 0, 27, 1989, 4, 2, 0, 0 },
+	{ 1560, 1527, 40, 1511, 27, 1989, 4, 2, 0, 2 },
+	{ 1660, 1527, 1934, 1511, 27, 1989, 4, 2, 0, 2 },
+	{ 40071, 40077, 0, 0, 28631, 1988, 4, 15, 0, 0 },
+	{ 17651, 40091, 0, 0, 17672, 1994, 4, 5, 0, 0 },
+	{ 40120, 40127, 0, 0, 29308, 1988, 4, 16, 0, 0 },
+	{ 40138, 40127, 40, 40120, 28631, 1988, 4, 16, 0, 2 },
+	{ 40146, 40155, 305, 40187, 305, 1985, 4, 15, 0, 2 },
+	{ 40187, 40155, 0, 0, 27756, 1985, 4, 15, 0, 0 },
+	{ 40196, 40205, 0, 0, 29666, 1989, 4, 11, 0, 0 },
+	{ 40217, 40225, 0, 0, 30698, 1979, 4, 15, 0, 0 },
+	{ 40234, 40243, 0, 0, 30830, 1990, 4, 15, 0, 0 },
+	{ 40254, 40263, 35129, 40273, 305, 1986, 4, 7, 0, 2 },
+	{ 40282, 40290, 0, 0, 28093, 1978, 4, 0, 0, 0 },
+	{ 40301, 40310, 0, 0, 15867, 1988, 4, 16, 0, 0 },
+	{ 40324, 40331, 40324, 40338, 22967, 1981, 4, 7, 0, 2 },
+	{ 40346, 40355, 0, 0, 27565, 1985, 4, 2, 0, 0 },
+	{ 40365, 40372, 0, 0, 27565, 1984, 4, 11, 0, 0 },
+	{ 40379, 40372, 15812, 40365, 27565, 1984, 4, 11, 0, 2 },
+	{ 17689, 17698, 0, 0, 15986, 1998, 4, 16, 0, 0 },
+	{ 40387, 40395, 40, 40407, 27756, 1987, 4, 15, 0, 2 },
+	{ 40414, 40422, 0, 0, 22967, 1985, 4, 0, 0, 0 },
+	{ 40443, 40422, 40, 40414, 22967, 1985, 4, 0, 0, 2 },
+	{ 40452, 40460, 305, 40021, 31192, 1982, 4, 16, 0, 2 },
+	{ 40468, 40477, 0, 0, 28970, 1981, 4, 15, 0, 0 },
+	{ 40488, 40494, 0, 0, 28093, 1982, 4, 2, 0, 0 },
+	{ 39346, 40505, 0, 0, 29308, 1990, 4, 16, 0, 0 },
+	{ 1739, 1748, 0, 0, 27, 1988, 4, 15, 0, 0 },
+	{ 40520, 40529, 305, 40541, 305, 1989, 4, 12, 0, 2 },
+	{ 40548, 40555, 0, 0, 28599, 0, 4, 7, 0, 0 },
+	{ 40562, 40569, 0, 0, 28822, 1982, 4, 7, 0, 0 },
+	{ 40576, 40584, 0, 0, 29471, 1981, 4, 7, 0, 0 },
+	{ 40595, 40603, 0, 0, 27756, 1981, 4, 7, 0, 0 },
+	{ 40611, 40620, 40611, 40595, 305, 1981, 4, 7, 0, 2 },
+	{ 40625, 40603, 40634, 40595, 37736, 1981, 4, 7, 0, 2 },
+	{ 40664, 40670, 0, 0, 31735, 1978, 4, 9, 0, 0 },
+	{ 40676, 40603, 40685, 40595, 40696, 1981, 4, 7, 0, 2 },
+	{ 40720, 40603, 40729, 40595, 40696, 1981, 4, 7, 0, 2 },
+	{ 40740, 40749, 0, 0, 28631, 1982, 4, 15, 0, 0 },
+	{ 40760, 40767, 0, 0, 27756, 1988, 4, 16, 0, 0 },
+	{ 40779, 40786, 0, 0, 40799, 1987, 4, 15, 0, 0 },
+	{ 40827, 40786, 305, 40779, 305, 1987, 4, 15, 0, 2 },
+	{ 40836, 40845, 0, 0, 26195, 1992, 4, 15, 0, 0 },
+	{ 40862, 40871, 0, 0, 15867, 1988, 4, 16, 0, 0 },
+	{ 40887, 40896, 0, 0, 40906, 1982, 4, 15, 0, 0 },
+	{ 40923, 40930, 0, 0, 27565, 1984, 4, 15, 0, 0 },
+	{ 40941, 40948, 0, 0, 26195, 1988, 4, 2, 0, 0 },
+	{ 40961, 40970, 15812, 40981, 29666, 1987, 4, 15, 0, 2 },
+	{ 40990, 40970, 40, 40981, 29666, 1987, 4, 15, 0, 2 },
+	{ 40999, 41006, 0, 0, 29666, 1981, 4, 15, 0, 0 },
+	{ 41013, 41021, 17043, 41030, 29666, 1984, 4, 15, 0, 2 },
+	{ 41037, 41021, 15812, 41030, 29666, 1984, 4, 15, 0, 2 },
+	{ 41046, 41055, 41046, 40999, 2183, 1984, 4, 15, 0, 2 },
+	{ 40981, 40970, 0, 0, 29666, 1987, 4, 15, 0, 0 },
+	{ 41066, 41006, 305, 40999, 305, 1981, 4, 15, 0, 2 },
+	{ 41075, 41006, 41084, 40999, 2183, 1981, 4, 15, 0, 2 },
+	{ 41095, 41006, 27668, 40999, 32502, 1981, 4, 15, 0, 2 },
+	{ 41104, 41111, 41104, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 41145, 41152, 41145, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 41168, 41175, 41168, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 41191, 41198, 305, 41136, 305, 1979, 4, 15, 0, 2 },
+	{ 41136, 41198, 0, 0, 29666, 1979, 4, 15, 0, 0 },
+	{ 17821, 17830, 0, 0, 17863, 1995, 4, 5, 0, 0 },
+	{ 41207, 41215, 0, 0, 29471, 1985, 4, 2, 0, 0 },
+	{ 41237, 41215, 41246, 41207, 29471, 1985, 4, 2, 0, 2 },
+	{ 41257, 41264, 41257, 40999, 305, 1982, 4, 15, 0, 2 },
+	{ 41271, 41278, 0, 0, 28358, 1991, 4, 15, 0, 0 },
+	{ 41304, 41198, 27668, 41136, 32502, 1979, 4, 15, 0, 2 },
+	{ 41312, 41321, 0, 0, 31192, 1990, 4, 12, 0, 0 },
+	{ 41332, 41341, 41332, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 41356, 41365, 0, 0, 22967, 1979, 4, 15, 0, 0 },
+	{ 41377, 41386, 305, 41396, 305, 1989, 4, 2, 0, 2 },
+	{ 41396, 41386, 0, 0, 16492, 1989, 4, 2, 0, 0 },
+	{ 41030, 41405, 0, 0, 29666, 1984, 4, 15, 0, 0 },
+	{ 41412, 41405, 15812, 41030, 29666, 1984, 4, 15, 0, 2 },
+	{ 41420, 41427, 40, 37400, 27756, 1988, 4, 15, 0, 2 },
+	{ 41434, 41443, 0, 0, 18017, 1987, 4, 15, 0, 0 },
+	{ 41458, 41467, 41480, 36347, 18017, 1990, 4, 7, 0, 2 },
+	{ 41494, 41467, 41503, 36347, 18017, 1990, 4, 7, 0, 2 },
+	{ 41517, 41524, 0, 0, 27836, 1986, 4, 7, 0, 0 },
+	{ 41536, 41544, 41553, 41563, 27836, 1985, 4, 7, 0, 2 },
+	{ 41572, 41544, 41581, 41563, 27836, 1985, 4, 7, 0, 2 },
+	{ 41604, 41544, 41613, 41563, 27836, 1985, 4, 7, 0, 2 },
+	{ 41563, 41544, 0, 0, 27836, 1985, 4, 7, 0, 0 },
+	{ 41636, 41643, 0, 0, 27756, 1985, 4, 11, 0, 0 },
+	{ 41655, 41643, 305, 41636, 305, 1985, 4, 11, 0, 2 },
+	{ 35485, 41663, 0, 0, 27756, 1988, 4, 15, 0, 0 },
+	{ 41676, 41683, 0, 0, 29666, 1978, 4, 3, 0, 0 },
+	{ 41691, 41683, 31735, 41676, 41699, 1978, 4, 3, 0, 2 },
+	{ 41725, 41732, 0, 0, 26195, 1987, 4, 15, 0, 0 },
+	{ 41744, 41753, 0, 0, 29666, 1986, 4, 2, 0, 0 },
+	{ 41769, 41778, 41769, 41796, 15867, 1989, 4, 15, 0, 2 },
+	{ 41805, 41814, 305, 41823, 305, 1986, 4, 2, 0, 2 },
+	{ 41831, 41838, 0, 0, 35842, 1984, 4, 16, 0, 0 },
+	{ 41851, 41858, 0, 0, 30413, 1987, 4, 15, 0, 0 },
+	{ 41880, 41858, 41888, 41851, 30413, 1987, 4, 15, 0, 2 },
+	{ 907, 1910, 0, 0, 27, 1988, 4, 2, 0, 0 },
+	{ 41901, 892, 40, 907, 27, 1988, 4, 2, 0, 2 },
+	{ 1926, 1910, 1934, 907, 27, 1988, 4, 2, 0, 2 },
+	{ 41909, 41914, 0, 0, 30830, 1991, 4, 3, 0, 0 },
+	{ 41919, 41928, 0, 0, 35842, 1985, 4, 16, 0, 0 },
+	{ 41942, 41951, 0, 0, 27813, 1987, 4, 2, 0, 0 },
+	{ 41968, 41975, 0, 0, 26195, 1995, 4, 9, 0, 0 },
+	{ 41990, 41999, 0, 0, 29594, 1986, 4, 2, 0, 0 },
+	{ 42009, 42018, 0, 0, 27668, 1977, 4, 15, 0, 0 },
+	{ 42033, 42037, 0, 0, 27, 1985, 4, 2, 0, 0 },
+	{ 42054, 42037, 42059, 42033, 27, 1985, 4, 2, 0, 2 },
+	{ 42072, 42037, 1934, 42033, 42077, 1985, 4, 2, 0, 2 },
+	{ 18039, 18046, 0, 0, 15986, 1995, 4, 16, 0, 0 },
+	{ 42108, 42116, 0, 0, 42124, 1987, 4, 3, 0, 0 },
+	{ 42142, 42151, 28680, 42162, 27565, 1989, 4, 2, 0, 2 },
+	{ 42162, 42151, 0, 0, 27565, 1989, 4, 2, 0, 0 },
+	{ 42171, 42177, 0, 0, 30413, 1987, 4, 15, 0, 0 },
+	{ 42188, 42193, 0, 0, 27668, 1981, 4, 15, 0, 0 },
+	{ 42198, 42193, 42207, 42188, 27668, 1981, 4, 15, 0, 2 },
+	{ 42217, 42223, 0, 0, 42230, 1981, 4, 7, 0, 0 },
+	{ 18064, 18073, 0, 0, 17170, 1995, 4, 5, 0, 0 },
+	{ 18127, 18135, 0, 0, 15867, 1991, 4, 15, 0, 0 },
+	{ 42242, 42250, 42242, 42258, 27756, 1985, 4, 15, 0, 2 },
+	{ 42266, 42275, 37878, 42302, 27756, 1988, 4, 15, 0, 2 },
+	{ 42309, 42318, 0, 0, 27756, 1989, 4, 15, 0, 0 },
+	{ 42330, 42339, 0, 0, 28093, 1982, 4, 15, 0, 0 },
+	{ 42348, 42339, 29894, 42330, 28093, 1982, 4, 15, 0, 2 },
+	{ 42357, 42275, 37899, 42302, 27756, 1988, 4, 15, 0, 2 },
+	{ 42366, 42275, 42375, 42302, 27756, 1988, 4, 15, 0, 2 },
+	{ 42387, 42318, 42396, 42309, 27756, 1989, 4, 15, 0, 2 },
+	{ 42401, 42409, 42401, 37244, 42423, 1979, 4, 7, 0, 2 },
+	{ 42450, 42459, 0, 0, 32405, 1985, 4, 16, 0, 0 },
+	{ 42474, 42483, 42474, 42497, 30830, 1992, 4, 15, 0, 2 },
+	{ 42503, 42510, 0, 0, 29666, 1984, 4, 7, 0, 0 },
+	{ 42517, 42510, 42525, 42503, 29666, 1984, 4, 7, 0, 2 },
+	{ 42543, 42510, 42551, 42503, 29666, 1984, 4, 7, 0, 2 },
+	{ 42569, 42575, 0, 0, 29308, 1990, 4, 2, 0, 0 },
+	{ 42581, 42575, 1934, 42569, 29594, 1990, 4, 2, 0, 2 },
+	{ 42588, 42595, 42588, 35079, 27756, 1987, 4, 11, 0, 2 },
+	{ 42602, 42609, 0, 0, 28631, 1984, 4, 16, 0, 0 },
+	{ 42625, 42634, 42625, 42659, 28358, 1980, 4, 15, 0, 2 },
+	{ 42667, 42672, 0, 0, 31192, 1994, 4, 14, 0, 0 },
+	{ 42695, 42672, 42701, 42667, 31192, 1994, 4, 14, 0, 2 },
+	{ 42717, 42725, 0, 0, 23930, 1994, 4, 15, 0, 0 },
+	{ 42734, 42743, 15812, 42754, 42763, 0, 4, 12, 0, 2 },
+	{ 42754, 42743, 0, 0, 42763, 1990, 4, 12, 0, 0 },
+	{ 42771, 42780, 0, 0, 27668, 1975, 4, 15, 0, 0 },
+	{ 42790, 42799, 0, 0, 28358, 1991, 4, 11, 0, 0 },
+	{ 42844, 42799, 1934, 42790, 42853, 1991, 4, 11, 0, 2 },
+	{ 42866, 42875, 40, 42888, 28631, 1990, 4, 15, 0, 2 },
+	{ 42888, 42897, 0, 0, 29308, 1990, 4, 15, 0, 0 },
+	{ 42912, 42921, 40, 42931, 28358, 1992, 4, 15, 0, 2 },
+	{ 42940, 42949, 1414, 42959, 27, 1986, 4, 15, 0, 2 },
+	{ 42959, 42949, 0, 0, 27, 1985, 4, 15, 0, 0 },
+	{ 42968, 42949, 40, 42959, 27, 1985, 4, 15, 0, 2 },
+	{ 42977, 42949, 42986, 42959, 6950, 1985, 4, 15, 0, 2 },
+	{ 18169, 18177, 0, 0, 17233, 1994, 4, 12, 0, 0 },
+	{ 42995, 43004, 42995, 35355, 43020, 1982, 4, 12, 0, 2 },
+	{ 43042, 43050, 0, 0, 36646, 1999, 4, 0, 0, 0 },
+	{ 43058, 43066, 0, 0, 32405, 1983, 4, 7, 0, 0 },
+	{ 43074, 43079, 0, 0, 15867, 1987, 4, 15, 0, 0 },
+	{ 43093, 43079, 305, 43074, 305, 1987, 4, 15, 0, 2 },
+	{ 43099, 43105, 40, 43074, 15867, 1987, 4, 15, 0, 2 },
+	{ 43113, 43122, 0, 0, 27756, 1985, 4, 5, 0, 0 },
+	{ 43140, 43149, 0, 0, 36904, 1978, 4, 1, 0, 0 },
+	{ 43163, 43172, 0, 0, 28631, 1984, 4, 15, 0, 0 },
+	{ 43181, 43188, 0, 0, 27756, 1983, 4, 15, 0, 0 },
+	{ 43195, 43188, 30326, 43181, 43204, 1983, 4, 15, 0, 2 },
+	{ 43229, 43236, 0, 0, 27813, 1989, 4, 2, 0, 0 },
+	{ 43244, 43250, 0, 0, 15867, 1985, 4, 15, 0, 0 },
+	{ 43256, 43250, 40, 43244, 15867, 1985, 4, 15, 0, 2 },
+	{ 43263, 43272, 0, 0, 29049, 1982, 4, 9, 0, 0 },
+	{ 43283, 43290, 17043, 43301, 2183, 1981, 4, 7, 0, 2 },
+	{ 43308, 43290, 15812, 43301, 2183, 1981, 4, 7, 0, 2 },
+	{ 43316, 43323, 0, 0, 27565, 1985, 4, 14, 0, 0 },
+	{ 43331, 43339, 0, 0, 30698, 1982, 4, 7, 0, 0 },
+	{ 43348, 43357, 0, 0, 43367, 1988, 4, 0, 0, 0 },
+	{ 43372, 43357, 43381, 43348, 43367, 1988, 4, 0, 0, 2 },
+	{ 43389, 43396, 0, 0, 27, 1990, 4, 13, 0, 0 },
+	{ 43441, 43448, 0, 0, 23138, 1990, 4, 12, 0, 0 },
+	{ 43455, 43464, 0, 0, 35842, 1984, 4, 16, 0, 0 },
+	{ 43474, 43482, 0, 0, 30413, 1987, 4, 15, 0, 0 },
+	{ 43495, 43482, 53, 43474, 18017, 1987, 4, 15, 0, 2 },
+	{ 43504, 43512, 0, 0, 27756, 1988, 4, 2, 0, 0 },
+	{ 43527, 43512, 15812, 43504, 27756, 1988, 4, 2, 0, 2 },
+	{ 43536, 43545, 40, 43504, 27756, 1988, 4, 2, 0, 2 },
+	{ 43563, 43570, 0, 0, 31735, 1979, 4, 7, 0, 0 },
+	{ 43578, 43586, 0, 0, 27565, 1979, 4, 7, 0, 0 },
+	{ 43596, 43570, 43604, 43563, 31735, 1979, 4, 7, 0, 2 },
+	{ 43613, 43622, 0, 0, 43641, 1994, 4, 12, 0, 0 },
+	{ 43657, 43666, 0, 0, 43681, 1979, 4, 7, 0, 0 },
+	{ 43693, 43702, 43711, 43722, 29555, 1980, 4, 15, 0, 2 },
+	{ 43722, 43702, 0, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 43731, 43740, 0, 0, 37090, 1989, 4, 15, 0, 0 },
+	{ 43749, 43758, 0, 0, 43781, 1984, 4, 16, 0, 0 },
+	{ 43785, 43790, 0, 0, 43795, 0, 4, 12, 0, 0 },
+	{ 37703, 43807, 0, 0, 28358, 1990, 4, 2, 0, 0 },
+	{ 43823, 43807, 1934, 37703, 42853, 1990, 4, 2, 0, 2 },
+	{ 43831, 43840, 0, 0, 27, 1984, 4, 7, 0, 0 },
+	{ 43861, 43870, 0, 0, 31712, 1990, 4, 16, 0, 0 },
+	{ 40062, 43891, 0, 0, 30413, 1989, 4, 5, 0, 0 },
+	{ 43902, 43911, 40, 40779, 40799, 1987, 4, 15, 0, 2 },
+	{ 43923, 43930, 0, 0, 31712, 1990, 4, 16, 0, 0 },
+	{ 43942, 43951, 43963, 43975, 30698, 1987, 4, 15, 0, 2 },
+	{ 43975, 43951, 0, 0, 30698, 1987, 4, 15, 0, 0 },
+	{ 43984, 43991, 0, 0, 43998, 1983, 4, 16, 0, 0 },
+	{ 44030, 43991, 15812, 43984, 43998, 1983, 4, 16, 0, 2 },
+	{ 44038, 44043, 44038, 42108, 305, 1987, 4, 3, 0, 2 },
+	{ 44048, 44053, 0, 0, 28358, 1992, 4, 2, 0, 0 },
+	{ 44058, 44053, 1934, 44048, 42853, 1992, 4, 2, 0, 2 },
+	{ 44064, 44073, 0, 0, 29666, 1986, 4, 11, 0, 0 },
+	{ 44087, 44096, 0, 0, 27565, 1983, 4, 11, 0, 0 },
+	{ 44108, 44117, 0, 0, 29594, 1990, 4, 16, 0, 0 },
+	{ 44137, 44146, 0, 0, 27756, 1988, 4, 14, 0, 0 },
+	{ 44156, 44165, 0, 0, 44177, 1982, 4, 7, 0, 0 },
+	{ 44189, 44198, 44189, 44217, 27756, 1984, 4, 16, 0, 2 },
+	{ 44226, 44235, 40, 40760, 27756, 1988, 4, 16, 0, 2 },
+	{ 44248, 44255, 40, 39346, 28631, 1990, 4, 16, 0, 2 },
+	{ 44270, 44279, 0, 0, 44289, 1983, 4, 11, 0, 0 },
+	{ 44297, 44279, 28796, 44270, 44289, 1983, 4, 11, 0, 2 },
+	{ 44306, 44313, 0, 0, 31735, 1977, 4, 7, 0, 0 },
+	{ 31397, 44320, 0, 0, 27756, 1981, 4, 16, 0, 0 },
+	{ 44334, 44320, 305, 31397, 305, 1981, 4, 16, 0, 2 },
+	{ 44343, 44352, 0, 0, 27565, 1985, 4, 15, 0, 0 },
+	{ 44364, 44372, 0, 0, 27565, 1987, 4, 16, 0, 0 },
+	{ 44390, 44397, 0, 0, 28631, 1983, 4, 14, 0, 0 },
+	{ 44411, 44417, 0, 0, 27836, 1990, 4, 15, 0, 0 },
+	{ 44423, 44417, 15955, 44411, 27836, 1990, 4, 15, 0, 2 },
+	{ 44217, 44430, 0, 0, 43204, 1984, 4, 16, 0, 0 },
+	{ 44443, 44452, 305, 44466, 305, 1983, 4, 16, 0, 2 },
+	{ 44475, 44452, 44475, 44466, 27756, 1983, 4, 16, 0, 2 },
+	{ 44484, 44493, 40, 27916, 27756, 1988, 4, 16, 0, 2 },
+	{ 44514, 44523, 0, 0, 27813, 1988, 4, 2, 0, 0 },
+	{ 44540, 44546, 0, 0, 15867, 1986, 4, 15, 0, 0 },
+	{ 44561, 44568, 0, 0, 15867, 1989, 4, 15, 0, 0 },
+	{ 44590, 44546, 40, 44540, 15867, 1986, 4, 15, 0, 2 },
+	{ 44598, 44546, 35129, 44540, 305, 1986, 4, 15, 0, 2 },
+	{ 44607, 44616, 0, 0, 28358, 1988, 4, 15, 0, 0 },
+	{ 44628, 44636, 0, 0, 27728, 1985, 4, 7, 0, 0 },
+	{ 44646, 44636, 40, 44628, 27728, 1985, 4, 7, 0, 2 },
+	{ 44655, 44664, 0, 0, 28021, 1991, 4, 14, 0, 0 },
+	{ 44691, 44700, 15812, 44737, 27836, 1985, 4, 7, 0, 2 },
+	{ 44746, 44700, 15826, 44737, 27836, 1985, 4, 7, 0, 2 },
+	{ 44755, 44700, 44764, 44737, 27836, 1985, 4, 7, 0, 2 },
+	{ 44737, 44700, 0, 0, 27836, 1985, 4, 7, 0, 0 },
+	{ 44770, 44778, 0, 0, 31712, 1984, 4, 7, 0, 0 },
+	{ 44786, 44795, 0, 0, 44804, 1982, 4, 15, 0, 0 },
+	{ 44813, 44821, 0, 0, 29308, 1989, 4, 15, 0, 0 },
+	{ 44832, 44840, 0, 0, 28358, 1993, 4, 15, 0, 0 },
+	{ 44852, 44840, 1934, 44832, 42853, 1993, 4, 15, 0, 2 },
+	{ 44861, 44870, 15812, 44879, 44888, 1983, 4, 7, 0, 2 },
+	{ 44879, 44870, 0, 0, 44888, 1983, 4, 7, 0, 0 },
+	{ 44904, 44913, 0, 0, 27668, 1980, 4, 15, 0, 0 },
+	{ 44931, 44940, 44931, 44962, 27668, 1980, 4, 15, 0, 2 },
+	{ 44971, 44980, 44995, 28494, 305, 1978, 4, 15, 0, 2 },
+	{ 28494, 44980, 0, 0, 27668, 1978, 4, 15, 0, 0 },
+	{ 44962, 45003, 0, 0, 22967, 1980, 4, 15, 0, 0 },
+	{ 45026, 45032, 0, 0, 27565, 1979, 4, 8, 0, 0 },
+	{ 45052, 45059, 0, 0, 27565, 1979, 4, 8, 0, 0 },
+	{ 45079, 45087, 0, 0, 27565, 1979, 4, 15, 0, 0 },
+	{ 45095, 45104, 45122, 45132, 45141, 0, 4, 15, 0, 2 },
+	{ 45132, 45104, 0, 0, 45179, 0, 4, 15, 0, 0 },
+	{ 45197, 45204, 0, 0, 28093, 1983, 4, 15, 0, 0 },
+	{ 36167, 45213, 0, 0, 27756, 1986, 4, 11, 0, 0 },
+	{ 18260, 18268, 0, 0, 18314, 1997, 4, 7, 0, 0 },
+	{ 45224, 45229, 0, 0, 28599, 1982, 4, 7, 0, 0 },
+	{ 45250, 45229, 15812, 45224, 28599, 1982, 4, 7, 0, 2 },
+	{ 45256, 45229, 15826, 45224, 28599, 1982, 4, 7, 0, 2 },
+	{ 45262, 45269, 0, 0, 27756, 1986, 4, 15, 0, 0 },
+	{ 45276, 45284, 40, 45262, 27756, 1986, 4, 15, 0, 2 },
+	{ 45305, 45314, 15812, 45326, 45335, 1984, 4, 11, 0, 2 },
+	{ 45344, 45314, 45353, 45326, 45335, 1984, 4, 11, 0, 2 },
+	{ 45326, 45314, 0, 0, 45335, 1984, 4, 11, 0, 0 },
+	{ 45361, 45370, 0, 0, 27756, 1986, 4, 11, 0, 0 },
+	{ 18327, 18335, 0, 0, 18374, 1994, 4, 6, 0, 0 },
+	{ 45381, 45386, 0, 0, 28093, 1984, 4, 15, 0, 0 },
+	{ 45405, 45411, 0, 0, 33667, 1984, 4, 11, 0, 0 },
+	{ 45424, 45431, 40, 34758, 18017, 1991, 4, 11, 0, 2 },
+	{ 45441, 45449, 0, 0, 29117, 1983, 4, 7, 0, 0 },
+	{ 45457, 45463, 0, 0, 31712, 1982, 4, 11, 0, 0 },
+	{ 45469, 45476, 0, 0, 31712, 1986, 4, 11, 0, 0 },
+	{ 45509, 45463, 33175, 45457, 31712, 1982, 4, 11, 0, 2 },
+	{ 45516, 45463, 45524, 45457, 31712, 1982, 4, 11, 0, 2 },
+	{ 45540, 45548, 0, 0, 15867, 1983, 4, 14, 0, 0 },
+	{ 18444, 18451, 0, 0, 15867, 1990, 4, 12, 0, 0 },
+	{ 45560, 45569, 0, 0, 29117, 1983, 4, 7, 0, 0 },
+	{ 45581, 45590, 45581, 28494, 45604, 1979, 4, 15, 0, 2 },
+	{ 45610, 45618, 0, 0, 37043, 1981, 4, 11, 0, 0 },
+	{ 45627, 45618, 305, 45610, 305, 1981, 4, 11, 0, 2 },
+	{ 45636, 45645, 0, 0, 31192, 1983, 4, 11, 0, 0 },
+	{ 45658, 45666, 45658, 45674, 305, 1989, 4, 11, 0, 2 },
+	{ 45682, 45690, 1934, 45702, 29594, 1982, 4, 11, 0, 2 },
+	{ 45702, 45710, 0, 0, 28631, 1982, 4, 11, 0, 0 },
+	{ 45722, 45730, 0, 0, 27756, 1981, 4, 7, 0, 0 },
+	{ 45738, 45730, 28822, 45722, 45747, 1981, 4, 7, 0, 2 },
+	{ 45772, 45710, 45781, 45702, 28631, 1982, 4, 11, 0, 2 },
+	{ 45796, 45805, 0, 0, 27756, 1983, 4, 15, 0, 0 },
+	{ 45816, 45805, 44804, 45796, 45825, 1983, 4, 15, 0, 2 },
+	{ 18473, 45851, 0, 0, 18539, 1995, 4, 5, 0, 0 },
+	{ 45924, 45931, 0, 0, 29213, 1988, 4, 5, 0, 0 },
+	{ 45938, 45931, 40, 45924, 28631, 1988, 4, 5, 0, 2 },
+	{ 45946, 45953, 0, 0, 45975, 1980, 4, 9, 0, 0 },
+	{ 45986, 45995, 40, 44832, 28358, 1993, 4, 15, 0, 2 },
+	{ 46012, 45953, 29666, 45946, 29666, 1980, 4, 9, 0, 2 },
+	{ 46020, 46029, 46020, 29814, 46038, 1979, 4, 15, 0, 2 },
+	{ 46057, 46066, 28093, 46075, 28995, 1982, 4, 11, 0, 2 },
+	{ 46084, 46066, 305, 46075, 305, 1982, 4, 11, 0, 2 },
+	{ 46075, 46066, 0, 0, 28970, 1982, 4, 11, 0, 0 },
+	{ 46093, 46098, 0, 0, 46103, 1981, 4, 11, 0, 0 },
+	{ 46112, 46121, 1934, 46136, 23138, 1991, 4, 2, 0, 2 },
+	{ 46136, 46121, 0, 0, 23138, 1991, 4, 2, 0, 0 },
+	{ 46145, 46154, 40, 46165, 18017, 1984, 4, 5, 0, 2 },
+	{ 46172, 46181, 46199, 46165, 18017, 1984, 4, 5, 0, 2 },
+	{ 46216, 46224, 0, 0, 46237, 1996, 4, 0, 0, 0 },
+	{ 46244, 46251, 0, 0, 30413, 1987, 4, 11, 0, 0 },
+	{ 46258, 46251, 40, 46244, 18017, 1987, 4, 11, 0, 2 },
+	{ 18546, 18554, 0, 0, 18017, 1994, 4, 5, 0, 0 },
+	{ 46266, 46272, 0, 0, 30830, 1993, 4, 5, 0, 0 },
+	{ 46165, 46285, 0, 0, 30413, 1984, 4, 5, 0, 0 },
+	{ 46298, 46285, 46307, 46165, 30413, 1984, 4, 5, 0, 2 },
+	{ 46321, 46326, 0, 0, 27668, 1981, 4, 1, 0, 0 },
+	{ 46331, 46326, 33634, 46321, 27668, 1981, 4, 1, 0, 2 },
+	{ 46337, 46344, 0, 0, 27756, 1985, 4, 2, 0, 0 },
+	{ 46351, 46360, 0, 0, 28631, 1986, 4, 16, 0, 0 },
+	{ 46373, 46381, 0, 0, 27813, 1988, 4, 16, 0, 0 },
+	{ 46390, 46399, 0, 0, 33667, 1984, 4, 14, 0, 0 },
+	{ 46410, 46418, 0, 0, 46442, 1986, 4, 2, 0, 0 },
+	{ 46471, 46480, 0, 0, 28358, 1988, 4, 7, 0, 0 },
+	{ 46492, 46500, 0, 0, 34007, 1980, 4, 15, 0, 0 },
+	{ 46513, 46522, 40, 46537, 29666, 1980, 4, 15, 0, 2 },
+	{ 46537, 46522, 0, 0, 29666, 1980, 4, 15, 0, 0 },
+	{ 46546, 46554, 0, 0, 46568, 1985, 4, 16, 0, 0 },
+	{ 19346, 19353, 0, 0, 15867, 1996, 4, 5, 0, 0 },
+	{ 46583, 46588, 0, 0, 27836, 1989, 4, 12, 0, 0 },
+	{ 46593, 46588, 15812, 46583, 27836, 1989, 4, 12, 0, 2 },
+	{ 46599, 46588, 15826, 46583, 27836, 1989, 4, 12, 0, 2 },
+	{ 46605, 46588, 40, 46583, 27836, 1989, 4, 12, 0, 2 },
+	{ 46611, 46619, 0, 0, 39095, 1985, 4, 0, 0, 0 },
+	{ 46631, 46619, 15812, 46611, 39095, 1985, 4, 0, 0, 2 },
+	{ 1937, 1945, 0, 0, 27, 1991, 4, 2, 0, 0 },
+	{ 2221, 1945, 40, 1937, 27, 1991, 4, 2, 0, 2 },
+	{ 46640, 46649, 46640, 46662, 46670, 1982, 4, 7, 0, 2 },
+	{ 2322, 2326, 0, 0, 27, 1991, 4, 2, 0, 0 },
+	{ 2410, 2326, 40, 2322, 27, 1991, 4, 2, 0, 2 },
+	{ 46674, 46681, 0, 0, 29471, 1987, 4, 2, 0, 0 },
+	{ 19691, 19697, 0, 0, 15867, 1994, 4, 5, 0, 0 },
+	{ 19722, 19728, 0, 0, 15867, 1995, 4, 5, 0, 0 },
+	{ 19776, 19782, 0, 0, 15867, 1996, 4, 5, 0, 0 },
+	{ 19922, 19928, 0, 0, 15867, 1997, 4, 5, 0, 0 },
+	{ 20209, 20215, 0, 0, 15867, 1998, 4, 5, 0, 0 },
+	{ 46695, 46704, 46695, 27916, 27756, 1988, 4, 16, 0, 2 },
+	{ 46715, 46724, 0, 0, 27756, 1985, 4, 14, 0, 0 },
+	{ 46734, 46742, 0, 0, 28631, 1990, 4, 16, 0, 0 },
+	{ 20574, 20579, 0, 0, 15867, 1991, 4, 5, 0, 0 },
+	{ 20600, 20606, 0, 0, 15867, 1992, 4, 2, 0, 0 },
+	{ 46762, 46767, 0, 0, 29594, 1982, 4, 7, 0, 0 },
+	{ 46772, 46767, 15812, 46762, 29594, 1982, 4, 7, 0, 2 },
+	{ 46778, 46785, 0, 0, 29117, 1982, 4, 15, 0, 0 },
+	{ 46799, 46805, 0, 0, 44804, 1983, 4, 15, 0, 0 },
+	{ 46811, 46818, 40, 46833, 40799, 1987, 4, 15, 0, 2 },
+	{ 46842, 46848, 46884, 46901, 18017, 1989, 4, 15, 0, 2 },
+	{ 46910, 46918, 18979, 46933, 305, 1984, 4, 2, 0, 2 },
+	{ 46941, 46918, 18892, 46933, 305, 1984, 4, 2, 0, 2 },
+	{ 46950, 46918, 29925, 46933, 46958, 1984, 4, 2, 0, 2 },
+	{ 46933, 46918, 0, 0, 28358, 1984, 4, 2, 0, 0 },
+	{ 46983, 46992, 35129, 47017, 305, 1986, 4, 2, 0, 2 },
+	{ 47026, 46992, 40, 47017, 17170, 1986, 4, 2, 0, 2 },
+	{ 47035, 47044, 47056, 47067, 29308, 1988, 4, 0, 0, 2 },
+	{ 47067, 47044, 0, 0, 29308, 1988, 4, 0, 0, 0 },
+	{ 47076, 47082, 0, 0, 47088, 1987, 4, 2, 0, 0 },
+	{ 47104, 47112, 0, 0, 33667, 1981, 4, 7, 0, 0 },
+	{ 47121, 47112, 305, 47104, 305, 1982, 4, 7, 0, 2 },
+	{ 47130, 47138, 0, 0, 27668, 1977, 4, 14, 0, 0 },
+	{ 47151, 47157, 47151, 47163, 47172, 1980, 4, 15, 0, 2 },
+	{ 47182, 47188, 0, 0, 15867, 1982, 4, 9, 0, 0 },
+	{ 20727, 47194, 0, 0, 15867, 1997, 4, 5, 0, 0 },
+	{ 20833, 47243, 0, 0, 15867, 1998, 4, 5, 0, 0 },
+	{ 47306, 47315, 0, 0, 27, 1988, 4, 15, 0, 0 },
+	{ 47325, 47334, 0, 0, 30413, 1986, 4, 0, 0, 0 },
+	{ 47347, 47334, 47356, 47325, 30413, 1986, 4, 15, 0, 2 },
+	{ 47370, 47379, 0, 0, 47393, 1976, 4, 7, 0, 0 },
+	{ 20979, 20988, 0, 0, 15867, 1990, 4, 16, 0, 0 },
+	{ 47413, 47419, 0, 0, 47431, 1984, 4, 11, 0, 0 },
+	{ 47463, 47470, 0, 0, 47431, 1984, 4, 11, 0, 0 },
+	{ 47513, 47520, 0, 0, 47431, 1985, 4, 11, 0, 0 },
+	{ 47555, 47562, 0, 0, 47431, 1986, 4, 11, 0, 0 },
+	{ 47603, 47419, 15812, 47413, 47431, 1984, 4, 11, 0, 2 },
+	{ 47610, 47619, 1934, 47629, 27, 1988, 4, 14, 0, 2 },
+	{ 21003, 21012, 0, 0, 15867, 1991, 4, 5, 0, 0 },
+	{ 47637, 47646, 47637, 34306, 15867, 1988, 4, 15, 0, 2 },
+	{ 47697, 47706, 0, 0, 47717, 1982, 4, 9, 0, 0 },
+	{ 47733, 47742, 0, 0, 28358, 1991, 4, 15, 0, 0 },
+	{ 47757, 47764, 0, 0, 37043, 1983, 4, 11, 0, 0 },
+	{ 47771, 47780, 0, 0, 27756, 1990, 4, 15, 0, 0 },
+	{ 47799, 47808, 0, 0, 28093, 1982, 4, 15, 0, 0 },
+	{ 47818, 47827, 1934, 47837, 27756, 1986, 4, 15, 0, 2 },
+	{ 47846, 47827, 40, 47837, 27756, 1986, 4, 15, 0, 2 },
+	{ 47855, 47863, 0, 0, 29308, 1990, 4, 2, 0, 0 },
+	{ 47875, 47863, 1934, 47855, 29594, 1990, 4, 2, 0, 2 },
+	{ 47884, 47891, 0, 0, 47905, 1985, 4, 15, 0, 0 },
+	{ 47929, 47935, 0, 0, 28631, 1984, 4, 2, 0, 0 },
+	{ 47954, 47935, 18892, 47929, 305, 1984, 4, 2, 0, 2 },
+	{ 47962, 47935, 18915, 47929, 305, 1984, 4, 2, 0, 2 },
+	{ 47970, 47978, 0, 0, 28093, 1979, 4, 9, 0, 0 },
+	{ 47991, 47978, 29729, 47970, 28093, 1979, 4, 9, 0, 2 },
+	{ 48000, 48004, 0, 0, 18017, 1981, 4, 7, 0, 0 },
+	{ 35355, 48017, 0, 0, 43204, 1982, 4, 12, 0, 0 },
+	{ 48029, 48038, 0, 0, 46237, 1997, 4, 0, 0, 0 },
+	{ 48050, 48059, 0, 0, 46237, 1996, 4, 0, 0, 0 },
+	{ 48069, 48074, 0, 0, 28358, 1989, 4, 2, 0, 0 },
+	{ 48095, 48103, 0, 0, 27813, 1988, 4, 2, 0, 0 },
+	{ 48119, 48126, 48119, 34105, 34121, 1982, 4, 7, 0, 2 },
+	{ 48133, 48141, 40, 29951, 27813, 1989, 4, 2, 0, 2 },
+	{ 48158, 48167, 48177, 48182, 28822, 1982, 4, 7, 0, 2 },
+	{ 48182, 48167, 0, 0, 28822, 1982, 4, 7, 0, 0 },
+	{ 2515, 2524, 40, 1739, 27, 1988, 4, 15, 0, 2 },
+	{ 48191, 48198, 0, 0, 48206, 1985, 4, 12, 0, 0 },
+	{ 37244, 48241, 0, 0, 22967, 1979, 4, 7, 0, 0 },
+	{ 21082, 21090, 0, 0, 15867, 1992, 4, 15, 0, 0 },
+	{ 48254, 48263, 0, 0, 22967, 1986, 4, 15, 0, 0 },
+	{ 48307, 47315, 1414, 47306, 27, 1988, 4, 15, 0, 2 },
+	{ 48316, 47315, 305, 47306, 305, 1988, 4, 15, 0, 2 },
+	{ 48325, 48332, 0, 0, 22967, 1980, 4, 7, 0, 0 },
+	{ 48342, 48349, 0, 0, 27, 1986, 4, 15, 0, 0 },
+	{ 48365, 48349, 1414, 48342, 27, 1986, 4, 15, 0, 2 },
+	{ 48373, 48382, 40, 48342, 27, 1986, 4, 15, 0, 2 },
+	{ 48398, 48401, 0, 0, 27668, 1977, 4, 15, 0, 0 },
+	{ 48405, 48412, 0, 0, 48423, 1977, 4, 15, 0, 0 },
+	{ 48430, 48439, 0, 0, 48451, 1982, 4, 7, 0, 0 },
+	{ 48460, 48469, 0, 0, 15867, 1984, 4, 15, 0, 0 },
+	{ 47629, 48481, 0, 0, 27, 1989, 4, 14, 0, 0 },
+	{ 48490, 48481, 40, 47629, 27, 1989, 4, 14, 0, 2 },
+	{ 48499, 48508, 0, 0, 3071, 1989, 4, 2, 0, 0 },
+	{ 21149, 21158, 0, 0, 18017, 1996, 4, 12, 0, 0 },
+	{ 21174, 21183, 0, 0, 18017, 1997, 4, 12, 0, 0 },
+	{ 48518, 48524, 0, 0, 48530, 1995, 4, 12, 0, 0 },
+	{ 21200, 21208, 0, 0, 16492, 1990, 4, 11, 0, 0 },
+	{ 21222, 21208, 15812, 21200, 16492, 1990, 4, 11, 0, 2 },
+	{ 48539, 48548, 0, 0, 33667, 1980, 4, 15, 0, 0 },
+	{ 48564, 48573, 0, 0, 48590, 1993, 4, 0, 0, 0 },
+	{ 21239, 48613, 0, 0, 15867, 1990, 4, 6, 0, 0 },
+	{ 48633, 48641, 0, 0, 27756, 1988, 4, 5, 0, 0 },
+	{ 48656, 48641, 48665, 48633, 27756, 1988, 4, 5, 0, 2 },
+	{ 48675, 48684, 40, 48728, 28631, 1990, 4, 15, 0, 2 },
+	{ 48732, 48741, 0, 0, 28358, 1992, 4, 16, 0, 0 },
+	{ 48755, 48761, 48755, 36321, 27756, 1987, 4, 15, 0, 2 },
+	{ 48777, 48786, 40, 48095, 27813, 1988, 4, 2, 0, 2 },
+	{ 48801, 48810, 48821, 42033, 27, 1985, 4, 2, 0, 2 },
+	{ 48832, 48810, 48841, 42033, 27, 1985, 4, 2, 0, 2 },
+	{ 48852, 48810, 48852, 42033, 27, 1985, 4, 2, 0, 2 },
+	{ 48861, 48870, 48861, 35693, 48880, 1981, 4, 7, 0, 2 },
+	{ 48907, 48916, 40, 42171, 18017, 1987, 4, 15, 0, 2 },
+	{ 48930, 48938, 0, 0, 48954, 1986, 4, 5, 0, 0 },
+	{ 48986, 48938, 15812, 48930, 48954, 1986, 4, 5, 0, 2 },
+	{ 48995, 49001, 0, 0, 29666, 1983, 4, 11, 0, 0 },
+	{ 49007, 49001, 40, 48995, 29666, 1983, 4, 11, 0, 2 },
+	{ 49015, 49022, 0, 0, 27836, 1984, 4, 7, 0, 0 },
+	{ 49037, 49022, 15812, 49015, 27836, 1984, 4, 7, 0, 2 },
+	{ 49045, 49022, 15826, 49015, 27836, 1984, 4, 7, 0, 2 },
+	{ 49053, 49061, 0, 0, 34121, 1982, 4, 9, 0, 0 },
+	{ 27873, 49072, 0, 0, 49080, 1981, 4, 15, 0, 0 },
+	{ 49087, 49093, 0, 0, 37753, 1983, 4, 11, 0, 0 },
+	{ 49105, 49093, 40, 49087, 29555, 1983, 4, 11, 0, 2 },
+	{ 49113, 49118, 0, 0, 37351, 1981, 4, 15, 0, 0 },
+	{ 49123, 49131, 0, 0, 49149, 1990, 4, 6, 0, 0 },
+	{ 21269, 21278, 0, 0, 21307, 1995, 4, 13, 0, 0 },
+	{ 49154, 49162, 0, 0, 15867, 1983, 4, 7, 0, 0 },
+	{ 49176, 49185, 0, 0, 29666, 1989, 4, 2, 0, 0 },
+	{ 49197, 49185, 40, 49176, 29666, 1989, 4, 2, 0, 2 },
+	{ 49206, 49212, 49206, 49087, 305, 1983, 4, 11, 0, 2 },
+	{ 49218, 49226, 0, 0, 29308, 1989, 4, 15, 0, 0 },
+	{ 39378, 49243, 0, 0, 48954, 1985, 4, 5, 0, 0 },
+	{ 49253, 49260, 0, 0, 29117, 1986, 4, 14, 0, 0 },
+	{ 49268, 49275, 0, 0, 47172, 1980, 4, 15, 0, 0 },
+	{ 49282, 49275, 15812, 49268, 47172, 1980, 4, 15, 0, 2 },
+	{ 49290, 49297, 0, 0, 28599, 1985, 4, 16, 0, 0 },
+	{ 49309, 49314, 0, 0, 27668, 1976, 4, 7, 0, 0 },
+	{ 2561, 2570, 40, 2617, 27, 1993, 4, 5, 0, 2 },
+	{ 2626, 2634, 53, 2617, 27, 1993, 4, 5, 0, 2 },
+	{ 2674, 2683, 40, 2617, 27, 1993, 4, 5, 0, 2 },
+	{ 49327, 49334, 49327, 35693, 305, 1981, 4, 7, 0, 2 },
+	{ 49346, 49355, 0, 0, 47393, 1977, 4, 16, 0, 0 },
+	{ 49369, 49378, 49369, 49389, 49398, 1985, 4, 15, 0, 2 },
+	{ 2732, 2740, 0, 0, 27, 1995, 4, 5, 0, 0 },
+	{ 49426, 49435, 0, 0, 34007, 1980, 4, 15, 0, 0 },
+	{ 49444, 49453, 49463, 49470, 49479, 1983, 4, 15, 0, 2 },
+	{ 49470, 49453, 0, 0, 27756, 1983, 4, 15, 0, 0 },
+	{ 49508, 49516, 40, 41851, 18017, 1987, 4, 15, 0, 2 },
+	{ 2788, 2794, 0, 0, 27, 1990, 4, 15, 0, 0 },
+	{ 2800, 2807, 40, 2788, 27, 1990, 4, 15, 0, 2 },
+	{ 2848, 2794, 1934, 2788, 27, 1990, 4, 15, 0, 2 },
+	{ 49533, 49541, 0, 0, 29049, 1989, 4, 15, 0, 0 },
+	{ 49550, 49557, 0, 0, 49568, 1981, 4, 15, 0, 0 },
+	{ 49581, 49590, 0, 0, 29666, 1985, 4, 11, 0, 0 },
+	{ 49602, 49611, 49602, 46351, 305, 1986, 4, 16, 0, 2 },
+	{ 49621, 49629, 0, 0, 49149, 1988, 4, 6, 0, 0 },
+	{ 49644, 49653, 0, 0, 17233, 1989, 4, 6, 0, 0 },
+	{ 49694, 49701, 0, 0, 28093, 1983, 4, 15, 0, 0 },
+	{ 49713, 49701, 49721, 49694, 28093, 1983, 4, 15, 0, 2 },
+	{ 49727, 49701, 15955, 49694, 28093, 1983, 4, 15, 0, 2 },
+	{ 49735, 49701, 49744, 49694, 2183, 1983, 4, 15, 0, 2 },
+	{ 49758, 49762, 0, 0, 27756, 1989, 4, 2, 0, 0 },
+	{ 49780, 49762, 49785, 49758, 27756, 1989, 4, 2, 0, 2 },
+	{ 49795, 49762, 40, 49758, 27756, 1989, 4, 2, 0, 2 },
+	{ 49800, 49807, 0, 0, 18017, 1989, 4, 11, 0, 0 },
+	{ 49827, 49807, 40, 49800, 18017, 1989, 4, 11, 0, 2 },
+	{ 49835, 49807, 1934, 49800, 30413, 1989, 4, 11, 0, 2 },
+	{ 21397, 21406, 0, 0, 17233, 1997, 4, 12, 0, 0 },
+	{ 49843, 49849, 0, 0, 27756, 1984, 4, 9, 0, 0 },
+	{ 49855, 49849, 49863, 49843, 27756, 1984, 4, 9, 0, 2 },
+	{ 49884, 49891, 49884, 49843, 27756, 1984, 4, 9, 0, 2 },
+	{ 49915, 49924, 0, 0, 28093, 1982, 4, 15, 0, 0 },
+	{ 21452, 49934, 0, 0, 16369, 1990, 4, 6, 0, 0 },
+	{ 49959, 49967, 0, 0, 28822, 1983, 4, 15, 0, 0 },
+	{ 49977, 49986, 15812, 49996, 35842, 1985, 4, 16, 0, 2 },
+	{ 49996, 49986, 0, 0, 35842, 1985, 4, 16, 0, 0 },
+	{ 50005, 50014, 0, 0, 28631, 1990, 4, 15, 0, 0 },
+	{ 50024, 50033, 0, 0, 29666, 1988, 4, 11, 0, 0 },
+	{ 50045, 50053, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 50069, 50053, 15812, 50045, 28093, 1980, 4, 15, 0, 2 },
+	{ 50078, 50087, 40, 47855, 28631, 1990, 4, 2, 0, 2 },
+	{ 50106, 50115, 0, 0, 27565, 1985, 4, 16, 0, 0 },
+	{ 50128, 50137, 50151, 50161, 28631, 1990, 4, 6, 0, 2 },
+	{ 50161, 50137, 0, 0, 28631, 1990, 4, 6, 0, 0 },
+	{ 50170, 50173, 0, 0, 27668, 1992, 4, 5, 0, 0 },
+	{ 50187, 50191, 0, 0, 27668, 1993, 4, 5, 0, 0 },
+	{ 50208, 50191, 50215, 50187, 27668, 1993, 4, 5, 0, 2 },
+	{ 50224, 50191, 50231, 50187, 27668, 1993, 4, 5, 0, 2 },
+	{ 50251, 50255, 0, 0, 27668, 1994, 4, 5, 0, 0 },
+	{ 50271, 50255, 50278, 50251, 27668, 1994, 4, 5, 0, 2 },
+	{ 50286, 50255, 29100, 50251, 27668, 1994, 4, 5, 0, 2 },
+	{ 50293, 50173, 50299, 50170, 27668, 1992, 4, 5, 0, 2 },
+	{ 50316, 50173, 50322, 50170, 27668, 1992, 4, 5, 0, 2 },
+	{ 50339, 50173, 50345, 50170, 27668, 1992, 4, 5, 0, 2 },
+	{ 50362, 50173, 50368, 50170, 27668, 1992, 4, 5, 0, 2 },
+	{ 50385, 50391, 0, 0, 29666, 1988, 4, 7, 0, 0 },
+	{ 50404, 50412, 0, 0, 50425, 1982, 4, 12, 0, 0 },
+	{ 50447, 50456, 40, 45540, 50469, 1983, 4, 14, 0, 2 },
+	{ 50491, 50498, 0, 0, 50511, 1987, 4, 11, 0, 0 },
+	{ 50533, 50542, 0, 0, 50551, 1982, 4, 7, 0, 0 },
+	{ 50599, 50604, 0, 0, 50616, 1982, 4, 9, 0, 0 },
+	{ 50642, 50649, 0, 0, 27813, 1986, 4, 0, 0, 0 },
+	{ 50661, 50669, 50661, 34556, 305, 1981, 4, 11, 0, 2 },
+	{ 50683, 50692, 0, 0, 27565, 1982, 4, 11, 0, 0 },
+	{ 50705, 50714, 15812, 50726, 28822, 1981, 4, 15, 0, 2 },
+	{ 50735, 50744, 0, 0, 45335, 1983, 4, 7, 0, 0 },
+	{ 50756, 50764, 0, 0, 29471, 1980, 4, 15, 0, 0 },
+	{ 50782, 50764, 32583, 50756, 29471, 1980, 4, 15, 0, 2 },
+	{ 50791, 50800, 50791, 44962, 29471, 0, 4, 15, 0, 2 },
+	{ 50810, 50819, 50831, 38773, 305, 1980, 4, 15, 0, 2 },
+	{ 50860, 50819, 18892, 38773, 29471, 1980, 4, 15, 0, 2 },
+	{ 50869, 50819, 18979, 38773, 305, 1980, 4, 15, 0, 2 },
+	{ 50878, 50819, 31735, 38773, 31735, 1980, 4, 15, 0, 2 },
+	{ 38773, 50819, 0, 0, 29471, 1980, 4, 15, 0, 0 },
+	{ 50887, 50895, 0, 0, 29471, 1980, 4, 15, 0, 0 },
+	{ 50726, 50714, 0, 0, 28822, 1981, 4, 15, 0, 0 },
+	{ 50907, 50916, 305, 50928, 305, 1990, 4, 7, 0, 2 },
+	{ 21503, 21512, 0, 0, 16053, 1995, 4, 9, 0, 0 },
+	{ 50937, 50946, 50937, 50959, 50968, 1983, 4, 14, 0, 2 },
+	{ 50992, 50998, 0, 0, 29666, 1985, 4, 12, 0, 0 },
+	{ 51004, 51012, 0, 0, 28358, 1982, 4, 15, 0, 0 },
+	{ 51024, 51012, 31712, 51004, 50968, 1982, 4, 15, 0, 2 },
+	{ 51033, 51042, 0, 0, 44804, 1983, 4, 15, 0, 0 },
+	{ 51054, 51062, 51054, 51004, 305, 1982, 4, 15, 0, 2 },
+	{ 51074, 51079, 0, 0, 33667, 1982, 4, 7, 0, 0 },
+	{ 51087, 51079, 51095, 51074, 51104, 1982, 4, 7, 0, 2 },
+	{ 51130, 51079, 22967, 51074, 51104, 1982, 4, 7, 0, 2 },
+	{ 51136, 51079, 51142, 51074, 305, 1982, 4, 7, 0, 2 },
+	{ 51153, 51158, 51153, 51074, 305, 1982, 4, 7, 0, 2 },
+	{ 51166, 51175, 0, 0, 27756, 1986, 4, 2, 0, 0 },
+	{ 51186, 51193, 51186, 31074, 28358, 1987, 4, 15, 0, 2 },
+	{ 35438, 51216, 0, 0, 51225, 1983, 4, 7, 0, 0 },
+	{ 51232, 51237, 51232, 51074, 305, 1982, 4, 7, 0, 2 },
+	{ 51245, 51251, 0, 0, 51259, 1983, 4, 7, 0, 0 },
+	{ 51265, 51274, 0, 0, 27565, 1984, 4, 15, 0, 0 },
+	{ 51288, 51274, 40, 51265, 27565, 1984, 4, 15, 0, 2 },
+	{ 21645, 21651, 0, 0, 21681, 1996, 4, 11, 0, 0 },
+	{ 21687, 21694, 0, 0, 15867, 1998, 4, 11, 0, 0 },
+	{ 51297, 51306, 51297, 51323, 2183, 1981, 4, 7, 0, 2 },
+	{ 51323, 51332, 0, 0, 305, 1981, 4, 7, 0, 0 },
+	{ 2886, 2893, 0, 0, 27, 1990, 4, 2, 0, 0 },
+	{ 2921, 2929, 40, 2886, 27, 1990, 4, 2, 0, 2 },
+	{ 2992, 2893, 1934, 2886, 27, 1990, 4, 2, 0, 2 },
+	{ 51344, 51350, 0, 0, 30698, 1981, 4, 7, 0, 0 },
+	{ 51361, 51350, 51368, 51344, 30698, 1981, 4, 7, 0, 2 },
+	{ 51378, 51350, 51385, 51344, 30698, 1981, 4, 7, 0, 2 },
+	{ 784, 3015, 0, 0, 27, 1990, 4, 2, 0, 0 },
+	{ 21958, 21965, 0, 0, 15867, 1992, 4, 2, 0, 0 },
+	{ 40407, 51395, 0, 0, 27756, 1987, 4, 15, 0, 0 },
+	{ 51402, 51409, 0, 0, 27565, 1985, 4, 2, 0, 0 },
+	{ 51417, 51425, 40, 51402, 27728, 1985, 4, 2, 0, 2 },
+	{ 51441, 51409, 51449, 51402, 27728, 1985, 4, 2, 0, 2 },
+	{ 51455, 51463, 0, 0, 31712, 1983, 4, 16, 0, 0 },
+	{ 42931, 51479, 0, 0, 28358, 1992, 4, 15, 0, 0 },
+	{ 51493, 51502, 0, 0, 17170, 1984, 4, 7, 0, 0 },
+	{ 21981, 21989, 0, 0, 15867, 1990, 4, 15, 0, 0 },
+	{ 51520, 51529, 0, 0, 35842, 1986, 4, 13, 0, 0 },
+	{ 51544, 51549, 0, 0, 31712, 1988, 4, 11, 0, 0 },
+	{ 51554, 51549, 51560, 51544, 31712, 1988, 4, 11, 0, 2 },
+	{ 51569, 51576, 0, 0, 29308, 1988, 4, 2, 0, 0 },
+	{ 51583, 51591, 1934, 51569, 29594, 1988, 4, 2, 0, 2 },
+	{ 51606, 51615, 305, 51627, 305, 1982, 4, 7, 0, 2 },
+	{ 51627, 51615, 0, 0, 27813, 1982, 4, 7, 0, 0 },
+	{ 51636, 51615, 28599, 51627, 51645, 1982, 4, 7, 0, 2 },
+	{ 51676, 51685, 0, 0, 29666, 1980, 4, 15, 0, 0 },
+	{ 51694, 51701, 0, 0, 27668, 1993, 4, 16, 0, 0 },
+	{ 51709, 51701, 51718, 51694, 27668, 1993, 4, 16, 0, 2 },
+	{ 51736, 51745, 51756, 51694, 27668, 1994, 4, 16, 0, 2 },
+	{ 51773, 51745, 51782, 51694, 27668, 1994, 4, 16, 0, 2 },
+	{ 51799, 51745, 51808, 51694, 27668, 1994, 4, 16, 0, 2 },
+	{ 51825, 51745, 51834, 51694, 27668, 1994, 4, 16, 0, 2 },
+	{ 51851, 51860, 0, 0, 27668, 1996, 4, 16, 0, 0 },
+	{ 21998, 22006, 0, 0, 16492, 1990, 4, 2, 0, 0 },
+	{ 22036, 22045, 0, 0, 16492, 1992, 4, 15, 0, 0 },
+	{ 51881, 51890, 51881, 40999, 2183, 1984, 4, 15, 0, 2 },
+	{ 42258, 51903, 0, 0, 27756, 1985, 4, 15, 0, 0 },
+	{ 51911, 51903, 51919, 42258, 27756, 1985, 4, 15, 0, 2 },
+	{ 3026, 3031, 0, 0, 27, 1990, 4, 2, 0, 0 },
+	{ 3036, 3031, 40, 3026, 27, 1990, 4, 2, 0, 2 },
+	{ 22115, 22124, 0, 0, 18539, 1997, 4, 7, 0, 0 },
+	{ 22183, 22192, 0, 0, 15867, 1998, 4, 16, 0, 0 },
+	{ 22241, 22250, 0, 0, 15986, 1996, 4, 14, 0, 0 },
+	{ 22361, 22369, 0, 0, 15986, 1996, 4, 7, 0, 0 },
+	{ 51926, 51934, 0, 0, 51947, 1983, 4, 7, 0, 0 },
+	{ 51961, 51969, 0, 0, 37043, 1982, 4, 7, 0, 0 },
+	{ 51977, 51969, 15812, 51961, 37043, 1982, 4, 7, 0, 2 },
+	{ 51986, 51993, 0, 0, 29308, 1990, 4, 2, 0, 0 },
+	{ 52004, 52013, 15812, 52026, 29349, 1987, 4, 11, 0, 2 },
+	{ 52035, 52013, 15826, 52026, 29349, 1987, 4, 11, 0, 2 },
+	{ 52026, 52013, 0, 0, 29349, 1987, 4, 11, 0, 0 },
+	{ 52044, 51993, 40, 51986, 28631, 1990, 4, 2, 0, 2 },
+	{ 22712, 22721, 0, 0, 16053, 1996, 4, 5, 0, 0 },
+	{ 52052, 52061, 0, 0, 29471, 1986, 4, 15, 0, 0 },
+	{ 52073, 52082, 0, 0, 28093, 1976, 4, 14, 0, 0 },
+	{ 52095, 52103, 0, 0, 33667, 1980, 4, 15, 0, 0 },
+	{ 52117, 52103, 44804, 52095, 52126, 1980, 4, 15, 0, 2 },
+	{ 52155, 52164, 1934, 52174, 52183, 1983, 4, 15, 0, 2 },
+	{ 52174, 52164, 0, 0, 29349, 1983, 4, 15, 0, 0 },
+	{ 52207, 52215, 52223, 43301, 29666, 1981, 4, 7, 0, 2 },
+	{ 52231, 52240, 52231, 52255, 27565, 1985, 4, 15, 0, 2 },
+	{ 52264, 52240, 37736, 52255, 37736, 1985, 4, 15, 0, 2 },
+	{ 52273, 52240, 19502, 52255, 27565, 1985, 4, 15, 0, 2 },
+	{ 52282, 52290, 0, 0, 29666, 1981, 4, 7, 0, 0 },
+	{ 52302, 52310, 0, 0, 28358, 1988, 4, 2, 0, 0 },
+	{ 52323, 52332, 40, 52302, 28358, 1988, 4, 2, 0, 2 },
+	{ 52348, 52357, 0, 0, 35842, 1986, 4, 15, 0, 0 },
+	{ 52371, 52380, 0, 0, 22967, 1985, 4, 2, 0, 0 },
+	{ 52391, 52399, 0, 0, 28021, 1989, 4, 14, 0, 0 },
+	{ 52432, 52441, 0, 0, 28021, 1989, 4, 14, 0, 0 },
+	{ 52485, 52494, 52507, 52525, 27836, 1991, 4, 3, 0, 2 },
+	{ 52525, 52494, 52534, 0, 27836, 1991, 4, 3, 0, 0 },
+	{ 52553, 52562, 40, 41990, 28631, 1986, 4, 2, 0, 2 },
+	{ 52576, 52584, 0, 0, 52595, 1993, 4, 12, 0, 0 },
+	{ 52601, 52610, 0, 0, 52622, 1981, 4, 7, 0, 0 },
+	{ 52633, 52642, 0, 0, 27668, 1981, 4, 15, 0, 0 },
+	{ 52653, 52661, 0, 0, 27668, 1995, 4, 16, 0, 0 },
+	{ 52687, 52696, 0, 0, 52705, 0, 4, 15, 0, 0 },
+	{ 52719, 52726, 0, 0, 29666, 1988, 4, 15, 0, 0 },
+	{ 52733, 52739, 0, 0, 30413, 1988, 4, 11, 0, 0 },
+	{ 52757, 52739, 32848, 52733, 18017, 1987, 4, 11, 0, 2 },
+	{ 52764, 52739, 52772, 52733, 18017, 1987, 4, 11, 0, 2 },
+	{ 52789, 52739, 28187, 52733, 18017, 1987, 4, 11, 0, 2 },
+	{ 52797, 52494, 52805, 0, 35842, 1984, 4, 16, 0, 0 },
+	{ 52811, 52818, 0, 0, 27565, 1986, 4, 14, 0, 0 },
+	{ 52826, 52818, 15812, 52811, 27565, 1986, 4, 14, 0, 2 },
+	{ 52834, 52818, 15826, 52811, 27565, 1986, 4, 14, 0, 2 },
+	{ 52842, 52850, 0, 0, 30830, 1990, 4, 15, 0, 0 },
+	{ 52859, 52850, 305, 52842, 305, 1990, 4, 15, 0, 2 },
+	{ 22804, 22812, 0, 0, 22821, 1996, 4, 14, 0, 0 },
+	{ 52868, 52877, 0, 0, 15867, 1979, 4, 15, 0, 0 },
+	{ 52887, 52891, 0, 0, 27813, 1988, 4, 15, 0, 0 },
+	{ 52917, 52922, 40, 52887, 27813, 1988, 4, 15, 0, 2 },
+	{ 52948, 52955, 52948, 51323, 2183, 1981, 4, 7, 0, 2 },
+	{ 52963, 52972, 52980, 43301, 2183, 1981, 4, 7, 0, 2 },
+	{ 52987, 52995, 0, 0, 29666, 1984, 4, 11, 0, 0 },
+	{ 53004, 52995, 15812, 52987, 29666, 1984, 4, 11, 0, 2 },
+	{ 53013, 52995, 15826, 52987, 29666, 1984, 4, 11, 0, 2 },
+	{ 53022, 52995, 27668, 52987, 53031, 1984, 4, 11, 0, 2 },
+	{ 43301, 52215, 0, 0, 29666, 1980, 4, 7, 0, 0 },
+	{ 53062, 52972, 50831, 43301, 305, 1981, 4, 7, 0, 2 },
+	{ 53071, 53080, 0, 0, 29666, 1987, 4, 7, 0, 0 },
+	{ 53090, 53080, 40, 53071, 29666, 1987, 4, 7, 0, 2 },
+	{ 53099, 52215, 37899, 43301, 29666, 1980, 4, 7, 0, 2 },
+	{ 53108, 52972, 27668, 43301, 32502, 1980, 4, 7, 0, 2 },
+	{ 53116, 52972, 53123, 43301, 32502, 1981, 4, 7, 0, 2 },
+	{ 53138, 53147, 53138, 53169, 29666, 1983, 4, 7, 0, 2 },
+	{ 53169, 53177, 0, 0, 29666, 1983, 4, 7, 0, 0 },
+	{ 53187, 53177, 35236, 53169, 29666, 1983, 4, 7, 0, 2 },
+	{ 53196, 53204, 0, 0, 32502, 1982, 4, 7, 0, 0 },
+	{ 53217, 53226, 53217, 35693, 305, 1981, 4, 7, 0, 2 },
+	{ 53239, 53247, 0, 0, 28631, 1990, 4, 12, 0, 0 },
+	{ 53257, 53266, 0, 0, 53283, 1984, 4, 11, 0, 0 },
+	{ 31069, 53301, 0, 0, 3071, 1989, 4, 15, 0, 0 },
+	{ 3057, 3063, 0, 0, 3071, 1995, 4, 15, 0, 0 },
+	{ 3184, 3063, 40, 3057, 3071, 1995, 4, 15, 0, 2 },
+	{ 53306, 53301, 305, 31069, 305, 1989, 4, 15, 0, 2 },
+	{ 53312, 53318, 0, 0, 33667, 1980, 4, 11, 0, 0 },
+	{ 53330, 53318, 15812, 53312, 33667, 1980, 4, 11, 0, 2 },
+	{ 22825, 22834, 0, 0, 22847, 1994, 4, 12, 0, 0 },
+	{ 53337, 53318, 53346, 53312, 53353, 1980, 4, 11, 0, 2 },
+	{ 53387, 53396, 0, 0, 27836, 1984, 4, 9, 0, 0 },
+	{ 53405, 53414, 0, 0, 27756, 1990, 4, 15, 0, 0 },
+	{ 53427, 53436, 53449, 53468, 305, 0, 4, 16, 0, 2 },
+	{ 53476, 53436, 53485, 53468, 305, 0, 4, 16, 0, 2 },
+	{ 53504, 53513, 15812, 53528, 32405, 1985, 4, 10, 0, 2 },
+	{ 53528, 53513, 0, 0, 32405, 1985, 4, 10, 0, 0 },
+	{ 53537, 53546, 0, 0, 15867, 1982, 4, 9, 0, 0 },
+	{ 53562, 22939, 0, 0, 22967, 1994, 4, 12, 0, 0 },
+	{ 53570, 53578, 0, 0, 18017, 1987, 4, 16, 0, 0 },
+	{ 53589, 53598, 51919, 53570, 18017, 1989, 4, 16, 0, 2 },
+	{ 53611, 53578, 305, 53570, 305, 1989, 4, 16, 0, 2 },
+	{ 53620, 53629, 0, 0, 27813, 1993, 4, 3, 0, 0 },
+	{ 53641, 53647, 0, 0, 27565, 1982, 4, 7, 0, 0 },
+	{ 53653, 53647, 15812, 53641, 27565, 1982, 4, 7, 0, 2 },
+	{ 53660, 53647, 53668, 53641, 27565, 1982, 4, 7, 0, 2 },
+	{ 53688, 53694, 53688, 53641, 305, 1982, 4, 7, 0, 2 },
+	{ 53700, 53708, 0, 0, 30698, 1982, 4, 7, 0, 0 },
+	{ 53718, 53726, 0, 0, 34121, 1981, 4, 15, 0, 0 },
+	{ 53740, 53749, 0, 0, 27836, 1984, 4, 11, 0, 0 },
+	{ 23000, 23006, 0, 0, 18226, 1996, 4, 16, 0, 0 },
+	{ 53764, 53773, 40, 30285, 27813, 1990, 4, 2, 0, 2 },
+	{ 53782, 53791, 0, 0, 27668, 1979, 4, 15, 0, 0 },
+	{ 53802, 53810, 0, 0, 29666, 1988, 4, 15, 0, 0 },
+	{ 53818, 53826, 0, 0, 53834, 1980, 4, 15, 0, 0 },
+	{ 53841, 53826, 53850, 53818, 305, 1980, 4, 15, 0, 2 },
+	{ 53857, 53826, 30326, 53818, 53866, 1980, 4, 15, 0, 2 },
+	{ 53891, 53826, 53900, 53818, 37736, 1981, 4, 15, 0, 2 },
+	{ 53919, 53826, 22967, 53818, 22967, 1980, 4, 15, 0, 2 },
+	{ 53928, 53935, 0, 0, 29666, 1983, 4, 12, 0, 0 },
+	{ 53942, 53949, 0, 0, 30460, 1983, 4, 7, 0, 0 },
+	{ 53957, 53965, 0, 0, 27565, 1983, 4, 11, 0, 0 },
+	{ 53976, 53965, 53985, 53957, 27565, 1983, 4, 11, 0, 2 },
+	{ 53995, 54002, 0, 0, 28021, 1990, 4, 11, 0, 0 },
+	{ 54009, 54002, 27984, 53995, 28021, 1990, 4, 11, 0, 2 },
+	{ 54017, 54025, 0, 0, 29117, 1990, 4, 16, 0, 0 },
+	{ 54039, 54045, 0, 0, 27813, 1984, 4, 10, 0, 0 },
+	{ 54051, 54045, 54058, 54039, 37736, 1984, 4, 10, 0, 2 },
+	{ 54065, 54074, 0, 0, 27756, 1985, 4, 16, 0, 0 },
+	{ 54084, 54092, 0, 0, 23138, 1990, 4, 12, 0, 0 },
+	{ 54103, 54112, 54103, 54155, 54164, 1991, 4, 0, 0, 2 },
+	{ 54155, 54188, 0, 0, 30830, 1991, 4, 11, 0, 0 },
+	{ 54211, 54219, 54211, 43301, 2183, 1981, 4, 7, 0, 2 },
+	{ 54227, 54234, 0, 0, 47172, 0, 4, 15, 0, 0 },
+	{ 54241, 54250, 0, 0, 29666, 1990, 4, 15, 0, 0 },
+	{ 54274, 54283, 0, 0, 27565, 1985, 4, 11, 0, 0 },
+	{ 54294, 54283, 19502, 54274, 27565, 1985, 4, 11, 0, 2 },
+	{ 54303, 54312, 51368, 54324, 27836, 1990, 4, 5, 0, 2 },
+	{ 54324, 54312, 0, 0, 27836, 1990, 4, 5, 0, 0 },
+	{ 54333, 54342, 0, 0, 3071, 1989, 4, 9, 0, 0 },
+	{ 54355, 54363, 0, 0, 29349, 1985, 4, 16, 0, 0 },
+	{ 54380, 54363, 40, 54355, 29349, 1985, 4, 16, 0, 2 },
+	{ 54389, 54398, 305, 54406, 305, 1981, 4, 15, 0, 2 },
+	{ 54414, 54398, 30326, 54406, 54423, 1981, 4, 15, 0, 2 },
+	{ 54406, 54398, 0, 0, 32405, 1981, 4, 15, 0, 0 },
+	{ 54448, 54456, 0, 0, 54467, 1992, 4, 0, 0, 0 },
+	{ 54474, 54483, 0, 0, 54467, 1993, 4, 0, 0, 0 },
+	{ 54496, 54505, 0, 0, 29308, 1989, 4, 12, 0, 0 },
+	{ 54514, 54523, 0, 0, 28631, 1987, 4, 3, 0, 0 },
+	{ 54533, 54542, 0, 0, 27813, 1989, 4, 15, 0, 0 },
+	{ 3263, 3270, 0, 0, 54553, 1994, 4, 12, 0, 0 },
+	{ 54584, 54592, 0, 0, 22967, 1980, 4, 15, 0, 0 },
+	{ 54600, 54592, 15812, 54584, 22967, 1980, 4, 15, 0, 2 },
+	{ 54609, 54617, 0, 0, 29666, 1982, 4, 14, 0, 0 },
+	{ 54631, 54617, 54640, 54609, 37580, 1982, 4, 14, 0, 2 },
+	{ 54656, 54665, 0, 0, 29666, 1983, 4, 14, 0, 0 },
+	{ 54682, 54617, 54691, 54609, 54707, 1982, 4, 14, 0, 2 },
+	{ 54729, 54665, 28093, 54656, 54707, 1983, 4, 14, 0, 2 },
+	{ 54738, 54665, 54747, 54656, 54707, 1983, 4, 14, 0, 2 },
+	{ 54763, 54665, 54772, 54656, 54707, 1983, 4, 14, 0, 2 },
+	{ 54788, 54797, 0, 0, 54807, 1985, 4, 8, 0, 0 },
+	{ 54839, 54848, 40, 31069, 3071, 1989, 4, 15, 0, 2 },
+	{ 54862, 54870, 0, 0, 54878, 1982, 4, 11, 0, 0 },
+	{ 54894, 54870, 49568, 54862, 54903, 1982, 4, 11, 0, 2 },
+	{ 54942, 54949, 54942, 54956, 305, 1982, 4, 15, 0, 2 },
+	{ 54956, 54963, 0, 0, 27756, 1982, 4, 15, 0, 0 },
+	{ 54970, 54963, 28822, 54956, 45747, 1982, 4, 15, 0, 2 },
+	{ 23104, 23113, 0, 0, 23138, 1997, 4, 3, 0, 0 },
+	{ 54978, 54987, 305, 54994, 305, 1982, 4, 11, 0, 2 },
+	{ 55001, 55010, 15812, 55021, 27813, 1982, 4, 7, 0, 2 },
+	{ 55021, 55010, 0, 0, 27813, 1982, 4, 7, 0, 0 },
+	{ 55030, 55038, 0, 0, 44888, 1982, 4, 11, 0, 0 },
+	{ 55047, 55056, 55047, 47697, 46103, 1982, 4, 9, 0, 2 },
+	{ 55068, 55077, 0, 0, 28358, 1990, 4, 16, 0, 0 },
+	{ 55093, 55077, 1934, 55068, 42853, 1990, 4, 16, 0, 2 },
+	{ 55102, 55106, 0, 0, 15867, 1988, 4, 2, 0, 0 },
+	{ 55131, 55140, 0, 0, 29117, 1986, 4, 14, 0, 0 },
+	{ 55152, 55161, 0, 0, 52595, 1993, 4, 5, 0, 0 },
+	{ 55192, 55197, 40, 55102, 15867, 1988, 4, 2, 0, 2 },
+	{ 41796, 55225, 0, 0, 15867, 1989, 4, 15, 0, 0 },
+	{ 55250, 55225, 1934, 41796, 55259, 1989, 4, 15, 0, 2 },
+	{ 55274, 55283, 0, 0, 28358, 1993, 4, 5, 0, 0 },
+	{ 55300, 55308, 0, 0, 23138, 1991, 4, 16, 0, 0 },
+	{ 23183, 23192, 0, 0, 23138, 1994, 4, 16, 0, 0 },
+	{ 55321, 55328, 0, 0, 47172, 1988, 4, 7, 0, 0 },
+	{ 55340, 55349, 0, 0, 27813, 1987, 4, 2, 0, 0 },
+	{ 55359, 55367, 0, 0, 15867, 1987, 4, 2, 0, 0 },
+	{ 55382, 55367, 40, 55359, 15867, 1987, 4, 2, 0, 2 },
+	{ 55391, 55399, 55391, 43301, 2183, 1980, 4, 7, 0, 2 },
+	{ 55410, 55419, 0, 0, 29308, 1991, 4, 2, 0, 0 },
+	{ 55428, 55419, 40, 55410, 28631, 1991, 4, 2, 0, 2 },
+	{ 55437, 55444, 0, 0, 27565, 1981, 4, 7, 0, 0 },
+	{ 23208, 23216, 0, 0, 18374, 1995, 4, 15, 0, 0 },
+	{ 55451, 55460, 0, 0, 29555, 1984, 4, 16, 0, 0 },
+	{ 3367, 3312, 0, 0, 27, 1993, 4, 2, 0, 0 },
+	{ 55472, 3312, 40, 3367, 27, 1993, 4, 2, 0, 2 },
+	{ 55481, 3312, 1934, 3367, 27, 1993, 4, 2, 0, 2 },
+	{ 55490, 55499, 0, 0, 27756, 1990, 4, 16, 0, 0 },
+	{ 55509, 55499, 41553, 55490, 27756, 1990, 4, 16, 0, 2 },
+	{ 55518, 55526, 0, 0, 28631, 1994, 4, 12, 0, 0 },
+	{ 55540, 55549, 0, 0, 29666, 1990, 4, 12, 0, 0 },
+	{ 23224, 55561, 23224, 23251, 23260, 1997, 4, 12, 0, 2 },
+	{ 23251, 55577, 0, 0, 23260, 1995, 4, 12, 0, 0 },
+	{ 55591, 55599, 0, 0, 28631, 1989, 4, 12, 0, 0 },
+	{ 55607, 55613, 1934, 55619, 55627, 1987, 4, 2, 0, 2 },
+	{ 3593, 3597, 0, 0, 27, 1992, 4, 13, 0, 0 },
+	{ 55663, 3597, 40, 3593, 27, 1994, 4, 13, 0, 2 },
+	{ 55668, 55674, 0, 0, 44804, 1982, 4, 11, 0, 0 },
+	{ 55681, 55674, 40, 55668, 55689, 1982, 4, 11, 0, 2 },
+	{ 55715, 55724, 0, 0, 27698, 1983, 4, 11, 0, 0 },
+	{ 55739, 55747, 0, 0, 28631, 1993, 4, 13, 0, 0 },
+	{ 55768, 55777, 0, 0, 28631, 1993, 4, 13, 0, 0 },
+	{ 55805, 55809, 0, 0, 29594, 1981, 4, 12, 0, 0 },
+	{ 55813, 55818, 55825, 55805, 29594, 1981, 4, 12, 0, 2 },
+	{ 55836, 55809, 15812, 55805, 29594, 1981, 4, 12, 0, 2 },
+	{ 55841, 55809, 15826, 55805, 29594, 1981, 4, 12, 0, 2 },
+	{ 55846, 55854, 0, 0, 28631, 1992, 4, 13, 0, 0 },
+	{ 55874, 55883, 0, 0, 27, 1991, 4, 13, 0, 0 },
+	{ 55899, 55906, 0, 0, 27, 1991, 4, 13, 0, 0 },
+	{ 55929, 3651, 0, 0, 27, 1995, 4, 13, 0, 0 },
+	{ 55936, 55945, 0, 0, 28631, 1990, 4, 13, 0, 0 },
+	{ 55963, 55971, 0, 0, 28093, 1982, 4, 9, 0, 0 },
+	{ 55979, 55971, 29729, 55963, 28093, 1982, 4, 9, 0, 2 },
+	{ 55988, 55971, 15955, 55963, 28093, 1982, 4, 9, 0, 2 },
+	{ 55997, 56006, 0, 0, 28021, 1987, 4, 16, 0, 0 },
+	{ 56018, 56026, 0, 0, 27565, 1986, 4, 7, 0, 0 },
+	{ 56034, 56043, 56034, 56018, 27565, 1986, 4, 7, 0, 2 },
+	{ 56054, 56026, 40, 56018, 27565, 1986, 4, 7, 0, 2 },
+	{ 56063, 56070, 40, 31978, 27756, 1989, 4, 12, 0, 2 },
+	{ 56077, 56006, 15812, 55997, 28021, 1987, 4, 16, 0, 2 },
+	{ 56086, 56094, 0, 0, 29666, 1987, 4, 3, 0, 0 },
+	{ 23297, 56102, 0, 0, 15867, 1992, 4, 13, 0, 0 },
+	{ 23357, 23366, 0, 0, 15867, 1991, 4, 13, 0, 0 },
+	{ 56152, 56159, 0, 0, 28631, 1990, 4, 13, 0, 0 },
+	{ 23415, 23423, 0, 0, 18226, 1995, 4, 13, 0, 0 },
+	{ 56167, 56176, 0, 0, 28093, 1982, 4, 12, 0, 0 },
+	{ 56181, 56190, 0, 0, 28631, 1991, 4, 13, 0, 0 },
+	{ 56212, 56220, 0, 0, 28631, 1991, 4, 13, 0, 0 },
+	{ 56261, 56270, 0, 0, 28631, 1993, 4, 13, 0, 0 },
+	{ 56299, 56308, 0, 0, 56320, 1987, 4, 15, 0, 0 },
+	{ 56333, 56342, 56333, 56354, 27756, 1987, 4, 16, 0, 2 },
+	{ 56363, 56372, 0, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 56384, 56391, 0, 0, 56406, 1982, 4, 15, 0, 0 },
+	{ 23454, 56421, 0, 0, 18226, 1996, 4, 5, 0, 0 },
+	{ 56455, 56462, 0, 0, 39071, 1990, 4, 15, 0, 0 },
+	{ 56469, 56462, 56477, 56455, 39071, 1990, 4, 15, 0, 2 },
+	{ 56496, 56462, 51449, 56455, 56504, 1990, 4, 15, 0, 2 },
+	{ 56545, 56553, 0, 0, 28631, 1988, 4, 7, 0, 0 },
+	{ 45674, 56561, 0, 0, 28631, 1987, 4, 11, 0, 0 },
+	{ 56577, 56586, 0, 0, 40799, 1988, 4, 14, 0, 0 },
+	{ 56610, 56617, 0, 0, 29666, 1980, 4, 7, 0, 0 },
+	{ 56625, 56617, 27668, 56610, 32502, 1980, 4, 7, 0, 2 },
+	{ 56633, 56640, 0, 0, 56650, 1989, 4, 15, 0, 0 },
+	{ 56675, 56640, 56683, 56633, 29594, 1989, 4, 15, 0, 2 },
+	{ 56693, 56701, 0, 0, 29117, 1986, 4, 2, 0, 0 },
+	{ 56709, 56701, 33949, 56693, 29117, 1986, 4, 2, 0, 2 },
+	{ 56718, 56726, 0, 0, 27836, 1990, 4, 15, 0, 0 },
+	{ 56734, 56726, 56743, 56718, 27836, 1990, 4, 15, 0, 2 },
+	{ 56768, 56726, 56777, 56718, 27836, 1990, 4, 15, 0, 2 },
+	{ 56795, 56802, 0, 0, 29308, 1987, 4, 2, 0, 0 },
+	{ 56809, 56802, 42986, 56795, 29594, 1987, 4, 2, 0, 2 },
+	{ 56817, 56802, 1414, 56795, 29594, 1987, 4, 2, 0, 2 },
+	{ 56826, 56835, 40, 51569, 28631, 1988, 4, 2, 0, 2 },
+	{ 56849, 56858, 40, 56795, 28631, 1987, 4, 2, 0, 2 },
+	{ 56870, 56879, 0, 0, 27565, 1983, 4, 15, 0, 0 },
+	{ 23487, 23493, 0, 0, 15867, 1995, 4, 5, 0, 0 },
+	{ 23565, 23571, 0, 0, 15867, 1998, 4, 5, 0, 0 },
+	{ 23714, 23723, 0, 0, 15867, 1996, 4, 5, 0, 0 },
+	{ 56890, 56899, 56906, 56916, 29117, 1984, 4, 9, 0, 2 },
+	{ 56923, 56932, 56923, 52026, 56943, 1987, 4, 11, 0, 2 },
+	{ 56969, 56977, 0, 0, 44804, 1982, 4, 9, 0, 0 },
+	{ 56985, 56994, 0, 0, 52622, 1981, 4, 15, 0, 0 },
+	{ 57004, 57013, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 57023, 57032, 0, 0, 57046, 1987, 4, 14, 0, 0 },
+	{ 39584, 57080, 0, 0, 305, 0, 4, 15, 0, 0 },
+	{ 57119, 57127, 0, 0, 27565, 1983, 4, 15, 0, 0 },
+	{ 57135, 57127, 19502, 57119, 27565, 1983, 4, 15, 0, 2 },
+	{ 57144, 57151, 0, 0, 27836, 1992, 4, 16, 0, 0 },
+	{ 57166, 57151, 15812, 57144, 27836, 1992, 4, 16, 0, 2 },
+	{ 47017, 57174, 0, 0, 48954, 1986, 4, 2, 0, 0 },
+	{ 57183, 57191, 57183, 27960, 27565, 1985, 4, 15, 0, 2 },
+	{ 57199, 57208, 0, 0, 35842, 1987, 4, 15, 0, 0 },
+	{ 57222, 57208, 57231, 57199, 35842, 1987, 4, 15, 0, 2 },
+	{ 57243, 57250, 0, 0, 28822, 1982, 4, 15, 0, 0 },
+	{ 57257, 57266, 18979, 57289, 305, 1985, 4, 15, 0, 2 },
+	{ 57298, 57266, 18892, 57289, 305, 1985, 4, 15, 0, 2 },
+	{ 57289, 57266, 0, 0, 28631, 1985, 4, 15, 0, 0 },
+	{ 57307, 57311, 57307, 46715, 27756, 1985, 4, 14, 0, 2 },
+	{ 23797, 23805, 0, 0, 15867, 1990, 4, 14, 0, 0 },
+	{ 57335, 57344, 15826, 46546, 30413, 1985, 4, 16, 0, 2 },
+	{ 57354, 57344, 17043, 46546, 30413, 1985, 4, 16, 0, 2 },
+	{ 57363, 57372, 40, 48633, 27756, 1988, 4, 5, 0, 2 },
+	{ 57385, 57394, 0, 0, 30243, 1991, 4, 2, 0, 0 },
+	{ 57404, 57411, 0, 0, 28599, 1979, 4, 15, 0, 0 },
+	{ 57419, 57426, 0, 0, 27668, 1997, 4, 2, 0, 0 },
+	{ 57446, 57426, 57455, 57419, 27668, 1997, 4, 2, 0, 2 },
+	{ 57463, 57472, 0, 0, 27836, 1987, 4, 15, 0, 0 },
+	{ 57486, 57492, 0, 0, 27756, 1984, 4, 14, 0, 0 },
+	{ 57505, 57492, 15812, 57486, 27756, 1984, 4, 14, 0, 2 },
+	{ 57512, 57521, 0, 0, 27836, 1985, 4, 11, 0, 0 },
+	{ 57533, 57539, 0, 0, 29117, 1981, 4, 7, 0, 0 },
+	{ 23826, 23835, 0, 0, 15867, 1991, 4, 2, 0, 0 },
+	{ 57550, 23854, 0, 0, 18017, 1988, 4, 11, 0, 0 },
+	{ 57558, 23854, 57567, 57550, 305, 1988, 4, 11, 0, 2 },
+	{ 57581, 23854, 41480, 57550, 30413, 1988, 4, 11, 0, 2 },
+	{ 57590, 23854, 57599, 57550, 30413, 1988, 4, 11, 0, 2 },
+	{ 57613, 57622, 0, 0, 30698, 1977, 4, 16, 0, 0 },
+	{ 57633, 57642, 0, 0, 31712, 1982, 4, 15, 0, 0 },
+	{ 57651, 57642, 57660, 57633, 31712, 1982, 4, 15, 0, 2 },
+	{ 3688, 3697, 40, 2732, 27, 1995, 4, 5, 0, 2 },
+	{ 57680, 57689, 0, 0, 27756, 1986, 4, 7, 0, 0 },
+	{ 57702, 57711, 40, 57680, 27756, 1986, 4, 7, 0, 2 },
+	{ 57726, 57735, 0, 0, 27756, 1983, 4, 11, 0, 0 },
+	{ 57746, 57735, 49463, 57726, 57755, 1983, 4, 11, 0, 2 },
+	{ 57771, 57779, 0, 0, 27813, 1990, 4, 11, 0, 0 },
+	{ 57787, 57779, 40, 57771, 27813, 1990, 4, 11, 0, 2 },
+	{ 57796, 57805, 0, 0, 29666, 1986, 4, 7, 0, 0 },
+	{ 57826, 57834, 0, 0, 27756, 1991, 4, 16, 0, 0 },
+	{ 57846, 57834, 40, 57826, 27756, 1991, 4, 16, 0, 2 },
+	{ 57855, 57864, 0, 0, 29471, 1979, 4, 8, 0, 0 },
+	{ 57890, 57898, 0, 0, 29666, 1989, 4, 7, 0, 0 },
+	{ 57906, 57898, 57915, 57890, 29666, 1989, 4, 7, 0, 2 },
+	{ 40338, 57933, 0, 0, 57942, 1981, 4, 7, 0, 0 },
+	{ 57957, 57965, 0, 0, 57974, 1981, 4, 7, 0, 0 },
+	{ 58003, 57965, 305, 57957, 305, 1981, 4, 7, 0, 2 },
+	{ 58012, 58021, 0, 0, 34573, 1982, 4, 6, 0, 0 },
+	{ 58035, 58044, 0, 0, 305, 0, 4, 14, 0, 0 },
+	{ 58057, 58064, 1934, 56299, 58077, 1987, 4, 15, 0, 2 },
+	{ 58119, 58127, 0, 0, 43367, 1988, 4, 0, 0, 0 },
+	{ 58140, 58147, 0, 0, 29666, 1990, 4, 11, 0, 0 },
+	{ 58165, 58147, 40, 58140, 29666, 1990, 4, 11, 0, 2 },
+	{ 58173, 58182, 0, 0, 29666, 1986, 4, 11, 0, 0 },
+	{ 58198, 58182, 32563, 58173, 29666, 1986, 4, 11, 0, 2 },
+	{ 58207, 58213, 0, 0, 28358, 1987, 4, 15, 0, 0 },
+	{ 58220, 58227, 0, 0, 28358, 1989, 4, 15, 0, 0 },
+	{ 58237, 58227, 40, 58220, 28358, 1989, 4, 15, 0, 2 },
+	{ 58245, 58254, 0, 0, 28358, 1992, 4, 15, 0, 0 },
+	{ 58265, 58213, 58273, 58207, 28358, 1987, 4, 15, 0, 2 },
+	{ 58289, 58213, 1934, 58207, 58296, 1987, 4, 15, 0, 2 },
+	{ 58331, 58339, 58331, 58348, 29471, 1983, 4, 7, 0, 2 },
+	{ 58355, 58362, 40, 42569, 28631, 1990, 4, 2, 0, 2 },
+	{ 58369, 58378, 58369, 41636, 27756, 1985, 4, 11, 0, 2 },
+	{ 58392, 58401, 40, 58414, 27, 1986, 4, 15, 0, 2 },
+	{ 58423, 58429, 0, 0, 26195, 1986, 4, 2, 0, 0 },
+	{ 58435, 58429, 1414, 58423, 26195, 1986, 4, 2, 0, 2 },
+	{ 58442, 58449, 40, 58423, 26195, 1986, 4, 2, 0, 2 },
+	{ 58465, 58474, 40, 40941, 26195, 1989, 4, 2, 0, 2 },
+	{ 58490, 58497, 0, 0, 31735, 1977, 4, 15, 0, 0 },
+	{ 58504, 58512, 0, 0, 15867, 0, 4, 7, 0, 0 },
+	{ 47837, 58525, 0, 0, 27756, 1986, 4, 15, 0, 0 },
+	{ 58536, 58545, 58536, 40234, 30830, 1989, 4, 15, 0, 2 },
+	{ 24124, 24131, 0, 0, 15867, 1993, 4, 5, 0, 0 },
+	{ 24165, 24173, 0, 0, 15867, 1994, 4, 5, 0, 0 },
+	{ 17813, 24328, 0, 0, 15867, 1995, 4, 5, 0, 0 },
+	{ 24402, 24410, 0, 0, 15867, 1996, 4, 5, 0, 0 },
+	{ 58563, 58571, 0, 0, 27565, 1980, 4, 2, 0, 0 },
+	{ 58579, 58585, 0, 0, 29117, 1985, 4, 15, 0, 0 },
+	{ 58591, 58598, 0, 0, 15867, 1980, 4, 15, 0, 0 },
+	{ 58619, 58628, 0, 0, 15867, 1981, 4, 15, 0, 0 },
+	{ 58644, 58651, 0, 0, 32134, 1983, 4, 15, 0, 0 },
+	{ 58658, 58664, 0, 0, 58670, 1987, 4, 15, 0, 0 },
+	{ 24669, 24678, 0, 0, 15867, 1995, 4, 5, 0, 0 },
+	{ 58677, 58686, 58677, 39446, 58698, 1985, 4, 15, 0, 2 },
+	{ 58724, 58732, 0, 0, 30460, 1984, 4, 11, 0, 0 },
+	{ 58745, 58732, 28822, 58724, 30499, 1984, 4, 11, 0, 2 },
+	{ 58754, 58763, 0, 0, 58787, 1989, 4, 16, 0, 0 },
+	{ 58824, 58833, 0, 0, 27756, 1984, 4, 16, 0, 0 },
+	{ 58850, 58857, 1934, 58875, 58881, 1990, 4, 15, 0, 2 },
+	{ 58899, 58908, 58899, 32297, 305, 1986, 4, 11, 0, 2 },
+	{ 58928, 58936, 0, 0, 28093, 1978, 4, 3, 0, 0 },
+	{ 58951, 58959, 0, 0, 22967, 1980, 4, 7, 0, 0 },
+	{ 58972, 58959, 58981, 58951, 22967, 1979, 4, 7, 0, 2 },
+	{ 58992, 58998, 0, 0, 59004, 1984, 4, 15, 0, 0 },
+	{ 59017, 58998, 28599, 58992, 59024, 1984, 4, 15, 0, 2 },
+	{ 59061, 59068, 0, 0, 27756, 1981, 4, 15, 0, 0 },
+	{ 59080, 59068, 305, 59061, 305, 1981, 4, 15, 0, 2 },
+	{ 59088, 59068, 28822, 59061, 45747, 1981, 4, 15, 0, 2 },
+	{ 59096, 59104, 0, 0, 27756, 1988, 4, 11, 0, 0 },
+	{ 59117, 59104, 40, 59096, 27756, 1988, 4, 11, 0, 2 },
+	{ 59126, 59135, 50831, 59144, 305, 1981, 4, 15, 0, 2 },
+	{ 59144, 59135, 0, 0, 27756, 1981, 4, 15, 0, 0 },
+	{ 59153, 59135, 28822, 59144, 45747, 1981, 4, 15, 0, 2 },
+	{ 38872, 59162, 0, 0, 17170, 1983, 4, 7, 0, 0 },
+	{ 59176, 59185, 0, 0, 27698, 1983, 4, 15, 0, 0 },
+	{ 59197, 59206, 15812, 59216, 27, 1985, 4, 15, 0, 2 },
+	{ 59225, 59229, 0, 0, 27565, 1987, 4, 15, 0, 0 },
+	{ 24727, 24735, 0, 0, 17170, 1996, 4, 16, 0, 0 },
+	{ 59263, 59272, 0, 0, 29594, 1981, 4, 15, 0, 0 },
+	{ 59286, 59295, 0, 0, 15867, 1989, 4, 15, 0, 0 },
+	{ 59318, 59326, 0, 0, 27668, 1976, 4, 15, 0, 0 },
+	{ 59335, 59344, 0, 0, 27668, 1978, 4, 15, 0, 0 },
+	{ 59356, 59365, 53, 59378, 18017, 1989, 4, 11, 0, 2 },
+	{ 59216, 59206, 0, 0, 27, 1985, 4, 15, 0, 0 },
+	{ 59385, 59394, 59385, 59406, 59415, 1984, 4, 15, 0, 2 },
+	{ 52255, 59434, 0, 0, 27565, 1985, 4, 15, 0, 0 },
+	{ 59445, 59434, 19502, 52255, 27565, 1985, 4, 15, 0, 2 },
+	{ 59406, 59454, 0, 0, 59415, 1984, 4, 15, 0, 0 },
+	{ 59463, 24797, 15812, 24789, 15867, 1991, 4, 2, 0, 2 },
+	{ 24789, 24797, 0, 0, 15867, 1991, 4, 2, 0, 0 },
+	{ 24823, 24832, 0, 0, 15867, 1993, 4, 2, 0, 0 },
+	{ 59471, 59478, 0, 0, 32405, 1983, 4, 15, 0, 0 },
+	{ 59485, 59494, 0, 0, 35842, 1984, 4, 9, 0, 0 },
+	{ 59521, 59295, 1934, 59286, 15867, 1989, 4, 15, 0, 2 },
+	{ 59530, 59534, 0, 0, 27, 1987, 4, 5, 0, 0 },
+	{ 59549, 59534, 40, 59530, 27, 1987, 4, 5, 0, 2 },
+	{ 59555, 59534, 1934, 59530, 27, 1987, 4, 5, 0, 2 },
+	{ 3736, 3740, 0, 0, 27, 1991, 4, 5, 0, 0 },
+	{ 59561, 3740, 59566, 3736, 27, 1991, 4, 5, 0, 2 },
+	{ 3922, 3784, 59576, 3860, 2183, 1992, 4, 5, 0, 2 },
+	{ 59594, 3740, 59599, 3736, 27, 1991, 4, 5, 0, 2 },
+	{ 3860, 3784, 0, 0, 27, 1992, 4, 5, 0, 0 },
+	{ 59609, 3784, 59616, 3860, 27, 1992, 4, 5, 0, 2 },
+	{ 59625, 3784, 59632, 3860, 27, 1992, 4, 5, 0, 2 },
+	{ 59641, 3784, 40, 3860, 27, 1992, 4, 5, 0, 2 },
+	{ 59648, 3740, 59653, 3736, 27, 1991, 4, 5, 0, 2 },
+	{ 5257, 3740, 59663, 3736, 27, 1991, 4, 5, 0, 2 },
+	{ 59676, 3740, 59682, 3736, 27, 1991, 4, 5, 0, 2 },
+	{ 5741, 3784, 59695, 3860, 2183, 1992, 4, 5, 0, 2 },
+	{ 5949, 3784, 59703, 3860, 2183, 1992, 4, 5, 0, 2 },
+	{ 59712, 5030, 1934, 3860, 27, 1992, 4, 5, 0, 2 },
+	{ 59717, 5072, 40, 3860, 27, 1992, 4, 5, 0, 2 },
+	{ 59723, 59732, 59744, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 59760, 59769, 0, 0, 35842, 1986, 4, 16, 0, 0 },
+	{ 59785, 59794, 40, 59808, 56320, 1989, 4, 14, 0, 2 },
+	{ 59817, 59826, 0, 0, 28631, 1984, 4, 15, 0, 0 },
+	{ 32865, 59847, 0, 0, 30413, 1986, 4, 7, 0, 0 },
+	{ 59856, 59865, 0, 0, 29666, 1987, 4, 11, 0, 0 },
+	{ 59877, 59885, 1934, 40941, 26195, 1988, 4, 2, 0, 2 },
+	{ 59901, 59910, 0, 0, 17863, 1993, 4, 12, 0, 0 },
+	{ 59923, 59932, 305, 59946, 305, 1992, 4, 14, 0, 2 },
+	{ 59954, 59963, 59954, 46337, 27756, 1985, 4, 2, 0, 2 },
+	{ 59979, 59988, 0, 0, 60001, 1980, 4, 9, 0, 0 },
+	{ 60017, 60026, 0, 0, 27565, 1985, 4, 15, 0, 0 },
+	{ 60040, 60049, 0, 0, 27565, 1989, 4, 2, 0, 0 },
+	{ 60063, 60049, 40, 60040, 27565, 1989, 4, 2, 0, 2 },
+	{ 30690, 60072, 0, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 60080, 60088, 0, 0, 27565, 1987, 4, 2, 0, 0 },
+	{ 60096, 60088, 305, 60080, 305, 1987, 4, 2, 0, 2 },
+	{ 60104, 60113, 0, 0, 60137, 1994, 4, 0, 0, 0 },
+	{ 60145, 60152, 40, 60176, 60185, 1989, 4, 12, 0, 2 },
+	{ 20718, 24944, 0, 0, 18226, 1998, 4, 15, 0, 0 },
+	{ 24970, 24979, 0, 0, 18226, 1997, 4, 15, 0, 0 },
+	{ 60192, 60200, 0, 0, 29117, 1981, 4, 15, 0, 0 },
+	{ 60215, 60200, 15812, 60192, 29117, 1981, 4, 15, 0, 2 },
+	{ 60224, 60233, 60243, 60258, 305, 1985, 4, 15, 0, 2 },
+	{ 60267, 60233, 40, 60258, 30413, 1985, 4, 15, 0, 2 },
+	{ 60258, 60233, 0, 0, 30413, 1985, 4, 15, 0, 0 },
+	{ 60276, 60285, 0, 0, 30698, 1988, 4, 9, 0, 0 },
+	{ 60294, 60302, 0, 0, 27668, 1978, 4, 16, 0, 0 },
+	{ 60315, 60321, 0, 0, 27836, 1990, 4, 16, 0, 0 },
+	{ 60327, 60321, 60334, 60315, 27836, 1990, 4, 16, 0, 2 },
+	{ 60176, 60346, 0, 0, 60185, 1989, 4, 12, 0, 0 },
+	{ 60357, 60346, 60366, 60176, 60185, 1989, 4, 12, 0, 2 },
+	{ 60380, 44980, 60385, 28494, 22967, 1979, 4, 15, 0, 2 },
+	{ 60396, 60405, 40, 60427, 27, 1986, 4, 15, 0, 2 },
+	{ 60436, 60405, 1934, 60427, 6950, 1988, 4, 15, 0, 2 },
+	{ 60427, 60405, 0, 0, 27, 1986, 4, 15, 0, 0 },
+	{ 60445, 60454, 0, 0, 18017, 1986, 4, 16, 0, 0 },
+	{ 60466, 60454, 305, 60445, 305, 1986, 4, 16, 0, 2 },
+	{ 60475, 60454, 40, 60445, 18017, 1986, 4, 16, 0, 2 },
+	{ 60484, 60493, 0, 0, 30698, 1979, 4, 7, 0, 0 },
+	{ 60504, 60512, 0, 0, 29308, 1992, 4, 2, 0, 0 },
+	{ 60526, 60535, 0, 0, 26195, 1988, 4, 15, 0, 0 },
+	{ 60544, 60535, 15812, 60526, 26195, 1988, 4, 15, 0, 2 },
+	{ 60553, 60562, 60553, 58035, 34573, 0, 4, 16, 0, 2 },
+	{ 60574, 60583, 60596, 60612, 27756, 1991, 4, 2, 0, 2 },
+	{ 60621, 60583, 41553, 60612, 27756, 1991, 4, 2, 0, 2 },
+	{ 60612, 60583, 0, 0, 27756, 1991, 4, 2, 0, 0 },
+	{ 60630, 60639, 0, 0, 27565, 1983, 4, 7, 0, 0 },
+	{ 60655, 60664, 60673, 60691, 31712, 1982, 4, 15, 0, 2 },
+	{ 60700, 60664, 33949, 60691, 31712, 1982, 4, 15, 0, 2 },
+	{ 60691, 60664, 0, 0, 31712, 1982, 4, 15, 0, 0 },
+	{ 60709, 60718, 60733, 28494, 305, 0, 4, 15, 0, 2 },
+	{ 60738, 60718, 60746, 28494, 60764, 0, 4, 15, 0, 2 },
+	{ 60786, 44980, 60791, 28494, 22967, 1978, 4, 15, 0, 2 },
+	{ 60802, 44980, 60808, 28494, 22967, 1978, 4, 15, 0, 2 },
+	{ 60821, 44980, 60826, 28494, 22967, 1978, 4, 15, 0, 2 },
+	{ 60837, 60846, 1414, 48732, 42853, 1992, 4, 16, 0, 2 },
+	{ 60866, 60846, 42986, 48732, 42853, 1992, 4, 16, 0, 2 },
+	{ 60875, 60884, 15812, 60903, 27836, 1989, 4, 2, 0, 2 },
+	{ 60903, 60884, 0, 0, 27836, 1989, 4, 2, 0, 0 },
+	{ 60912, 60921, 0, 0, 58787, 1989, 4, 15, 0, 0 },
+	{ 60935, 60943, 0, 0, 28358, 1980, 4, 15, 0, 0 },
+	{ 60954, 60963, 0, 0, 28093, 1978, 4, 16, 0, 0 },
+	{ 39563, 60973, 0, 0, 60981, 1987, 4, 0, 0, 0 },
+	{ 61013, 61020, 0, 0, 29666, 1985, 4, 15, 0, 0 },
+	{ 61028, 61037, 15812, 61052, 29666, 1986, 4, 15, 0, 2 },
+	{ 61052, 61037, 0, 0, 29666, 1986, 4, 15, 0, 0 },
+	{ 61061, 61070, 0, 0, 61081, 1983, 4, 15, 0, 0 },
+	{ 61112, 61121, 1934, 40779, 61131, 1987, 4, 15, 0, 2 },
+	{ 61185, 61194, 0, 0, 61207, 1988, 4, 15, 0, 0 },
+	{ 61221, 61229, 17043, 28363, 305, 1987, 4, 15, 0, 2 },
+	{ 61238, 61229, 15812, 28363, 305, 1987, 4, 15, 0, 2 },
+	{ 2617, 6722, 0, 0, 27, 1993, 4, 5, 0, 0 },
+	{ 61247, 61256, 35129, 61267, 305, 1986, 4, 15, 0, 2 },
+	{ 61276, 61256, 61285, 61267, 305, 1986, 4, 15, 0, 2 },
+	{ 59378, 61301, 0, 0, 30413, 1989, 4, 11, 0, 0 },
+	{ 61309, 61301, 61317, 59378, 30413, 1989, 4, 11, 0, 2 },
+	{ 61331, 61339, 0, 0, 31712, 1990, 4, 15, 0, 0 },
+	{ 61350, 61339, 61359, 61331, 31712, 1990, 4, 15, 0, 2 },
+	{ 61368, 61339, 61377, 61331, 31712, 1990, 4, 15, 0, 2 },
+	{ 61386, 61339, 61395, 61331, 31712, 1990, 4, 15, 0, 2 },
+	{ 61404, 61413, 61404, 38773, 31735, 1980, 4, 15, 0, 2 },
+	{ 61431, 61440, 0, 0, 35842, 1984, 4, 2, 0, 0 },
+	{ 61450, 61459, 0, 0, 35842, 1984, 4, 1, 0, 0 },
+	{ 61475, 61484, 0, 0, 33667, 1981, 4, 9, 0, 0 },
+	{ 61494, 61502, 0, 0, 23930, 1993, 4, 15, 0, 0 },
+	{ 61514, 61523, 0, 0, 61552, 1994, 4, 11, 0, 0 },
+	{ 61571, 61580, 15812, 61603, 61612, 1990, 4, 11, 0, 2 },
+	{ 61638, 61580, 15826, 61603, 61612, 1990, 4, 11, 0, 2 },
+	{ 61647, 61580, 40, 61603, 61612, 1990, 4, 11, 0, 2 },
+	{ 61603, 61580, 0, 0, 61612, 1990, 4, 11, 0, 0 },
+	{ 25004, 25013, 0, 0, 15867, 1991, 4, 16, 0, 0 },
+	{ 61656, 61663, 0, 0, 28093, 0, 4, 16, 0, 0 },
+	{ 61676, 61685, 0, 0, 29117, 1981, 4, 7, 0, 0 },
+	{ 61695, 61702, 0, 0, 28599, 1981, 4, 15, 0, 0 },
+	{ 61714, 61723, 61714, 61737, 61745, 1986, 4, 11, 0, 2 },
+	{ 61780, 61788, 0, 0, 27813, 1992, 4, 12, 0, 0 },
+	{ 61795, 61804, 61795, 52868, 305, 1979, 4, 15, 0, 2 },
+	{ 61816, 61825, 0, 0, 29308, 1991, 4, 5, 0, 0 },
+	{ 61842, 61850, 0, 0, 26195, 1986, 4, 7, 0, 0 },
+	{ 61864, 61872, 40, 28204, 23138, 1992, 4, 15, 0, 2 },
+	{ 25044, 25053, 0, 0, 23138, 1994, 4, 15, 0, 0 },
+	{ 25085, 25094, 0, 0, 23138, 1995, 4, 15, 0, 0 },
+	{ 27960, 61884, 0, 0, 61899, 1985, 4, 15, 0, 0 },
+	{ 61928, 61935, 0, 0, 27, 1984, 4, 11, 0, 0 },
+	{ 61943, 61947, 0, 0, 29666, 1980, 4, 15, 0, 0 },
+	{ 61951, 61960, 0, 0, 29666, 1990, 4, 12, 0, 0 },
+	{ 61977, 61986, 61977, 42659, 305, 1980, 4, 15, 0, 2 },
+	{ 61999, 62008, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 62019, 62028, 62019, 28494, 60764, 1980, 4, 15, 0, 2 },
+	{ 62044, 62053, 305, 62064, 305, 1980, 4, 15, 0, 2 },
+	{ 62072, 62081, 62072, 62064, 62093, 1980, 4, 15, 0, 2 },
+	{ 62112, 62120, 0, 0, 28631, 1994, 4, 15, 0, 0 },
+	{ 62064, 62138, 0, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 62153, 62138, 305, 62064, 305, 1980, 4, 15, 0, 2 },
+	{ 62162, 62138, 31735, 62064, 31735, 1980, 4, 15, 0, 2 },
+	{ 62171, 59732, 62180, 0, 29555, 1980, 4, 15, 0, 0 },
+	{ 62186, 62195, 0, 0, 62210, 1980, 4, 15, 0, 0 },
+	{ 62216, 62225, 62216, 34976, 305, 1985, 4, 15, 0, 2 },
+	{ 62240, 62248, 0, 0, 27565, 1981, 4, 15, 0, 0 },
+	{ 62262, 62270, 62262, 52868, 62285, 1979, 4, 15, 0, 2 },
+	{ 62297, 62306, 62297, 62318, 305, 1982, 4, 15, 0, 2 },
+	{ 62326, 62335, 0, 0, 28631, 1981, 4, 15, 0, 0 },
+	{ 62348, 62357, 0, 0, 27565, 1980, 4, 15, 0, 0 },
+	{ 62368, 62377, 0, 0, 28599, 1978, 4, 15, 0, 0 },
+	{ 62388, 62397, 62388, 28494, 305, 1978, 4, 15, 0, 2 },
+	{ 62414, 62423, 0, 0, 27668, 1980, 4, 15, 0, 0 },
+	{ 62433, 62442, 43711, 62453, 27565, 1981, 4, 15, 0, 2 },
+	{ 62453, 62442, 0, 0, 27565, 1981, 4, 15, 0, 0 },
+	{ 58875, 62462, 0, 0, 3071, 1990, 4, 15, 0, 0 },
+	{ 62473, 62480, 0, 0, 27836, 1992, 4, 12, 0, 0 },
+	{ 62487, 62496, 40, 46933, 28358, 1984, 4, 2, 0, 2 },
+	{ 62506, 62515, 62506, 28494, 62526, 1978, 4, 15, 0, 2 },
+	{ 62542, 62551, 0, 0, 27668, 1980, 4, 15, 0, 0 },
+	{ 62568, 62577, 62587, 47163, 62526, 1979, 4, 15, 0, 2 },
+	{ 62594, 62577, 38382, 28494, 38382, 1978, 4, 15, 0, 2 },
+	{ 47163, 62603, 0, 0, 62615, 1980, 4, 15, 0, 0 },
+	{ 62639, 62647, 0, 0, 28822, 1984, 4, 12, 0, 0 },
+	{ 62658, 62667, 62658, 62682, 47172, 0, 4, 15, 0, 2 },
+	{ 62691, 62699, 0, 0, 30698, 1980, 4, 7, 0, 0 },
+	{ 62707, 62699, 62716, 62691, 30698, 1980, 4, 7, 0, 2 },
+	{ 62728, 62737, 0, 0, 58670, 1987, 4, 10, 0, 0 },
+	{ 62748, 62757, 0, 0, 30755, 0, 4, 14, 0, 0 },
+	{ 62769, 62778, 0, 0, 47431, 1986, 4, 11, 0, 0 },
+	{ 62791, 62800, 0, 0, 47431, 1985, 4, 11, 0, 0 },
+	{ 62810, 62818, 0, 0, 54878, 1981, 4, 15, 0, 0 },
+	{ 62826, 62818, 15812, 62810, 54878, 1981, 4, 15, 0, 2 },
+	{ 62835, 62842, 40, 38142, 33667, 1987, 4, 7, 0, 2 },
+	{ 62856, 62863, 0, 0, 35842, 1986, 4, 16, 0, 0 },
+	{ 62870, 62879, 40, 62895, 56320, 1990, 4, 15, 0, 2 },
+	{ 62895, 62879, 0, 0, 56320, 1990, 4, 15, 0, 0 },
+	{ 62904, 62879, 1934, 62895, 56320, 1990, 4, 15, 0, 2 },
+	{ 25145, 62913, 0, 0, 18017, 1993, 4, 2, 0, 0 },
+	{ 62944, 62951, 0, 0, 31314, 1992, 4, 9, 0, 0 },
+	{ 62959, 62965, 0, 0, 31712, 1982, 4, 15, 0, 0 },
+	{ 62972, 62981, 0, 0, 29666, 1988, 4, 2, 0, 0 },
+	{ 62996, 63005, 40, 63023, 29555, 1984, 4, 16, 0, 2 },
+	{ 63023, 63005, 0, 0, 29555, 1984, 4, 16, 0, 0 },
+	{ 63032, 63039, 51919, 53570, 18017, 1989, 4, 16, 0, 2 },
+	{ 63054, 63039, 63062, 53570, 63069, 1990, 4, 16, 0, 2 },
+	{ 63108, 63117, 0, 0, 34121, 1982, 4, 11, 0, 0 },
+	{ 63126, 63134, 0, 0, 28093, 1978, 4, 14, 0, 0 },
+	{ 63143, 63151, 63143, 63126, 28093, 1976, 4, 14, 0, 2 },
+	{ 63160, 62357, 33634, 62348, 27565, 1980, 4, 15, 0, 2 },
+	{ 63169, 63178, 29729, 63191, 29117, 1987, 4, 15, 0, 2 },
+	{ 63200, 63208, 0, 0, 29117, 1983, 4, 15, 0, 0 },
+	{ 63191, 63178, 0, 0, 29117, 1987, 4, 15, 0, 0 },
+	{ 63219, 63226, 0, 0, 27698, 1983, 4, 11, 0, 0 },
+	{ 63266, 63273, 305, 63283, 305, 1987, 4, 12, 0, 2 },
+	{ 63292, 63301, 0, 0, 18017, 1987, 4, 15, 0, 0 },
+	{ 63319, 63328, 0, 0, 28631, 1986, 4, 15, 0, 0 },
+	{ 58414, 63343, 0, 0, 27, 1986, 4, 15, 0, 0 },
+	{ 63361, 63343, 15812, 58414, 27, 1986, 4, 15, 0, 2 },
+	{ 48728, 63370, 0, 0, 29308, 1990, 4, 15, 0, 0 },
+	{ 25186, 25194, 0, 0, 15867, 1992, 4, 16, 0, 0 },
+	{ 25223, 25232, 0, 0, 15867, 1994, 4, 16, 0, 0 },
+	{ 25310, 63395, 0, 0, 15867, 1995, 4, 16, 0, 0 },
+	{ 25386, 63461, 0, 0, 15867, 1996, 4, 16, 0, 0 },
+	{ 63507, 63515, 0, 0, 17170, 1984, 4, 16, 0, 0 },
+	{ 63530, 63539, 63552, 63567, 27565, 1979, 4, 15, 0, 2 },
+	{ 63576, 63539, 33634, 63567, 27565, 1979, 4, 15, 0, 2 },
+	{ 63567, 63539, 0, 0, 27565, 1979, 4, 15, 0, 0 },
+	{ 63585, 63593, 0, 0, 27836, 1986, 4, 14, 0, 0 },
+	{ 63606, 63615, 63629, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63662, 63615, 63671, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63696, 63615, 63705, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63730, 63615, 63739, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63764, 63615, 63773, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63795, 63615, 63804, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63826, 63615, 63835, 63653, 27756, 1991, 4, 11, 0, 2 },
+	{ 63653, 63615, 0, 0, 27756, 1991, 4, 11, 0, 0 },
+	{ 63857, 63866, 0, 0, 16492, 1986, 4, 15, 0, 0 },
+	{ 63881, 63890, 0, 0, 27565, 1981, 4, 15, 0, 0 },
+	{ 63904, 63913, 0, 0, 18017, 1988, 4, 16, 0, 0 },
+	{ 25472, 63926, 0, 0, 18226, 1995, 4, 16, 0, 0 },
+	{ 25538, 25547, 0, 0, 18226, 1996, 4, 16, 0, 0 },
+	{ 63983, 63991, 0, 0, 28599, 1980, 4, 15, 0, 0 },
+	{ 64003, 63991, 35236, 63983, 28599, 1980, 4, 15, 0, 2 },
+	{ 64012, 64021, 0, 0, 48423, 1977, 4, 15, 0, 0 },
+	{ 64034, 64043, 0, 0, 30698, 1979, 4, 15, 0, 0 },
+	{ 49389, 64053, 0, 0, 32405, 1984, 4, 15, 0, 0 },
+	{ 64064, 64053, 64073, 49389, 32405, 1984, 4, 15, 0, 2 },
+	{ 64083, 64092, 0, 0, 31712, 1981, 4, 15, 0, 0 },
+	{ 64101, 64110, 0, 0, 28599, 1981, 4, 15, 0, 0 },
+	{ 64120, 64129, 0, 0, 27565, 1983, 4, 15, 0, 0 },
+	{ 64141, 64129, 28822, 64120, 28822, 1983, 4, 15, 0, 2 },
+	{ 64150, 64159, 0, 0, 27565, 1982, 4, 15, 0, 0 },
+	{ 64169, 64175, 64169, 41356, 305, 1979, 4, 15, 0, 2 },
+	{ 64185, 64175, 29729, 64194, 28093, 1983, 4, 15, 0, 2 },
+	{ 64194, 64175, 0, 0, 28093, 1983, 4, 15, 0, 0 },
+	{ 64203, 64212, 0, 0, 27813, 1989, 4, 15, 0, 0 },
+	{ 64225, 64233, 64246, 39045, 39071, 1986, 4, 15, 0, 2 },
+	{ 64254, 64262, 0, 0, 59004, 1983, 4, 15, 0, 0 },
+	{ 64270, 64278, 0, 0, 35842, 1984, 4, 14, 0, 0 },
+	{ 64286, 64295, 64286, 34758, 305, 1991, 4, 11, 0, 2 },
+	{ 64304, 64313, 64304, 48254, 22967, 1986, 4, 15, 0, 2 },
+	{ 64353, 64362, 28822, 64373, 45747, 1981, 4, 15, 0, 2 },
+	{ 64373, 64362, 0, 0, 27756, 1981, 4, 15, 0, 0 },
+	{ 62682, 64382, 0, 0, 22967, 1980, 4, 15, 0, 0 },
+	{ 64392, 64382, 305, 62682, 305, 1980, 4, 15, 0, 2 },
+	{ 64401, 64410, 0, 0, 62210, 1980, 4, 7, 0, 0 },
+	{ 64420, 64429, 64442, 64455, 15867, 1989, 4, 5, 0, 2 },
+	{ 64464, 64429, 64473, 64455, 15867, 1989, 4, 5, 0, 2 },
+	{ 64455, 64429, 0, 0, 15867, 1989, 4, 5, 0, 0 },
+	{ 25563, 25571, 0, 0, 18017, 1994, 4, 16, 0, 0 },
+	{ 6784, 6792, 0, 0, 27, 1989, 4, 2, 0, 0 },
+	{ 6800, 6809, 37878, 6784, 27, 1989, 4, 2, 0, 2 },
+	{ 64489, 6809, 37899, 6784, 27, 1989, 4, 2, 0, 2 },
+	{ 64498, 64507, 0, 0, 27668, 1991, 4, 15, 0, 0 },
+	{ 64520, 64529, 0, 0, 28021, 1988, 4, 16, 0, 0 },
+	{ 64541, 64546, 0, 0, 28093, 1977, 4, 15, 0, 0 },
+	{ 64551, 64560, 0, 0, 64573, 1982, 4, 9, 0, 0 },
+	{ 64588, 64597, 0, 0, 18017, 1990, 4, 11, 0, 0 },
+	{ 64615, 64597, 40, 64588, 18017, 1990, 4, 11, 0, 2 },
+	{ 64624, 64633, 0, 0, 305, 1982, 4, 7, 0, 0 },
+	{ 64644, 64651, 64644, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 64667, 60718, 64667, 28494, 305, 0, 4, 15, 0, 2 },
+	{ 64676, 64685, 0, 0, 28631, 1988, 4, 2, 0, 0 },
+	{ 64694, 64703, 0, 0, 29666, 1982, 4, 7, 0, 0 },
+	{ 64717, 64703, 27668, 64694, 53031, 1982, 4, 7, 0, 2 },
+	{ 25610, 25619, 0, 0, 15867, 1990, 4, 2, 0, 0 },
+	{ 64726, 64735, 0, 0, 27565, 1982, 4, 9, 0, 0 },
+	{ 64752, 64761, 64752, 50045, 64782, 1981, 4, 15, 0, 2 },
+	{ 64798, 64807, 37736, 64819, 64828, 1982, 4, 11, 0, 2 },
+	{ 64819, 64840, 0, 0, 22967, 1982, 4, 11, 0, 0 },
+	{ 64852, 64861, 0, 0, 27756, 1990, 4, 11, 0, 0 },
+	{ 64877, 56899, 64886, 56916, 29117, 1983, 4, 9, 0, 2 },
+	{ 64894, 64902, 0, 0, 56320, 1989, 4, 16, 0, 0 },
+	{ 64919, 64902, 51449, 64894, 56320, 1989, 4, 16, 0, 2 },
+	{ 64928, 64937, 40, 55300, 23138, 1991, 4, 16, 0, 2 },
+	{ 64954, 64960, 64954, 41136, 2183, 1979, 4, 15, 0, 2 },
+	{ 64966, 64971, 0, 0, 27728, 1984, 4, 15, 0, 0 },
+	{ 64976, 64984, 0, 0, 32405, 1982, 4, 16, 0, 0 },
+	{ 64992, 64984, 15812, 64976, 32405, 1982, 4, 16, 0, 2 },
+	{ 65001, 65007, 0, 0, 29666, 1992, 4, 16, 0, 0 },
+	{ 65031, 65037, 40, 65001, 29666, 1993, 4, 16, 0, 2 },
+	{ 65061, 65070, 65061, 65084, 29666, 1984, 4, 15, 0, 2 },
+	{ 65092, 65100, 0, 0, 27565, 1982, 4, 15, 0, 0 },
+	{ 65113, 65121, 0, 0, 27565, 1982, 4, 15, 0, 0 },
+	{ 65130, 65138, 65130, 31321, 65157, 1983, 4, 5, 0, 2 },
+	{ 59808, 65185, 0, 0, 56320, 1989, 4, 14, 0, 0 },
+	{ 65218, 65224, 0, 0, 28599, 1979, 4, 15, 0, 0 },
+	{ 65235, 65244, 0, 0, 29666, 1980, 4, 7, 0, 0 },
+	{ 65259, 65268, 0, 0, 29666, 1991, 4, 7, 0, 0 },
+	{ 65279, 65268, 40, 65259, 29666, 1991, 4, 7, 0, 2 },
+	{ 56916, 56899, 0, 0, 29117, 1983, 4, 9, 0, 0 },
+	{ 65288, 56899, 27984, 56916, 29117, 1983, 4, 9, 0, 2 },
+	{ 65296, 65301, 0, 0, 30698, 1980, 4, 7, 0, 0 },
+	{ 65306, 65315, 0, 0, 30830, 1992, 4, 0, 0, 0 },
+	{ 65354, 65363, 65374, 65394, 28822, 1982, 4, 15, 0, 2 },
+	{ 65394, 65363, 0, 0, 28822, 1982, 4, 15, 0, 0 },
+	{ 65403, 65411, 0, 0, 15867, 1987, 4, 16, 0, 0 },
+	{ 65427, 65411, 40, 65403, 15867, 1987, 4, 16, 0, 2 },
+	{ 65436, 65443, 0, 0, 28021, 1988, 4, 16, 0, 0 },
+	{ 65473, 65443, 15812, 65436, 28021, 1988, 4, 16, 0, 2 },
+	{ 65481, 65489, 0, 0, 27565, 1985, 4, 11, 0, 0 },
+	{ 65504, 65513, 0, 0, 32405, 1985, 4, 16, 0, 0 },
+	{ 65530, 65539, 0, 0, 30830, 1991, 4, 12, 0, 0 },
+	{ 65549, 65557, 0, 0, 28093, 1980, 4, 15, 0, 0 },
+	{ 65565, 65557, 29729, 65549, 28093, 1980, 4, 15, 0, 2 },
+	{ 65574, 65557, 49721, 65549, 28093, 1980, 4, 15, 0, 2 },
+	{ 65583, 65592, 65583, 65549, 2183, 1980, 4, 15, 0, 2 },
+	{ 65606, 65612, 0, 0, 27668, 1991, 4, 15, 0, 0 },
+	{ 65639, 65648, 65661, 65668, 29471, 1985, 4, 15, 0, 2 },
+	{ 65677, 65648, 65686, 65668, 29471, 1985, 4, 15, 0, 2 },
+	{ 65668, 65648, 0, 0, 29471, 1985, 4, 15, 0, 0 },
+	{ 65699, 65706, 0, 0, 29471, 1987, 4, 15, 0, 0 },
+	{ 65718, 65706, 1934, 65699, 56406, 1987, 4, 15, 0, 2 },
+	{ 65726, 30070, 65735, 65748, 305, 1988, 4, 12, 0, 2 },
+	{ 65755, 30070, 65763, 65748, 27565, 1989, 4, 12, 0, 2 },
+	{ 65779, 65786, 0, 0, 27756, 1980, 4, 15, 0, 0 },
+	{ 65794, 65786, 28822, 65779, 45747, 1980, 4, 15, 0, 2 },
+	{ 31121, 65802, 0, 0, 31129, 1983, 4, 11, 0, 0 },
+	{ 65811, 65820, 65832, 56354, 27756, 1987, 4, 16, 0, 2 },
+	{ 56354, 65820, 0, 0, 27756, 1987, 4, 16, 0, 0 },
+	{ 65848, 65855, 0, 0, 30326, 1982, 4, 7, 0, 0 },
+	{ 65863, 65872, 40, 47733, 28358, 1991, 4, 15, 0, 2 },
+	{ 65888, 65896, 0, 0, 27756, 1991, 4, 15, 0, 0 },
+	{ 65913, 65922, 0, 0, 27836, 1990, 4, 15, 0, 0 },
+	{ 65934, 65943, 0, 0, 28631, 1990, 4, 2, 0, 0 },
+	{ 65955, 65964, 65975, 65985, 305, 1985, 4, 15, 0, 2 },
+	{ 65992, 65964, 66001, 65985, 305, 1985, 4, 15, 0, 2 },
+	{ 66011, 66020, 0, 0, 6950, 1987, 4, 2, 0, 0 },
+	{ 66031, 66038, 0, 0, 29117, 1984, 4, 9, 0, 0 },
+	{ 62318, 66045, 0, 0, 27756, 1982, 4, 15, 0, 0 },
+	{ 66056, 66045, 30326, 62318, 43204, 1982, 4, 15, 0, 2 },
+	{ 66065, 66074, 66088, 33141, 61207, 1987, 4, 15, 0, 2 },
+	{ 33141, 66074, 0, 0, 61207, 1987, 4, 15, 0, 0 },
+	{ 66097, 66106, 0, 0, 28631, 1982, 4, 7, 0, 0 },
+	{ 66118, 66127, 0, 0, 27565, 1987, 4, 10, 0, 0 },
+	{ 66140, 66148, 0, 0, 28631, 1983, 4, 15, 0, 0 },
+	{ 66161, 66168, 66161, 35061, 27565, 1983, 4, 11, 0, 2 },
+	{ 66176, 66184, 0, 0, 26195, 1989, 4, 2, 0, 0 },
+	{ 66197, 66202, 66230, 66243, 27756, 1989, 4, 2, 0, 2 },
+	{ 66248, 66202, 66255, 66243, 27756, 1989, 4, 2, 0, 2 },
+	{ 66243, 25902, 0, 0, 27756, 1989, 4, 2, 0, 0 },
+	{ 66268, 66274, 0, 0, 27756, 1991, 4, 2, 0, 0 },
+	{ 66320, 66274, 66328, 66268, 27756, 1991, 4, 2, 0, 2 },
+	{ 66341, 66274, 66348, 66268, 27756, 1991, 4, 2, 0, 2 },
+	{ 66363, 25902, 60596, 66243, 27756, 1990, 4, 2, 0, 2 },
+	{ 66371, 25902, 66379, 66243, 27756, 1989, 4, 2, 0, 2 },
+	{ 66397, 25902, 66403, 66243, 27756, 1989, 4, 2, 0, 2 },
+	{ 66419, 66428, 0, 0, 66457, 1987, 4, 15, 0, 0 },
+	{ 66480, 66489, 40, 66419, 66457, 1987, 4, 15, 0, 2 },
+	{ 66507, 66512, 0, 0, 15867, 1985, 4, 15, 0, 0 },
+	{ 66520, 66526, 40, 66507, 15867, 1985, 4, 15, 0, 2 },
+	{ 66531, 66536, 0, 0, 28631, 1988, 4, 11, 0, 0 },
+	{ 66557, 66563, 53, 66531, 29308, 1988, 4, 11, 0, 2 },
+	{ 66586, 66536, 66592, 66531, 305, 1988, 4, 11, 0, 2 },
+	{ 66607, 66616, 0, 0, 29666, 1984, 4, 7, 0, 0 },
+	{ 66632, 66616, 15812, 66607, 29666, 1984, 4, 7, 0, 2 },
+	{ 66641, 66648, 0, 0, 35842, 1985, 4, 7, 0, 0 },
+	{ 66655, 66661, 305, 66666, 305, 1989, 4, 11, 0, 2 },
+	{ 66671, 66678, 305, 66705, 305, 1986, 4, 15, 0, 2 },
+	{ 66711, 66720, 0, 0, 27565, 1987, 4, 15, 0, 0 },
+	{ 66751, 66760, 66773, 66784, 29925, 1980, 4, 15, 0, 2 },
+	{ 66784, 66760, 0, 0, 29925, 1980, 4, 15, 0, 0 },
+	{ 66793, 66800, 0, 0, 27836, 1988, 4, 16, 0, 0 },
+	{ 66808, 66800, 29894, 66793, 27836, 1988, 4, 16, 0, 2 },
+	{ 66816, 66800, 66824, 66793, 27836, 1988, 4, 16, 0, 2 },
+	{ 66834, 66843, 305, 45262, 305, 1987, 4, 15, 0, 2 },
+	{ 66854, 66843, 1934, 45262, 27756, 1986, 4, 15, 0, 2 },
+	{ 25938, 25947, 0, 0, 15867, 1994, 4, 2, 0, 0 },
+	{ 66862, 66871, 66862, 54609, 305, 1982, 4, 14, 0, 2 },
+	{ 66881, 66890, 0, 0, 30698, 1986, 4, 15, 0, 0 },
+	{ 66901, 66890, 40, 31495, 27, 1987, 4, 11, 0, 2 },
+	{ 66910, 66919, 40, 66011, 27, 1987, 4, 2, 0, 2 },
+	{ 66934, 66943, 0, 0, 27668, 1976, 4, 16, 0, 0 },
+	{ 66960, 66969, 0, 0, 27565, 1994, 4, 12, 0, 0 },
+	{ 66978, 66986, 0, 0, 27668, 1992, 4, 15, 0, 0 },
+	{ 67000, 66986, 67009, 66978, 27668, 1992, 4, 15, 0, 2 },
+	{ 67037, 67044, 0, 0, 29666, 1986, 4, 7, 0, 0 },
+	{ 67051, 67056, 0, 0, 27756, 1984, 4, 15, 0, 0 },
+	{ 67071, 67056, 15812, 67051, 27756, 1984, 4, 15, 0, 2 },
+	{ 26043, 26050, 0, 0, 15867, 1990, 4, 16, 0, 0 },
+	{ 67077, 67086, 30326, 44466, 43204, 1983, 4, 16, 0, 2 },
+	{ 44466, 67086, 0, 0, 27756, 1983, 4, 16, 0, 0 },
+	{ 26068, 26075, 0, 0, 16492, 1991, 4, 14, 0, 0 },
+	{ 67100, 67109, 0, 0, 27565, 1980, 4, 7, 0, 0 },
+	{ 50959, 67126, 0, 0, 28358, 1983, 4, 14, 0, 0 },
+	{ 67152, 67161, 67175, 45224, 67182, 1982, 4, 7, 0, 2 },
+	{ 67198, 67205, 40, 47771, 27756, 1990, 4, 15, 0, 2 },
+	{ 67212, 67221, 0, 0, 18017, 1989, 4, 2, 0, 0 },
+	{ 46662, 67256, 0, 0, 67269, 1982, 4, 7, 0, 0 },
+	{ 67273, 67282, 0, 0, 29117, 1989, 4, 8, 0, 0 },
+	{ 67293, 67302, 67318, 0, 35842, 1984, 4, 13, 0, 0 },
+	{ 67338, 67302, 67347, 0, 35842, 1984, 4, 13, 0, 0 },
+	{ 67355, 67302, 67364, 0, 35842, 1984, 4, 13, 0, 0 },
+	{ 67373, 67302, 67382, 0, 35842, 1984, 4, 13, 0, 0 },
+	{ 67406, 67302, 67415, 0, 35842, 1984, 4, 13, 0, 0 },
+	{ 67437, 67446, 0, 0, 28358, 1983, 4, 16, 0, 0 },
+	{ 67461, 67466, 0, 0, 27668, 1990, 4, 7, 0, 0 },
+	{ 67471, 67466, 67477, 67461, 27668, 1990, 4, 7, 0, 2 },
+	{ 67494, 67466, 67500, 67461, 27668, 1990, 4, 7, 0, 2 },
+	{ 67529, 67536, 0, 0, 27, 1986, 4, 2, 0, 0 },
+	{ 67543, 67551, 40, 67529, 27, 1986, 4, 2, 0, 2 },
+	{ 67568, 67536, 67576, 67529, 6950, 1986, 4, 2, 0, 2 },
+	{ 67584, 67589, 0, 0, 29117, 1982, 4, 8, 0, 0 },
+	{ 67594, 67589, 15812, 67584, 29117, 1982, 4, 8, 0, 2 },
+	{ 67600, 67608, 0, 0, 40799, 1988, 4, 15, 0, 0 },
+	{ 67627, 67636, 15812, 67655, 22967, 1985, 4, 2, 0, 2 },
+	{ 67655, 67636, 0, 0, 22967, 1985, 4, 2, 0, 0 },
+	{ 67664, 67673, 0, 0, 27813, 1988, 4, 2, 0, 0 },
+	{ 67688, 67695, 0, 0, 31712, 1984, 4, 15, 0, 0 },
+	{ 67708, 67717, 0, 0, 22967, 1981, 4, 6, 0, 0 },
+	{ 67730, 67736, 0, 0, 67747, 1989, 4, 2, 0, 0 },
+	{ 67762, 67736, 305, 67730, 305, 1989, 4, 2, 0, 2 },
+	{ 67770, 67736, 1934, 67730, 67747, 1989, 4, 2, 0, 2 },
+	{ 67777, 67784, 67777, 33392, 28631, 1993, 4, 0, 0, 2 },
+	{ 67792, 67800, 0, 0, 18017, 1991, 4, 11, 0, 0 },
+	{ 67811, 67800, 18892, 67792, 305, 1991, 4, 11, 0, 2 },
+	{ 67820, 67800, 18979, 67792, 305, 1991, 4, 11, 0, 2 },
+	{ 67829, 67800, 40, 67792, 18017, 1991, 4, 11, 0, 2 },
+	{ 67838, 67844, 0, 0, 27565, 1981, 4, 14, 0, 0 },
+	{ 67850, 67844, 67857, 67838, 27565, 1981, 4, 14, 0, 2 },
+	{ 67873, 67844, 67880, 67838, 27565, 1981, 4, 14, 0, 2 },
+	{ 67896, 67905, 0, 0, 23138, 1991, 4, 15, 0, 0 },
+	{ 67917, 67926, 0, 0, 29117, 1985, 4, 14, 0, 0 },
+	{ 26088, 26097, 0, 0, 21681, 1996, 4, 16, 0, 0 },
+	{ 67936, 67943, 67936, 27748, 40696, 1981, 4, 7, 0, 2 },
+	{ 27748, 67950, 0, 0, 45747, 1981, 4, 7, 0, 0 },
+	{ 67958, 67967, 0, 0, 30222, 1988, 4, 15, 0, 0 },
+	{ 67979, 67988, 0, 0, 27756, 1982, 4, 7, 0, 0 },
+	{ 67998, 67988, 28822, 67979, 45747, 1982, 4, 7, 0, 2 },
+	{ 68007, 68015, 0, 0, 27756, 1985, 4, 15, 0, 0 },
+	{ 46833, 68023, 0, 0, 40799, 1987, 4, 15, 0, 0 },
+	{ 68034, 68023, 1934, 46833, 61131, 1987, 4, 15, 0, 2 },
+	{ 68043, 68052, 0, 0, 68063, 1988, 4, 15, 0, 0 },
+	{ 26136, 26145, 0, 0, 22821, 1996, 4, 15, 0, 0 },
+	{ 68084, 68093, 1934, 33702, 30413, 1990, 4, 2, 0, 2 },
+	{ 68103, 68112, 0, 0, 29117, 1984, 4, 15, 0, 0 },
+	{ 26166, 26172, 0, 0, 26195, 1996, 4, 16, 0, 0 },
+	{ 68123, 68130, 0, 0, 28358, 1992, 4, 2, 0, 0 },
+	{ 68146, 68130, 40, 68123, 28358, 1992, 4, 2, 0, 2 },
+	{ 68154, 68163, 0, 0, 68172, 1991, 4, 5, 0, 0 },
+	{ 68189, 68194, 68219, 50251, 27668, 1994, 4, 5, 0, 2 },
+	{ 68227, 68194, 57455, 50251, 27668, 1994, 4, 5, 0, 2 },
+	{ 42659, 68235, 0, 0, 28358, 1980, 4, 15, 0, 0 },
+	{ 183, 6843, 0, 0, 27, 1989, 4, 15, 0, 0 },
+	{ 68244, 68251, 0, 0, 68259, 1998, 4, 12, 0, 0 },
+	{ 68281, 68289, 0, 0, 27565, 1983, 4, 7, 0, 0 },
+	{ 68299, 68308, 0, 0, 29049, 1989, 4, 16, 0, 0 },
+	{ 68321, 68330, 0, 0, 29666, 1989, 4, 15, 0, 0 },
+	{ 68353, 68361, 0, 0, 29142, 1986, 4, 0, 0, 0 },
+	{ 68369, 68377, 0, 0, 15867, 1984, 4, 15, 0, 0 },
+	{ 68389, 68398, 30326, 68407, 50469, 1981, 4, 15, 0, 2 },
+	{ 68407, 68398, 0, 0, 15867, 1981, 4, 15, 0, 0 },
+	{ 68416, 68423, 0, 0, 68435, 1983, 4, 7, 0, 0 },
+	{ 68444, 68423, 38382, 68416, 38382, 1983, 4, 7, 0, 2 },
+	{ 46901, 68452, 0, 0, 18017, 1989, 4, 15, 0, 0 },
+	{ 68489, 68452, 1934, 46901, 30413, 1989, 4, 15, 0, 2 },
+	{ 6857, 6863, 0, 0, 27, 1992, 4, 15, 0, 0 },
+	{ 6893, 6863, 40, 6857, 27, 1992, 4, 15, 0, 2 },
+	{ 6932, 6863, 1934, 6857, 6950, 1992, 4, 15, 0, 2 },
+	{ 68498, 68505, 0, 0, 68512, 1983, 4, 15, 0, 0 },
+	{ 68525, 68505, 15812, 68498, 68512, 1983, 4, 15, 0, 2 },
+	{ 68533, 68542, 68551, 68562, 27756, 1991, 4, 2, 0, 2 },
+	{ 68562, 68542, 0, 0, 27756, 1991, 4, 2, 0, 0 },
+	{ 68571, 68580, 40, 68562, 27756, 1991, 4, 2, 0, 2 },
+	{ 68597, 68605, 0, 0, 30698, 1981, 4, 7, 0, 0 },
+	{ 68613, 68605, 68622, 68597, 30698, 1981, 4, 7, 0, 2 },
+	{ 68638, 68605, 51385, 68597, 30698, 1981, 4, 7, 0, 2 },
+	{ 68647, 68653, 68647, 43181, 305, 1983, 4, 15, 0, 2 },
+	{ 42497, 68659, 0, 0, 30830, 1993, 4, 15, 0, 0 },
+	{ 68666, 68675, 68666, 68689, 30698, 1982, 4, 15, 0, 2 },
+	{ 68689, 68697, 0, 0, 30698, 1982, 4, 15, 0, 0 },
+	{ 38005, 68705, 0, 0, 15867, 1986, 4, 15, 0, 0 },
+	{ 26201, 26210, 0, 0, 68718, 1992, 4, 15, 0, 0 },
+	{ 68724, 68733, 0, 0, 28358, 1988, 4, 2, 0, 0 },
+	{ 68743, 68733, 40, 68724, 28358, 1988, 4, 2, 0, 2 },
+	{ 68752, 68733, 1934, 68724, 46442, 1988, 4, 2, 0, 2 },
+	{ 68761, 68768, 0, 0, 30830, 1991, 4, 15, 0, 0 },
+	{ 68775, 68768, 15812, 68761, 30830, 1991, 4, 15, 0, 2 },
+	{ 68783, 68768, 68791, 68761, 68815, 1991, 4, 15, 0, 2 },
+	{ 68857, 68866, 0, 0, 27836, 1988, 4, 15, 0, 0 },
+	{ 68886, 68895, 0, 0, 27836, 1988, 4, 15, 0, 0 },
+	{ 68907, 68916, 0, 0, 29308, 1989, 4, 5, 0, 0 },
+	{ 68931, 68937, 0, 0, 28021, 1988, 4, 15, 0, 0 },
+	{ 68943, 68950, 68964, 68985, 28358, 1984, 4, 16, 0, 2 },
+	{ 68990, 68950, 68998, 68985, 28358, 1984, 4, 16, 0, 2 },
+	{ 42302, 69017, 0, 0, 27756, 1988, 4, 15, 0, 0 },
+	{ 69032, 69039, 0, 0, 27, 1984, 4, 15, 0, 0 },
+	{ 69046, 69039, 15812, 69032, 27, 1984, 4, 15, 0, 2 },
+	{ 69054, 69039, 67175, 69032, 27, 1984, 4, 15, 0, 2 },
+	{ 69062, 69068, 0, 0, 29117, 1982, 4, 15, 0, 0 },
+	{ 26275, 26284, 0, 0, 17863, 1996, 4, 5, 0, 0 },
+	{ 69074, 69081, 0, 0, 54878, 1984, 4, 15, 0, 0 },
+	{ 55619, 69088, 0, 0, 69096, 1987, 4, 2, 0, 0 },
+	{ 69130, 69139, 40, 55619, 40799, 1987, 4, 2, 0, 2 },
+	{ 69154, 69162, 0, 0, 28093, 1980, 4, 3, 0, 0 },
+	{ 69171, 69180, 0, 0, 69196, 1981, 4, 15, 0, 0 },
+	{ 69204, 69213, 69223, 69238, 69247, 1981, 4, 15, 0, 2 },
+	{ 69238, 69274, 0, 0, 29666, 1981, 4, 15, 0, 0 },
+	{ 69286, 69213, 69295, 69238, 69247, 1981, 4, 15, 0, 2 },
+	{ 69310, 69318, 0, 0, 30755, 1978, 4, 2, 0, 0 },
+	{ 69326, 69335, 0, 0, 28631, 1983, 4, 16, 0, 0 },
+	{ 69345, 69349, 0, 0, 30243, 1988, 4, 11, 0, 0 },
+	{ 69378, 69349, 305, 69345, 305, 1988, 4, 11, 0, 2 },
+	{ 69384, 69393, 69384, 69411, 69416, 1986, 4, 11, 0, 2 },
+	{ 69438, 69443, 0, 0, 305, 1987, 4, 11, 0, 0 },
+	{ 69470, 69443, 69477, 69438, 30243, 1987, 4, 11, 0, 2 },
+	{ 69411, 69497, 0, 0, 69416, 1986, 4, 11, 0, 0 },
+	{ 69508, 69497, 15812, 69411, 69416, 1986, 4, 11, 0, 2 },
+	{ 69514, 69497, 44764, 69411, 69416, 1986, 4, 11, 0, 2 },
+	{ 69520, 69497, 69527, 69411, 69416, 1986, 4, 11, 0, 2 },
+	{ 69547, 69497, 19502, 69411, 69416, 1986, 4, 11, 0, 2 },
+	{ 69553, 69558, 0, 0, 26195, 1989, 4, 16, 0, 0 },
+	{ 69571, 69577, 69571, 69553, 305, 1989, 4, 16, 0, 2 },
+	{ 69589, 69598, 0, 0, 27756, 1986, 4, 14, 0, 0 },
+	{ 69613, 69622, 69613, 32004, 305, 1990, 4, 15, 0, 2 },
+	{ 69633, 69642, 305, 39602, 305, 1986, 4, 2, 0, 2 },
+	{ 69658, 69642, 51919, 39602, 18017, 1986, 4, 2, 0, 2 },
+	{ 26296, 26300, 0, 0, 16492, 1992, 4, 5, 0, 0 },
+	{ 26346, 26350, 0, 0, 22821, 1993, 4, 5, 0, 0 },
+	{ 26365, 26370, 0, 0, 16053, 1994, 4, 5, 0, 0 },
+	{ 69667, 69676, 0, 0, 30698, 1988, 4, 15, 0, 0 },
+	{ 69686, 69694, 53, 54155, 30830, 1991, 4, 11, 0, 2 },
+	{ 26389, 26393, 0, 0, 16053, 1995, 4, 5, 0, 0 },
+	{ 69725, 69734, 69725, 66176, 26195, 1989, 4, 2, 0, 2 },
+	{ 6975, 6982, 0, 0, 27, 1989, 4, 11, 0, 0 },
+	{ 6989, 6982, 6997, 6975, 27, 1989, 4, 11, 0, 2 },
+	{ 58348, 69744, 0, 0, 29471, 1982, 4, 7, 0, 0 },
+	{ 69751, 69759, 69751, 69768, 42763, 1990, 4, 12, 0, 2 },
+	{ 69775, 69779, 0, 0, 69783, 1985, 4, 11, 0, 0 },
+	{ 69803, 69779, 22967, 69775, 69808, 1985, 4, 11, 0, 2 },
+	{ 26414, 26423, 0, 0, 18017, 1994, 4, 16, 0, 0 },
+	{ 69820, 69829, 0, 0, 29666, 1988, 4, 16, 0, 0 },
+	{ 69841, 69850, 0, 0, 29666, 1987, 4, 2, 0, 0 },
+	{ 6718, 7033, 0, 0, 27, 1992, 4, 2, 0, 0 },
+	{ 7210, 7215, 42396, 6718, 27, 1992, 4, 2, 0, 2 },
+	{ 7480, 7364, 40, 6718, 27, 1992, 4, 2, 0, 2 },
+	{ 7609, 7617, 40, 76, 27, 1991, 4, 8, 0, 2 },
+	{ 69862, 69871, 40, 31251, 15867, 1987, 4, 15, 0, 2 },
+	{ 69882, 69887, 0, 0, 28599, 1981, 4, 15, 0, 0 },
+	{ 69905, 69909, 0, 0, 27668, 1980, 4, 7, 0, 0 },
+	{ 69923, 69932, 0, 0, 27565, 1989, 4, 5, 0, 0 },
+	{ 69944, 69953, 0, 0, 69980, 1993, 4, 15, 0, 0 },
+	{ 69991, 69994, 0, 0, 29666, 1988, 4, 16, 0, 0 },
+	{ 70008, 70013, 40, 69991, 29666, 1989, 4, 16, 0, 2 },
+	{ 70031, 70036, 40, 69991, 29666, 1990, 4, 16, 0, 2 },
+	{ 70054, 70062, 0, 0, 28599, 1985, 4, 16, 0, 0 },
+	{ 70087, 70091, 0, 0, 28021, 1990, 4, 16, 0, 0 },
+	{ 70111, 70119, 0, 0, 305, 1982, 4, 16, 0, 0 },
+	{ 70132, 70141, 15812, 70154, 28631, 1982, 4, 15, 0, 2 },
+	{ 70154, 70141, 0, 0, 28631, 1982, 4, 15, 0, 0 },
+	{ 70163, 70172, 0, 0, 27668, 1995, 4, 5, 0, 0 },
+	{ 70190, 70199, 0, 0, 29117, 1987, 4, 11, 0, 0 },
+	{ 70209, 70216, 70209, 65084, 305, 1983, 4, 15, 0, 2 },
+	{ 65084, 70223, 0, 0, 29666, 1982, 4, 15, 0, 0 },
+	{ 70231, 70223, 28093, 65084, 54707, 1982, 4, 15, 0, 2 },
+	{ 70240, 70245, 0, 0, 27756, 1992, 4, 2, 0, 0 },
+	{ 70251, 70245, 60596, 70240, 27756, 1992, 4, 2, 0, 2 },
+	{ 70259, 70268, 0, 0, 28358, 1989, 4, 15, 0, 0 },
+	{ 61737, 70279, 0, 0, 17170, 1986, 4, 11, 0, 0 },
+	{ 70293, 70279, 305, 61737, 305, 1986, 4, 11, 0, 2 },
+	{ 70302, 70309, 0, 0, 27836, 1987, 4, 7, 0, 0 },
+	{ 70316, 70325, 0, 0, 22967, 1985, 4, 15, 0, 0 },
+	{ 70371, 70378, 0, 0, 27565, 1983, 4, 15, 0, 0 },
+	{ 70385, 70378, 15812, 70371, 27565, 1983, 4, 15, 0, 2 },
+	{ 69768, 70393, 0, 0, 42763, 1990, 4, 12, 0, 0 },
+	{ 70404, 70413, 40, 46410, 28358, 1986, 4, 2, 0, 2 },
+	{ 70433, 70442, 70433, 51074, 2183, 1982, 4, 7, 0, 2 },
+	{ 68985, 68950, 0, 0, 28358, 1983, 4, 16, 0, 0 },
+	{ 70453, 70460, 0, 0, 28631, 1992, 4, 13, 0, 0 },
+	{ 70488, 70494, 0, 0, 27756, 1985, 4, 5, 0, 0 },
+	{ 70509, 70494, 15812, 70488, 27756, 1985, 4, 5, 0, 2 },
+	{ 70516, 70525, 57915, 59856, 29666, 1987, 4, 11, 0, 2 },
+	{ 70541, 70550, 0, 0, 305, 1979, 4, 15, 0, 0 },
+	{ 70567, 70525, 70576, 59856, 29666, 1987, 4, 11, 0, 2 },
+	{ 70594, 70600, 40, 52052, 29471, 1986, 4, 15, 0, 2 },
+	{ 70618, 70627, 0, 0, 28631, 1990, 4, 13, 0, 0 },
+	{ 70651, 70658, 70651, 58619, 70665, 1981, 4, 15, 0, 2 },
+	{ 70695, 70702, 0, 0, 27565, 1982, 4, 15, 0, 0 },
+	{ 70709, 70702, 15812, 70695, 27565, 1982, 4, 15, 0, 2 },
+	{ 70717, 70725, 70717, 70695, 305, 1982, 4, 15, 0, 2 },
+	{ 26455, 26464, 0, 0, 26495, 1994, 4, 15, 0, 0 },
+	{ 70733, 70740, 0, 0, 27565, 1982, 4, 15, 0, 0 },
+	{ 70747, 70756, 70747, 41136, 70766, 1979, 4, 15, 0, 2 },
+	{ 70778, 70787, 0, 0, 30830, 1989, 4, 15, 0, 0 },
+	{ 70797, 70806, 0, 0, 70816, 1993, 4, 12, 0, 0 },
+	{ 70822, 38736, 0, 0, 70829, 1982, 4, 7, 0, 0 },
+	{ 70833, 38736, 70841, 70822, 70829, 1982, 4, 7, 0, 2 },
+	{ 70866, 70874, 0, 0, 70888, 1992, 4, 15, 0, 0 },
+	{ 70904, 70909, 0, 0, 30413, 1982, 4, 15, 0, 0 },
+	{ 70914, 70922, 0, 0, 70930, 1983, 4, 15, 0, 0 },
+	{ 70958, 70966, 0, 0, 29594, 1982, 4, 11, 0, 0 },
+	{ 70977, 70966, 15812, 70958, 29594, 1982, 4, 11, 0, 2 },
+	{ 70986, 70966, 15826, 70958, 29594, 1982, 4, 11, 0, 2 },
+	{ 70995, 71004, 0, 0, 29117, 1984, 4, 11, 0, 0 },
+	{ 71013, 71022, 15812, 32884, 32893, 1982, 4, 7, 0, 2 },
+	{ 32884, 71022, 0, 0, 32893, 1982, 4, 7, 0, 0 },
 };
 
 #endif

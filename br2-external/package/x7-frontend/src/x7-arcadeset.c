@@ -5,7 +5,7 @@
  *   x7-arcadeset SET CORE[,CORE...]
  *
  * SET is the game file's name without its folder and extension ("sf2" for
- * .../sf2.zip): an FB Alpha core knows a set only by that name, and runs
+ * .../sf2.zip): an arcade core knows a set only by that name, and runs
  * only the sets of its driver list. The frontend's built-in arcade table
  * (arcadedb.c, made from those lists) answers:
  *
@@ -58,6 +58,7 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	printf("the arcade set \"%s\" is not one this console's arcade cores "
-	       "run (FB Alpha 2012: CPS-1, CPS-2, Neo Geo)\n", argv[1]);
+	       "run (FB Alpha 2012: CPS-1, CPS-2, CPS-3, Neo Geo; MAME 2000)\n",
+	       argv[1]);
 	return 1;
 }
