@@ -1,0 +1,203 @@
+# port-native-table: a program with X7 Game's table lines
+
+## 1: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--cwd]
+    [gamedata]
+    [--home]
+    [home]
+    [--mkdir]
+    [home/.local/share/x]
+    [--env]
+    [DATA=/share/roms/ports/tabled/gamedata]
+    [--env]
+    [SPACED=a b  c]
+    [--private]
+    [maps]
+    [--private]
+    [worlds]
+    [--]
+    [tabled]
+    [run]
+    [-b]
+    [*.dcb]
+    [/share/roms/ports/tabled/x]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.port (644)
+    | id=tabled
+    | type=native
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port tabled (native): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port tabled: native, run
+    | X7 Game: port tabled: X7 Game's settings: cwd=gamedata home=home mkdir=home/.local/share/x env=DATA=/share/roms/ports/tabled/gamedata env=SPACED=a b  c private=maps private=worlds args=-b  *.dcb /share/roms/ports/tabled/x
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share tabled
+
+## 2: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--saves-profile]
+    [child]
+    [--cwd]
+    [gamedata]
+    [--home]
+    [home]
+    [--mkdir]
+    [home/.local/share/x]
+    [--env]
+    [DATA=/share/roms/ports/tabled/gamedata]
+    [--env]
+    [SPACED=a b  c]
+    [--private]
+    [maps]
+    [--private]
+    [worlds]
+    [--]
+    [tabled]
+    [run]
+    [-b]
+    [*.dcb]
+    [/share/roms/ports/tabled/x]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.port (644)
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port tabled (native): P (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port tabled: native, run
+    | X7 Game: port tabled: X7 Game's settings: cwd=gamedata home=home mkdir=home/.local/share/x env=DATA=/share/roms/ports/tabled/gamedata env=SPACED=a b  c private=maps private=worlds args=-b  *.dcb /share/roms/ports/tabled/x
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share tabled
+
+## 3: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--cwd]
+    [gamedata]
+    [--home]
+    [home]
+    [--mkdir]
+    [home/.local/share/x]
+    [--env]
+    [DATA=/share/roms/ports/tabled/gamedata]
+    [--env]
+    [SPACED=a b  c]
+    [--private]
+    [maps]
+    [--private]
+    [worlds]
+    [--]
+    [tabled]
+    [run]
+    [-own]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.port (644)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port tabled (native): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port tabled: native, run
+    | X7 Game: port tabled: X7 Game's settings: cwd=gamedata home=home mkdir=home/.local/share/x env=DATA=/share/roms/ports/tabled/gamedata env=SPACED=a b  c private=maps private=worlds args=-b  *.dcb /share/roms/ports/tabled/x
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share tabled
+
+## 4: x7-launch --port dos
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--env]
+    [DOS=1]
+    [--]
+    [dos]
+    [run]
+    [-dos]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.port (644)
+    | id=dos
+    | type=native
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port dos (native): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port dos: native, run
+    | X7 Game: port dos: X7 Game's settings: env=DOS=1 args=-dos
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share dos

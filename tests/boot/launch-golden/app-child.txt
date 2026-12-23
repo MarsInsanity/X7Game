@@ -1,0 +1,41 @@
+# app-child: apps in child mode: exit 6, by the profile, a bad one, or the file
+
+## 1: x7-launch --app retroarch
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 6
+stderr:
+    | X7 Game: app retroarch: not available in child mode
+exec: nothing
+files:
+  removed file /run/x7-emu.info
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: app retroarch: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --app pcsx4all
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=../x
+exit: 6
+stderr:
+    | X7 Game: app pcsx4all: not available in child mode
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: app pcsx4all: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch --app files
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: app files: not available in child mode
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: app files: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files

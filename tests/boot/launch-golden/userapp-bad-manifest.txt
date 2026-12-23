@@ -1,0 +1,195 @@
+# userapp-bad-manifest: a manifest that is refused: exit 3, the reason said
+
+## 1: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: no Id
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: no Id
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Id is not the folder name
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: Id is not the folder name
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Name missing or longer than 64 bytes
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: Name missing or longer than 64 bytes
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 4: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Name missing or longer than 64 bytes
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: Entry missing or not a plain relative path in the folder
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 6: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 7: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 8: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 9: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 10: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 11: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: Entry missing or not a plain relative path in the folder
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 12: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: more than 4 Args
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: more than 4 Args
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 13: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: an argument longer than 256 bytes
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: an argument longer than 256 bytes
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 14: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: a key longer than 32 bytes on line 4
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: a key longer than 32 bytes on line 4
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 15: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: control character on line 4
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: control character on line 4
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 16: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf: MinVersion is not a version (like 1.2)
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf: MinVersion is not a version (like 1.2)
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files

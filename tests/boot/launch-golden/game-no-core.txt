@@ -1,0 +1,16 @@
+# game-no-core: an emulator this image lacks: exit 3
+
+## 1: x7-launch no_such_core /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+exec: nothing
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: no_such_core: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: no emulator /usr/lib/libretro/no_such_core_libretro.so
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [no_such_core]
