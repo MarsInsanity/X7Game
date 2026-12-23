@@ -16,6 +16,7 @@
 #include "app.h"
 #include "colors.h"
 #include "dialog.h"
+#include "emus.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -41,8 +42,8 @@ static int del_sel;			/* the delete confirmation choice:
 					   1 Delete */
 static int emu_choice;		/* the options panel's emulator row:
 					   0 the "System default" choice
-					   (Game page only), 1..nemu the
-					   installed emulators */
+					   (Game page only), 1.. the
+					   emulators offered (choices()) */
 static int del_kind;		/* what Delete will do (games.h), read
 					   once when the panel opens */
 
@@ -85,19 +86,47 @@ static void update_info_size(void)
 	}
 }
 
-/* the emulator's display name, as the old INFO panel had it */
+/* the emulator's display name (emus.h); a core the table does not have
+ * shows its own */
 static void emu_label(const char *emu, char *dst, size_t n)
 {
-	if (!strcmp(emu, "pcsx4all"))
-		snprintf(dst, n, "PCSX4All");
+	const char *name = emus_name(emu);
+
+	if (name)
+		snprintf(dst, n, "%s", name);
 	else
 		snprintf(dst, n, T("RetroArch: %s"), emu);
 }
 
+/* The emulators the panel offers, as places in s->emu: on Home all of the
+ * system's, on the Game page those that can run the game's file. Returns
+ * how many (0: none can run it) */
+static int choices(const struct gsystem *s, int idx[G_MAX_EMU])
+{
+	int i;
+
+	if (!panel_home)
+		return emus_for_file(s, cur_games[sel_game].file, idx);
+	for (i = 0; i < s->nemu; i++)
+		idx[i] = i;
+	return s->nemu;
+}
+
+/* what starts when the panel has no choice to show: the only emulator that
+ * can run the file, or what the launch falls back to */
+static const char *emu_started(const struct gsystem *s)
+{
+	if (panel_home)
+		return s->emu[0];
+	return s->emu[emus_pick(s, cur_games[sel_game].file,
+				games_setting_own(cur_sys, sel_game,
+						  "emulator"),
+				settings_get(s->folder, "*", "emulator"))];
+}
+
 /* the options panel's rows. The Emulator row is row 0 and selectable
- * only when the system has more than one emulator installed (else the
- * emulator is an info line instead); the Game page adds Rename, the
- * colour choice and Delete. */
+ * only when there is a choice (else the emulator is an info line instead);
+ * the Game page adds Rename, the colour choice and Delete. */
 static void opt_emu_row(char *dst, size_t n, const struct gsystem *s);
 
 #define OPT_MAX_ROWS	6
@@ -135,8 +164,9 @@ static int opt_rows(const struct gsystem *s, int sys,
 	/* a port: its name, its picture and its files are the port's own
 	 * (no Rename, no Delete, no gamelist to say anything of it) */
 	int port = ports_is(s->folder);
+	int idx[G_MAX_EMU];
 
-	if (s->nemu > 1) {
+	if (choices(s, idx) > 1) {
 		opt_emu_row(lab[n], sizeof(lab[n]), s);
 		kinds[n] = ROW_EMU;
 		labels[n] = lab[n];
@@ -189,36 +219,39 @@ static int opt_rows(const struct gsystem *s, int sys,
 }
 
 /* the Emulator row's label: "< name >" around the choice so Left/
- * Right is self-explanatory (no extra hint for it) */
+ * Right is self-explanatory (no extra hint for it). A name the row has no
+ * room for is cut, never the brackets */
 static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 {
-	char elabel[80];
-	const char *def;
-	int i;
+	char elabel[80], fit[80];
+	const char *fmt = T("Emulator: < %s >");
+	int idx[G_MAX_EMU], k = choices(s, idx), room;
 
 	if (!panel_home && emu_choice == 0) {
 		/* the choice in brackets is what "System default"
-		 * launches now: the saved system default when it is
-		 * installed, else the first emulator */
-		def = settings_get(s->folder, "*", "emulator");
-		for (i = 0; def && i < s->nemu; i++)
-			if (!strcmp(def, s->emu[i]))
-				break;
-		emu_label(i < s->nemu ? s->emu[i] : s->emu[0], elabel,
-			  sizeof(elabel));
-		snprintf(dst, n, T("Emulator: < System default (%s) >"),
-			 elabel);
+		 * launches for this game now */
+		fmt = T("Emulator: < System default (%s) >");
+		emu_label(emu_started(s), elabel, sizeof(elabel));
 	} else {
-		emu_label(s->emu[emu_choice - 1], elabel, sizeof(elabel));
-		snprintf(dst, n, T("Emulator: < %s >"), elabel);
+		/* (the list of a game that changed under the panel) */
+		int c = emu_choice > k ? k : emu_choice;
+
+		emu_label(s->emu[idx[c > 0 ? c - 1 : 0]], elabel,
+			  sizeof(elabel));
 	}
+	snprintf(dst, n, fmt, "");
+	room = DLG_W - 2 * DLG_PAD - gfx_text_width(16, dst);
+	gfx_text_fit(fit, sizeof(fit), 16, room > 40 ? room : 40, elabel);
+	snprintf(dst, n, fmt, fit);
 }
 
-/* the emulator as an info line: the system has only one (a port has
- * none: x7-launch starts it as its config.json says) */
+/* the emulator as an info line: there is no choice (a port has no
+ * emulator: x7-launch starts it as its config.json says) */
 static int opt_emu_line(const struct gsystem *s)
 {
-	return s->nemu == 1 && !ports_is(s->folder);
+	int idx[G_MAX_EMU];
+
+	return choices(s, idx) < 2 && !ports_is(s->folder);
 }
 
 /* ------------------------------------------------------- the dialogs */
@@ -251,7 +284,7 @@ static void options_dlg(struct dlg *d)
 			 s->ngames);
 		OD_LINE("%s", line);
 		if (opt_emu_line(s)) {
-			emu_label(s->emu[0], elab, sizeof(elab));
+			emu_label(emu_started(s), elab, sizeof(elab));
 			OD_LINE(T("Emulator: %s"), elab);
 		}
 	} else {
@@ -268,16 +301,20 @@ static void options_dlg(struct dlg *d)
 		OD_LINE(T("File: %s"), base);
 		OD_LINE("%s", info_size);
 		if (opt_emu_line(s)) {
-			emu_label(s->emu[0], elab, sizeof(elab));
+			emu_label(emu_started(s), elab, sizeof(elab));
 			OD_LINE(T("Emulator: %s"), elab);
 		}
 	}
 #undef OD_LINE
-	dlg_begin(d, od_title, od_msg, 0);
+	/* DLG_COMPACT: the note under the Emulator row makes the Game
+	 * page's six rows a little taller than the screen holds */
+	dlg_begin(d, od_title, od_msg, DLG_COMPACT);
 	nrows = opt_rows(s, panel_home ? sel_sys : cur_sys, kinds, od_row,
 			 labels);
+	/* under the choice, never scrolled out of sight with the message */
 	for (i = 0; i < nrows; i++)
-		dlg_row(d, labels[i], NULL, 0);
+		dlg_row(d, labels[i], kinds[i] == ROW_EMU ?
+			T("Each emulator keeps its own saves") : NULL, 0);
 	d->t0 = opt_t0;
 	dlg_focus(d, opts_sel < nrows ? opts_sel : 0);
 }
@@ -355,17 +392,17 @@ void draw_delete(void)
 
 /* ------------------------------------------------- the options panel */
 
-/* the choice number (1..nemu) of an installed emulator's name, 0 when
- * the name is not among them (a saved name that is not installed any
- * more is ignored) */
+/* the choice number (1..) of an emulator's name among those the panel
+ * offers, 0 when it is not one of them (a saved name that is not installed
+ * any more, or cannot run the file, is ignored) */
 static int emu_index(const struct gsystem *s, const char *name)
 {
-	int i;
+	int idx[G_MAX_EMU], k = choices(s, idx), i;
 
 	if (!name)
 		return 0;
-	for (i = 0; i < s->nemu; i++)
-		if (!strcmp(name, s->emu[i]))
+	for (i = 0; i < k; i++)
+		if (!strcmp(name, s->emu[idx[i]]))
 			return i + 1;
 	return 0;
 }
@@ -389,12 +426,12 @@ void open_opts(int home)
 	 * have */
 	if (!home && cur_games[sel_game].dir)
 		return;
+	panel_home = home;
 	if (home)
 		saved = settings_get(s->folder, "*", "emulator");
 	else if (!games_entry(cur_sys, sel_game, entry, sizeof(entry)))
 		saved = games_setting_own(cur_sys, sel_game, "emulator");
 	idx = emu_index(s, saved);
-	panel_home = home;
 	opts_sel = 0;
 	del_sel = 0;
 	del_kind = home ? 0 : games_delete_kind(cur_sys, sel_game);
@@ -416,6 +453,17 @@ void open_opts(int home)
 		for (i = 0; i < n; i++)
 			fprintf(stderr, " [%s]", labels[i]);
 		fprintf(stderr, "\n");
+		/* and what the emulator choice offers */
+		if (!ports_is(s->folder)) {
+			int av[G_MAX_EMU], k = choices(s, av);
+
+			fprintf(stderr, "x7fe: emulators: %d of %d:", k,
+				s->nemu);
+			for (i = 0; i < k; i++)
+				fprintf(stderr, " %s", s->emu[av[i]]);
+			fprintf(stderr, ", starts %s\n",
+				home ? "-" : emu_started(s));
+		}
 	}
 #endif
 }
@@ -429,29 +477,32 @@ static void emu_cycle(int right)
 	const struct gsystem *s = games_get(panel_home ? sel_sys :
 					   cur_sys);
 	char entry[G_ENTRY_MAX];
-	int next;
+	int idx[G_MAX_EMU], next, k;
 
 	if (!s)
 		return;
+	k = choices(s, idx);
+	if (k < 2)
+		return;
 	if (panel_home) {
-		next = emu_choice + (right ? 1 : s->nemu - 1);
-		if (next > s->nemu)
-			next = 1;
+		next = emu_choice + (right ? 1 : k - 1);
+		if (next > k)
+			next -= k;
 		if (settings_set(s->folder, "*", "emulator",
-				 s->emu[next - 1])) {
+				 s->emu[idx[next - 1]])) {
 			set_toast(T("Could not save the setting."));
 			return;
 		}
 		emu_choice = next;
 	} else {
-		/* 0..nemu: 0 is the "System default" choice */
-		next = emu_choice + (right ? 1 : s->nemu);
-		if (next > s->nemu)
-			next = 0;
+		/* 0..k: 0 is the "System default" choice */
+		next = emu_choice + (right ? 1 : k);
+		if (next > k)
+			next -= k + 1;
 		if (games_entry(cur_sys, sel_game, entry, sizeof(entry)))
 			return;
 		if (games_setting_set(cur_sys, sel_game, "emulator",
-				      next ? s->emu[next - 1] : NULL)) {
+				      next ? s->emu[idx[next - 1]] : NULL)) {
 			set_toast(T("Could not save the setting."));
 			return;
 		}
