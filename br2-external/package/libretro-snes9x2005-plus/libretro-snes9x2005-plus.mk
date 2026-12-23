@@ -8,7 +8,7 @@
 # both at the same commit.
 LIBRETRO_SNES9X2005_PLUS_VERSION = a79dfe9047e7fec58808aefe48ad2bf499c7af11
 LIBRETRO_SNES9X2005_PLUS_SITE = $(call github,libretro,snes9x2005,$(LIBRETRO_SNES9X2005_PLUS_VERSION))
-LIBRETRO_SNES9X2005_PLUS_LICENSE = Snes9x non-commercial
+LIBRETRO_SNES9X2005_PLUS_LICENSE = Snes9x non-commercial, MIT (libretro port), GPL-2.0-or-later (parts)
 LIBRETRO_SNES9X2005_PLUS_LICENSE_FILES = copyright
 
 # Plain C, as libretro-snes9x2005. USE_BLARGG_APU=1: blargg's sound chip, more
