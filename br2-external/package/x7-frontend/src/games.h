@@ -14,8 +14,10 @@
 #include "pathof.h"	/* path_of() */
 #include "scene.h"
 
-#define G_MAX_SYSTEMS	64
-#define G_MAX_EMU	4
+/* the systems, Ports included: systems.txt fills one less, so that Ports
+ * always has its place. What is past either limit is named on stderr. */
+#define G_MAX_SYSTEMS	96
+#define G_MAX_EMU	8
 /* the entry key buffer: one file or folder name plus the path of a
  * sub-folder game; every caller that holds an entry uses this size so
  * no name is cut short on the way from the list to the writer */
