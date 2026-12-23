@@ -39,16 +39,16 @@ enum {
 };
 
 /* The command FIFO, open for writing; the caller closes it. Never made here,
- * and never waited for. -1: no FIFO, or nobody has it open */
-#define X7EMU_FOLLOW	1	/* how: a link to a FIFO will do as well */
-int x7emu_open(const char *path, int how);
+ * and never waited for. -1: no FIFO, a link or a plain file in its place, or
+ * nobody has it open */
+int x7emu_open(const char *path);
 
 /* Whole lines, all of them or none: at most PIPE_BUF bytes. A full FIFO is
  * tried again for wait_ms; nothing else blocks */
 int x7emu_write(int fd, const char *text, int wait_ms);
 
 /* The two in one, for a program with one thing to say */
-int x7emu_send(const char *path, const char *text, int wait_ms, int how);
+int x7emu_send(const char *path, const char *text, int wait_ms);
 
 /* ------------------------------------------------------- the info file */
 
