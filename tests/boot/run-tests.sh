@@ -4921,7 +4921,7 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 		: > "$W/usr/sbin/$f"
 	done
 	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode \
-		x7-apppid.sh x7-uptime.sh; do
+		x7-apppid.sh x7-uptime.sh x7-launch-userapp.sh x7-launch-port.sh x7-launch-retroarch.sh; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch
