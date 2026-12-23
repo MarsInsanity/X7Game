@@ -4,7 +4,6 @@
  */
 #include "gfx.h"
 #include "i18n.h"
-#include "icons.h"
 #include "input.h"
 #include "mirror.h"
 
@@ -69,18 +68,6 @@ void rtl_text_end(int right, int top, int size, uint16_t c, const char *s)
 		gfx_text(SCREEN_W - right, top, size, c, s);
 	else
 		gfx_text_right(right, top, size, c, s);
-}
-
-void rtl_icon(int id, int x, int y, int h, uint16_t c, int flip)
-{
-	int w = icon_width(id, h);
-
-	if (!i18n_rtl())
-		icon_draw(id, x, y, h, c);
-	else if (flip)
-		icon_draw_flipped(id, SCREEN_W - x - w, y, h, c);
-	else
-		icon_draw(id, SCREEN_W - x - w, y, h, c);
 }
 
 int rtl_key(int k)

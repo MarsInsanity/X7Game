@@ -44,7 +44,7 @@ LAYERS = ["common", "store", "draw", "widgets", "services", "pages",
           "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
-ALLOW_MAX = 17
+ALLOW_MAX = 16
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
