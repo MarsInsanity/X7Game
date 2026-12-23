@@ -5556,6 +5556,7 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 
 # --- in files of their own ----------------------------------------------------
 . "$HERE/launch-matrix.sh"	# t_launchmatrix
+. "$HERE/recovery.sh"	# t_recovery
 
 # --- run everything under each shell ------------------------------------------
 # (the stock files are pinned once: nothing here depends on the shell)
@@ -5628,6 +5629,7 @@ for SHN in $SHELLS; do
 	t_ports
 	t_ra_app
 	t_launchmatrix
+	t_recovery
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"
 
