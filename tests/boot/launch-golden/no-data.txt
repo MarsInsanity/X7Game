@@ -1,0 +1,154 @@
+# no-data: no data partition: the state goes to /tmp
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/tmp/x7-system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /tmp/x7-system/logs/last-game.log (write only, append)
+  stderr: /tmp/x7-system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+  new folder /tmp/x7-system (755)
+  new folder /tmp/x7-system/logs (755)
+  new file /tmp/x7-system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: warning: no data partition at /share, so saves and settings may not be kept
+    | X7 Game: /tmp/x7-system/retroarch/retroarch.cfg missing or damaged: copying the defaults
+  new folder /tmp/x7-system/retroarch (755)
+  new folder /tmp/x7-system/retroarch/PCSX-ReMIPSed (755)
+  new file /tmp/x7-system/retroarch/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg (644)
+    | video_scale_integer = "false"
+  new folder /tmp/x7-system/retroarch/cache (755)
+  new file /tmp/x7-system/retroarch/defaults.version (644)
+    | 2
+  new folder /tmp/x7-system/retroarch/logs (755)
+  new folder /tmp/x7-system/retroarch/playlists (755)
+  new folder /tmp/x7-system/retroarch/remaps (755)
+  new file /tmp/x7-system/retroarch/retroarch-core-options.cfg (644)
+    | core_option = "auto"
+  new file /tmp/x7-system/retroarch/retroarch.cfg (644)
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [snes9x2005]
+  sync
+  mv /tmp/x7-system/retroarch/defaults.version
+  mv /tmp/x7-system/retroarch/retroarch.cfg
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch pcsx4all /share/roms/psx/game.cue
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/pcsx4all
+    [-iso]
+    [/share/roms/psx/game.cue]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /tmp/x7-system/logs/last-game.log (write only, append)
+  stderr: /tmp/x7-system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/tmp/x7-system/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /tmp/x7-system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: warning: no data partition at /share, so saves and settings may not be kept
+  new folder /tmp/x7-system/saves-child (755)
+  new folder /tmp/x7-system/saves-child/psx (755)
+  new folder /tmp/x7-system/saves-child/psx/memcards (755)
+  new folder /tmp/x7-system/saves-child/psx/states (755)
+  new folder /tmp/x7-system/saves-child/screenshots (755)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [pcsx4all]
+
+## 3: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stdout:
+    | X7 Game: /tmp/x7-system/retroarch/retroarch.cfg moved to /tmp/x7-system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+exec: nothing
+files:
+  changed file /tmp/x7-system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: warning: no data partition at /share, so saves and settings may not be kept
+    | X7 Game: /tmp/x7-system/retroarch/retroarch.cfg moved to /tmp/x7-system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+  removed file /tmp/x7-system/retroarch/retroarch.cfg
+  new file /tmp/x7-system/retroarch/retroarch.cfg.old (644)
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [retroarch] [--reset-config]
+  mv /tmp/x7-system/retroarch/retroarch.cfg.old
+  sync
+
+## 4: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: no data partition at /share
+exec: nothing
+files:
+  changed file /tmp/x7-system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: no data partition at /share
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: port tabled: no data partition at /share
+exec: nothing
+files:
+  changed file /tmp/x7-system/logs/last-game.log (644)
+    | X7 Game: port tabled: not started: no data partition at /share
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files

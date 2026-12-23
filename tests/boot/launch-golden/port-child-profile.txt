@@ -1,0 +1,62 @@
+# port-child-profile: the lists with a save profile, and without a security file
+
+## 1: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port nat: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 2: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=../x
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 3: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=../x
+exit: 0
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--]
+    [nat]
+    [run]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.port (644)
+    | id=nat
+    | type=native
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port nat (native): P
+    | (the date)
+    | X7 Game: ignoring X7_SAVE_PROFILE: not a plain word of 1-16 chars
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port nat: native, run
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
