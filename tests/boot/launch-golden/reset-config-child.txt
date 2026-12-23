@@ -1,0 +1,23 @@
+# reset-config-child: --reset-config in child mode
+
+## 1: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+stdout:
+    | X7 Game: /share/system/retroarch/retroarch.cfg moved to /share/system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: /share/system/retroarch/retroarch.cfg moved to /share/system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+  removed file /share/system/retroarch/retroarch.cfg
+  new file /share/system/retroarch/retroarch.cfg.old (644)
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [retroarch] [--reset-config]
+  mv /share/system/retroarch/retroarch.cfg.old
+  sync

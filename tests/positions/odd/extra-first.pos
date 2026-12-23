@@ -1,0 +1,5 @@
+version=2
+profile=main
+folder=snes
+entry=mario.smc
+saved=1700000000

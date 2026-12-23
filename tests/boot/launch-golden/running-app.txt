@@ -1,0 +1,31 @@
+# running-app: a user app runs (its box, or its own process): exit 4
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files

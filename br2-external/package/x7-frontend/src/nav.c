@@ -16,6 +16,7 @@
  * from the left. The breadcrumb starts at the right, its chevrons turned.
  */
 /* rtl: mirrored */
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -23,11 +24,15 @@
 #include "apps.h"
 #include "appperm.h"
 #include "appspage.h"
+#include "batpage.h"
 #include "dialog.h"
 #include "ease.h"
+#include "egg.h"
 #include "frame.h"
 #include "frametime.h"
+#include "games.h"
 #include "gfx.h"
+#include "ginfo.h"
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
@@ -44,8 +49,12 @@
 #include "sfx.h"
 #include "slide.h"
 #include "storage.h"
+#include "switcher.h"
 #include "sysconf.h"
+#include "syspage.h"
 #include "ui.h"
+#include "usbxfer.h"
+#include "views.h"
 
 #define SLIDE_TIME	EASE_PAGE	/* s, both kinds of move */
 #define OVER_SHIFT	96	/* how far a page comes in from (opening) or
@@ -887,4 +896,84 @@ void nav_tick(double dt)
 		ui_seq++;
 		ripple_cancel();	/* the rows move under it */
 	}
+}
+
+/* a line added to a reason list (the switcher log only) */
+static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
+	__attribute__((format(printf, 4, 5)));
+static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
+{
+	va_list ap;
+	int w;
+
+	if (*len >= n)
+		return;
+	va_start(ap, fmt);
+	w = vsnprintf(buf + *len, n - *len, fmt, ap);
+	va_end(ap);
+	if (w > 0) {
+		*len += (size_t)w;
+		if (*len >= n)
+			*len = n - 1;
+	}
+}
+
+/* What on the screen holds a new USB connection back (usbxfer.h): each
+ * reason is added to buf, for the switcher log; the length of them */
+size_t usbx_screen_held(char *buf, size_t n)
+{
+	size_t len = 0;
+	int safe = state == ST_HOME || state == ST_GAME || state == ST_PAGE;
+	const struct {
+		int on;
+		const char *why;
+	} held_by[] = {
+		/* i18n: no */
+		{ state == ST_SEARCH, "on-screen keyboard open" },
+		/* i18n: no */
+		{ repair_open, "repair question open" },
+		/* i18n: no */
+		{ switcher_is_open(), "Game Switcher open" },
+		/* i18n: no */
+		{ ginfo_is_open(), "game info open" },
+		/* i18n: no */
+		{ nav_dialog_open(), "a dialog is open" },
+		/* i18n: no */
+		{ nav_keyboard_open(), "on-screen keyboard open" },
+		/* i18n: no */
+		{ syspage_busy(), "Developer options busy" },
+		/* i18n: no */
+		{ apps_modal(), "an Apps dialog is open" },
+	};
+	size_t i;
+
+	buf[0] = 0;
+	for (i = 0; i < sizeof(held_by) / sizeof(held_by[0]); i++)
+		if (held_by[i].on)
+			why_add(buf, n, &len, "%s%s", len ? ", " : "",
+				held_by[i].why);
+	if (!safe && state != ST_SEARCH)
+		why_add(buf, n, &len, "%sstate=%d (%s)", len ? ", " : "",
+			(int)state, state == ST_LOCK ? "lock" : "transition");
+	if (panel)
+		why_add(buf, n, &len, "%spanel=%d", len ? ", " : "",
+			(int)panel);
+	return len;
+}
+
+/* A page that holds memory or card data between frames is let go here:
+ * before a program starts (launch.h) ... */
+void launch_release_pages(void)
+{
+	storage_release();	/* the Storage pages' scan and shelves */
+	egg_release();		/* About's Easter egg */
+	batpage_release();	/* the Battery page's picture */
+}
+
+/* ... and before a computer gets X7DATA (usbxfer.h) */
+void usbx_release_pages(void)
+{
+	storage_release();
+	games_label_free();
+	views_release();
 }

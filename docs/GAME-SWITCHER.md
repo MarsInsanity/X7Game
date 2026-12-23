@@ -140,6 +140,12 @@ All under X7DATA (`/share` on the console; the frontend through
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of
   `profile "\n" folder "\n" entry` (profile `main` or `child`).
 
+`br2-external/common/x7pos.c` holds these files' format and every change made
+to them (save a record, mark it older, drop, clear, the boot marker); the
+frontend and `x7-position` both compile it. The files stay on the card through
+an update and a rollback, so their format does not change. `tests/positions/`
+has them byte for byte, and what each step of a player does to them.
+
 The state itself is the emulator's own slot **99** (`SAVE_STATE_SLOT 99` /
 `LOAD_STATE_SLOT 99` on the command channel, both RetroArch and PCSX4All),
 in the game's usual save folder. Slot 99 is never listed by the FN menu's
@@ -166,8 +172,11 @@ Save/Load pages.
     without a command sent. A state file that disappears while waiting is
     a failure, not a change. The temporary files are made new (removed,
     then `O_EXCL|O_NOFOLLOW`): a planted link is not followed.
-  - `x7-position clear [--profile P] <folder> <entry>`: removes the record, the picture
-    and a boot marker naming it (another game's marker stays). Exit 0
+  - `x7-position clear [--profile P] <folder> <entry>`: removes the record,
+    then its older mark and its picture (a record that cannot be removed
+    keeps both), and a boot marker naming it (another game's marker stays).
+    Nothing on the console calls it: Exit Game and a deleted game use
+    `positions_clear()` and `positions_forget()`. Exit 0
     (also when there was nothing to remove), 1 if a file could not be
     removed, 2 usage.
   - The picture is read before the save is asked for (the screen is the
@@ -228,7 +237,8 @@ Save/Load pages.
    on that game. Any other game with its load still pending keeps the entry
    as it is, unmarked (nothing was played from it), and goes back the usual
    way.
-- Frontend `positions.c` (read side), `switcher.c` (the UI, Home's FN
+- Frontend `positions.c` (the profile, the list, a folder's old key; the files
+  through `common/x7pos.c`), `switcher.c` (the UI, Home's FN
   hold), `input.c` (FN on Home), Settings > System rows for both switches.
 - The picture frame: a code-built model like the consoles
   (`assets/models/src/frame_switcher.py` writes `assets/models/switcher/

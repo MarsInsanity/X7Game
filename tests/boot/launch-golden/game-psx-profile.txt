@@ -1,0 +1,32 @@
+# game-psx-profile: PCSX4All with a child's saves
+
+## 1: x7-launch pcsx4all /share/roms/psx/game.cue
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/pcsx4all
+    [-iso]
+    [/share/roms/psx/game.cue]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [pcsx4all]

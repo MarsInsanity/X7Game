@@ -17,7 +17,6 @@
 #include "games.h"
 #include "clockpick.h"
 #include "devopts.h"
-#include "frametime.h"
 #include "i18n.h"
 #include "frameclock.h"
 #include "page.h"

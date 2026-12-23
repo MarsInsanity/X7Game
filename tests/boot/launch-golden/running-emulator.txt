@@ -1,0 +1,71 @@
+# running-emulator: an emulator runs: exit 4 for every kind of start, its files kept
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 4: x7-launch --app files
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 6: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 7: x7-launch --port tabled
+called with: X7_EXTERNAL_MENU=1
+exit: 4
+stderr:
+    | X7 Game: a game is already running
+exec: nothing
+files: none touched
+calls:
+  pidof retroarch pcsx4all x7-files

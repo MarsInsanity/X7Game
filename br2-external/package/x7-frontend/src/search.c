@@ -21,7 +21,6 @@
 
 #include "app.h"
 #include "fb.h"
-#include "frame.h"
 #include "games.h"
 #include "gfx.h"
 #include "i18n.h"

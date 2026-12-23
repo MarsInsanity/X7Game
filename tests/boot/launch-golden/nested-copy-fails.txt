@@ -1,0 +1,107 @@
+# nested-copy-fails: a copy that fails leaves no marker: the next start tries again
+
+## 1: x7-launch gpsp /share/roms/gba/Favorites/Game.gba
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/gpsp_libretro.so]
+    [/share/roms/gba/Favorites/Game.gba]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-nested.cfg (644)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/gba/Favorites"
+    | savestate_directory = "/share/saves/.folders/gba/Favorites"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/gba/Favorites"
+    | savestate_directory = "/share/saves/.folders/gba/Favorites"
+    | # X7 Game: sharp-bilinear scaling for gba (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for gba (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+  new folder /share/saves/.folders (755)
+  new folder /share/saves/.folders/gba (755)
+  new folder /share/saves/.folders/gba/Favorites (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: gpsp: /share/roms/gba/Favorites/Game.gba
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [gpsp]
+  sync
+  mv-refused /share/saves/.folders/gba/Favorites/Game.srm
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch gpsp /share/roms/gba/Favorites/Game.gba
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/gpsp_libretro.so]
+    [/share/roms/gba/Favorites/Game.gba]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-nested.cfg (644)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  written again, as it was: file /run/x7-scale.cfg (644)
+  new file /share/saves/.folders/gba/Favorites/.x7-copied.Game (644)
+  new file /share/saves/.folders/gba/Favorites/Game.srm (644)
+    | old-save
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [gpsp]
+  sync
+  mv /share/saves/.folders/gba/Favorites/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

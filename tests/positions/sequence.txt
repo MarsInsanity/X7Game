@@ -1,0 +1,1199 @@
+The files of system/positions through what a player does, with the real
+x7-position and the frontend's positions.c (tests/hwmon/position_test.c):
+each step, what it returned, what it changed in its order, and the files
+after it.
+
+=== hold, pick, quit, POWER, boot, a second save, Exit Game
+
+the frontend reads (main):
+  the switcher lists nothing
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: -1 
+
+FN hold: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000000
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+
+picked in the switcher: positions_record_id
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+its state is loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000000
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: 0 mario.smc
+
+the game quit without a save: positions_mark_stale, the identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+picked again: positions_record_id
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+its state is loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+POWER in the game: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the game ends after POWER: positions_mark_stale, the identity
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+... and positions_drop_unmarked, the identity
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000100
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+
+the next start: positions_boot_take
+  -> 0 snes mario.smc
+  remove boot-resume
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+
+another start: positions_boot_take
+  -> -1  
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+
+the resumed game: positions_record_id
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+
+its state is loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000100\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+
+FN hold, a second save over the first: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000200\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 1fafd730a5e828a7
+
+the end of that game: positions_mark_stale, the identity
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000200\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 1fafd730a5e828a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000200
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+
+Exit Game: positions_clear
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  sync .
+  on the card: nothing
+
+Exit Game again: positions_clear
+  -> 0
+  remove 4730bebcfd7b6066.pos (was not there)
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th (was not there)
+  sync .
+  on the card: nothing
+
+a mark after it brings nothing back: positions_mark_stale
+  -> -1
+  on the card: nothing
+
+=== the power goes off before the place is loaded; a safe start
+
+POWER: x7-position save --boot
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the next start: positions_boot_take
+  -> 0 snes mario.smc
+  remove boot-resume
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+
+the power goes off first: positions_boot_mark
+  -> 0
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+a safe start: positions_boot_drop
+  -> (void)
+  remove boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+
+... and positions_mark_stale
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+
+no note for a marked place: positions_boot_mark
+  -> -1
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000300\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000300
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: 0 mario.smc
+
+POWER over the marked place: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000400\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 2658a45af48678a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+x7-position clear, another game
+  -> 0
+  remove da5b0fb605670552.pos (was not there)
+  sync .
+  remove da5b0fb605670552.stale (was not there)
+  remove da5b0fb605670552.x7th (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000400\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 2658a45af48678a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+x7-position clear
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  remove boot-resume
+  on the card: nothing
+
+x7-position clear again
+  -> 0
+  remove 4730bebcfd7b6066.pos (was not there)
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th (was not there)
+  on the card: nothing
+
+=== the older mark cannot be written: the record is dropped
+
+POWER: x7-position save --boot
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000500\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum f6bdbe9ffa6cb8a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+its state is loaded: positions_mark_stale, no identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp FAILED
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000500\n"
+    4730bebcfd7b6066.stale.tmp: a folder
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum f6bdbe9ffa6cb8a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+... so positions_drop_unmarked, no identity
+  -> 0
+  remove boot-resume
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.stale.tmp: a folder
+
+=== the older mark cannot be written, at a game's end
+
+FN hold: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000600\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+picked: positions_record_id
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000600\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+the end: positions_mark_stale, the identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp FAILED
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000600\n"
+    4730bebcfd7b6066.stale.tmp: a folder
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+... so positions_drop_unmarked, the identity
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.stale.tmp: a folder
+
+=== the older mark cannot be written again: the record stays
+
+FN hold: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000700\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum acc0f612136e28a7
+
+picked: positions_record_id
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000700\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum acc0f612136e28a7
+
+loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000700\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum acc0f612136e28a7
+
+the end: positions_mark_stale, the identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp FAILED
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000700\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.stale.tmp: a folder
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum acc0f612136e28a7
+
+... so positions_drop_unmarked, the identity
+  -> 0
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000700\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.stale.tmp: a folder
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum acc0f612136e28a7
+
+FN hold, the mark cannot be removed: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000800\n"
+    4730bebcfd7b6066.stale: a folder
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 7f68a6a9ab5218a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700000800
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: 0 mario.smc
+
+Exit Game: positions_clear
+  -> -1
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale FAILED
+  remove 4730bebcfd7b6066.x7th
+  sync .
+  on the card:
+    4730bebcfd7b6066.stale: a folder
+
+=== the record cannot be removed
+
+Exit Game: positions_clear
+  -> -1
+  remove 4730bebcfd7b6066.pos FAILED
+  remove boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos: a folder
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+x7-position clear
+  -> 1
+  remove 4730bebcfd7b6066.pos FAILED
+  remove boot-resume
+  on the card:
+    4730bebcfd7b6066.pos: a folder
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+no mark can be written: positions_drop_unmarked, no identity
+  -> -1
+  remove boot-resume
+  remove 4730bebcfd7b6066.pos FAILED
+  on the card:
+    4730bebcfd7b6066.pos: a folder
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+=== saves that fail over an older place
+
+FN hold: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+
+loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+
+the emulator says no: x7-position save --boot
+  -> 1
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+
+no <key>.x7th.tmp can be made: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp FAILED
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link FAILED
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th.tmp: a folder
+
+no <key>.pos.tmp can be made: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp FAILED
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link FAILED
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
+    4730bebcfd7b6066.pos.tmp: a folder
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+no boot-resume.tmp can be made: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp FAILED
+  make boot-resume.tmp 0644 new no-link FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001200\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 1fafd730a5e828a7
+    boot-resume.tmp: a folder
+
+=== the card fails a write or a sync
+
+the picture, no space: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608 FAILED
+  remove 4730bebcfd7b6066.x7th.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the picture, half of it fits: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608, only 76804 of them
+  write 4730bebcfd7b6066.x7th.tmp 76804 FAILED
+  remove 4730bebcfd7b6066.x7th.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the picture, in two writes: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608, only 76804 of them
+  write 4730bebcfd7b6066.x7th.tmp 76804
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the record, no space: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58 FAILED
+  remove 4730bebcfd7b6066.pos.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the record, half of it fits: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58, only 29 of them
+  write 4730bebcfd7b6066.pos.tmp 29 FAILED
+  remove 4730bebcfd7b6066.pos.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the record, in two writes: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58, only 29 of them
+  write 4730bebcfd7b6066.pos.tmp 29
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the record, its sync fails: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp FAILED
+  remove 4730bebcfd7b6066.pos.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the note, no space: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17 FAILED
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+
+the note, half of it fits: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17, only 8 of them
+  write boot-resume.tmp 9 FAILED
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+
+the note, in two writes: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17, only 8 of them
+  write boot-resume.tmp 9
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the note, its sync fails: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp FAILED
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+
+the note, the folder's sync fails: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync . FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+no space: positions_mark_stale, no identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2 FAILED
+  remove 4730bebcfd7b6066.stale.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+half a write: positions_mark_stale, no identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2, only 1 of them
+  remove 4730bebcfd7b6066.stale.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+its sync fails: positions_mark_stale, no identity
+  -> -1
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp FAILED
+  remove 4730bebcfd7b6066.stale.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+the folder's sync fails: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync . FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+
+no space: positions_boot_mark
+  -> -1
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17 FAILED
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+    boot-resume 0644 "0123456789abcdef\n"
+
+half a write: positions_boot_mark
+  -> -1
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17, only 8 of them
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+    boot-resume 0644 "0123456789abcdef\n"
+
+its sync fails: positions_boot_mark
+  -> -1
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp FAILED
+  remove boot-resume.tmp
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+    boot-resume 0644 "0123456789abcdef\n"
+
+the folder's sync fails: positions_boot_mark
+  -> 0
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync . FAILED
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+=== the main and the child profile
+
+main, FN hold: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+
+child, POWER: x7-position save --boot
+  -> 0
+  remove dc0f5b42149653ad.x7th.tmp (was not there)
+  make dc0f5b42149653ad.x7th.tmp 0644 new no-link
+  write dc0f5b42149653ad.x7th.tmp 153608
+  rename dc0f5b42149653ad.x7th.tmp dc0f5b42149653ad.x7th
+  remove dc0f5b42149653ad.pos.tmp (was not there)
+  make dc0f5b42149653ad.pos.tmp 0644 new no-link
+  write dc0f5b42149653ad.pos.tmp 59
+  sync dc0f5b42149653ad.pos.tmp
+  rename dc0f5b42149653ad.pos.tmp dc0f5b42149653ad.pos
+  remove dc0f5b42149653ad.stale (was not there)
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001300\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum e4a7c07dda11b8a7
+    boot-resume 0644 "dc0f5b42149653ad\n"
+    dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"
+    dc0f5b42149653ad.x7th 0644 153608 bytes, sum 2658a45af48678a7
+
+the frontend reads (child):
+  the switcher lists dc0f5b42149653ad child snes mario.smc 1700001400
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700001300
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+
+x7-position clear, main (the child's note stays)
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    boot-resume 0644 "dc0f5b42149653ad\n"
+    dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"
+    dc0f5b42149653ad.x7th 0644 153608 bytes, sum 2658a45af48678a7
+
+main takes the child's note: positions_boot_take
+  -> -1  
+  remove boot-resume
+  on the card:
+    dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"
+    dc0f5b42149653ad.x7th 0644 153608 bytes, sum 2658a45af48678a7
+
+main, FN hold: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001500\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum f6bdbe9ffa6cb8a7
+    dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"
+    dc0f5b42149653ad.x7th 0644 153608 bytes, sum 2658a45af48678a7
+
+the game is deleted: positions_forget
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  sync .
+  remove dc0f5b42149653ad.pos
+  sync .
+  remove dc0f5b42149653ad.stale (was not there)
+  remove dc0f5b42149653ad.x7th
+  sync .
+  on the card: nothing
+
+=== a folder that used to be one game
+
+before, POWER: x7-position save --boot
+  -> 0
+  folder . 0755
+  remove 494aca80f178cff2.x7th.tmp (was not there)
+  make 494aca80f178cff2.x7th.tmp 0644 new no-link
+  write 494aca80f178cff2.x7th.tmp 153608
+  rename 494aca80f178cff2.x7th.tmp 494aca80f178cff2.x7th
+  remove 494aca80f178cff2.pos.tmp (was not there)
+  make 494aca80f178cff2.pos.tmp 0644 new no-link
+  write 494aca80f178cff2.pos.tmp 51
+  sync 494aca80f178cff2.pos.tmp
+  rename 494aca80f178cff2.pos.tmp 494aca80f178cff2.pos
+  remove 494aca80f178cff2.stale (was not there)
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+    boot-resume 0644 "494aca80f178cff2\n"
+
+the frontend reads (main):
+  the switcher lists 494aca80f178cff2 main psx Old 1700001600
+  a plain start of psx Old/Disc 1.cue resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 Old
+
+positions_record_id
+  -> 0
+  on the card:
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+    boot-resume 0644 "494aca80f178cff2\n"
+
+the power goes off first: positions_boot_mark
+  -> 0
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+    boot-resume 0644 "494aca80f178cff2\n"
+
+positions_boot_take
+  -> 0 psx Old
+  remove boot-resume
+  on the card:
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+FN hold: x7-position save
+  -> 0
+  remove 29e2755fc763bd68.x7th.tmp (was not there)
+  make 29e2755fc763bd68.x7th.tmp 0644 new no-link
+  write 29e2755fc763bd68.x7th.tmp 153608
+  rename 29e2755fc763bd68.x7th.tmp 29e2755fc763bd68.x7th
+  remove 29e2755fc763bd68.pos.tmp (was not there)
+  make 29e2755fc763bd68.pos.tmp 0644 new no-link
+  write 29e2755fc763bd68.pos.tmp 62
+  sync 29e2755fc763bd68.pos.tmp
+  rename 29e2755fc763bd68.pos.tmp 29e2755fc763bd68.pos
+  remove 29e2755fc763bd68.stale (was not there)
+  on the card:
+    29e2755fc763bd68.pos 0644 "profile=main\nfolder=psx\nentry=Old/Disc 1.cue\nsaved=1700001700\n"
+    29e2755fc763bd68.x7th 0644 153608 bytes, sum acc0f612136e28a7
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+the end: positions_mark_stale, the identity
+  -> 0
+  remove 494aca80f178cff2.stale.tmp (was not there)
+  make 494aca80f178cff2.stale.tmp 0644 new no-link
+  write 494aca80f178cff2.stale.tmp 2
+  sync 494aca80f178cff2.stale.tmp
+  rename 494aca80f178cff2.stale.tmp 494aca80f178cff2.stale
+  sync .
+  on the card:
+    29e2755fc763bd68.pos 0644 "profile=main\nfolder=psx\nentry=Old/Disc 1.cue\nsaved=1700001700\n"
+    29e2755fc763bd68.x7th 0644 153608 bytes, sum acc0f612136e28a7
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.stale 0644 "1\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+loaded: positions_mark_stale, no identity
+  -> 0
+  remove 29e2755fc763bd68.stale.tmp (was not there)
+  make 29e2755fc763bd68.stale.tmp 0644 new no-link
+  write 29e2755fc763bd68.stale.tmp 2
+  sync 29e2755fc763bd68.stale.tmp
+  rename 29e2755fc763bd68.stale.tmp 29e2755fc763bd68.stale
+  sync .
+  remove 494aca80f178cff2.stale.tmp (was not there)
+  make 494aca80f178cff2.stale.tmp 0644 new no-link
+  write 494aca80f178cff2.stale.tmp 2
+  sync 494aca80f178cff2.stale.tmp
+  rename 494aca80f178cff2.stale.tmp 494aca80f178cff2.stale
+  sync .
+  on the card:
+    29e2755fc763bd68.pos 0644 "profile=main\nfolder=psx\nentry=Old/Disc 1.cue\nsaved=1700001700\n"
+    29e2755fc763bd68.stale 0644 "1\n"
+    29e2755fc763bd68.x7th 0644 153608 bytes, sum acc0f612136e28a7
+    494aca80f178cff2.pos 0644 "profile=main\nfolder=psx\nentry=Old\nsaved=1700001600\n"
+    494aca80f178cff2.stale 0644 "1\n"
+    494aca80f178cff2.x7th 0644 153608 bytes, sum d8d9a9ff656f68a7
+
+the frontend reads (main):
+  the switcher lists 29e2755fc763bd68 main psx Old/Disc 1.cue 1700001700
+  the switcher lists 494aca80f178cff2 main psx Old 1700001600
+  a plain start of psx Old/Disc 1.cue resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: 0 Old/Disc 1.cue
+
+Exit Game: positions_clear
+  -> 0
+  remove 29e2755fc763bd68.pos
+  sync .
+  remove 29e2755fc763bd68.stale
+  remove 29e2755fc763bd68.x7th
+  sync .
+  remove 494aca80f178cff2.pos
+  sync .
+  remove 494aca80f178cff2.stale
+  remove 494aca80f178cff2.x7th
+  sync .
+  on the card: nothing

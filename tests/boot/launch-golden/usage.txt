@@ -1,0 +1,189 @@
+# usage: bad arguments: exit 2, nothing touched (but for the File Manager in a list)
+
+## 1: x7-launch
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch <emulator> <game file>
+    |        x7-launch --app retroarch|pcsx4all|files
+    |        x7-launch --reset-config retroarch
+    |        x7-launch --userapp <id>
+    |        x7-launch --port <id>
+exec: nothing
+files: none touched
+calls: none
+
+## 2: x7-launch snes9x2005
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch <emulator> <game file>
+    |        x7-launch --app retroarch|pcsx4all|files
+    |        x7-launch --reset-config retroarch
+    |        x7-launch --userapp <id>
+    |        x7-launch --port <id>
+exec: nothing
+files: none touched
+calls: none
+
+## 3: x7-launch [] /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch <emulator> <game file>
+    |        x7-launch --app retroarch|pcsx4all|files
+    |        x7-launch --reset-config retroarch
+    |        x7-launch --userapp <id>
+    |        x7-launch --port <id>
+exec: nothing
+files: none touched
+calls: none
+
+## 4: x7-launch --app
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --app retroarch|pcsx4all|files
+exec: nothing
+files: none touched
+calls: none
+
+## 5: x7-launch --app snes9x2005
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --app retroarch|pcsx4all|files
+exec: nothing
+files: none touched
+calls: none
+
+## 6: x7-launch --reset-config
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --reset-config retroarch
+exec: nothing
+files: none touched
+calls: none
+
+## 7: x7-launch --reset-config pcsx4all
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --reset-config retroarch
+exec: nothing
+files: none touched
+calls: none
+
+## 8: x7-launch files /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --app files   (the File Manager is not a game's emulator)
+exec: nothing
+files: none touched
+calls: none
+
+## 9: x7-launch files,snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+exec: nothing
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: files: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [files,snes9x2005]
+
+## 10: x7-launch --port
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --port <id>
+exec: nothing
+files: none touched
+calls: none
+
+## 11: x7-launch --userapp []
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 12: x7-launch --userapp Upper
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 13: x7-launch --userapp 1digit
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 14: x7-launch --userapp .dot
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 15: x7-launch --userapp a..b
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 16: x7-launch --userapp dot.
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 17: x7-launch --userapp a/b
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 18: x7-launch --userapp [a b]
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
+
+## 19: x7-launch --userapp abcdefghijklmnopqrstuvwxyz123456
+called with: X7_EXTERNAL_MENU=1
+exit: 2
+stderr:
+    | usage: x7-launch --userapp <id>   (id: a-z 0-9 . _ -, at most 31, starting with a letter)
+exec: nothing
+files: none touched
+calls: none
