@@ -29,8 +29,8 @@ struct game {
 				   an app */
 	const char *entry;
 	int place_pending;	/* a saved place or the time's-up state is
-				   still to be loaded: Exit Game keeps the
-				   position */
+				   still to be loaded, or the place's load was
+				   given up: Exit Game keeps the position */
 	int left;		/* Exit Game was chosen */
 	const char *notice;	/* said as the menu opens, or NULL */
 	long long term_at;	/* when the SIGTERM went (game_quit()) */

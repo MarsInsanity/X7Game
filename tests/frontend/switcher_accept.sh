@@ -514,6 +514,39 @@ ck "A23: the game that was left is not resumed at the next start" \
 	test ! -e "$PGROOT/$SAPOS/boot-resume"
 ck "A23: the place is kept" sa_kept
 
+echo "== A24: Exit Game after the load was given up: the place is not lost =="
+SA_UP="w31000,FN,w300,$SA_EXIT,w1500,q"	# past the 30 s, then Exit Game
+sa_given_up() {	# <tag>: given up, never loaded, and left with Exit Game
+	grep -q 'the position was not loaded' "$LOG/$1.err" &&
+		! grep -q LOAD_STATE_SLOT "$PGROOT/run/game.log" &&
+		grep -q 'SIGTERM #1' "$PGROOT/run/game.log"
+}
+sa_late_fresh
+sa_run sa24 "$SA_START,$SA_UP" X7FE_FAKE_GAME="LE_FIFO=never $SA_LATE"
+ck "A24: started with A: given up, then Exit Game" sa_given_up sa24
+ck "A24: the place is still there, marked older" sa_marked
+rm -f "$PGROOT/run/game.log"
+sa_run sa24sw "$SA_FN_HOLD_HOME,w300,A,w4500,q" X7FE_FAKE_GAME="$SA_GAME"
+ck "A24: the switcher offers it, and a pick loads it" \
+	grep -qF 'command: LOAD_STATE_SLOT 99' "$PGROOT/run/game.log"
+sa_late_fresh
+sa_boot "$SA_M"
+sa_run sa24boot "w3000,$SA_UP" X7FE_FAKE_GAME="LE_FIFO=never $SA_LATE"
+ck "A24: started by the boot resume: given up, then Exit Game" \
+	sa_given_up sa24boot
+ck "A24: the place is still there, marked older" sa_marked
+
+echo "== A25: ... but one that POWER replaced since goes, as ever =="
+sa_late_fresh
+sa_run sa25 "$SA_START,w3000,$SA_UP" \
+	X7FE_FAKE_GAME="LE_FIFO=never LE_POWER=$LOG/sa25.err $SA_LATE"
+ck "A25: given up, POWER saved a new place, then Exit Game" \
+	sh -c "grep -qx 'power: saved, exit 0' '$PGROOT/run/game.log' &&
+	       grep -q 'SIGTERM #1' '$PGROOT/run/game.log'"
+ck "A25: Exit Game removes it" \
+	sh -c "grep -qx 'x7fe: position cleared snes mario.smc' '$LOG/sa25.err' &&
+	       test ! -e '$PGROOT/$SAPOS/$SA_M.pos'"
+
 if [ -n "${SA_ALONE:-}" ]; then
 	echo "== switcher_accept: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
