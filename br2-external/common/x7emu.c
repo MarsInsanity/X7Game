@@ -13,23 +13,21 @@
 
 #include "x7emu.h"
 
-#define INFO_BYTES	(16 << 10)	/* of the info file, at most */
 #define RETRY_MS	50		/* between two tries of a full FIFO */
 
 /* ------------------------------------------------------------- sending */
 
-int x7emu_open(const char *path, int how)
+int x7emu_open(const char *path)
 {
 	struct stat st;
 	int fd;
 
 	/* no O_CREAT: a FIFO that is not there must stay not there, and
-	 * O_NONBLOCK fails at once when nobody has it open */
-	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC |
-		  (how & X7EMU_FOLLOW ? 0 : O_NOFOLLOW));
+	 * O_NONBLOCK fails at once when nobody has it open. O_NOFOLLOW and
+	 * S_ISFIFO: a planted link or file is not written */
+	fd = open(path, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return -1;
-	/* a planted file is not written */
 	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
 		close(fd);
 		return -1;
@@ -61,9 +59,9 @@ int x7emu_write(int fd, const char *text, int wait_ms)
 	}
 }
 
-int x7emu_send(const char *path, const char *text, int wait_ms, int how)
+int x7emu_send(const char *path, const char *text, int wait_ms)
 {
-	int fd = x7emu_open(path, how), rc, err;
+	int fd = x7emu_open(path), rc, err;
 
 	if (fd < 0)
 		return X7EMU_NOBODY;
@@ -76,21 +74,32 @@ int x7emu_send(const char *path, const char *text, int wait_ms, int how)
 
 /* ------------------------------------------------------- the info file */
 
+/* fgets(), but every byte it read is taken off *left, a NUL byte too: a
+ * file of those is not read to its end. 0 at the end, or the budget spent */
+static int read_part(char *buf, size_t n, FILE *f, size_t *left)
+{
+	size_t len = 0;
+	int c = 0;
+
+	if (!*left)
+		return 0;
+	while (len + 1 < n && c != '\n' && (c = getc(f)) != EOF)
+		buf[len++] = (char)c;
+	buf[len] = 0;
+	if (len >= *left) {
+		*left = 0;
+		return 0;	/* past the budget: the rest is not read */
+	}
+	*left -= len;
+	return len > 0;
+}
+
 int x7emu_next_line(char *buf, size_t n, FILE *f, size_t *left)
 {
-	for (;;) {
-		size_t len;
-		int whole;
+	while (read_part(buf, n, f, left)) {
+		size_t len = strlen(buf);
+		int whole = len && buf[len - 1] == '\n';
 
-		if (!*left || !fgets(buf, (int)n, f))
-			return 0;
-		len = strlen(buf);
-		if (len >= *left) {
-			*left = 0;
-			return 0;	/* past the budget: the rest is not read */
-		}
-		*left -= len;
-		whole = len && buf[len - 1] == '\n';
 		if (whole || feof(f)) {
 			if (whole)
 				buf[len - 1] = 0;
@@ -103,29 +112,21 @@ int x7emu_next_line(char *buf, size_t n, FILE *f, size_t *left)
 			return 1;
 		}
 		/* too long: skip to its end */
-		while (fgets(buf, (int)n, f)) {
+		while (read_part(buf, n, f, left)) {
 			len = strlen(buf);
-			if (len >= *left) {
-				*left = 0;
-				return 0;
-			}
-			*left -= len;
 			if (len && buf[len - 1] == '\n')
 				break;
 		}
 	}
+	return 0;
 }
 
-int x7emu_info_get(const char *path, const char *key, char *dst, size_t n)
+int x7emu_info_find(FILE *f, const char *key, char *dst, size_t n)
 {
 	char line[X7EMU_LINE_MAX];
-	size_t left = INFO_BYTES;
+	size_t left = X7EMU_INFO_BYTES;
 	size_t klen = strlen(key);
-	int rc = -1;
-	FILE *f = fopen(path, "re");
 
-	if (!f)
-		return -1;
 	while (x7emu_next_line(line, sizeof(line), f, &left)) {
 		size_t len;
 
@@ -137,9 +138,19 @@ int x7emu_info_get(const char *path, const char *key, char *dst, size_t n)
 		if (len + 1 > n)
 			break;
 		memcpy(dst, line + klen, len + 1);
-		rc = 0;
-		break;
+		return 0;
 	}
+	return -1;
+}
+
+int x7emu_info_get(const char *path, const char *key, char *dst, size_t n)
+{
+	FILE *f = fopen(path, "re");
+	int rc;
+
+	if (!f)
+		return -1;
+	rc = x7emu_info_find(f, key, dst, n);
 	fclose(f);
 	return rc;
 }

@@ -9,10 +9,10 @@ bad-binary.info menu.reset_row no
 bad-binary.info fe.verdict99 -1
 bad-binary.info launch.ready yes
 bad-binary.info launch.limit_path -
-bad-binary.info pos.emu ""
-bad-binary.info pos.state ""
-bad-binary.info pos.last ""
-bad-binary.info pos.verdict99 -1
+bad-binary.info pos.emu refused
+bad-binary.info pos.state refused
+bad-binary.info pos.last refused
+bad-binary.info pos.verdict99 refused
 bad-binary.info hwmon.running yes
 bad-binary.info remoted.running yes
 bad-binary.info relay ""
@@ -45,7 +45,7 @@ bad-cr-only.info menu.reset_row no
 bad-cr-only.info fe.verdict99 -1
 bad-cr-only.info launch.ready yes
 bad-cr-only.info launch.limit_path -
-bad-cr-only.info pos.emu "retroarch\rstate"
+bad-cr-only.info pos.emu "retroarch\rstate=/share/saves/snes/Game.state%d\rlast=save 99 ok"
 bad-cr-only.info pos.state ""
 bad-cr-only.info pos.last ""
 bad-cr-only.info pos.verdict99 -1
@@ -63,9 +63,9 @@ bad-crlf.info menu.reset_row yes
 bad-crlf.info fe.verdict99 1
 bad-crlf.info launch.ready yes
 bad-crlf.info launch.limit_path "/share/saves/snes/Game.state10"
-bad-crlf.info pos.emu "retroarch\r"
-bad-crlf.info pos.state "/share/saves/snes/Game.state%d\r"
-bad-crlf.info pos.last "save 99 ok\r"
+bad-crlf.info pos.emu "retroarch"
+bad-crlf.info pos.state "/share/saves/snes/Game.state%d"
+bad-crlf.info pos.last "save 99 ok"
 bad-crlf.info pos.verdict99 1
 bad-crlf.info hwmon.running yes
 bad-crlf.info remoted.running yes
@@ -171,7 +171,7 @@ bad-emu-long.info menu.reset_row no
 bad-emu-long.info fe.verdict99 -1
 bad-emu-long.info launch.ready yes
 bad-emu-long.info launch.limit_path "/share/saves/snes/Game.state10"
-bad-emu-long.info pos.emu "retroarch-and-m"
+bad-emu-long.info pos.emu "retroarch-and-much-more"
 bad-emu-long.info pos.state "/share/saves/snes/Game.state%d"
 bad-emu-long.info pos.last ""
 bad-emu-long.info pos.verdict99 -1
@@ -192,10 +192,82 @@ bad-last-extra-text.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-last-extra-text.info pos.emu "retroarch"
 bad-last-extra-text.info pos.state "/share/saves/snes/Game.state%d"
 bad-last-extra-text.info pos.last "save 99 ok extra"
-bad-last-extra-text.info pos.verdict99 1
+bad-last-extra-text.info pos.verdict99 -1
 bad-last-extra-text.info hwmon.running yes
 bad-last-extra-text.info remoted.running yes
 bad-last-extra-text.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-fail-extra-text.info fe.emu "retroarch"
+bad-last-fail-extra-text.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-fail-extra-text.info fe.cheats "/share/cheats/Game.cht"
+bad-last-fail-extra-text.info fe.last "save 99 fail extra"
+bad-last-fail-extra-text.info menu.states yes
+bad-last-fail-extra-text.info menu.cheat_file yes
+bad-last-fail-extra-text.info menu.last -
+bad-last-fail-extra-text.info menu.reset_row yes
+bad-last-fail-extra-text.info fe.verdict99 -1
+bad-last-fail-extra-text.info launch.ready yes
+bad-last-fail-extra-text.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-fail-extra-text.info pos.emu "retroarch"
+bad-last-fail-extra-text.info pos.state "/share/saves/snes/Game.state%d"
+bad-last-fail-extra-text.info pos.last "save 99 fail extra"
+bad-last-fail-extra-text.info pos.verdict99 0
+bad-last-fail-extra-text.info hwmon.running yes
+bad-last-fail-extra-text.info remoted.running yes
+bad-last-fail-extra-text.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-fail-then-ok.info fe.emu "retroarch"
+bad-last-fail-then-ok.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-fail-then-ok.info fe.cheats "/share/cheats/Game.cht"
+bad-last-fail-then-ok.info fe.last "save 99 fail"
+bad-last-fail-then-ok.info menu.states yes
+bad-last-fail-then-ok.info menu.cheat_file yes
+bad-last-fail-then-ok.info menu.last 99 fail
+bad-last-fail-then-ok.info menu.reset_row yes
+bad-last-fail-then-ok.info fe.verdict99 0
+bad-last-fail-then-ok.info launch.ready yes
+bad-last-fail-then-ok.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-fail-then-ok.info pos.emu "retroarch"
+bad-last-fail-then-ok.info pos.state "/share/saves/snes/Game.state%d"
+bad-last-fail-then-ok.info pos.last "save 99 ok"
+bad-last-fail-then-ok.info pos.verdict99 1
+bad-last-fail-then-ok.info hwmon.running yes
+bad-last-fail-then-ok.info remoted.running yes
+bad-last-fail-then-ok.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-fail-two-spaces.info fe.emu "retroarch"
+bad-last-fail-two-spaces.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-fail-two-spaces.info fe.cheats "/share/cheats/Game.cht"
+bad-last-fail-two-spaces.info fe.last "save  99 fail"
+bad-last-fail-two-spaces.info menu.states yes
+bad-last-fail-two-spaces.info menu.cheat_file yes
+bad-last-fail-two-spaces.info menu.last -
+bad-last-fail-two-spaces.info menu.reset_row yes
+bad-last-fail-two-spaces.info fe.verdict99 -1
+bad-last-fail-two-spaces.info launch.ready yes
+bad-last-fail-two-spaces.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-fail-two-spaces.info pos.emu "retroarch"
+bad-last-fail-two-spaces.info pos.state "/share/saves/snes/Game.state%d"
+bad-last-fail-two-spaces.info pos.last "save  99 fail"
+bad-last-fail-two-spaces.info pos.verdict99 0
+bad-last-fail-two-spaces.info hwmon.running yes
+bad-last-fail-two-spaces.info remoted.running yes
+bad-last-fail-two-spaces.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-fail.info fe.emu "retroarch"
+bad-last-fail.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-fail.info fe.cheats "/share/cheats/Game.cht"
+bad-last-fail.info fe.last "save 99 fail"
+bad-last-fail.info menu.states yes
+bad-last-fail.info menu.cheat_file yes
+bad-last-fail.info menu.last 99 fail
+bad-last-fail.info menu.reset_row yes
+bad-last-fail.info fe.verdict99 0
+bad-last-fail.info launch.ready yes
+bad-last-fail.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-fail.info pos.emu "retroarch"
+bad-last-fail.info pos.state "/share/saves/snes/Game.state%d"
+bad-last-fail.info pos.last "save 99 fail"
+bad-last-fail.info pos.verdict99 0
+bad-last-fail.info hwmon.running yes
+bad-last-fail.info remoted.running yes
+bad-last-fail.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
 bad-last-glued.info fe.emu "retroarch"
 bad-last-glued.info fe.state "/share/saves/snes/Game.state%d"
 bad-last-glued.info fe.cheats "/share/cheats/Game.cht"
@@ -210,7 +282,7 @@ bad-last-glued.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-last-glued.info pos.emu "retroarch"
 bad-last-glued.info pos.state "/share/saves/snes/Game.state%d"
 bad-last-glued.info pos.last "save 99ok"
-bad-last-glued.info pos.verdict99 1
+bad-last-glued.info pos.verdict99 -1
 bad-last-glued.info hwmon.running yes
 bad-last-glued.info remoted.running yes
 bad-last-glued.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -245,11 +317,65 @@ bad-last-long.info launch.ready yes
 bad-last-long.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-last-long.info pos.emu "retroarch"
 bad-last-long.info pos.state "/share/saves/snes/Game.state%d"
-bad-last-long.info pos.last "save 99 ok {53}"
-bad-last-long.info pos.verdict99 1
+bad-last-long.info pos.last "save 99 ok {80}"
+bad-last-long.info pos.verdict99 -1
 bad-last-long.info hwmon.running yes
 bad-last-long.info remoted.running yes
 bad-last-long.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-ok-then-fail-long.info fe.emu "retroarch"
+bad-last-ok-then-fail-long.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-ok-then-fail-long.info fe.cheats "/share/cheats/Game.cht"
+bad-last-ok-then-fail-long.info fe.last "save 99 ok"
+bad-last-ok-then-fail-long.info menu.states yes
+bad-last-ok-then-fail-long.info menu.cheat_file yes
+bad-last-ok-then-fail-long.info menu.last 99 ok
+bad-last-ok-then-fail-long.info menu.reset_row yes
+bad-last-ok-then-fail-long.info fe.verdict99 1
+bad-last-ok-then-fail-long.info launch.ready yes
+bad-last-ok-then-fail-long.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-ok-then-fail-long.info pos.emu refused
+bad-last-ok-then-fail-long.info pos.state refused
+bad-last-ok-then-fail-long.info pos.last refused
+bad-last-ok-then-fail-long.info pos.verdict99 refused
+bad-last-ok-then-fail-long.info hwmon.running yes
+bad-last-ok-then-fail-long.info remoted.running yes
+bad-last-ok-then-fail-long.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-ok-then-fail-nul.info fe.emu "retroarch"
+bad-last-ok-then-fail-nul.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-ok-then-fail-nul.info fe.cheats "/share/cheats/Game.cht"
+bad-last-ok-then-fail-nul.info fe.last "save 99 ok"
+bad-last-ok-then-fail-nul.info menu.states yes
+bad-last-ok-then-fail-nul.info menu.cheat_file yes
+bad-last-ok-then-fail-nul.info menu.last 99 ok
+bad-last-ok-then-fail-nul.info menu.reset_row yes
+bad-last-ok-then-fail-nul.info fe.verdict99 1
+bad-last-ok-then-fail-nul.info launch.ready yes
+bad-last-ok-then-fail-nul.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-ok-then-fail-nul.info pos.emu refused
+bad-last-ok-then-fail-nul.info pos.state refused
+bad-last-ok-then-fail-nul.info pos.last refused
+bad-last-ok-then-fail-nul.info pos.verdict99 refused
+bad-last-ok-then-fail-nul.info hwmon.running yes
+bad-last-ok-then-fail-nul.info remoted.running yes
+bad-last-ok-then-fail-nul.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
+bad-last-ok-then-fail.info fe.emu "retroarch"
+bad-last-ok-then-fail.info fe.state "/share/saves/snes/Game.state%d"
+bad-last-ok-then-fail.info fe.cheats "/share/cheats/Game.cht"
+bad-last-ok-then-fail.info fe.last "save 99 ok"
+bad-last-ok-then-fail.info menu.states yes
+bad-last-ok-then-fail.info menu.cheat_file yes
+bad-last-ok-then-fail.info menu.last 99 ok
+bad-last-ok-then-fail.info menu.reset_row yes
+bad-last-ok-then-fail.info fe.verdict99 1
+bad-last-ok-then-fail.info launch.ready yes
+bad-last-ok-then-fail.info launch.limit_path "/share/saves/snes/Game.state10"
+bad-last-ok-then-fail.info pos.emu "retroarch"
+bad-last-ok-then-fail.info pos.state "/share/saves/snes/Game.state%d"
+bad-last-ok-then-fail.info pos.last "save 99 fail"
+bad-last-ok-then-fail.info pos.verdict99 0
+bad-last-ok-then-fail.info hwmon.running yes
+bad-last-ok-then-fail.info remoted.running yes
+bad-last-ok-then-fail.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
 bad-last-plus-sign.info fe.emu "retroarch"
 bad-last-plus-sign.info fe.state "/share/saves/snes/Game.state%d"
 bad-last-plus-sign.info fe.cheats "/share/cheats/Game.cht"
@@ -264,7 +390,7 @@ bad-last-plus-sign.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-last-plus-sign.info pos.emu "retroarch"
 bad-last-plus-sign.info pos.state "/share/saves/snes/Game.state%d"
 bad-last-plus-sign.info pos.last "save +99 ok"
-bad-last-plus-sign.info pos.verdict99 1
+bad-last-plus-sign.info pos.verdict99 -1
 bad-last-plus-sign.info hwmon.running yes
 bad-last-plus-sign.info remoted.running yes
 bad-last-plus-sign.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -300,7 +426,7 @@ bad-last-two-spaces.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-last-two-spaces.info pos.emu "retroarch"
 bad-last-two-spaces.info pos.state "/share/saves/snes/Game.state%d"
 bad-last-two-spaces.info pos.last "save  99 ok"
-bad-last-two-spaces.info pos.verdict99 1
+bad-last-two-spaces.info pos.verdict99 -1
 bad-last-two-spaces.info hwmon.running yes
 bad-last-two-spaces.info remoted.running yes
 bad-last-two-spaces.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -352,7 +478,7 @@ bad-line-1023.info fe.verdict99 -1
 bad-line-1023.info launch.ready yes
 bad-line-1023.info launch.limit_path -
 bad-line-1023.info pos.emu ""
-bad-line-1023.info pos.state "/share/saves/snes/Other.state%d"
+bad-line-1023.info pos.state "/share/a{1006}.%d"
 bad-line-1023.info pos.last ""
 bad-line-1023.info pos.verdict99 -1
 bad-line-1023.info hwmon.running yes
@@ -369,10 +495,10 @@ bad-line-1024.info menu.reset_row no
 bad-line-1024.info fe.verdict99 -1
 bad-line-1024.info launch.ready yes
 bad-line-1024.info launch.limit_path "/share/saves/snes/Other.state10"
-bad-line-1024.info pos.emu ""
-bad-line-1024.info pos.state "/share/saves/snes/Other.state%d"
-bad-line-1024.info pos.last ""
-bad-line-1024.info pos.verdict99 -1
+bad-line-1024.info pos.emu refused
+bad-line-1024.info pos.state refused
+bad-line-1024.info pos.last refused
+bad-line-1024.info pos.verdict99 refused
 bad-line-1024.info hwmon.running yes
 bad-line-1024.info remoted.running yes
 bad-line-1024.info relay "state=/share/saves/snes/Other.state%d\n"
@@ -387,10 +513,10 @@ bad-line-too-long-first.info menu.reset_row yes
 bad-line-too-long-first.info fe.verdict99 1
 bad-line-too-long-first.info launch.ready yes
 bad-line-too-long-first.info launch.limit_path "/share/saves/snes/Game.state10"
-bad-line-too-long-first.info pos.emu "retroarch"
-bad-line-too-long-first.info pos.state "/share/saves/snes/Game.state%d"
-bad-line-too-long-first.info pos.last "save 99 ok"
-bad-line-too-long-first.info pos.verdict99 1
+bad-line-too-long-first.info pos.emu refused
+bad-line-too-long-first.info pos.state refused
+bad-line-too-long-first.info pos.last refused
+bad-line-too-long-first.info pos.verdict99 refused
 bad-line-too-long-first.info hwmon.running yes
 bad-line-too-long-first.info remoted.running yes
 bad-line-too-long-first.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -441,10 +567,10 @@ bad-nul-first.info menu.reset_row no
 bad-nul-first.info fe.verdict99 1
 bad-nul-first.info launch.ready yes
 bad-nul-first.info launch.limit_path -
-bad-nul-first.info pos.emu "retroarch"
-bad-nul-first.info pos.state ""
-bad-nul-first.info pos.last ""
-bad-nul-first.info pos.verdict99 -1
+bad-nul-first.info pos.emu refused
+bad-nul-first.info pos.state refused
+bad-nul-first.info pos.last refused
+bad-nul-first.info pos.verdict99 refused
 bad-nul-first.info hwmon.running yes
 bad-nul-first.info remoted.running yes
 bad-nul-first.info relay "emu=retroarch\n"
@@ -459,10 +585,10 @@ bad-nul-in-state.info menu.reset_row yes
 bad-nul-in-state.info fe.verdict99 -1
 bad-nul-in-state.info launch.ready yes
 bad-nul-in-state.info launch.limit_path -
-bad-nul-in-state.info pos.emu "retroarch"
-bad-nul-in-state.info pos.state "/share/a"
-bad-nul-in-state.info pos.last ""
-bad-nul-in-state.info pos.verdict99 -1
+bad-nul-in-state.info pos.emu refused
+bad-nul-in-state.info pos.state refused
+bad-nul-in-state.info pos.last refused
+bad-nul-in-state.info pos.verdict99 refused
 bad-nul-in-state.info hwmon.running yes
 bad-nul-in-state.info remoted.running yes
 bad-nul-in-state.info relay "emu=retroarch\n"
@@ -477,13 +603,31 @@ bad-nul-own-line.info menu.reset_row no
 bad-nul-own-line.info fe.verdict99 1
 bad-nul-own-line.info launch.ready yes
 bad-nul-own-line.info launch.limit_path "/share/saves/snes/Game.state10"
-bad-nul-own-line.info pos.emu ""
-bad-nul-own-line.info pos.state ""
-bad-nul-own-line.info pos.last ""
-bad-nul-own-line.info pos.verdict99 -1
+bad-nul-own-line.info pos.emu refused
+bad-nul-own-line.info pos.state refused
+bad-nul-own-line.info pos.last refused
+bad-nul-own-line.info pos.verdict99 refused
 bad-nul-own-line.info hwmon.running yes
 bad-nul-own-line.info remoted.running yes
 bad-nul-own-line.info relay ""
+bad-nuls.info fe.emu -
+bad-nuls.info fe.state -
+bad-nuls.info fe.cheats -
+bad-nuls.info fe.last -
+bad-nuls.info menu.states no
+bad-nuls.info menu.cheat_file no
+bad-nuls.info menu.last -
+bad-nuls.info menu.reset_row no
+bad-nuls.info fe.verdict99 -1
+bad-nuls.info launch.ready yes
+bad-nuls.info launch.limit_path -
+bad-nuls.info pos.emu refused
+bad-nuls.info pos.state refused
+bad-nuls.info pos.last refused
+bad-nuls.info pos.verdict99 refused
+bad-nuls.info hwmon.running yes
+bad-nuls.info remoted.running yes
+bad-nuls.info relay no file
 bad-only-newlines.info fe.emu -
 bad-only-newlines.info fe.state -
 bad-only-newlines.info fe.cheats -
@@ -513,10 +657,10 @@ bad-past-16k.info menu.reset_row no
 bad-past-16k.info fe.verdict99 -1
 bad-past-16k.info launch.ready yes
 bad-past-16k.info launch.limit_path -
-bad-past-16k.info pos.emu ""
-bad-past-16k.info pos.state ""
-bad-past-16k.info pos.last ""
-bad-past-16k.info pos.verdict99 -1
+bad-past-16k.info pos.emu refused
+bad-past-16k.info pos.state refused
+bad-past-16k.info pos.last refused
+bad-past-16k.info pos.verdict99 refused
 bad-past-16k.info hwmon.running yes
 bad-past-16k.info remoted.running yes
 bad-past-16k.info relay no file
@@ -531,10 +675,10 @@ bad-past-4k.info menu.reset_row yes
 bad-past-4k.info fe.verdict99 1
 bad-past-4k.info launch.ready yes
 bad-past-4k.info launch.limit_path "/share/saves/snes/Game.state10"
-bad-past-4k.info pos.emu ""
-bad-past-4k.info pos.state ""
-bad-past-4k.info pos.last ""
-bad-past-4k.info pos.verdict99 -1
+bad-past-4k.info pos.emu refused
+bad-past-4k.info pos.state refused
+bad-past-4k.info pos.last refused
+bad-past-4k.info pos.verdict99 refused
 bad-past-4k.info hwmon.running yes
 bad-past-4k.info remoted.running yes
 bad-past-4k.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -586,7 +730,7 @@ bad-state-empty-last.info fe.verdict99 -1
 bad-state-empty-last.info launch.ready yes
 bad-state-empty-last.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-state-empty-last.info pos.emu "retroarch"
-bad-state-empty-last.info pos.state ""
+bad-state-empty-last.info pos.state "/share/saves/snes/Game.state%d"
 bad-state-empty-last.info pos.last ""
 bad-state-empty-last.info pos.verdict99 -1
 bad-state-empty-last.info hwmon.running yes
@@ -621,10 +765,10 @@ bad-state-too-long.info menu.reset_row no
 bad-state-too-long.info fe.verdict99 -1
 bad-state-too-long.info launch.ready yes
 bad-state-too-long.info launch.limit_path "/share/saves/snes/Other.state10"
-bad-state-too-long.info pos.emu ""
-bad-state-too-long.info pos.state "/share/saves/snes/Other.state%d"
-bad-state-too-long.info pos.last ""
-bad-state-too-long.info pos.verdict99 -1
+bad-state-too-long.info pos.emu refused
+bad-state-too-long.info pos.state refused
+bad-state-too-long.info pos.last refused
+bad-state-too-long.info pos.verdict99 refused
 bad-state-too-long.info hwmon.running yes
 bad-state-too-long.info remoted.running yes
 bad-state-too-long.info relay "state=/share/saves/snes/Other.state%d\n"
@@ -639,7 +783,7 @@ bad-two-emu.info menu.reset_row yes
 bad-two-emu.info fe.verdict99 -1
 bad-two-emu.info launch.ready yes
 bad-two-emu.info launch.limit_path -
-bad-two-emu.info pos.emu "pcsx4all"
+bad-two-emu.info pos.emu "retroarch"
 bad-two-emu.info pos.state ""
 bad-two-emu.info pos.last ""
 bad-two-emu.info pos.verdict99 -1
@@ -676,7 +820,7 @@ bad-two-state.info fe.verdict99 -1
 bad-two-state.info launch.ready yes
 bad-two-state.info launch.limit_path "/share/saves/snes/Game.state10"
 bad-two-state.info pos.emu "retroarch"
-bad-two-state.info pos.state "/share/saves/snes/Other.state%d"
+bad-two-state.info pos.state "/share/saves/snes/Game.state%d"
 bad-two-state.info pos.last ""
 bad-two-state.info pos.verdict99 -1
 bad-two-state.info hwmon.running yes

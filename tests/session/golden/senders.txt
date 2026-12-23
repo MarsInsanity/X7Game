@@ -3,7 +3,7 @@ menu Save-slot-1 [missing]: menu=stays toast="The game can't take commands yet."
 menu Save-slot-1 [no-reader]: menu=stays toast="The game can't take commands yet." at-once
 menu Save-slot-1 [full]: menu=stays toast="The game can't take commands yet." at-once bytes=""
 menu Save-slot-1 [plain-file]: menu=stays toast="The game can't take commands yet." at-once
-menu Save-slot-1 [link-to-fifo]: menu=closes at-once bytes="SAVE_STATE_SLOT 1\n"
+menu Save-slot-1 [link-to-fifo]: menu=stays toast="The game can't take commands yet." at-once bytes=""
 menu Continue [reader]: menu=closes at-once bytes=""
 menu Continue [missing]: menu=closes at-once
 menu Continue [no-reader]: menu=closes at-once
@@ -15,13 +15,13 @@ menu Continue+3-cheats [missing]: menu=stays toast="The game can't take commands
 menu Continue+3-cheats [no-reader]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/3 at-once
 menu Continue+3-cheats [full]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/3 at-once bytes=""
 menu Continue+3-cheats [plain-file]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/3 at-once
-menu Continue+3-cheats [link-to-fifo]: menu=closes cheats-sent=3/3 at-once bytes="CHEAT_SET 0 1\nCHEAT_SET 1 0\nCHEAT_SET 2 1\n"
+menu Continue+3-cheats [link-to-fifo]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/3 at-once bytes=""
 menu Reset+2-cheats [reader]: menu=closes cheats-sent=2/2 at-once bytes="CHEAT_SET 0 1\nCHEAT_SET 1 0\nRESET\n"
 menu Reset+2-cheats [missing]: menu=stays toast="The game can't take commands yet." cheats-sent=0/2 at-once
 menu Reset+2-cheats [no-reader]: menu=stays toast="The game can't take commands yet." cheats-sent=0/2 at-once
 menu Reset+2-cheats [full]: menu=stays toast="The game can't take commands yet." cheats-sent=0/2 at-once bytes=""
 menu Reset+2-cheats [plain-file]: menu=stays toast="The game can't take commands yet." cheats-sent=0/2 at-once
-menu Reset+2-cheats [link-to-fifo]: menu=closes cheats-sent=2/2 at-once bytes="CHEAT_SET 0 1\nCHEAT_SET 1 0\nRESET\n"
+menu Reset+2-cheats [link-to-fifo]: menu=stays toast="The game can't take commands yet." cheats-sent=0/2 at-once bytes=""
 menu Continue+300-cheats [reader]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/300 at-once bytes=""
 menu Continue+300-cheats [missing]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/300 at-once
 menu Continue+300-cheats [no-reader]: menu=stays toast="The game can't take commands: cheats unchanged." cheats-sent=0/300 at-once
@@ -33,7 +33,7 @@ menu Load-slot-2+300-cheats [missing]: menu=stays toast="The game can't take com
 menu Load-slot-2+300-cheats [no-reader]: menu=stays toast="The game can't take commands yet." cheats-sent=0/300 at-once
 menu Load-slot-2+300-cheats [full]: menu=stays toast="The game can't take commands yet." cheats-sent=0/300 at-once bytes=""
 menu Load-slot-2+300-cheats [plain-file]: menu=stays toast="The game can't take commands yet." cheats-sent=0/300 at-once
-menu Load-slot-2+300-cheats [link-to-fifo]: menu=closes cheats-sent=0/300 at-once bytes="LOAD_STATE_SLOT 2\n"
+menu Load-slot-2+300-cheats [link-to-fifo]: menu=stays toast="The game can't take commands yet." cheats-sent=0/300 at-once bytes=""
 menu SAVE_STATE_SLOT 0: menu=closes bytes="SAVE_STATE_SLOT 0\n"
 menu SAVE_STATE_SLOT 9: menu=closes bytes="SAVE_STATE_SLOT 9\n"
 menu LOAD_STATE_SLOT 0: menu=closes bytes="LOAD_STATE_SLOT 0\n"
@@ -46,43 +46,43 @@ launch time-up save [missing]: at-once
 launch time-up save [no-reader]: at-once
 launch time-up save [full]: at-once bytes=""
 launch time-up save [plain-file]: at-once
-launch time-up save [link-to-fifo]: at-once bytes="SAVE_STATE_SLOT 10\n"
+launch time-up save [link-to-fifo]: at-once bytes=""
 launch time-up state load [reader]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 10\n"
 launch time-up state load [missing]: resume=waits position=none at-once
 launch time-up state load [no-reader]: resume=waits position=none at-once
 launch time-up state load [full]: resume=waits position=none at-once bytes=""
 launch time-up state load [plain-file]: resume=waits position=none at-once
-launch time-up state load [link-to-fifo]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 10\n"
+launch time-up state load [link-to-fifo]: resume=waits position=none at-once bytes=""
 launch position load [reader]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 99\n"
 launch position load [missing]: resume=settled position=waits at-once
 launch position load [no-reader]: resume=settled position=waits at-once
 launch position load [full]: resume=settled position=waits at-once bytes=""
 launch position load [plain-file]: resume=settled position=waits at-once
-launch position load [link-to-fifo]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 99\n"
+launch position load [link-to-fifo]: resume=settled position=waits at-once bytes=""
 launch both pending [reader]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 10\n"
 launch both pending [missing]: resume=waits position=waits at-once
 launch both pending [no-reader]: resume=waits position=waits at-once
 launch both pending [full]: resume=waits position=waits at-once bytes=""
 launch both pending [plain-file]: resume=waits position=waits at-once
-launch both pending [link-to-fifo]: resume=settled position=none at-once bytes="LOAD_STATE_SLOT 10\n"
+launch both pending [link-to-fifo]: resume=waits position=waits at-once bytes=""
 launch banner 10 min [reader]: sent=yes at-once bytes="X7_OSD timer 10\n"
 launch banner 10 min [missing]: sent=no at-once
 launch banner 10 min [no-reader]: sent=no at-once
 launch banner 10 min [full]: sent=no at-once bytes=""
 launch banner 10 min [plain-file]: sent=no at-once
-launch banner 10 min [link-to-fifo]: sent=yes at-once bytes="X7_OSD timer 10\n"
+launch banner 10 min [link-to-fifo]: sent=no at-once bytes=""
 launch banner 2 min [reader]: sent=yes at-once bytes="X7_OSD timer 2\n"
 launch banner 2 min [missing]: sent=no at-once
 launch banner 2 min [no-reader]: sent=no at-once
 launch banner 2 min [full]: sent=no at-once bytes=""
 launch banner 2 min [plain-file]: sent=no at-once
-launch banner 2 min [link-to-fifo]: sent=yes at-once bytes="X7_OSD timer 2\n"
+launch banner 2 min [link-to-fifo]: sent=no at-once bytes=""
 launch banner time up [reader]: sent=yes at-once bytes="X7_OSD timer 0\n"
 launch banner time up [missing]: sent=no at-once
 launch banner time up [no-reader]: sent=no at-once
 launch banner time up [full]: sent=no at-once bytes=""
 launch banner time up [plain-file]: sent=no at-once
-launch banner time up [link-to-fifo]: sent=yes at-once bytes="X7_OSD timer 0\n"
+launch banner time up [link-to-fifo]: sent=no at-once bytes=""
 launch position load, no info file [reader]: resume=settled position=waits at-once bytes=""
 launch position load, no info file [missing]: resume=settled position=waits at-once
 launch position load, no info file [no-reader]: resume=settled position=waits at-once

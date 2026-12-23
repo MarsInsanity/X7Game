@@ -39,28 +39,31 @@ enum {
 };
 
 /* The command FIFO, open for writing; the caller closes it. Never made here,
- * and never waited for. -1: no FIFO, or nobody has it open */
-#define X7EMU_FOLLOW	1	/* how: a link to a FIFO will do as well */
-int x7emu_open(const char *path, int how);
+ * and never waited for. -1: no FIFO, a link or a plain file in its place, or
+ * nobody has it open */
+int x7emu_open(const char *path);
 
 /* Whole lines, all of them or none: at most PIPE_BUF bytes. A full FIFO is
  * tried again for wait_ms; nothing else blocks */
 int x7emu_write(int fd, const char *text, int wait_ms);
 
 /* The two in one, for a program with one thing to say */
-int x7emu_send(const char *path, const char *text, int wait_ms, int how);
+int x7emu_send(const char *path, const char *text, int wait_ms);
 
 /* ------------------------------------------------------- the info file */
 
 /* A line of it holds at most X7EMU_LINE_MAX - 1 bytes: a longer one is
  * skipped whole, never read in parts that could pass for lines of their own.
- * No more than 16 KiB of the file are read */
-#define X7EMU_LINE_MAX	1024
+ * No more than X7EMU_INFO_BYTES of the file are read */
+#define X7EMU_LINE_MAX		1024
+#define X7EMU_INFO_BYTES	(16 << 10)
 
 /* One value: key is the whole prefix ("state="). The first such line wins;
  * one with nothing after the key says nothing. 0 with the value in dst, -1
  * when there is no such line or it does not fit n */
 int x7emu_info_get(const char *path, const char *key, char *dst, size_t n);
+/* The same in what is left of f, for a program that has read the file */
+int x7emu_info_find(FILE *f, const char *key, char *dst, size_t n);
 
 /* The next line of f without its line end (LF or CR LF), into buf; *left:
  * the bytes the file may still give. 0 at the end, or the budget spent */

@@ -21,6 +21,8 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot X7EMU_POS_SLOT) */
+	int pos_given_up;		/* ...the emulator took no load: the
+					   place was never played on from */
 	long long info_at;		/* the emulator's info was first seen
 					   then; 0 not there */
 	int info_late;			/* said once that it is not */
