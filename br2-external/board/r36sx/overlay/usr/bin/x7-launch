@@ -127,7 +127,7 @@ app_running() {
 	case "$p" in
 	*[!0-9]*) return 1 ;;
 	esac
-	test "$p" -gt 1 && test -d "/proc/$p" || return 1
+	test "$p" -gt 1 && kill -0 "$p" 2>/dev/null || return 1
 	echo "X7 Game: /usr/libexec/x7-apppid.sh is missing or broken: process $p is taken for a running app" >&2
 }
 # One emulator at a time: two would fight over the screen, the buttons and
