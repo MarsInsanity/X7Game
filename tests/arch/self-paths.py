@@ -22,6 +22,7 @@ OVL = "br2-external/board/r36sx/overlay/"
 APP = "br2-external/package/x7-app/src/"
 LIB = "br2-external/common/"
 DOC = "docs/CONTRACTS.md"
+PART = OVL + "usr/libexec/x7-one-more.sh"
 
 TREE = {
     # a script, its two parts' worth of work in one, and a sourced library
@@ -656,6 +657,75 @@ def _(t):
 def _(t):
     t.sub(DOC, "| tool.c | main.c, page.c |", "| tool.c | main.c, page.c, "
           "tool-pic.c |")
+
+
+def split_script(t, line=True):
+    """x7-one in two files: the part writes a file of the script's own, by a
+    variable that the script sets, and one of the exceptions."""
+    t.sub(OVL + "usr/bin/x7-one", 'echo on > "$STATE"\nrm -f /run/x7-both\n',
+          ". /usr/libexec/x7-one-more.sh\nmore\n")
+    t.add(PART, "more() {\n	echo on > \"$STATE\"\n	rm -f /run/x7-both\n"
+          "}\n")
+    if line:
+        t.sub(DOC, "| `tool.c` | tool.c, tool-*.c |",
+              "| `tool.c` | tool.c, tool-*.c |\n"
+              "| `x7-one` | x7-one, x7-one-more.sh |")
+
+
+@case("parts: a script's: what it writes, the script writes")
+def _(t):
+    split_script(t)
+
+
+@case("parts: a script's, not written down",
+      "x7-one-more.sh names contract paths and is part of x7-one")
+def _(t):
+    split_script(t, line=False)
+
+
+@case("parts: a script's, that writes what the script only reads",
+      "x7-one-more.sh:5 writes (or removes) /run/x7-lib.state",
+      "does not have x7-one among its writers")
+def _(t):
+    split_script(t)
+    t.add(PART, "rm -f /run/x7-lib.state\n")
+
+
+@case("parts: a script's, that reads what the script does not",
+      "x7-one-more.sh:5 names /share/system/recs", "does not list x7-one")
+def _(t):
+    split_script(t)
+    t.add(PART, "ls /share/system/recs\n")
+
+
+@case("parts: a script's: a function there is the script's",
+      "x7-one:keep() is given /run/x7-lib.state")
+def _(t):
+    split_script(t)
+    t.add(PART, 'keep() {\n	cat "$1"\n}\nkeep /run/x7-lib.state\n')
+
+
+@case("parts: a script's, sourced by another script",
+      "x7-one-more.sh cannot be a part of x7-one: x7-two sources it too")
+def _(t):
+    split_script(t)
+    t.add(OVL + "usr/bin/x7-two", ". /usr/libexec/x7-one-more.sh\n")
+
+
+@case("parts: ... by a file between",
+      "x7-one-more.sh cannot be a part of x7-one", "x7-two")
+def _(t):
+    split_script(t)
+    t.add(OVL + "usr/bin/x7-two", ". /usr/libexec/x7-mid.sh\n")
+    t.add(OVL + "usr/libexec/x7-mid.sh", ". /usr/libexec/x7-one-more.sh\n")
+
+
+@case("parts: a script's, sourced by nothing",
+      "x7-one-more.sh cannot be a part of x7-one: no script sources it")
+def _(t):
+    split_script(t)
+    t.sub(OVL + "usr/bin/x7-one", ". /usr/libexec/x7-one-more.sh\nmore\n",
+          'echo on > "$STATE"\nrm -f /run/x7-both\n')
 
 
 def run(check, tree, top):

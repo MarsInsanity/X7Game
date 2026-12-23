@@ -988,7 +988,7 @@ t_launchmatrix() {
 	LM_CASES=0
 	LM_RUNS=0
 	lm_env
-	left=$(sed "s|$T/|T./|g" "$T/x7-launch" |
+	left=$(cat "$T/x7-launch" "$T"/libexec/x7-launch-*.sh | sed "s|$T/|T./|g" |
 		grep -nE '(^|[^][:alnum:]_./-])/(usr|run|share|boot|etc|tmp|proc)(/|[^[:alnum:]]|$)' |
 		grep -vE '^[0-9]+:[[:space:]]*#|"/proc/\$p/cmdline"|partition at /share, so|cache_directory = "/tmp"')
 	if [ -n "$left" ]; then

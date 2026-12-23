@@ -12,6 +12,7 @@ SRC=$REPO/br2-external/package/x7-sandbox/src/x7-sandbox.c
 PCSRC=$REPO/br2-external/package/x7-sandbox/src/x7-portcfg.c
 MKELF=$HERE/mkelf.py
 LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+LAUNCH_PARTS=$REPO/br2-external/board/r36sx/overlay/usr/libexec
 DATA=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S05x7data
 DATALIB=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-data.sh	# its mount
 GAMES=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S90x7games
@@ -792,7 +793,7 @@ done
 # --- the scripts parse in every shell the console or a PC may use --------
 echo "== sh -n =="
 CM=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode
-for f in "$LAUNCH" "$CM" "$DATA" "$DATALIB" "$GAMES"; do
+for f in "$LAUNCH" "$LAUNCH_PARTS"/x7-launch-*.sh "$CM" "$DATA" "$DATALIB" "$GAMES"; do
 	for sh in sh dash busybox; do
 		case $sh in
 		busybox) [ -n "$X7_BUSYBOX" ] || continue
@@ -846,7 +847,9 @@ sed "s|/share|$T/share|g" \
 	>"$T/usrlibexec/x7-apppid.sh"
 # the real script with its paths moved under $T (/usr/share first, so the
 # /share rule does not catch it)
-sed -e "s|/usr/share/|@USRSHARE@|g" \
+cp "$LAUNCH" "$T/x7-launch"
+cp "$LAUNCH_PARTS"/x7-launch-*.sh "$T/usrlibexec/"
+sed -i -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|/share|$T/share|g" \
 	-e "s|@USRSHARE@|$T/usrshare/|g" \
 	-e "s|/run/|$T/run/|g" \
@@ -854,15 +857,16 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|/usr/bin/retroarch|$T/bin/stub-retroarch|g" \
 	-e "s|/usr/bin/pcsx4all|$T/bin/stub-pcsx4all|g" \
 	-e "s|/usr/bin/x7-files|$T/bin/stub-x7files|g" \
+	-e "s|/usr/libexec/x7-launch-|$T/usrlibexec/x7-launch-|g" \
 	-e "s|^UA_BOOT=.*|UA_BOOT=$T/boot/x7game|" \
 	-e "s|^SANDBOX=.*|SANDBOX=$T/bin/stub-sandbox|" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
 	-e "s|^CHILDMODE=.*|CHILDMODE=$T/usrlibexec/x7-childmode|" \
 	-e "s|^PORTCFG=.*|PORTCFG=$WORK/x7-portcfg|" \
 	-e "s|/usr/libexec/x7-apppid.sh|$T/usrlibexec/x7-apppid.sh|g" \
-	"$LAUNCH" > "$T/x7-launch"
+	"$T/x7-launch" "$T"/usrlibexec/x7-launch-*.sh
 for v in UA_BOOT SANDBOX RELEASE CHILDMODE; do
-	grep -q "^$v=$T" "$T/x7-launch" || bad "could not move $v in the test copy"
+	grep -q "^$v=$T" "$T/x7-launch" "$T"/usrlibexec/x7-launch-*.sh || bad "could not move $v in the test copy"
 done
 cat > "$T/bin/stub-sandbox" <<EOF
 #!/bin/sh

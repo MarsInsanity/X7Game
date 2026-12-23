@@ -584,6 +584,11 @@ again and read the git diff:
 
     X7_LAUNCH_GOLDEN=write X7BOOT_ONLY=t_launchmatrix tests/boot/run-tests.sh
 
+`launch-parts.sh` cuts each part of `x7-launch` (`/usr/libexec/x7-launch-*.sh`)
+short at many places, and removes it: the starts that need the part are refused
+(exit 3, the log names it), and all others start as before, with only the parts
+they need there. `X7_LAUNCH_CUTS=all` cuts at every line.
+
 The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
 `x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
 left nonsense on the card. The console still starts and switches off, and an

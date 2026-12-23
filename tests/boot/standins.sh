@@ -39,7 +39,7 @@ si_left() {
 	local f
 	printf '%s' "$1" > "$WORK/si.text"
 	for f in $(grep -laFf "$WORK/si.text" /proc/[0-9]*/cmdline 2>/dev/null); do
-		printf '%s %s\n' "$(cut -d/ -f3 <<< "$f")" "$(tr '\0' ' ' < "$f" 2>/dev/null)"
+		printf '%s %s\n' "$(cut -d/ -f3 <<< "$f")" "$({ tr '\0' ' ' < "$f"; } 2>/dev/null)"
 	done
 }
 

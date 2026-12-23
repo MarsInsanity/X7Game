@@ -20,6 +20,7 @@ rc=0
 
 SYSTEMS=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt
 LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+LAUNCH_PARTS=$REPO/br2-external/board/r36sx/overlay/usr/libexec
 
 echo "== the lookup, the fallback, systems.txt and the mame system =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 -I"$SRC" \
@@ -91,13 +92,16 @@ launch_test() {	# launch_test <shell>
 
 	rm -rf "$L"
 	mkdir -p "$L/share/roms/mame" "$L/run" "$L/libretro" "$L/tmpsys"
-	sed -e "s|/usr/share/|@USRSHARE@|g" \
+	cp "$LAUNCH" "$L/x7-launch"
+	cp "$LAUNCH_PARTS"/x7-launch-*.sh "$L/"
+	sed -i -e "s|/usr/share/|@USRSHARE@|g" \
+	    -e "s|/usr/libexec/x7-launch-|$L/x7-launch-|g" \
 	    -e "s|/usr/bin/x7-arcadeset|$WORK/bin/x7-arcadeset|g" \
 	    -e "s|/usr/lib/libretro|$L/libretro|g" \
 	    -e "s|/tmp/x7-system|$L/tmpsys|g" \
 	    -e "s|/run/|$L/run/|g" \
 	    -e "s|/share|$L/share|g" \
-	    -e "s|@USRSHARE@|/usr/share/|g" "$LAUNCH" > "$L/x7-launch"
+	    -e "s|@USRSHARE@|/usr/share/|g" "$L"/x7-launch*
 	run() {
 		if [ "$sh" = busybox ]; then
 			"$X7_BUSYBOX" sh "$L/x7-launch" "$@" 2>"$L/err"
