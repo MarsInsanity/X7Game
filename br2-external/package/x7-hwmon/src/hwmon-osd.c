@@ -63,24 +63,9 @@ int emu_running(void)
  * again on the next tick. Never blocks. */
 static int emu_cmd_send(const char *line)
 {
-	struct stat st;
-	int fd, n, len = (int)strlen(line);
-
 	if (!emu_running())
 		return 0;	/* nothing to show it */
-	/* no O_CREAT: without a FIFO there is no emulator to talk to;
-	 * O_NOFOLLOW + the S_ISFIFO check keep a planted file or link from
-	 * being written */
-	fd = open(EMU_CMD, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-	if (fd < 0)
-		return 0;
-	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
-		close(fd);
-		return 0;
-	}
-	n = write(fd, line, len);
-	close(fd);
-	return n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+	return x7emu_send(EMU_CMD, line, 0, 0) == X7EMU_FULL;
 }
 
 void overlay_flush(void)

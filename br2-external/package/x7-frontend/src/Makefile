@@ -34,13 +34,14 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	memstat.c mempage.c labelfit.c movelog.c \
 	ports.c dialog.c positions.c switcher.c frame3d.c foldermodel.c \
 	biosmd5.c bioscheck.c biospage.c usbxfer.c safestart.c
-# what the frontend shares with x7-position (x7-hwmon's package): compiled
-# from br2-external/common, which is outside this folder (the Buildroot
-# package passes the path, this is the source tree's)
+# what the frontend shares with x7-hwmon's package (x7-position's saved
+# positions, both programs' session with the emulator): compiled from
+# br2-external/common, which is outside this folder (the Buildroot package
+# passes the path, this is the source tree's)
 X7_COMMON_DIR ?= ../../../common
-COMMON_SOURCES = $(X7_COMMON_DIR)/x7pos.c
+COMMON_SOURCES = $(X7_COMMON_DIR)/x7pos.c $(X7_COMMON_DIR)/x7emu.c
 override CFLAGS += -I$(X7_COMMON_DIR)
-OBJS = $(SOURCES:.c=.o) x7pos.o
+OBJS = $(SOURCES:.c=.o) x7pos.o x7emu.o
 # every header of the folder, and the generated one: what the test build
 # (make host) rebuilds after; the objects know their own (-MMD below)
 HEADERS = $(sort $(wildcard *.h $(X7_COMMON_DIR)/*.h) i18n_data.h)
@@ -139,7 +140,7 @@ clean-thumb:
 	rm -f x7-thumb x7thumb.o x7thumb.d
 .PHONY: install-thumb clean-thumb
 
-x7pos.o: $(X7_COMMON_DIR)/x7pos.c
+x7pos.o x7emu.o: %.o: $(X7_COMMON_DIR)/%.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
 %.o: %.c

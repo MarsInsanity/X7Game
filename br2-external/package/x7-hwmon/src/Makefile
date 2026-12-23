@@ -27,20 +27,25 @@ hwmon-check:
 		echo "ERROR: this x7-hwmon.c is not the one of hwmon-*.c: an old build folder. Run: make x7-hwmon-dirclean" >&2; \
 		exit 1; }
 
-x7-hwmon: $(HWMON_SOURCES) hwmon.h | hwmon-check
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(HWMON_SOURCES)
+# The session with the emulator and the saved positions' files are shared
+# with the frontend: br2-external/common, outside this folder (the Buildroot
+# package passes the path, this is the source tree's)
+X7_COMMON_DIR ?= ../../../common
+X7EMU = $(X7_COMMON_DIR)/x7emu.c
+X7POS = $(X7_COMMON_DIR)/x7pos.c
+
+x7-hwmon: $(HWMON_SOURCES) hwmon.h $(X7EMU) $(X7EMU:.c=.h) | hwmon-check
+	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) $(LDFLAGS) -o $@ $(HWMON_SOURCES) \
+		$(X7EMU)
 
 # x7-perfstat uses llround()
 x7-perfstat: x7-perfstat.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm
 
-# x7-position shares the saved positions' files with the frontend:
-# br2-external/common, outside this folder (the Buildroot package passes the
-# path, this is the source tree's). Only what it calls is linked in
-X7_COMMON_DIR ?= ../../../common
-x7-position: x7-position.c $(X7_COMMON_DIR)/x7pos.c $(X7_COMMON_DIR)/x7pos.h
+# (only what it calls is linked in)
+x7-position: x7-position.c $(X7POS) $(X7POS:.c=.h) $(X7EMU) $(X7EMU:.c=.h)
 	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) -ffunction-sections $(LDFLAGS) \
-		-Wl,--gc-sections -o $@ x7-position.c $(X7_COMMON_DIR)/x7pos.c
+		-Wl,--gc-sections -o $@ x7-position.c $(X7POS) $(X7EMU)
 
 install: $(PROGRAMS)
 	install -D -m 0755 x7-hwmon $(DESTDIR)$(PREFIX)/bin/x7-hwmon

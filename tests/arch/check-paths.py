@@ -200,6 +200,8 @@ WRITES = {
     "x7-hwmon.c:write_atomic": (0, 1), "x7-hwmon.c:battlog_write": (0, 1),
     "x7-hwmon.c:display_request_file": (1, 2),
     "x7-position.c:log_trim": (0,), "x7-position.c:make_dir": (0,),
+    # (the callers give x7emu.c the FIFO: they stay its writers)
+    "x7emu_open": (0,), "x7emu_send": (0,),
     "x7pos_put": (0,), "x7pos.c:drop": (0,),
     "x7pos.c:drop_part": (2,),			# (dir, key, extension)
     "security.c:write_whole": (0,), "security.c:take_tmp_copy": (0,),
@@ -224,7 +226,7 @@ READS = {
     "printf", "fprintf", "T", "OD_LINE", "RARCH_WARN", "x7-position.c:plog",
     "x7-position.c:why", "x7-sandbox.c:fail",
     # ours
-    "bootfile_read", "cfgwrite_folder",
+    "bootfile_read", "cfgwrite_folder", "x7emu_info_get",
     "x7-hwmon.c:battlog_load_file", "x7-hwmon.c:fg_watch_changed",
     "x7-hwmon.c:for_each_key", "x7-hwmon.c:read_file",
     "x7-position.c:save_picture",
