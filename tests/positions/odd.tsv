@@ -1,0 +1,40 @@
+# file (odd/<file>.pos)	the key it is put at	is it a record	what it is
+good	4730bebcfd7b6066	ok	the record as it is written
+order	4730bebcfd7b6066	ok	the lines in another order
+no-last-newline	4730bebcfd7b6066	ok	the last line without its newline
+zeros	4730bebcfd7b6066	ok	saved= with zeros in front
+extra-line	4730bebcfd7b6066	no	a fifth line
+extra-first	4730bebcfd7b6066	no	a fifth line, first
+comment	4730bebcfd7b6066	no	a comment line
+twice	4730bebcfd7b6066	no	one line twice
+empty-line	4730bebcfd7b6066	no	an empty line at the end
+no-profile	4730bebcfd7b6066	no	no profile= (the first shape)
+no-folder	4730bebcfd7b6066	no	no folder=
+no-entry	4730bebcfd7b6066	no	no entry=
+no-saved	4730bebcfd7b6066	no	no saved=
+crlf	4730bebcfd7b6066	no	CR LF line ends
+cr	4730bebcfd7b6066	no	CR line ends
+bom	4730bebcfd7b6066	no	a byte order mark
+space-line	4730bebcfd7b6066	no	a space in front of a line
+space-key	4730bebcfd7b6066	no	a space before the =
+upper-key	4730bebcfd7b6066	no	a key in capitals
+empty-value	4730bebcfd7b6066	no	an empty value
+other-case	4730bebcfd7b6066	no	the entry in another case than its key
+other-profile	4730bebcfd7b6066	no	a profile that is no profile
+saved-minus	4730bebcfd7b6066	no	a time before 1970
+saved-word	4730bebcfd7b6066	no	a time that is no number
+saved-huge	4730bebcfd7b6066	no	a time over 64 bits
+saved-long	4730bebcfd7b6066	no	a time of 32 digits
+with-nul	4730bebcfd7b6066	no	a NUL after it
+nul-tail	4730bebcfd7b6066	no	a cluster of NULs, as a cut write can leave
+empty	4730bebcfd7b6066	no	an empty file
+cut-value	4730bebcfd7b6066	no	cut in the entry
+cut-line	4730bebcfd7b6066	no	cut after the folder
+cut-saved	4730bebcfd7b6066	no	cut right after saved=
+cut-digits	4730bebcfd7b6066	ok	cut in the digits of saved=: read as an older time
+long-entry	6fbc2d036b94712b	no	an entry of 256 bytes
+long-folder	a2b53648baccf2f4	no	a folder of 256 bytes
+long-file	4730bebcfd7b6066	no	over 2048 bytes
+tab	582a57e3d36ac395	no	a tab in the entry
+del	584c4fe3d3879c63	no	a DEL in the entry
+latin1	ea49f0cc4738c339	ok	a byte that is no UTF-8

@@ -234,7 +234,8 @@ echo "== G3/FC-8: make rebuilds an object when a header it includes changes =="
 G3MK=$FE/g3mk
 rm -rf "$G3MK" && mkdir -p "$G3MK" && cp -a "$SRC/." "$G3MK/"
 make -s -C "$G3MK" clean >/dev/null 2>&1
-g3mk=(-C "$G3MK" I18N_DIR="$REPO/assets/i18n" I18N_GEN="$REPO/tools/i18n/gen.py")
+g3mk=(-C "$G3MK" I18N_DIR="$REPO/assets/i18n" I18N_GEN="$REPO/tools/i18n/gen.py"
+	X7_COMMON_DIR="$X7_COMMON_DIR")
 if make -s -j"${X7TEST_JOBS:-$(nproc)}" "${g3mk[@]}" >"$LOG/g3mk.log" 2>&1; then
 	g3_ck "nothing to do right after the build" \
 		make -q "${g3mk[@]}" x7-frontend
