@@ -129,6 +129,7 @@ app_running() {
 	esac
 	test "$p" -gt 1 && kill -0 "$p" 2>/dev/null || return 1
 	echo "X7 Game: /usr/libexec/x7-apppid.sh is missing or broken: process $p is taken for a running app" >&2
+	return 0	# the answer, also with no stderr to say it on
 }
 # One emulator at a time: two would fight over the screen, the buttons and
 # the sound card (e.g. a game started from the USB shell while the game list
