@@ -64,7 +64,7 @@ if test -n "$app"; then
 		case "$app" in
 		*[!0-9]*) app= ;;
 		esac
-		test "$app" -gt 1 2>/dev/null && test -d "/proc/$app" || app=
+		test "$app" -gt 1 2>/dev/null && kill -0 "$app" 2>/dev/null || app=
 		;;
 	esac
 fi
