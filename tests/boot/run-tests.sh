@@ -4297,7 +4297,7 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 	# shipped one, so ra_user_config keeps this copy. Inside one file
 	# RetroArch keeps a key's FIRST line, while an appended file wins over
 	# the main config: the mirror must still read with the appended values
-	# (see ra_restart_config in x7-launch)
+	# (see ra_restart_config in x7-launch-retroarch.sh)
 	mkdir -p "$T/share/system/retroarch"
 	cp "$T/usrshare/x7game/retroarch-defaults.version" \
 		"$T/share/system/retroarch/defaults.version"
