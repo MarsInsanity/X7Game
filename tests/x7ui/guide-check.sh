@@ -54,7 +54,7 @@ done
 	bad "no AI prompt block"
 
 echo "== the manifests pass x7-launch's checker =="
-LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-launch-userapp.sh
 python3 - "$LAUNCH" "$G/manifest.awk" <<'EOF'
 import re, sys
 s = open(sys.argv[1]).read()

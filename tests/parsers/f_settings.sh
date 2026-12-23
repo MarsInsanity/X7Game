@@ -12,7 +12,7 @@ reason F1 "x7-launch's ua_setting reads a settings file the frontend refuses (a 
 reason F2 "a NUL byte in a boot copy: theme.c/i18n.c drop trailing NULs, i18n.c also reads only up to one inside; the shell's command substitution drops every NUL and joins what is round it"
 
 SYS_SRC=$SRC
-LAUNCH=$OVL/usr/bin/x7-launch
+LAUNCH=$OVL/usr/libexec/x7-launch-userapp.sh
 
 # the shell readers, verbatim
 UA=$W/ua.sh
