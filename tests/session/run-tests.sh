@@ -23,6 +23,7 @@
 #
 #   run-tests.sh                        run (exit 1 when anything fails)
 #   X7_SESSION_UPDATE=1 run-tests.sh    write golden/ and fixtures/ anew
+#                                       (nothing more after a failure)
 # The writers need the pinned source archives (tests/osd/run-tests.sh
 # --check); without them that part is skipped and the recorded fixtures are
 # read.
@@ -52,11 +53,17 @@ ok() { checks=$((checks + 1)); echo "ok: $*"; }
 fail() { checks=$((checks + 1)); failed=$((failed + 1)); echo "FAIL: $*"; }
 die() { echo "FAIL: $*"; exit 1; }
 
+# may something be recorded? Not after a failure: what a crashed program left
+# is no answer
+record() {
+	[ "$UPDATE" = 1 ] && [ "$failed" = 0 ]
+}
+
 # golden <name>: $GOT/<name> against golden/<name>, one check for each line
 golden() {
 	local n
 	n=$(wc -l < "$GOT/$1")
-	if [ "$UPDATE" = 1 ]; then
+	if record && [ "$n" -gt 0 ]; then
 		cp "$GOT/$1" "$HERE/golden/$1"
 	fi
 	if [ "$n" -gt 0 ] && cmp -s "$HERE/golden/$1" "$GOT/$1"; then
@@ -247,11 +254,12 @@ fi
 # ---------------------------------------------------------------- senders
 echo "== the lines each sender writes =="
 mkdir -p "$WORK/send"
-{
-	"$WORK/fe" send "$WORK/send" || echo "fe: ended with $?"
-	"$WORK/pos" send "$WORK/send" || echo "pos: ended with $?"
-	"$WORK/hw" send "$WORK/send" || echo "hw: ended with $?"
-} > "$GOT/senders.txt" 2> "$WORK/send.err"
+: > "$GOT/senders.txt"
+: > "$WORK/send.err"
+for p in fe pos hw; do
+	"$WORK/$p" send "$WORK/send" >> "$GOT/senders.txt" 2>> "$WORK/send.err" ||
+		fail "$p send: ended with $?"
+done
 golden senders.txt
 # every line that reached a reader, once: the writers are asked about them
 sed -n 's/.* \[reader\]:.* bytes="\(.*\)\\n".*/\1/p; s/^menu [^[]*: .* bytes="\(.*\)\\n"$/\1/p' \
@@ -278,7 +286,7 @@ if [ "$have_writers" = 1 ]; then
 	done
 	# the one path of this machine's in a file
 	sed -i "s|$OUT|@T@|g" "$OUT"/*.info
-	if [ "$UPDATE" = 1 ]; then
+	if record; then
 		rm -f "$HERE"/fixtures/*.info
 		cp "$OUT"/*.info "$HERE/fixtures/"
 	fi
@@ -479,11 +487,12 @@ pat len-1023 '/share/%s.%%d' "$(rep 1013 a)"
 pat len-2000 '/share/%s.%%d' "$(rep 1990 a)"
 pat port-saves '/share/saves/ports/demo/Game.state%%d'
 pat empty ''
-{
-	"$WORK/fe" fill "$P" || die "fe fill"
-	"$WORK/pos" fill "$P" || die "pos fill"
-	"$WORK/relay" fill /share/saves/ports/demo "$P" || die "relay fill"
-} 2>/dev/null | LC_ALL=C sort -s -k1,1 > "$GOT/fillers.txt"
+# (into a file, then sorted: in a pipe, a die would end that side of it only)
+"$WORK/fe" fill "$P" > "$WORK/fill" 2>/dev/null || die "fe fill: ended with $?"
+"$WORK/pos" fill "$P" >> "$WORK/fill" 2>/dev/null || die "pos fill: ended with $?"
+"$WORK/relay" fill /share/saves/ports/demo "$P" >> "$WORK/fill" 2>/dev/null ||
+	die "relay fill: ended with $?"
+LC_ALL=C sort -s -k1,1 "$WORK/fill" > "$GOT/fillers.txt"
 golden fillers.txt
 # the answer PR 4 needs: does every real writer's pattern pass the strict one?
 grep '^real-' "$GOT/fillers.txt" | grep ' strict refused$' | awk '{ print $1 }' \
@@ -496,10 +505,9 @@ golden strict-refuses.txt
 # pattern
 if [ "$have_writers" = 1 ]; then
 	cat "$OUT/names-ra" "$OUT/names-pc" > "$WORK/names"
-	{
-		"$WORK/fe" names "$WORK/names" || die "fe names"
-		"$WORK/pos" names "$WORK/names" || die "pos names"
-	} | LC_ALL=C sort -s -k1,1 > "$GOT/names.txt"
+	"$WORK/fe" names "$WORK/names" > "$WORK/named" || die "fe names: ended with $?"
+	"$WORK/pos" names "$WORK/names" >> "$WORK/named" || die "pos names: ended with $?"
+	LC_ALL=C sort -s -k1,1 "$WORK/named" > "$GOT/names.txt"
 	golden names.txt
 fi
 
@@ -513,9 +521,15 @@ if [ "$have_writers" = 1 ]; then
 		for r in ok fail; do
 			{ cat "$OUT/ra-port-start.info"; echo "last=save 99 $r"; } \
 				> "$WORK/box.info"
+			rm -f "$WORK/outside.info"
 			"$WORK/relay" file /share/saves/ports/demo "$WORK/real" \
-				"$WORK/box.info" "$WORK/outside.info" ||
-				echo "relay | nothing came out"
+				"$WORK/box.info" "$WORK/outside.info"
+			st=$?
+			case $st in
+			0) ;;
+			1) echo "relay | nothing came out" ;;	# its own answer
+			*) fail "relay file: ended with $st" >&2 ;;
+			esac
 			after=$(grep -c '^last=' "$WORK/outside.info")
 			v=KEPT
 			[ "$after" = 1 ] || v=BROKEN

@@ -71,7 +71,7 @@ done
 
 if [ "${1:-}" = --update ]; then
 	pct=$(awk '$1 == "percent" { print $2 }' "$BASE" 2>/dev/null)
-	{
+	text=$(
 		echo "# Stripped sizes in bytes of the frontend's MIPS programs, for check-size.sh"
 		echo "# (how to refresh: its header). percent: the growth that warns."
 		echo "percent ${pct:-3}"
@@ -79,7 +79,14 @@ if [ "${1:-}" = --update ]; then
 		for p in $PROGS; do
 			echo "$p ${now[$p]}"
 		done
-	} >"$BASE"
+	)
+	# written beside it, then put in its place: never half a baseline
+	new=$BASE.new.$$
+	printf '%s\n' "$text" >"$new" && mv -f "$new" "$BASE" || {
+		rm -f "$new"
+		echo "FAIL: cannot write $BASE"
+		exit 1
+	}
 	echo "ok: wrote $BASE"
 	exit 0
 fi

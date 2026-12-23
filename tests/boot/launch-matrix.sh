@@ -808,6 +808,8 @@ lm_userapps() {
 	mv "$SH_/apps/demo/app.conf" "$SH_/apps/demo/real.conf"
 	ln -s real.conf "$SH_/apps/demo/app.conf"
 	lm_run --userapp demo
+	# the link gone, or the next run is refused for it, not for the grants'
+	rm "$SH_/apps/demo/app.conf" "$SH_/apps/demo/real.conf"
 	lm_ua Id=demo Name=Demo Entry=run.sh
 	mkdir -p "$T/boot/x7game/apps"
 	ln -s /dev/null "$T/boot/x7game/apps/demo.perms"

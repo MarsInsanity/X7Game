@@ -114,7 +114,7 @@ else
 fi
 for f in "${FILES[@]}"; do
 	# shellcheck source=/dev/null
-	. "$HERE/$f"
+	. "$HERE/$f" || fail "$f: not read to its end, or its last command failed"
 done
 
 # the findings these inputs pin: differences with no reason in the code
