@@ -507,7 +507,7 @@ static int info_read(struct emu_info *e)
  * again for a second. 0 = sent. */
 static int emu_send(const char *line)
 {
-	return x7emu_send(path_env("X7P_EMU_CMD", X7EMU_CMD), line, 1000, 0) ==
+	return x7emu_send(path_env("X7P_EMU_CMD", X7EMU_CMD), line, 1000) ==
 	       X7EMU_SENT ? 0 : -1;
 }
 

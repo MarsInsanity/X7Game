@@ -65,7 +65,7 @@ static int emu_cmd_send(const char *line)
 {
 	if (!emu_running())
 		return 0;	/* nothing to show it */
-	return x7emu_send(EMU_CMD, line, 0, 0) == X7EMU_FULL;
+	return x7emu_send(EMU_CMD, line, 0) == X7EMU_FULL;
 }
 
 void overlay_flush(void)

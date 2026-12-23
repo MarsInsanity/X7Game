@@ -604,7 +604,7 @@ static int send_commands(struct menu *m, const char *action)
 		goto out;
 	}
 	path_of(path, sizeof(path), X7EMU_CMD);
-	fd = x7emu_open(path, X7EMU_FOLLOW);
+	fd = x7emu_open(path);
 	if (fd < 0)
 		goto out;
 	if (len) {

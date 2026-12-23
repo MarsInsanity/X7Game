@@ -17,18 +17,17 @@
 
 /* ------------------------------------------------------------- sending */
 
-int x7emu_open(const char *path, int how)
+int x7emu_open(const char *path)
 {
 	struct stat st;
 	int fd;
 
 	/* no O_CREAT: a FIFO that is not there must stay not there, and
-	 * O_NONBLOCK fails at once when nobody has it open */
-	fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC |
-		  (how & X7EMU_FOLLOW ? 0 : O_NOFOLLOW));
+	 * O_NONBLOCK fails at once when nobody has it open. O_NOFOLLOW and
+	 * S_ISFIFO: a planted link or file is not written */
+	fd = open(path, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return -1;
-	/* a planted file is not written */
 	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
 		close(fd);
 		return -1;
@@ -60,9 +59,9 @@ int x7emu_write(int fd, const char *text, int wait_ms)
 	}
 }
 
-int x7emu_send(const char *path, const char *text, int wait_ms, int how)
+int x7emu_send(const char *path, const char *text, int wait_ms)
 {
-	int fd = x7emu_open(path, how), rc, err;
+	int fd = x7emu_open(path), rc, err;
 
 	if (fd < 0)
 		return X7EMU_NOBODY;

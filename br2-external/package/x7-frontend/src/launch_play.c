@@ -134,7 +134,7 @@ static int emu_send(const char *line)
 	int r;
 
 	path_of(path, sizeof(path), X7EMU_CMD);
-	r = x7emu_send(path, line, 0, X7EMU_FOLLOW);
+	r = x7emu_send(path, line, 0);
 #ifdef X7_HEADLESS
 	/* what the emulator took (a line not taken is tried again) */
 	if (r == X7EMU_SENT)
