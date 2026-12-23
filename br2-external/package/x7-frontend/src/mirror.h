@@ -10,7 +10,7 @@
  *   gfx_fill(x, y, w, h, c)         by  gfx_fill(rtl_x(x, w), y, w, h, c)
  *   gfx_text(x, top, size, c, s)    by  rtl_text_start(x, top, size, c, s)
  *   gfx_text_right(r, ...)          by  rtl_text_end(r, ...)
- *   icon_draw(ICON_CHEVRON, ...)    by  rtl_icon(ICON_CHEVRON, ..., 1)
+ *   icon_draw(ICON_CHEVRON, ...)    by  rtl_icon(ICON_CHEVRON, ..., 1) (icons.h)
  *   k == K_LEFT                     by  rtl_key(k) == K_LEFT
  *
  * The hint line (hints.c) and the text itself (gfx.c: shaping, bidi
@@ -47,10 +47,6 @@ void rtl_text_start_in(int x, int left, int right, int top, int size,
  * at end; right to left its left edge at the mirrored place */
 void rtl_text_end_in(int end, int left, int right, int top, int size,
 		     uint16_t c, const char *s);
-
-/* An icon at x, y (left edge in the design): mirrored in place; flip: a
- * directional icon (a chevron, an arrow) also turns round */
-void rtl_icon(int id, int x, int y, int h, uint16_t c, int flip);
 
 /* the D-pad's left and right as the screen means them: in a mirrored
  * page "left" moves to what the design has on the right; a key that is

@@ -27,19 +27,18 @@
 #include "dialog.h"
 #include "devopts.h"
 #include "display.h"
-#include "frametime.h"
 #include "i18n.h"
 #include "gfx.h"
 #include "input.h"
 #include "mirror.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "reset.h"
 #include "ripple.h"
 #include "settings.h"
 #include "sysconf.h"
 #include "theme.h"
-#include "ui.h"
+#include "toast.h"
 
 /* ------------------------------------------------------------ the reset */
 

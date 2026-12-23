@@ -27,7 +27,6 @@
 #include "i18n.h"
 #include "input.h"
 #include "listkit.h"
-#include "main.h"
 #include "mirror.h"
 #include "motion.h"
 #include "r3d.h"
@@ -35,7 +34,6 @@
 #include "shelf.h"
 #include "sysinfo.h"
 #include "theme.h"
-#include "ui.h"
 #include "usage.h"
 #include "x7alloc.h"
 

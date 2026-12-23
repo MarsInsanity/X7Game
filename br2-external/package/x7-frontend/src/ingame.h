@@ -29,8 +29,8 @@ struct game {
 				   an app */
 	const char *entry;
 	int place_pending;	/* a saved place or the time's-up state is
-				   still to be loaded: Exit Game keeps the
-				   position */
+				   still to be loaded, or the place's load was
+				   given up: Exit Game keeps the position */
 	int left;		/* Exit Game was chosen */
 	const char *notice;	/* said as the menu opens, or NULL */
 	long long term_at;	/* when the SIGTERM went (game_quit()) */
@@ -59,7 +59,7 @@ void ingame_menu(struct game *g);
 
 /* One value of /run/x7-emu.info, the file an emulator describes the running
  * content in ("state=", "cheats=", "last="): key is the whole prefix. The
- * menu and launch.c's play-time limit read that file through this, so its
+ * menu and launch_play.c's play-time limit read that file through this, so its
  * budget, its line endings and "the first one wins" are one rule. 0 with
  * the value in dst, -1 when there is no such line or it does not fit n. */
 int x7_info_get(const char *key, char *dst, size_t n);

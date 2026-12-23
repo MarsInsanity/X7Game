@@ -25,7 +25,6 @@
 #include "apps.h"
 #include "bootfile.h"
 #include "dialog.h"
-#include "frame.h"
 #include "gfx.h"
 #include "hints.h"
 #include "icons.h"
@@ -33,11 +32,10 @@
 #include "input.h"
 #include "launch.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "security.h"
 #include "toast.h"
-#include "ui.h"
 #include "wlist.h"
 
 #ifdef X7_HEADLESS
@@ -775,7 +773,7 @@ int appperm_load(const char *id, struct appperm *g, struct ua_perms *asked)
 	snprintf(raw, sizeof(raw), "%s", c.perms);
 	/* i18n: no - manifest keys */
 	for (p = raw; *p;) {
-		char *e = strchr(p, ','), key[32];
+		char *e = strchr(p, ','), key[32], *word;
 		size_t l;
 
 		if (e)
@@ -786,7 +784,7 @@ int appperm_load(const char *id, struct appperm *g, struct ua_perms *asked)
 		memcpy(key, p, l);
 		key[l] = 0;
 		p = e ? e + 1 : p + strlen(p);
-		trim(key);
+		word = trim(key);
 		for (i = 0; i <= AP_SETTINGS; i++) {
 			static const char *const k[] = {
 			/* i18n: no */
@@ -800,7 +798,7 @@ int appperm_load(const char *id, struct appperm *g, struct ua_perms *asked)
 			/* i18n: no */
 				"settings" };
 
-			if (!strcmp(key, k[i])) {
+			if (!strcmp(word, k[i])) {
 				asked->asked[i] = 1;
 				asked->n++;
 				break;

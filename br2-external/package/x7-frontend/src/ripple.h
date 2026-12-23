@@ -48,11 +48,6 @@ int  ripple_rows(int *y0, int *y1);
 int  ripple_can_repaint(void);
 void ripple_repaint(void);
 
-/* what is on the screen: the page, its depth, the panel or dialog that is
- * up (a number that changes with them). A ripple belongs to one of these,
- * and a lift starts risen on a screen that has just come */
-long screen_id(void);
-
 /* the shape alone, for the in-game menu (drawn whole each time): grow
  * 0..1 of its radius, a256 its alpha out of 256 */
 void ripple_paint(int x, int y, int w, int h, int r, float grow, int a256,
