@@ -971,6 +971,7 @@ done
 
 # the info file's keys: what is read is what each writer writes
 W=; words 'x7_info_get\("[a-z]+=' 'x7_info_get\("' $FE/*.c $COMMON_C
+	words 'x7emu_info_find\(f, "[a-z]+=' 'x7emu_info_find\(f, "' $POSITION_C
 	words 'strncmp\(line, "[a-z]+=' 'strncmp\(line, "' \
 		$POSITION_C $SB/x7-sandbox.c $COMMON_C
 	words 'strcmp\(line, "emu=' 'strcmp\(line, "' $SB/x7-sandbox.c

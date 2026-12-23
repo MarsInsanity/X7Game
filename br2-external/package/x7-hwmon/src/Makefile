@@ -33,19 +33,20 @@ hwmon-check:
 X7_COMMON_DIR ?= ../../../common
 X7EMU = $(X7_COMMON_DIR)/x7emu.c
 X7POS = $(X7_COMMON_DIR)/x7pos.c
+# only what a program calls is linked in
+ONLY_USED = -ffunction-sections -Wl,--gc-sections
 
 x7-hwmon: $(HWMON_SOURCES) hwmon.h $(X7EMU) $(X7EMU:.c=.h) | hwmon-check
-	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) $(LDFLAGS) -o $@ $(HWMON_SOURCES) \
-		$(X7EMU)
+	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) $(ONLY_USED) $(LDFLAGS) -o $@ \
+		$(HWMON_SOURCES) $(X7EMU)
 
 # x7-perfstat uses llround()
 x7-perfstat: x7-perfstat.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm
 
-# (only what it calls is linked in)
 x7-position: x7-position.c $(X7POS) $(X7POS:.c=.h) $(X7EMU) $(X7EMU:.c=.h)
-	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) -ffunction-sections $(LDFLAGS) \
-		-Wl,--gc-sections -o $@ x7-position.c $(X7POS) $(X7EMU)
+	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) $(ONLY_USED) $(LDFLAGS) -o $@ \
+		x7-position.c $(X7POS) $(X7EMU)
 
 install: $(PROGRAMS)
 	install -D -m 0755 x7-hwmon $(DESTDIR)$(PREFIX)/bin/x7-hwmon

@@ -79,7 +79,9 @@ Two features, each with its own switch in Settings > System:
   Exit Game).
   An emulator that has described itself and still takes no command for 30 s
   is given up on: the game runs from its start and the position is marked
-  `.stale`.
+  `.stale`. **Exit Game** keeps it (nothing was played from it), unless POWER
+  has saved a new one since. The 30 s count from the first sight of
+  `x7-emu.info`, so a slow start does not reach them.
 - **Resume after power off** (`power_resume`, default on). **POWER** while a
   game runs saves the position (as the FN hold does) and marks it for the
   next start, then switches off as before (not while a saved place is still

@@ -8,7 +8,9 @@
 #              "never" (unset: with it)
 #   LE_POWER   do what x7-hwmon does on POWER this many seconds after the
 #              start, or at SIGTERM ("term"): leave /run/x7-power-off, and
-#              with /run/x7-power-resume there, x7-position save --boot
+#              with /run/x7-power-resume there, x7-position save --boot; a
+#              file name: once that file says the load was given up, and POWER
+#              may save
 #   LE_DIE     this many seconds after the start: out, exit 0, unasked (as
 #              S90x7games ends a game before it stops the frontend)
 #   LE_LINGER  stays this many seconds after SIGTERM
@@ -50,12 +52,22 @@ info_at = loaded_at = None
 powered = False
 
 
-def said():
+def said(name, words):
     try:
-        with open(when_info, errors='replace') as f:
-            return 'no emulator info after' in f.read()
+        with open(name, errors='replace') as f:
+            return words in f.read()
     except OSError:
         return False
+
+
+def power_due():
+    if power == 'term':
+        return bool(terms)
+    if power.startswith('/'):
+        # the run file comes a moment after the words
+        return said(power, 'the position was not loaded') and \
+            os.path.exists(run_file)
+    return now - start >= float(power)
 
 
 def info_due():
@@ -67,7 +79,7 @@ def info_due():
         return powered
     if when_info == 'term':
         return bool(terms)
-    return said()
+    return said(when_info, 'no emulator info after')
 
 
 def power_press():
@@ -98,7 +110,7 @@ if os.environ.get('LE_RENUMBER'):
 while not terms or time.monotonic() - terms[0] < linger:
     time.sleep(0.01)
     now = time.monotonic()
-    if power and (terms if power == 'term' else now - start >= float(power)):
+    if power and power_due():
         power = ''
         power_press()
         powered = True
