@@ -57,6 +57,7 @@ file, the line and the cell. What to do:
 | takes a writer away | The *Writers* cell. For an exception `FROZEN` too; with one writer left the exception goes out of both |
 | removes a file from the console | The row goes |
 | adds a function that gets a path | Its name in `WRITES` or `READS` (scripts: `script:function` in `SH_WRITES` or `SH_READS`) in `check-paths.py`. The test compares that with what the function does |
+| removes such a function, or moves it to another program | Its name goes from the list: the test says so |
 | adds a function that puts a path into a buffer, or returns it | Its name in `FILLS` (always the same path), `INTO` (made of its arguments) or `RETURNS` |
 | writes a file that is not under `/run`, `/boot/x7game` or `/share/system`, in a folder the test cannot tell | Its name in `ELSEWHERE`, after a look at where it is |
 

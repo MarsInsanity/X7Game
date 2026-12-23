@@ -161,6 +161,7 @@ LISTS = {
     "INTO": {"snprintf": "format", "strcpy": 1, "x7rec_path": "file"},
     "WRITES": {"unlink": (0,), "rename": (0, 1), "openat": (1,)},
     "READS": {"main.c:peek", "x7rec_drop", "lstat"},
+    "GIVES": {"strdup"},
     "SH_WRITES": {"rm": "all", "mv": "all"},
     "SH_READS": {"x7-one:look"},
 }
@@ -309,6 +310,39 @@ def _(t):
 }
 """)
     t.lists["READS"].add("x7rec.c:drop_part")
+
+
+@case("function: one that is gone", "READS in", "has main.c:gone")
+def _(t):
+    t.lists["READS"].add("main.c:gone")
+
+
+@case("function: one that moved to another program", "READS in",
+      "has main.c:peek")
+def _(t):
+    t.sub(APP + "main.c", "peek(", "look_at(")
+    t.lists["READS"].add("main.c:look_at")
+    t.add(APP + "page.c", "static int peek(const char *path)\n{\n"
+          "	return open(path, O_RDONLY);\n}\n")
+
+
+@case("function: one of no single file that is gone", "WRITES in",
+      "has old_put")
+def _(t):
+    t.lists["WRITES"]["old_put"] = (0,)
+
+
+@case("function: a path maker that is gone", "INTO in", "has old_path")
+def _(t):
+    t.lists["INTO"]["old_path"] = 1
+
+
+@case("function: a macro is there, too, and an odd declaration")
+def _(t):
+    t.add(APP + "page.c", "#define SHOW(p) puts(p)\n"
+          "static void __attribute__((noinline)) say(const char *p)\n{\n"
+          "	puts(p);\n}\n")
+    t.lists["READS"].update({"SHOW", "page.c:say"})
 
 
 @case("function: said to read, and puts it into another argument",

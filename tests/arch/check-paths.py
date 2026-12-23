@@ -257,10 +257,9 @@ READS = {
 # suffix), "format"
 INTO = {"path_of": 2, "strcpy": 1, "strncpy": 1, "strlcpy": 1, "stpcpy": 1,
         "memcpy": 1, "copy_str": 2, "strcat": "append", "strncat": "append",
-        "strlcat": "append", "tmp_path": 2, "path_suffix": "suffix",
-        "x7_atomic_tmp_path": "suffix", "snprintf": "format",
+        "strlcat": "append", "tmp_path": 2, "x7_atomic_tmp_path": "suffix", "snprintf": "format",
         "sprintf": "format1", "asprintf": "format1", "path_join": "join",
-        "pjoin": "join", "path_file": "file", "x7pos_path": "file"}
+        "pjoin": "join", "x7pos_path": "file"}
 # functions of ours that put one path of the table into an argument: which
 # (from 0), and the path. The callers have it in their buffer then
 FILLS = {
@@ -275,6 +274,21 @@ RETURNS = {
 }
 # functions that give the path back: path_env("X7P_EMU_CMD", EMU_CMD)
 GIVES = {"path_env", "env_or", "strdup"}
+# the names in these lists that are not ours: the C library's and RetroArch's.
+# Every other one has to be a function (or a macro) of the code
+NOT_OURS = {
+    "access", "asprintf", "chmod", "creat", "dlopen", "execl", "execv",
+    "execve", "faccessat", "fprintf", "fstatat", "inet_pton",
+    "inotify_add_watch", "link", "linkat", "lstat", "memcpy", "mkdir",
+    "mkdirat", "mkdtemp", "mkfifo", "mkfifoat", "mknod", "mknodat",
+    "mkostemp", "mkstemp", "openat", "opendir", "printf", "remove", "rename",
+    "renameat", "renameat2", "rmdir", "snprintf", "sprintf", "stat",
+    "stpcpy", "strcasecmp", "strcat", "strchr", "strcmp", "strcpy",
+    "strcspn", "strdup", "strlcat", "strlcpy", "strlen", "strncasecmp",
+    "strncat", "strncmp", "strncpy", "strrchr", "strspn", "strstr",
+    "symlink", "symlinkat", "truncate", "unlink", "unlinkat",
+    "RARCH_WARN",
+}
 
 # shell: the commands, and the functions of our scripts ("script:name", the
 # script that has it), that make, change, rename or remove: "all" their
@@ -376,6 +390,8 @@ class Seen:
         self.makes = {}
         self.defs = {}		# (program, function) -> is it static?
         self.sh_helpers = {}	# (script:function, argument) -> where
+        # (program, name) of every C function, and macro with arguments
+        self.names = set()
         self.users = {}		# a sourced or common/ file -> who uses it
         self.makefiles = {}	# folder -> its Make
 
@@ -1320,6 +1336,12 @@ def scan_python(text, name, seen, env):
                     seen.add(p, name, node.lineno, bool(e["writes"]))
 
 
+def named_in(text):
+    """The functions a C text has, and its macros with arguments."""
+    text = c_text(text)
+    return {n for _, n in DEF_RE.findall(text)} | set(MACRO_RE.findall(text))
+
+
 def scan_patches(repo, folder, name, seen, env):
     """The added lines of a package's patches, less the ones a later patch
     takes away again, read as one C file for each file they change."""
@@ -1340,6 +1362,7 @@ def scan_patches(repo, folder, name, seen, env):
                     cur.remove(line[1:])
     for f, lines in files.items():
         if f.endswith((".c", ".h", ".cpp", ".cc", ".hpp")):
+            seen.names |= {(name, n) for n in named_in("\n".join(lines))}
             tmp = Seen()
             # (the line numbers are of no file: 0)
             c = CFile("\n".join(lines), name, {}, env)
@@ -1530,6 +1553,8 @@ def scan(repo, program):
                 name = PATCH_NAMES.get(folder, folder + " patches")
                 seen.where[name] = f
                 scan_patches(repo, f, name, seen, env)
+    for f, base, text in c_files:
+        seen.names |= {(program(base), n) for n in named_in(text)}
     if not seen.by_path:
         errors.append("no paths found under %s: is --repo right?" % repo)
     return seen, errors
@@ -1538,6 +1563,7 @@ def scan(repo, program):
 INCLUDE_RE = re.compile(r"(?m)^[ \t]*#[ \t]*include[ \t]*[\"<](?:[^\">]*/)?"
                         r"([^\"/>]+)[\">]")
 CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+MACRO_RE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+(\w+)\(")
 DEF_RE = re.compile(r"(?m)^([A-Za-z_][^;(){}=]*?)\b(\w+)\s*\([^;{}]*\)\s*\{")
 ROOT_WORDS = re.compile("/run|/boot/x7game|/share/system|/tmp/x7")
 TWICE = "%s and %s have the same name, and the table goes by file names: " \
@@ -1819,6 +1845,19 @@ def check_functions(seen, parts, tail_of, at, errors):
                     "but in %s it is only in %s: its callers have the path "
                     "then. Put it into INTO." % (at([where]), func, SELF,
                                                  what))
+
+    # a name whose function is gone: a new one of that name would be excused
+    there = seen.names | set(seen.defs)
+    ours = {n for _, n in there}
+    for table, what in ((WRITES, "WRITES"), (READS, "READS"), (INTO, "INTO"),
+                        (GIVES, "GIVES")):
+        for k in sorted(table):
+            if tuple(k.split(":")) not in there if ":" in k else \
+                    k not in ours and k not in NOT_OURS:
+                errors.append("%s in %s has %s, and there is no such function "
+                              "(any more): take it out%s" % (
+                                  what, SELF, k, "" if ":" in k else
+                                  " (the C library's are in NOT_OURS too)"))
 
     # the ones that put a path of the table into an argument, or return it
     done = set()
