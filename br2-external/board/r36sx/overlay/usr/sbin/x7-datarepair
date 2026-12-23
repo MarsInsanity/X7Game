@@ -8,7 +8,7 @@ fs=
 . /usr/libexec/x7-lock.sh ||
 	{ echo "The system is incomplete (/usr/libexec/x7-lock.sh is missing): X7DATA was left alone."; exit 3; }
 # the guard, the marker, the repair lock and the mount (it says what each is;
-# a file cut inside a function ends this script here: exit 2, nothing done)
+# a file cut inside a function ends this script here, nothing done)
 X7DATA_LIB=
 test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh
 test "$X7DATA_LIB" = ok ||
