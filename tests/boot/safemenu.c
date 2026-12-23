@@ -7,7 +7,8 @@
  *
  * keys: D down, A. When they are used up the run is ended (exit 3). Every
  * file or folder the program opens, and every command it would run, is said
- * on stderr; the screen is stdout.
+ * on stderr; the screen is stdout. /dev/fb0 is as a crashed game leaves it,
+ * 16 bits on its second page, and a mode written to it is said (FBPUT).
  */
 #define main browser_main
 #include "../../br2-external/package/x7-hwmon/src/x7-browser.c"
@@ -45,6 +46,8 @@ int __wrap_open(const char *path, int flags, ...)
 		pad_fd = dup(keys[0]);
 		return pad_fd;
 	}
+	if (!strcmp(path, "/dev/fb0"))
+		return dup(keys[0]);	/* only ioctl and close use it */
 	return -1;
 }
 
@@ -56,6 +59,25 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 	va_start(ap, req);
 	p = va_arg(ap, void *);
 	va_end(ap);
+	/* by request, not by fd: the pad may get the screen's old number */
+	if (req == FBIOGET_VSCREENINFO) {
+		struct fb_var_screeninfo *v = p;
+
+		memset(v, 0, sizeof(*v));
+		v->xres = v->xres_virtual = 640;
+		v->yres = 480;
+		v->yres_virtual = 960;
+		v->yoffset = 480;
+		v->bits_per_pixel = 16;
+		return 0;
+	}
+	if (req == FBIOPUT_VSCREENINFO) {
+		const struct fb_var_screeninfo *v = p;
+
+		fprintf(stderr, "FBPUT bpp=%u yres_virtual=%u yoffset=%u\n",
+			v->bits_per_pixel, v->yres_virtual, v->yoffset);
+		return 0;
+	}
 	if (fd == pad_fd && req == EVIOCGNAME(96)) {
 		strcpy(p, PAD_NAME);
 		return 0;

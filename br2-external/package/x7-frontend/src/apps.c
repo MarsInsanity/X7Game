@@ -37,20 +37,21 @@
 #include "ease.h"
 #include "games.h"
 #include "gfx.h"
+#include "hints.h"
 #include "i18n.h"
 #include "icons.h"
 #include "input.h"
 #include "launch.h"
 #include "lift.h"
-#include "main.h"
+#include "frameclock.h"
 #include "mirror.h"
 #include "motion.h"
-#include "nav.h"
+#include "page.h"
 #include "ripple.h"
 #include "security.h"
 #include "sysconf.h"
 #include "sysinfo.h"
-#include "ui.h"
+#include "toast.h"
 
 #define APPS_DIR	"/usr/share/x7game/apps"
 #define USER_APPS_DIR	"/share/apps"
@@ -58,7 +59,7 @@
 #define FILE_MAX	4096	/* a .app is a few lines */
 #define CONF_MAX	8192	/* an app.conf is longer (Description) */
 #define ORDER_NONE	1000
-#define APP_MAX_ARGS	8	/* as many as launch.c passes on */
+#define APP_MAX_ARGS	8	/* as many as launch_apps.c passes on */
 #define RESET_MS	30000	/* the RetroArch reset: a few file moves */
 
 struct app {

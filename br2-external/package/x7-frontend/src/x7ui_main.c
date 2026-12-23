@@ -636,6 +636,10 @@ int main(int argc, char **argv)
 	}
 	if (parse(argc, argv) || check(argv[1]))
 		return X7UI_ERROR;
+	/* No hook of the library's table (hooktab.h) is set, on purpose: x7ui
+	 * has no pages, toast or slide to follow a new theme or language, one
+	 * screen per run, and no security.c, devopts.c, usbxfer.c or thumb.c.
+	 * The same goes for the apps that link libx7ui.a */
 	signal(SIGPIPE, SIG_IGN);
 	catch_signals();
 	if (x7ui_open()) {

@@ -6,12 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "app.h"
 #include "ease.h"
 #include "gfx.h"
 #include "layer.h"
-#include "main.h"
+#include "frameclock.h"
 #include "motion.h"
+#include "theme.h"
 #include "toast.h"
 
 #define T_SIZE		16	/* the text */

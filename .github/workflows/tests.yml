@@ -40,6 +40,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # tests/arch/check-lists.py compares the lists of check-paths.py with
+      # main's, and the checkout above has this one commit only. Main's tip
+      # is enough (the check falls back on it where there is no history to
+      # find the merge base in). A fetch that fails costs the comparison,
+      # which then says SKIP, and not the run
+      - name: Fetch main's tip for the list comparison
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main ||
+            echo "::warning::main was not fetched: check-paths.py's lists are not compared with it"
+
       - name: Install dependencies
         run: |
           sudo apt-get update

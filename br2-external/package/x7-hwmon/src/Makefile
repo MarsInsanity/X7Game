@@ -6,6 +6,12 @@ CFLAGS ?= -O2
 override CFLAGS += -Wall -Wextra -Wno-unused-parameter -std=gnu11
 PREFIX ?= /usr
 
+# x7-hwmon is one program in several files, a job each (hwmon.h: what they
+# share)
+HWMON_SOURCES = x7-hwmon.c hwmon-util.c hwmon-input.c hwmon-audio.c \
+	hwmon-light.c hwmon-osd.c hwmon-power.c hwmon-standby.c \
+	hwmon-battery.c hwmon-batstate.c hwmon-battlog.c hwmon-ports.c
+
 PROGRAMS = x7-hwmon x7-datapart x7-padd x7-browser x7-fbspeed x7-perfstat \
 	x7-position x7-keyheld
 
@@ -13,6 +19,16 @@ all: $(PROGRAMS)
 
 %: %.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
+# A reused build folder can hold the x7-hwmon.c from before the split (rsync -u
+# keeps a newer file): say so, instead of a link error about "stopping"
+hwmon-check:
+	@grep -q '^#include "hwmon.h"' x7-hwmon.c || { \
+		echo "ERROR: this x7-hwmon.c is not the one of hwmon-*.c: an old build folder. Run: make x7-hwmon-dirclean" >&2; \
+		exit 1; }
+
+x7-hwmon: $(HWMON_SOURCES) hwmon.h | hwmon-check
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(HWMON_SOURCES)
 
 # x7-perfstat uses llround()
 x7-perfstat: x7-perfstat.c
@@ -31,4 +47,4 @@ install: $(PROGRAMS)
 clean:
 	rm -f $(PROGRAMS)
 
-.PHONY: all install clean
+.PHONY: all install clean hwmon-check

@@ -25,29 +25,21 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "games.h"
+#include "hooktab.h"
+#include "pathof.h"
 #include "input.h"
 #ifdef X7_HEADLESS
-#include "main.h"	/* now_ms(): the test build's virtual clock */
+#include "frameclock.h"	/* now_ms(): the test build's virtual clock */
 #include "overlay.h"
 #include "toast.h"
-/* Weak: x7ui and the small unit builds link input.c without usbxfer.c */
-extern void usbx_manual(void) __attribute__((weak));
-/* Weak: those builds link input.c without thumb.c too */
-extern unsigned thumb_job(void) __attribute__((weak));
-extern int sec_init(void) __attribute__((weak));
 #endif
 
-/* security.c's press hook (security.h declares it for the rest of the
- * frontend). Weak: x7ui - the app's dialogs - is built from this same
- * input.o but links no security.c; there the hook is absent and
- * press_note() checks it before the call */
-extern void sec_press(long long mono_ms) __attribute__((weak));
-
+/* security.c's press hook (hooktab.h). x7ui - the app's dialogs - is built
+ * from this same input.o but links no security.c: there it is NULL */
 static void press_note(long long mono_ms)
 {
-	if (sec_press)
-		sec_press(mono_ms);
+	if (x7ui__hooks.sec_press)
+		x7ui__hooks.sec_press(mono_ms);
 }
 
 #define PAD_NAME	"X7 Game Gamepad"
@@ -1043,8 +1035,8 @@ static void script_world(const char *tok)
 		return;
 	}
 	if (!strcmp(tok, "secreload")) {
-		if (sec_init)
-			sec_init();
+		if (x7ui__hooks.sec_init)
+			x7ui__hooks.sec_init();
 		return;
 	}
 	if (!strncmp(tok, "repairlock=", 11)) {
@@ -1062,8 +1054,8 @@ static void script_world(const char *tok)
 		return;
 	}
 	if (!strcmp(tok, "manual")) {
-		if (usbx_manual)
-			usbx_manual();
+		if (x7ui__hooks.usbx_manual)
+			x7ui__hooks.usbx_manual();
 		return;
 	}
 	if (!strncmp(tok, "share=", 6)) {
@@ -1165,9 +1157,11 @@ static int script_poll(int quiet)
 			 * loudly at the cap rather than racing the snapshot */
 			int cap = 2000;		/* 2 ms each, 4 s of real time */
 
-			while (thumb_job && thumb_job() && cap-- > 0)
+			while (x7ui__hooks.thumb_job &&
+			       x7ui__hooks.thumb_job() && cap-- > 0)
 				usleep(2000);
-			if (thumb_job && thumb_job()) {
+			if (x7ui__hooks.thumb_job &&
+			    x7ui__hooks.thumb_job()) {
 				fprintf(stderr, "FAIL: thumb wait timed out\n");
 				exit(1);
 			}

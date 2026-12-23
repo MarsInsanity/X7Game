@@ -17,7 +17,7 @@
 #include "icons.h"
 #include "mempage.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "secpage.h"
 #include "setpages.h"
 #include "sndpage.h"

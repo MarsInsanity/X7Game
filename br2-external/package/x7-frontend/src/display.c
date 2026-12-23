@@ -11,7 +11,7 @@
 
 #include "display.h"
 #include "games.h"
-#include "main.h"
+#include "frameclock.h"
 
 #define REQ_FILE	"/run/x7-display.req"
 #define STATE_FILE	"/run/x7-display.state"

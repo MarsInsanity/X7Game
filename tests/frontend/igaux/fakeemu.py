@@ -22,7 +22,7 @@ if not os.environ.get('X7FE_NO_INFO'):
         f.write('emu=%s\nstate=%s\n' %
                 (os.environ.get('X7FE_EMU_NAME', 'retroarch'),
                  os.environ.get('X7FE_STATE_PATTERN',
-                                '/share/saves/snes/Mario %%d.state')))
+                                '/share/saves/snes/Mario %d.state')))
 def drain():
     if fd >= 0 and select.select([fd], [], [], 0)[0]:
         for line in os.read(fd, 65536).decode().splitlines():

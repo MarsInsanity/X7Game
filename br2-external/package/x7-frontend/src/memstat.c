@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 #include "games.h"
-#include "main.h"
+#include "frameclock.h"
 #include "memstat.h"
 
 #ifdef X7_HEADLESS

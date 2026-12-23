@@ -239,7 +239,10 @@ default), and `network` / `background` are notes, not switches (there is
 no network, and an app runs only while it is on the screen). **Allow**
 writes the rows as grants and launches the app. **Cancel** (the row, or B)
 writes only `asked=1`, grants nothing and launches nothing; the next
-start goes straight through. An app that asks for nothing is never
+start goes straight through. If that cannot be written, the file is removed
+and the next start asks again; if it cannot be removed either, "Could not
+save the setting" shows, the file stays, and with it what a switch had turned
+on, and the prompt may not come back. An app that asks for nothing is never
 prompted. Turning child mode on while the prompt is still waiting
 cancels it, as Cancel does: the app is not asked again, and its
 permissions can be given later in Settings > Apps > the app >

@@ -35,12 +35,12 @@
 #include "input.h"
 #include "listkit.h"
 #include "mirror.h"
-#include "nav.h"
+#include "page.h"
 #include "pinpick.h"
 #include "radio.h"
 #include "secpage.h"
 #include "security.h"
-#include "ui.h"
+#include "toast.h"
 #include "wlist.h"
 
 #define N(a)	((int)(sizeof(a) / sizeof((a)[0])))
