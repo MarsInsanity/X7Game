@@ -9,8 +9,8 @@ LIBRETRO_JAXE_VERSION = c767afd785e01a15bcd575a2d93b737add82b675
 LIBRETRO_JAXE_SITE = https://github.com/kurtjd/jaxe.git
 LIBRETRO_JAXE_SITE_METHOD = git
 LIBRETRO_JAXE_GIT_SUBMODULES = YES
-LIBRETRO_JAXE_LICENSE = MIT
-LIBRETRO_JAXE_LICENSE_FILES = LICENSE
+LIBRETRO_JAXE_LICENSE = MIT, Bitstream Vera-based font licence (fonts/dbgfont.ttf)
+LIBRETRO_JAXE_LICENSE_FILES = LICENSE fonts/license.txt
 
 # GIT_VERSION: git would report the X7 Game checkout around output/.
 LIBRETRO_JAXE_MAKE_OPTS = GIT_VERSION='" $(shell echo $(LIBRETRO_JAXE_VERSION) | cut -c1-7)"'
