@@ -23,7 +23,7 @@ of the two built-in apps (`/usr/share/x7game/apps/*.app`, `x7-launch --app`).
 |---|---|---|
 | Entries | `/usr/share/x7game/apps/*.app`, read by `apps.c` | `Name`/`Icon`/`Exec`/`Order`, Key=Value, no C table; `Exec` is split on whitespace and appended to `/usr/bin/x7-launch`; icons are build-time masks in `icons_data.h` |
 | Launcher | `x7-launch` | `--app retroarch\|pcsx4all` only, refuses while an emulator runs, writes `/run/x7-emu.app` and the command FIFO `/run/x7-emu.cmd`, `X7_EXTERNAL_MENU=1` |
-| Frontend while an app runs | `launch.c:522-607` (`run_app`) | frees models/lists/gfx, `fb_release()` (keeps `KD_GRAPHICS` and the last frame, drops the fds), `input_close()`, fork, `wait_game()` watches the raw pad for FN, then `fb_open()` |
+| Frontend while an app runs | `launch_apps.c` (`run_app()`) | frees models/lists/gfx, `fb_release()` (keeps `KD_GRAPHICS` and the last frame, drops the fds), `input_close()`, fork, `wait_game()` watches the raw pad for FN, then `fb_open()` |
 | In-app FN menu | `ingame.c` | `game_stop()` SIGSTOPs the child (`:223-250`), `fb_overlay_open()` reads the live page (`fb.c:447`), the menu draws into `gfx_hi` and `fb_overlay_show()` puts it back (`:913`), `SIGCONT` on leave |
 | Palette | `theme.h` | `C_BG C_INK C_INK2 C_INK3 C_SURFACE C_ACCENT C_FILL C_ONACC C_SEL C_PANEL C_BORDER`, light and dark |
 | Text | `gfx.c` + `font_roboto.h` + `cjkfont.c` + `i18n.c` | 640x480 RGB565, `gfx_text*`, `T()`/`N_()` |
@@ -866,15 +866,15 @@ Three tiers, all optional:
 * **Audio**: ALSA (`libasound` is in the image for RetroArch/ALSA utils), `/dev/snd/*`
   per permission, volume owned by `x7-hwmon`.
 * **Memory**: 114 MiB total. The frontend frees its models/lists/gfx before an app
-  (`launch.c:540-550`, `malloc_trim`) but stays resident (it is 3-6 MiB then, to be
+  (`launch_apps.c`'s `run_app()`, `malloc_trim`) but stays resident (it is 3-6 MiB then, to be
   measured). An app that needs more cannot ask for it: there is no cgroup, no swap
   (`S41x7zram` is zram — check before promising), and the AVP memory only arrives via
   `S40x7ram`. `x7ui` is statically linked so an app pays one copy of the drawing code,
   not a shared library plus its own.
 * **Volume pill / FN over a user app**: FN works (SIGSTOP + overlay). The **pill does
   not** appear over a raw app: `x7-hwmon` sends `X7_OSD …` only to an emulator's FIFO
-  (`/run/x7-emu.cmd`, `x7-hwmon.c:945-960`), and a user app has no such channel. Options
-  considered: (a) the frontend draws it over the live app — rejected, it would tear a
+  (`/run/x7-emu.cmd`, `emu_cmd_send()` in `hwmon-osd.c`), and a user app has no such
+  channel. Options considered: (a) the frontend draws it over the live app — rejected, it would tear a
   frame or fight a panned page and costs a read of the whole fb at 10 Hz; (b) the
   emulator-style channel — a user app could read the FIFO, but only if it is written to
   loop back; (c) **the app draws it**, via `x7ui_pill_poll()` in `libx7ui.a` (reads
