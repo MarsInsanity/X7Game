@@ -840,6 +840,10 @@ echo "X7_VERSION=1.4.0" > "$T/release"
 mkdir -p "$T/usrlibexec"
 cp "$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode" \
 	"$T/usrlibexec/x7-childmode"
+# the pid rule, its /share moved as the script's is
+sed "s|/share|$T/share|g" \
+	"$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-apppid.sh" \
+	>"$T/usrlibexec/x7-apppid.sh"
 # the real script with its paths moved under $T (/usr/share first, so the
 # /share rule does not catch it)
 sed -e "s|/usr/share/|@USRSHARE@|g" \
@@ -855,6 +859,7 @@ sed -e "s|/usr/share/|@USRSHARE@|g" \
 	-e "s|^RELEASE=.*|RELEASE=$T/release|" \
 	-e "s|^CHILDMODE=.*|CHILDMODE=$T/usrlibexec/x7-childmode|" \
 	-e "s|^PORTCFG=.*|PORTCFG=$WORK/x7-portcfg|" \
+	-e "s|/usr/libexec/x7-apppid.sh|$T/usrlibexec/x7-apppid.sh|g" \
 	"$LAUNCH" > "$T/x7-launch"
 for v in UA_BOOT SANDBOX RELEASE CHILDMODE; do
 	grep -q "^$v=$T" "$T/x7-launch" || bad "could not move $v in the test copy"
@@ -2224,7 +2229,8 @@ rm -f "$T/bin/awk"
 
 # --- S90x7games: a user app gets SIGTERM at power-off too ------------------
 echo "== S90x7games (dry run) =="
-sed -e "s|/run/x7-app.pid|$T/run/x7-app.pid|g" "$GAMES" > "$T/S90x7games"
+sed -e "s|/run/x7-app.pid|$T/run/x7-app.pid|g" \
+	-e "s|/usr/libexec/x7-apppid.sh|$REPO/br2-external/board/r36sx/overlay&|g" "$GAMES" > "$T/S90x7games"
 printf '#!/bin/sh\nexec sleep 0.1\n' > "$T/bin/usleep"
 chmod +x "$T/bin/usleep"
 # a stopped "app" (the in-game menu left it so): only SIGCONT lets the

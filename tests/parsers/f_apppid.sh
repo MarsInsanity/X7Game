@@ -1,6 +1,7 @@
 # f_apppid.sh - "is the pid in /run/x7-app.pid really the running app?":
-# x7-launch app_running(), S90x7games, x7-bench game_running(), launch.c
-# app_running() and x7-hwmon app_pid_live() (hwmon-standby.c). The processes are real ones,
+# x7-launch app_running() and S90x7games (both through x7-apppid.sh), x7-bench
+# game_running(), launch.c app_running() and x7-hwmon app_pid_live()
+# (hwmon-standby.c). The processes are real ones,
 # looked up in the real /proc.
 
 reason I-comment "x7-hwmon's comment accepts the bare name x7-sandbox too"
@@ -22,6 +23,7 @@ mkdir -p "$AP/run"
 f=$W/pid-launch.sh
 : >"$f"
 extract_fn "$OVL/usr/bin/x7-launch" app_running "$f"
+rewrite "$f" /usr/libexec/x7-apppid.sh "$OVL/usr/libexec/x7-apppid.sh"
 printf 'APP_PID=%s\nif app_running; then echo running; else echo no; fi\n' "$PIDF" >>"$f"
 
 # S90x7games: from reading the file to where it starts to use the pid
@@ -30,6 +32,7 @@ f=$W/pid-s90.sh
 extract "$OVL/etc/init.d/S90x7games" '^app=$' '^running\(\) \{$' "$f"
 rewrite "$f" "running() {" ""
 rewrite "$f" "/run/x7-app.pid" "$PIDF"
+rewrite "$f" /usr/libexec/x7-apppid.sh "$OVL/usr/libexec/x7-apppid.sh"
 printf 'if test -n "$app"; then echo running; else echo no; fi\n' >>"$f"
 
 f=$W/pid-bench.sh
@@ -56,6 +59,7 @@ start() {	# start <argv0>: sets P
 	P=$!
 	disown "$P"	# no job message when it is killed
 	PIDS+=("$P")
+	HELD+=("$P")
 	# until the exec has happened, the cmdline is this shell's
 	local i=0
 	while [ "$(tr '\0' '\n' <"/proc/$P/cmdline" 2>/dev/null | head -n 1)" != "$1" ]; do
@@ -75,6 +79,7 @@ start /share/appsX/run; LOOK3=$P
 start /bin/sh; SHPROC=$P
 "$BIN/pauser" zombie "$W/zombie.pid" &
 PIDS+=("$!")
+HELD+=("$!")
 disown "$!"
 i=0
 while [ ! -s "$W/zombie.pid" ] && [ $i -lt 200 ]; do

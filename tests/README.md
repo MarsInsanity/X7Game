@@ -487,7 +487,9 @@ their scripts, under sh, dash and BusyBox ash). Each difference is written
 beside its case with a reason tag: `I-...` intended, `F...` a difference the
 code gives no reason for, pinned as it is today. A change that makes readers
 agree again fails there too: take the entry out. The charge-unplug rule is in
-`tests/remote/test_gate.sh`.
+`tests/remote/test_gate.sh`. `f_helpers.sh`
+takes each sourced helper of these scripts away, or cuts it at every byte,
+and checks what each script does then.
 
 ### input (`tests/input/`)
 
@@ -635,7 +637,8 @@ suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
 - `check-constants.sh`: the constants copied between programs agree (the
   save-state slots, `x7-launch`'s exit codes, the language ids and their
   order, the file names and command words that C, shell and the emulators'
-  patches each spell out). A family with no copy found fails.
+  patches each spell out, and the lists of language ids written out in
+  documents and tests). A family with no copy found fails.
 - `check-sdk.sh`: `x7ui.h`'s prototypes, function-pointer typedefs,
   structs, enum values and `#define` values match `sdk-api.txt`, and every
   function the header names is declared, not only named in a comment.
