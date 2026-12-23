@@ -24,16 +24,11 @@ launch.c -> switcher.h
 launch.c -> views.h
 sfx.c -> app.h
 usbxfer.c -> app.h
-usbxfer.c -> apps.h
-usbxfer.c -> ginfo.h
 usbxfer.c -> storage.h
-usbxfer.c -> switcher.h
-usbxfer.c -> syspage.h
 usbxfer.c -> views.h
 
 # services -> shell
 launch.c -> frame.h
 launch.c -> main.h
-usbxfer.c -> frame.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
