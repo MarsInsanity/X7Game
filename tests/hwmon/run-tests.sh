@@ -160,7 +160,8 @@ chmod +x "$T/x7-position"
 
 cp "$HERE/harness.c" "$WORK/harness.c"
 echo "== host build (real code, scratch paths, fake poweroff; ASan, UBSan) =="
-if "${HOSTCC[@]}" -I"$WORK" -o "$WORK/harness" "$WORK/harness.c"; then
+if "${HOSTCC[@]}" -I"$WORK" -I"$X7_COMMON_DIR" -o "$WORK/harness" \
+	"$WORK/harness.c" "$X7_COMMON_DIR/x7emu.c"; then
 	:
 else
 	echo "host build FAILED"
@@ -238,7 +239,7 @@ fi
 POSITION=${X7_POSITION_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-position.c}
 FE_SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 # the files' format and what is done to them, which both programs compile in
-X7POS=("-I$X7_COMMON_DIR" "$X7_COMMON_DIR/x7pos.c")
+X7POS=("-I$X7_COMMON_DIR" "$X7_COMMON_DIR/x7pos.c" "$X7_COMMON_DIR/x7emu.c")
 GOLDEN=$REPO/tests/positions
 POS_WRAP=-Wl
 for f in rename time open write fsync unlink mkdir; do
@@ -342,11 +343,11 @@ fi
 echo "== x7-hwmon: its files compiled one by one and linked =="
 mkdir -p "$WORK/real"
 objs=()
-for f in "${HWMON[@]:1}"; do
+for f in "${HWMON[@]:1}" "$X7_COMMON_DIR/x7emu.c"; do
 	o=$WORK/real/$(basename "$f" .c).o
 	objs+=("$o")
-	gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -O0 -c \
-		-o "$o" "$f" || { echo "FAIL: ${f##*/} does not compile"; rc=1; }
+	gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -O0 \
+		-I"$X7_COMMON_DIR" -c -o "$o" "$f" || { echo "FAIL: ${f##*/} does not compile"; rc=1; }
 done
 if gcc -o "$WORK/real/x7-hwmon" "${objs[@]}"; then
 	echo "x7-hwmon links from its ${#objs[@]} files: ok"
@@ -372,7 +373,7 @@ fi
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
 	for f in "${HWMON[@]:1}" "$PADD" "$POSITION" "$X7_COMMON_DIR/x7pos.c" \
-		"$KEYHELD"; do
+		"$X7_COMMON_DIR/x7emu.c" "$KEYHELD"; do
 		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 \
 			-I"$X7_COMMON_DIR" -c "$f" -o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"

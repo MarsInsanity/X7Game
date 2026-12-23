@@ -102,9 +102,9 @@ static int run_tool(char *const argv[], int timeout_ms)
  * apart, so a position is the profile''s own: docs/GAME-SWITCHER.md). */
 char game_profile[8] = "main";
 
-/* x7-position save --profile P <folder> <entry>: the state (slot POS_SLOT)
- * and the picture, written by the one writer of a position. 0 saved, else
- * not (the game goes on). */
+/* x7-position save --profile P <folder> <entry>: the state (slot
+ * X7EMU_POS_SLOT) and the picture, written by the one writer of a position.
+ * 0 saved, else not (the game goes on). */
 static int position_save(const char *folder, const char *entry)
 {
 	const char *tool = POSITION_TOOL;

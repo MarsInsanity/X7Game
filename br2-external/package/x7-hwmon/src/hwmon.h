@@ -33,6 +33,8 @@
 #include <unistd.h>
 #include <sound/asound.h>
 
+#include "x7emu.h"
+
 #define MAX_INPUTS	16
 #define EVENT_LOG	"/run/x7-events.log"
 #define EVENT_LOG_MAX	(256 * 1024)	/* cut the log when it passes this... */
@@ -75,8 +77,8 @@
 /* the volume/brightness overlay the frontend and the emulators show */
 #define OVERLAY_STATE		"/run/x7-overlay.state"
 #define OVERLAY_STATE_TMP	"/run/x7-overlay.state.tmp"
-#define EMU_INFO		"/run/x7-emu.info"	/* exists while a game runs */
-#define EMU_CMD			"/run/x7-emu.cmd"	/* FIFO x7-launch made */
+#define EMU_INFO		X7EMU_INFO	/* exists while a game runs */
+#define EMU_CMD			X7EMU_CMD	/* FIFO x7-launch made */
 #define OVERLAY_LINE_MAX	32	/* one X7_OSD line, well under PIPE_BUF */
 
 /* POWER with "power_resume" on: the frontend left the game's folder and

@@ -14,8 +14,6 @@
 #include "x7pos.h"	/* the files: struct position, struct position_rec_id,
 			   POS_MAIN and POS_CHILD */
 
-#define POS_SLOT	99		/* the state slot a position uses: never
-					   one the FN menu's Save/Load lists */
 #define POS_DIR		"/share/system/positions"	/* through path_of() */
 #define POS_MAX		12		/* the switcher shows the newest ones */
 

@@ -88,7 +88,7 @@ build() {	# build <name> <gcc words...>
 		"$SRC/bootfile.c"
 	build batname $CC $ONLY -I"$SRC" "$HERE/h_batname.c" -lm
 	build pid_fe $CC $ONLY -I"$SRC" -I"$X7_COMMON_DIR" "$HERE/h_pid_fe.c"
-	build pid_hw $CC $ONLY -I"$W/gen" "$HERE/h_pid_hw.c" \
+	build pid_hw $CC $ONLY -I"$W/gen" -I"$X7_COMMON_DIR" "$HERE/h_pid_hw.c" \
 		"$W/gen/hwmon-standby.c" "$W/gen/hwmon-util.c"
 	build remoted gcc -std=gnu11 -O0 $SAN "$REMOTE/x7-remoted.c" "$REMOTE/inject.c"
 	build uptime gcc -std=gnu11 -O1 $SAN $ONLY -I"$REMOTE" "$HERE/h_uptime.c" \
