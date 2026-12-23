@@ -638,7 +638,7 @@ int games_init(void)
 {
 	char full[600], toast_name[64] = "";
 	FILE *f;
-	char line[256];
+	char line[512];
 	int i, long_skips = 0;
 
 	nsys = nshown = 0;
@@ -649,23 +649,46 @@ int games_init(void)
 	f = fopen(full, "re");
 	if (!f)
 		return 0;
-	while (fgets(line, sizeof(line), f) && nsys < G_MAX_SYSTEMS) {
-		char folder[32], emus[160], *name, *tok, *save;
-		struct gsystem *s = &sys[nsys];
+	while (fgets(line, sizeof(line), f)) {
+		char folder[32], emus[G_MAX_EMU * 32], *name, *tok, *save;
+		struct gsystem *s;
 		int used, oom = 0, skips = 0;
 
-		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
+		if (!strchr(line, '\n') && !feof(f)) {
+			int c;
+
+			while ((c = getc(f)) != EOF && c != '\n')
+				;
+			fprintf(stderr, "x7fe: games: systems.txt: a line is "
+				"too long, cut: %.40s\n", line);
+		}
+		if (line[0] == '#' || sscanf(line, "%31s %255s %n", folder, emus, &used) < 2)
 			continue;
+		/* one place is kept for Ports */
+		if (nsys >= G_MAX_SYSTEMS - 1) {
+			fprintf(stderr, "x7fe: games: %s: left out, more than "
+				"%d systems\n", folder, G_MAX_SYSTEMS - 1);
+			continue;
+		}
+		s = &sys[nsys];
 		name = line + used;
 		name[strcspn(name, "\r\n")] = 0;
 		memset(s, 0, sizeof(*s));
 		snprintf(s->folder, sizeof(s->folder), "%s", folder);
 		/* the name column of systems.txt is the display name */
 		snprintf(s->name, sizeof(s->name), "%s", *name ? name : folder);
-		for (tok = strtok_r(emus, ",", &save); tok && s->nemu < G_MAX_EMU;
-		     tok = strtok_r(NULL, ",", &save))
-			if (emu_installed(tok))
-				snprintf(s->emu[s->nemu++], sizeof(s->emu[0]), "%s", tok);
+		for (tok = strtok_r(emus, ",", &save); tok;
+		     tok = strtok_r(NULL, ",", &save)) {
+			if (!emu_installed(tok))
+				continue;
+			if (s->nemu < G_MAX_EMU)
+				snprintf(s->emu[s->nemu++], sizeof(s->emu[0]),
+					 "%s", tok);
+			else
+				fprintf(stderr, "x7fe: games: %s: emulator %s "
+					"left out, more than %d\n", folder, tok,
+					G_MAX_EMU);
+		}
 		if (!s->nemu)
 			continue;
 		{

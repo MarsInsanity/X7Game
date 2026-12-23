@@ -45,8 +45,8 @@
 #define LAUNCH		"/usr/bin/x7-launch"
 #define EVENT_LOG	"/run/x7-events.log"
 #define PAD_NAME	"X7 Game Gamepad"
-#define MAX_SYSTEMS	64
-#define MAX_EMUS	4
+#define MAX_SYSTEMS	96
+#define MAX_EMUS	8
 #define MAX_IN		8
 /* the depth the screen console boots in (hc16xx-gma-fb starts in ARGB8888);
  * RetroArch's x7fb switches /dev/fb0 to 16 bits while a game runs */
@@ -557,18 +557,24 @@ static const char *emu_label(const char *emu, char *buf, size_t len)
 static void load_systems(void)
 {
 	FILE *f = fopen(SYSTEMS_FILE, "re");
-	char line[256];
+	char line[512];
 
 	nsys = 0;
 	if (!f)
 		return;
-	while (fgets(line, sizeof(line), f) && nsys < MAX_SYSTEMS) {
-		char folder[32], emus[160], *name, *tok, *save;
-		struct system *s = &sys[nsys];
+	while (fgets(line, sizeof(line), f)) {
+		char folder[32], emus[MAX_EMUS * 32], *name, *tok, *save;
+		struct system *s;
 		int used;
 
-		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
+		if (line[0] == '#' || sscanf(line, "%31s %255s %n", folder, emus, &used) < 2)
 			continue;
+		if (nsys >= MAX_SYSTEMS) {
+			fprintf(stderr, "x7-browser: %s: left out, more than %d "
+				"systems\n", folder, MAX_SYSTEMS);
+			continue;
+		}
+		s = &sys[nsys];
 		name = line + used;
 		name[strcspn(name, "\r\n")] = 0;
 		memset(s, 0, sizeof(*s));

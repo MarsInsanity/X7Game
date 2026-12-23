@@ -92,7 +92,7 @@ static int by_name(const void *a, const void *b)
  * well above the toast's place. */
 static void read_folders(void)
 {
-	char full[600], line[256];
+	char full[600], line[512];
 	FILE *f;
 	int i, rows;
 

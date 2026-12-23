@@ -354,7 +354,7 @@ static int file_nsys;
 
 static void test_systems_txt(const char *path)
 {
-	char line[256];
+	char line[512];
 	FILE *f = fopen(path, "r");
 	int i, j, mame = -1, fbneo = -1;
 
@@ -362,18 +362,18 @@ static void test_systems_txt(const char *path)
 	if (!f)
 		return;
 	while (fgets(line, sizeof(line), f)) {
-		char folder[32], emus[160], *name, *tok, *save;
+		char folder[32], emus[256], *name, *tok, *save;
 		struct gsystem *s;
 		int used;
 
-		CHECK(strchr(line, '\n') != NULL);	/* not cut at 255 */
-		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
+		CHECK(strchr(line, '\n') != NULL);	/* not cut at 511 */
+		if (line[0] == '#' || sscanf(line, "%31s %255s %n", folder, emus, &used) < 2)
 			continue;
-		CHECK(file_nsys < G_MAX_SYSTEMS);
-		if (file_nsys >= G_MAX_SYSTEMS)
+		CHECK(file_nsys < G_MAX_SYSTEMS - 1);
+		if (file_nsys >= G_MAX_SYSTEMS - 1)
 			break;
 		/* nothing cut by the widths */
-		CHECK(strlen(folder) < 31 && strlen(emus) < 159);
+		CHECK(strlen(folder) < 31 && strlen(emus) < 255);
 		s = &file_sys[file_nsys];
 		memset(s, 0, sizeof(*s));
 		snprintf(s->folder, sizeof(s->folder), "%s", folder);
