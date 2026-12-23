@@ -563,6 +563,12 @@ again and read the git diff:
 
     X7_LAUNCH_GOLDEN=write X7BOOT_ONLY=t_launchmatrix tests/boot/run-tests.sh
 
+The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
+`x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
+left nonsense on the card. The console still starts and switches off, and an
+update file is installed. `standins.sh` ends what a test starts on purpose
+to hang; use it for any new one.
+
 ### bootlogo (`tests/bootlogo/`)
 
 The power-on picture: `mklogo.py` run with Pillow and numpy made
