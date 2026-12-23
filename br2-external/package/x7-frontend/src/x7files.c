@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "fileops.h"
+#include "hooktab.h"
 #include "security.h"
 #include "x7ui.h"
 
@@ -1860,6 +1861,24 @@ int main(void)
 {
 	int rc;
 
+	/* libx7ui's hooks (hooktab.h): security.c is linked here, so its two.
+	 * The rest stays NULL on purpose:
+	 *   devopts_set    x7-files checks the PIN, it never sets one or
+	 *                  turns child mode on, so it has no USB shell to
+	 *                  close (and no devopts.c)
+	 *   theme_follow, i18n_follow, screen_id
+	 *                  every frame is drawn whole, as x7ui's
+	 *   usbx_manual, thumb_job
+	 *                  the frontend's test script; not in this program */
+	x7ui__hooks.sec_press = sec_press;
+	x7ui__hooks.sec_init = sec_init;
+#ifdef X7_HEADLESS
+	/* the test build says what is set (tests/files) */
+	if (getenv("X7FE_HOOKS")) {
+		hooktab_dump();
+		return 0;
+	}
+#endif
 	set_signals();
 	sec_init();
 #ifdef X7_HEADLESS

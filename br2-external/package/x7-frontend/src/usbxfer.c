@@ -63,29 +63,23 @@
 #include <unistd.h>
 
 #include "app.h"
-#include "apps.h"
 #include "bugrep.h"
 #include "devopts.h"
 #include "dialog.h"
 #include "fb.h"
-#include "frame.h"
 #include "games.h"
 #include "gfx.h"
-#include "ginfo.h"
+#include "hints.h"
 #include "i18n.h"
 #include "input.h"
 #include "launch.h"
 #include "main.h"
 #include "nav.h"
 #include "security.h"
-#include "storage.h"
-#include "switcher.h"
 #include "sysconf.h"
-#include "syspage.h"
 #include "thumb.h"
-#include "ui.h"
+#include "toast.h"
 #include "usbxfer.h"
-#include "views.h"
 
 #define XFER		"/usr/sbin/x7-usb-transfer"
 #define XFER_CHECK	"/run/x7-usb-transfer.check"
@@ -177,7 +171,7 @@ static void (*held)(void);	/* the launch the question is about */
 
 /* ------------------------------------------------------------- the log */
 
-/* The cable's and the transfer's lines go to the switcher log (launch.c's
+/* The cable and transfer lines go to the switcher log (launch_fnhold.c's
  * fe_log, which the bug report carries) at the default log level: what the
  * udc said and when, why a connection did not open the dialog, what
  * x7-usb-transfer answered. Bounded: a line per change, never per look,
@@ -629,9 +623,7 @@ static void release_share(void)
 	sysconf_flush();
 	sec_play_flush();
 	thumb_cancel();
-	storage_release();
-	games_label_free();
-	views_release();
+	usbx_release_pages();
 }
 
 static void build_xfer(void)
@@ -886,26 +878,6 @@ int usbx_full(void)
 
 /* ------------------------------------------------------------- the clock */
 
-/* a line added to a reason list (the switcher log only) */
-static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
-	__attribute__((format(printf, 4, 5)));
-static void why_add(char *buf, size_t n, size_t *len, const char *fmt, ...)
-{
-	va_list ap;
-	int w;
-
-	if (*len >= n)
-		return;
-	va_start(ap, fmt);
-	w = vsnprintf(buf + *len, n - *len, fmt, ap);
-	va_end(ap);
-	if (w > 0) {
-		*len += (size_t)w;
-		if (*len >= n)
-			*len = n - 1;
-	}
-}
-
 /* The setting's name in the switcher log (not UI text). */
 /* i18n: no */
 static const char *const connect_names[] = {
@@ -924,46 +896,13 @@ static const char *const connect_names[] = {
  * switcher log. */
 static int plug_blocked(char *buf, size_t n)
 {
-	size_t len = 0;
-	int safe = state == ST_HOME || state == ST_GAME || state == ST_PAGE;
-	const struct {
-		int on;
-		const char *why;
-	} held_by[] = {
-		/* i18n: no */
-		{ state == ST_SEARCH, "on-screen keyboard open" },
-		/* i18n: no */
-		{ repair_open, "repair question open" },
-		/* i18n: no */
-		{ switcher_is_open(), "Game Switcher open" },
-		/* i18n: no */
-		{ ginfo_is_open(), "game info open" },
-		/* i18n: no */
-		{ nav_dialog_open(), "a dialog is open" },
-		/* i18n: no */
-		{ nav_keyboard_open(), "on-screen keyboard open" },
-		/* i18n: no */
-		{ syspage_busy(), "Developer options busy" },
-		/* i18n: no */
-		{ apps_modal(), "an Apps dialog is open" },
-	};
-	size_t i;
+	/* the pages' reasons (usbxfer.h), then this file's own */
+	size_t len = usbx_screen_held(buf, n);
 
-	buf[0] = 0;
-	for (i = 0; i < sizeof(held_by) / sizeof(held_by[0]); i++)
-		if (held_by[i].on)
-			why_add(buf, n, &len, "%s%s", len ? ", " : "",
-				held_by[i].why);
-	if (!safe && state != ST_SEARCH)
-		why_add(buf, n, &len, "%sstate=%d (%s)", len ? ", " : "",
-			(int)state, state == ST_LOCK ? "lock" : "transition");
-	if (panel)
-		why_add(buf, n, &len, "%spanel=%d", len ? ", " : "",
-			(int)panel);
-	if (ux != UX_IDLE)
-		why_add(buf, n, &len, "%sux=%d (a USB screen is up)",
-			len ? ", " : "", ux);
-	return len != 0;
+	if (ux != UX_IDLE && len < n)
+		snprintf(buf + len, n - len, "%sux=%d (a USB screen is up)",
+			 len ? ", " : "", ux);
+	return len || ux != UX_IDLE;
 }
 
 /* the setting's action, once the screen is free: ask, start the transfer,
