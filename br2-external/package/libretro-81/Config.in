@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_81
+	bool "libretro-81"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  EightyOne libretro core: Sinclair ZX81.
+
+	  https://github.com/libretro/81-libretro

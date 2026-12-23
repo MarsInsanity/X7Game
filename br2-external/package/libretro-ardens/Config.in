@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_ARDENS
+	bool "libretro-ardens"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Ardens libretro core: Arduboy.
+
+	  https://github.com/tiberiusbrown/Ardens

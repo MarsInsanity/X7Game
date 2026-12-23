@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_THEODORE
+	bool "libretro-theodore"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Theodore libretro core: Thomson MO and TO.
+
+	  https://github.com/Zlika/theodore

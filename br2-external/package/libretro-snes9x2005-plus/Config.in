@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_SNES9X2005_PLUS
+	bool "libretro-snes9x2005-plus"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Snes9x 2005 Plus libretro core: SNES, Snes9x 2005 with the more
+	  accurate sound chip.
+
+	  https://github.com/libretro/snes9x2005

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_GENESIS_PLUS_GX
+	bool "libretro-genesis-plus-gx"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Genesis Plus GX libretro core: Mega Drive, Sega CD, Master System,
+	  Game Gear and SG-1000, accurate and slower than PicoDrive.
+
+	  https://github.com/libretro/Genesis-Plus-GX

@@ -1,0 +1,9 @@
+config BR2_PACKAGE_LIBRETRO_VICE_X64
+	bool "libretro-vice-x64"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  VICE x64 libretro core: Commodore 64, more accurate and slower than
+	  Frodo.
+
+	  https://github.com/libretro/vice-libretro

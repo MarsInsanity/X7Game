@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_VBA_NEXT
+	bool "libretro-vba-next"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  VBA-Next libretro core: Game Boy Advance.
+
+	  https://github.com/libretro/vba-next

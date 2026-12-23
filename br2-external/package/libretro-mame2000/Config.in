@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_MAME2000
+	bool "libretro-mame2000"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  MAME 2000 libretro core: arcade games of the MAME 0.37b5 set.
+
+	  https://github.com/libretro/mame2000-libretro

@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_X1
+	bool "libretro-x1"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  X Millennium libretro core: Sharp X1.
+
+	  https://github.com/libretro/xmil-libretro

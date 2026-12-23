@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_VICE_XVIC
+	bool "libretro-vice-xvic"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  VICE xvic libretro core: Commodore VIC-20.
+
+	  https://github.com/libretro/vice-libretro
