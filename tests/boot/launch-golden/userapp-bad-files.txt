@@ -69,10 +69,12 @@ calls:
 called with: X7_EXTERNAL_MENU=1
 exit: 3
 stderr:
-    | X7 Game: user app demo: no /share/apps/demo/app.conf
+    | X7 Game: user app demo: /boot/x7game/apps/demo.perms is a link
 exec: nothing
 files:
-  written again, as it was: file /share/system/logs/last-game.log (644)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: /boot/x7game/apps/demo.perms is a link
+    | (the date)
 calls:
   pidof retroarch pcsx4all x7-files
 
@@ -83,6 +85,8 @@ stderr:
     | X7 Game: user app demo: no /share/apps/demo/app.conf
 exec: nothing
 files:
-  written again, as it was: file /share/system/logs/last-game.log (644)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: no /share/apps/demo/app.conf
+    | (the date)
 calls:
   pidof retroarch pcsx4all x7-files

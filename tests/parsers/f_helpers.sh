@@ -46,7 +46,7 @@ hp_start() {	# hp_start <argv0>: sets P
 	done
 }
 alive() {	# a process, and not a zombie
-	grep -q '^State:[[:space:]]*[^Z]' "/proc/$1/status" 2>/dev/null
+	grep -q '^State:[[:space:]]*[^Z[:space:]]' "/proc/$1/status" 2>/dev/null
 }
 "$BIN/pauser" &
 HP_DEAD=$!
