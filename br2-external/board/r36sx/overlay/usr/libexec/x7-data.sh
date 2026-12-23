@@ -20,6 +20,10 @@
 # format is S05x7data's alone); and a state that is not known is not mounted
 # and not given to the PC. So a script that can't have this file whole does
 # neither. The last line sets X7DATA_LIB, and each script looks for it:
+# missing, or cut between two commands, the script says so and leaves X7DATA
+# alone. Cut inside a function, the shell itself ends the script where it
+# reads this file (exit 2, whatever the script was asked): X7DATA is left
+# alone too, but nothing says why.
 #
 #	X7DATA_LIB=
 #	test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh

@@ -608,8 +608,16 @@ t_cardlib() {
 				eval '[ "$(grep -c " x7-datarepair => rc=3 .*out{The system is incomplete (/libexec/x7-data.sh is missing)" "$T/table")" = 2 ] &&
 				[ "$(grep -cE " (start|mount|stop|stop-final) => rc=7 .*x7-data.sh is missing: X7DATA left alone" "$T/table")" = 5 ]'
 		else
-			check "CARDLIB $how: nothing ends as done" \
-				eval '! grep -v " S05-" "$T/table" | grep -q "=> rc=0 "'
+			# whatever it is asked, status and charge too, and with
+			# no line of X7DATA's state
+			{
+				cs_row 0 old - - on ok status
+				cs_row 1 - - - off ok charge
+			} > "$T/table.raw"
+			cs_clean "$T/table.raw" >> "$T/table"
+			check "CARDLIB $how: every script ends there with exit 2, nothing done, nothing said" \
+				eval '[ "$(grep -c " => rc=2 .* ev{} log{} out{} stderr{" "$T/table")" = 12 ] &&
+				! grep -q "x7-data.state\|x7-usb-charge" "$T/table"'
 		fi
 		cs_row 1 - - - off ok S05-stop > "$T/table.raw"
 		check "CARDLIB $how: power-off still closes X7DATA" \

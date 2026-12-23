@@ -83,8 +83,9 @@
 # Transfer files is a grown-up's tool: never in child mode (x7-childmode,
 # fail closed, as x7-usb-shell and x7-usb-gadget read it).
 #
-# Without x7-data.sh (or with only a part of it) start, stop and mount do
-# nothing and exit 7; status goes by the gadget's word alone.
+# Without x7-data.sh start, stop and mount do nothing and exit 7, and status
+# goes by the gadget's word alone. (One cut inside a function ends this script
+# where it is read, exit 2, whatever it was asked: status and charge too.)
 X7DATA_LIB=
 GUARD=
 test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh
