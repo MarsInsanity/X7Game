@@ -838,16 +838,16 @@ m1 g- d- l- xoff dirty+problems+killedlate start => rc=137 m1 xoff run{x7-data.d
   then dirty+problems status => rc=0 m1 xoff run{x7-data.dirty="exfat" x7-datarepair.lock/pid="KILLED" x7-usb-transfer.lock/pid="KILLED"} ev{} log{} out{off}
   then dirty+problems stop => rc=0 m1 xoff run{x7-data.dirty="exfat" x7-datarepair.lock/pid="KILLED"} ev{mv /run/x7-usb-transfer.lock.old.SELF; mounted? <-|KILLED>} log{} out{}
 # no room left in /run
-m1 g- d- l- xoff full start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written in /run: X7DATA not given to the PC} out{}
+m1 g- d- l- xoff full start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written: X7DATA not given to the PC} out{}
   then ok status => rc=0 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{} log{} out{off}
   then ok stop => rc=0 m1 xoff run{} ev{sleep 1 <-|->; mv /run/x7-usb-transfer.lock.old.SELF; mounted? <-|->} log{} out{}
-m1 g- d- l- xoff full+probe2 start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written in /run: X7DATA not given to the PC} out{}
+m1 g- d- l- xoff full+probe2 start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written: X7DATA not given to the PC} out{}
   then ok status => rc=0 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{} log{} out{off}
   then ok stop => rc=0 m1 xoff run{} ev{sleep 1 <-|->; mv /run/x7-usb-transfer.lock.old.SELF; mounted? <-|->} log{} out{}
-m1 g- d- l- xoff full+refused start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written in /run: X7DATA not given to the PC} out{}
+m1 g- d- l- xoff full+refused start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written: X7DATA not given to the PC} out{}
   then ok status => rc=0 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{} log{} out{off}
   then ok stop => rc=0 m1 xoff run{} ev{sleep 1 <-|->; mv /run/x7-usb-transfer.lock.old.SELF; mounted? <-|->} log{} out{}
-m1 g- d- l- xoff full+elsewhere start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written in /run: X7DATA not given to the PC} out{}
+m1 g- d- l- xoff full+elsewhere start => rc=2 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{mounted? <-|->; datapart probe <-|->} log{<4>x7-usb-transfer: the guard could not be written: X7DATA not given to the PC} out{}
   then ok status => rc=0 m1 xoff run{x7-usb-transfer.lock/pid=""} ev{} log{} out{off}
   then ok stop => rc=0 m1 xoff run{} ev{sleep 1 <-|->; mv /run/x7-usb-transfer.lock.old.SELF; mounted? <-|->} log{} out{}
 m0 gold d- l- xon full stop => rc=0 m1 xoff run{x7-data.state="" x7-datarepair.lock/pid="" x7-usb-transfer.lock/pid=""} ev{drive off <OLD exfat|->; datapart probe <OLD exfat|>; mounted? <-|>; datapart probe <-|>; mount:exfat <-|>; mounted? <-|>; mounted? <-|>} log{<5>x7-usb-transfer: X7DATA is back from the PC} out{}

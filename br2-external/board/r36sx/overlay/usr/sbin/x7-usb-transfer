@@ -212,7 +212,7 @@ start() {
 		# (a full /run: nobody could tell whose it is, and the mount
 		# back would refuse. X7DATA is still mounted: leave it so)
 		x7_data_guard_drop
-		klog "the guard could not be written in /run: X7DATA not given to the PC" 4
+		klog "the guard could not be written: X7DATA not given to the PC" 4
 		return 2
 	fi
 	if ! x7_data_lock; then
