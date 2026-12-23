@@ -14,7 +14,7 @@ detailed write-ups have every measurement and how to check a port.
 | System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
 | Snes9x 2005: nearly all of its inner loops, and a Super FX recompiler | 1.3 to 4 times as fast in 14 heavy scenes, 2.1 times on average; 3.1 times with the newest version, which has only run in a simulator of the CPU so far | [X7-Game/snes9x2005](https://github.com/X7-Game/snes9x2005), branch `x7`, `2138276` | SNES9X2005-PERF.md |
 | FB Alpha 2012 Neo Geo: ROM cache | The 80 MB games (KOF '98 to 2003, Garou, Metal Slug 3-5, SNK vs. Capcom) run in 128 MB; without it they are killed for lack of memory | [X7-Game/fbalpha2012_neogeo](https://github.com/X7-Game/fbalpha2012_neogeo), branch `x7`, `e5a3800` | FBA-NEOGEO-ROM-CACHE.md |
-| PCSX-ReMIPSed: PCSX4ALL's MIPS recompiler in PCSX-ReARMed | Within 2-4% of PCSX4ALL on screen, with RetroArch's save states, rewind and achievements | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), `master`, `063378cd` | PCSX4ALL-PERF.md, section 9 |
+| PCSX-ReMIPSed: PCSX4ALL's MIPS recompiler in PCSX-ReARMed | Within 2-4% of PCSX4ALL on screen, with RetroArch's save states, rewind and achievements | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), `master`, `fafd0558` | PCSX4ALL-PERF.md, section 9 |
 
 Licences differ. PCSX4ALL is GPL-2.0. FB Alpha 2012 and Snes9x have their own
 non-commercial licences (FB Alpha's: changes published, the licence shipped
