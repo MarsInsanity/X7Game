@@ -97,18 +97,21 @@ file, the line and the cell. What to do:
 
 What the test cannot see: a file reached through a descriptor, standard input
 or a program's argument; a path in a variable that two C files share, or that
-a script's function prints; a file whose whole name comes from somewhere else.
-Those writers and readers are in the table by hand. Programs that get a path that way and do not name it are in the
-*Format* text.
+a script's function prints; a file whose whole name comes from somewhere else;
+in a script's path of two variables that each have two values (`$DATA` with and
+without a card, say), two of the four mixes. Those writers and readers are in
+the table by hand. Programs that get a path that way and do not name it are in
+the *Format* text.
 
 ### Programs with more than one file
 
-The tables have only the first name. The files are in one folder (a script's
-parts are sourced by it, and by nothing else), their names begin like the
-program's (without `x7-`), and only one has a `main()`. The Makefile makes the
-same programs of each, and none has a header of its own (`appspage.c` has: it
-is a file others ask; what only the parts share is in one header of theirs). A
-file that `FROZEN` or `LIBRARIES` names is no part of another. The layer check
+The tables have only the first name: what a part does, the program does. The
+names of the files begin like the program's (without `x7-`). A script's parts
+are sourced by it, and by nothing else. A C program's files are in one folder,
+and only one has a `main()`. The Makefile makes the same programs of each, and
+none has a header of its own (`appspage.c` has: it is a file others ask; what
+only the parts share is in one header of theirs). A file that `FROZEN` or
+`LIBRARIES` names is no part of another. The layer check
 (`tests/arch/check-layers.py`) reads this table too: a frontend program's
 parts are in one layer and share their lines of `layers.allow`.
 
@@ -118,13 +121,17 @@ parts are in one layer and share their lines of `layers.allow`.
 |---|---|
 | `x7-hwmon.c` | `x7-hwmon.c`, `hwmon-*.c`, `hwmon.h` |
 | `launch.c` | `launch.c`, `launch_int.h`, `launch_play.c`, `launch_fnhold.c`, `launch_apps.c` |
+| `x7-launch` | `x7-launch`, `x7-launch-userapp.sh`, `x7-launch-port.sh`, `x7-launch-retroarch.sh` |
 
 <!-- parts:end -->
 
 ### Libraries
 
 Code that more than one program runs. In the tables the library is the writer
-or the reader, and that means each program here.
+or the reader, and that means each program here. (x7emu.c is given its paths:
+for those its callers are in the tables.) A library that names none of the
+paths is not here: `x7-lock.sh`, `x7-apppid.sh` and `x7-uptime.sh` are under
+"Other names used on both sides".
 
 <!-- libraries:begin -->
 
@@ -344,13 +351,13 @@ real one.
 
 This list may only get shorter, and no line of it may get another writer:
 `FROZEN` in `tests/arch/check-paths.py` has the same paths with their writers.
-When a row has one writer again, take its line out of both. "Settled by" is the
-step of the refactor that should do it; "stays" means that two writers are the
-design.
+When a row has one writer again, take its line out of both. "stays" means that
+more than one writer is the design; "open", that one would do, and that nothing
+is planned for it (the refactor that brought this page is over).
 
 <!-- exceptions:begin -->
 
-| Path | Why there is more than one | Settled by |
+| Path | Why there is more than one | Stays or open |
 |---|---|---|
 | `/run/x7-usb-transfer.check` | The frontend removes a mark that a killed run may have left, before it starts a new one | open: the card's one owner did not take it. x7-usb-transfer removes an old mark too, once it has its lock |
 | `/run/x7-data.state` | x7-data.sh writes it with its mount and its `say`. S05x7data writes it itself too: during the first format and after its own mount at power-on, and when x7-data.sh is missing | stays: without x7-data.sh nobody else is there to tell the user why there is no card. (The lines at power-on could go through x7-data.sh) |
@@ -364,17 +371,17 @@ design.
 | `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | open: the positions library did not take the log |
 | `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
 | `/run/x7-boot.state` | S07x7kexec unmounts /boot, and must say so when it cannot mount it again | stays |
-| `/boot/x7game/apps/<id>.perms` | Two pages uninstall an app, and each removes its grants itself | Frontend state and layers |
+| `/boot/x7game/apps/<id>.perms` | Two pages uninstall an app, and each removes its grants itself | open: the file is appperm.c's, which offers them no function to remove it |
 | `/boot/x7game/devopts` | S00x7boot switches the USB shell off once on cards where an old update had switched it on | stays while those updates are in use |
 | `/share/system/retroarch/cache` | Storage > Clear cache empties the folder x7-launch makes | stays |
 | `/share/system/retroarch/logs` | Storage > Clear cache empties the folder x7-launch makes | stays |
 | `/run/x7-display.req` | A request: the reader takes it away, which is the answer that it was read | stays |
 | `/run/x7-display.req.app` | A request, as x7-display.req; x7-launch clears a temporary file of a box that died | stays |
-| `/boot/x7game/clock` | x7-clock saves the time at power-off, the frontend when the user sets it | not planned |
+| `/boot/x7game/clock` | x7-clock saves the time at power-off, the frontend when the user sets it | open |
 | `/run/x7-bootpage` | x7-say takes the screen from the start page by emptying its mark | stays |
 | `/run/x7-boot-console.log` | x7-say adds its messages to the log that x7-initrun starts | stays |
-| `/run/x7-asound.conf` | S30x7audio writes it at the start, the frontend when the setting changes | not planned |
-| `/run/x7-audio.mode` | As x7-asound.conf | not planned |
+| `/run/x7-asound.conf` | S30x7audio writes it at the start, the frontend when the setting changes | open |
+| `/run/x7-audio.mode` | As x7-asound.conf | open |
 | `/run/x7-frontend.log` | x7-fe-start starts the log, and only the frontend runs long enough to cut it | stays |
 | `/run/x7-fe-start.count` | x7-fe-start counts, and the frontend says that it left on purpose by removing the count | stays |
 | `/run/x7-usb-charge` | x7-devopts and x7-remoted end "Charge only" themselves when they find the cable out | open: they share the uptime (x7-uptime.sh), not the rule |
@@ -409,7 +416,7 @@ common/x7emu.h.
 
 | Program | Codes |
 |---|---|
-| x7-launch | 2 usage, 3 cannot start, 4 a game or app runs, 5 no core for the arcade set, 6 child mode, 7 invalid port, 8 a port's files are missing, 125 the box could not be made, 126 the program could not be run; else the game's own. Read in launch.c |
+| x7-launch | 2 usage, 3 cannot start (also when one of its own files is missing or cut short: last-game.log names it), 4 a game or app runs, 5 no core for the arcade set, 6 child mode, 7 invalid port, 8 a port's files are missing, 125 the box could not be made, 126 the program could not be run; else the game's own. Read in launch.c |
 | x7-usb-transfer | See the top of the script. Read in usbxfer.c |
 | x7-datarepair | 0 no problems, 1 repaired, 2 problems left, 3 could not run |
 | x7-position | 0 saved, 1 no game or not saved, 2 usage |

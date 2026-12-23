@@ -2175,19 +2175,22 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 	new_env hw7
 	local L=$T/x7-launch A=$T/share/apps/rooty
 	mkdir -p "$T/bin" "$T/share/system/logs" "$T/share/appdata" "$T/boot/x7game/apps" "$A/lib"
-	perl -pe '
+	cp "$OVL/usr/bin/x7-launch" "$L"
+	cp "$OVL"/usr/libexec/x7-launch-*.sh "$T/libexec/"
+	perl -pi -e '
 		BEGIN { $T = "\x01T" }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{/usr/libexec/x7-launch-}{$T/libexec/x7-launch-}g;
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
 		s{\x01T}{$ENV{T}}g;
-	' "$OVL/usr/bin/x7-launch" > "$L"
+	' "$L" "$T"/libexec/x7-launch-*.sh
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
@@ -4266,7 +4269,9 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		"$OVL/usr/share/x7game/retroarch-core-options.cfg" \
 		"$OVL/usr/share/x7game/retroarch-defaults.version" \
 		"$T/usrshare/x7game/"
-	T=$T perl -pe '
+	cp "$OVL/usr/bin/x7-launch" "$L"
+	cp "$OVL"/usr/libexec/x7-launch-*.sh "$T/libexec/"
+	T=$T perl -pi -e '
 		BEGIN { $T = "\x01T" }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
@@ -4274,12 +4279,13 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		s{(?<![\w./-])/run/}{$T/run/}g;
 		s{(?<![\w./-])/usr/lib/libretro/}{$T/usrlib/libretro/}g;
 		s{(?<![\w./-])/usr/bin/retroarch}{$T/bin/retroarch}g;
+		s{/usr/libexec/x7-launch-}{$T/libexec/x7-launch-}g;
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{\x01T}{$ENV{T}}g;
-	' "$OVL/usr/bin/x7-launch" > "$L"
+	' "$L" "$T"/libexec/x7-launch-*.sh
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
 	chmod +x "$T/bin/mountpoint" "$T/bin/pidof"
@@ -4405,19 +4411,22 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 	} > "$T/share/system/retroarch/retroarch.cfg"
 	echo 'cheevos_password = "hunter2"' \
 		> "$T/share/saves/ports/lr/.config/retroarch/retroarch.cfg"
-	T=$T WORK=$WORK perl -pe '
+	cp "$OVL/usr/bin/x7-launch" "$L"
+	cp "$OVL"/usr/libexec/x7-launch-*.sh "$T/libexec/"
+	T=$T WORK=$WORK perl -pi -e '
 		BEGIN { $T = "\x01T"; $W = $ENV{WORK} }	# (a marker, as in prep)
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
 		s{(?<![\w./-])/run/}{$T/run/}g;
+		s{/usr/libexec/x7-launch-}{$T/libexec/x7-launch-}g;
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
 		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
 		s{\x01T}{$ENV{T}}g;
-	' "$OVL/usr/bin/x7-launch" > "$L"
+	' "$L" "$T"/libexec/x7-launch-*.sh
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/args\n' "$T" > "$T/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' > "$T/bin/pidof"
@@ -5578,6 +5587,7 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 
 # --- in files of their own ----------------------------------------------------
 . "$HERE/launch-matrix.sh"	# t_launchmatrix
+. "$HERE/launch-parts.sh"	# t_launchparts
 . "$HERE/recovery.sh"	# t_recovery
 
 # --- run everything under each shell ------------------------------------------
@@ -5653,6 +5663,7 @@ for SHN in $SHELLS; do
 	t_ports
 	t_ra_app
 	t_launchmatrix
+	t_launchparts
 	t_recovery
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"

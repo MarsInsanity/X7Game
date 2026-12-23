@@ -31,7 +31,7 @@ reason F29 "ua_folder_sum also limits the space the files take (du, 33792 KiB); 
 reason F30 "appperm.c stops 16 folders deep, ua_folder_sum has no depth limit"
 reason F31 "appperm_load() cuts a Permissions item to 31 bytes before it trims it: a word behind many blanks is not offered, and a longer unknown one can read as a known one; x7-launch trims the whole item"
 
-LAUNCH=$OVL/usr/bin/x7-launch
+LAUNCH=$OVL/usr/libexec/x7-launch-userapp.sh
 AR=$W/apps		# the fake card: share/apps/demo, boot/x7game
 APPD=$AR/share/apps/demo
 CONF=$APPD/app.conf
