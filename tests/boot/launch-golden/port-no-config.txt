@@ -1,0 +1,20 @@
+# port-no-config: a core's config cannot be written: exit 3
+
+## 1: x7-launch --port lr
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | shell: cannot create /run/x7-port.cfg: Is a directory
+exec: nothing
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port lr (libretro): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port lr: libretro, core.so
+    | X7 Game: port lr: X7 Game's settings: private=data env=NOT=for a core args=-not -for -a -core
+    | X7 Game: cannot write /run/x7-port.cfg: not starting
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share lr

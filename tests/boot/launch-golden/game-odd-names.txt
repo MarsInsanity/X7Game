@@ -1,0 +1,185 @@
+# game-odd-names: spaces, quotes, wildcards, other alphabets in the file's name
+
+## 1: x7-launch snes9x2005 [/share/roms/snes/It's  a "Game" & $HOME; *?[x] (1) %s |.smc]
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/It's  a "Game" & $HOME; *?[x] (1) %s |.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/It's  a "Game" & $HOME; *?[x] (1) %s |.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [It's  a "Game" & $HOME; *?[x] (1) %s |] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch snes9x2005 [/share/roms/snes/ポケモン é.smc]
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/ポケモン é.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/ポケモン é.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [ポケモン é] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 3: x7-launch snes9x2005 /share/roms/snes/-L.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/-L.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/-L.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [-L] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 4: x7-launch snes9x2005 [/share/roms/snes/two
+lines.smc]
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/two
+lines.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/two
+    | lines.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [two
+  lines] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 5: x7-launch snes9x2005 /share/roms/snes/.hidden
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/.hidden]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/.hidden
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

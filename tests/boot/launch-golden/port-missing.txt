@@ -1,0 +1,43 @@
+# port-missing: a port whose game files are missing: exit 8, all of them named
+
+## 1: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 8
+stderr:
+    | X7 Game: port p: game files missing: game.pak
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: game files missing: game.pak
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 2: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 8
+stderr:
+    | X7 Game: port p: game files missing: game.pak, a or b
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: game files missing: game.pak, a or b
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 3: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 8
+stderr:
+    | X7 Game: port p: game files missing: ?
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: game files missing: ?
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p

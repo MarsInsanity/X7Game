@@ -1,0 +1,60 @@
+# config-cut-short: a config cut short: replaced, kept as .old
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: /share/system/retroarch/retroarch.cfg missing or damaged: copying the defaults
+    | X7 Game: the rejected settings are in /share/system/retroarch/retroarch.cfg.old
+  changed file /share/system/retroarch/retroarch.cfg (644)
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+  changed file /share/system/retroarch/retroarch.cfg.old (644)
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | audio_la
+    (no line end)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [snes9x2005]
+  mv /share/system/retroarch/retroarch.cfg.old
+  mv /share/system/retroarch/retroarch.cfg
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

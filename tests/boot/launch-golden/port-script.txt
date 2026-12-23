@@ -1,0 +1,77 @@
+# port-script: a launcher script: no table lines, an app's menu
+
+## 1: x7-launch --port script.sh
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [script]
+    [--]
+    [script.sh]
+    [My Script.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.port (644)
+    | id=script.sh
+    | type=native
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port script.sh (script): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port script.sh: script, My Script.sh
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share script.sh
+
+## 2: x7-launch --port script.sh
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [script]
+    [--saves-profile]
+    [child]
+    [--]
+    [script.sh]
+    [My Script.sh]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  changed file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.port (644)
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port script.sh (script): P (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port script.sh: script, My Script.sh
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share script.sh
