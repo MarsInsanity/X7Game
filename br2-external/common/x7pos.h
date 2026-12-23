@@ -2,7 +2,9 @@
 /*
  * x7pos - the files of a game's saved position (docs/GAME-SWITCHER.md,
  * "Files"), in one place: compiled into the frontend (positions.c) and into
- * x7-position, which write, read and remove each other's.
+ * x7-position, which write, read and remove each other's. After a change here
+ * rebuild both packages (make x7-frontend-rebuild x7-hwmon-rebuild): Buildroot
+ * does not follow br2-external/common.
  *
  * In dir (X7DATA's system/positions), <key> being x7pos_key():
  *   <key>.pos    the record: profile=, folder=, entry= and saved= lines
