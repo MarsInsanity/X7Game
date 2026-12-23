@@ -1,0 +1,15 @@
+# reset-config-fails: --reset-config on a card that refuses: exit 1
+
+## 1: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1
+exit: 1
+stderr:
+    | X7 Game: could not move /share/system/retroarch/retroarch.cfg aside
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: could not move /share/system/retroarch/retroarch.cfg aside
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [retroarch] [--reset-config]
+  mv-refused /share/system/retroarch/retroarch.cfg.old

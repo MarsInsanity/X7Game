@@ -1,0 +1,87 @@
+# port-libretro-child: a core for a child: own saves, the menu shut
+
+## 1: x7-launch --port lr
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [libretro]
+    [--saves-profile]
+    [child]
+    [--private]
+    [data]
+    [--ra-config]
+    [user]
+    [--]
+    [lr]
+    [core.so]
+    [x.dat]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.port (644)
+    | id=lr
+    | type=libretro
+  new file /run/x7-port.cfg (644)
+    | # X7 Game: port lr, save profile child, made by x7-launch
+    | config_save_on_exit = "false"
+    | menu_show_restart_retroarch = "false"
+    | savefile_directory = "/share/saves-child/ports/lr"
+    | savestate_directory = "/share/saves-child/ports/lr"
+    | screenshot_directory = "/share/saves-child/ports/lr/screenshots"
+    | system_directory = "/share/roms/ports/lr"
+    | core_options_path = "/share/saves-child/ports/lr/retroarch-core-options.cfg"
+    | input_remapping_directory = "/share/saves-child/ports/lr/remaps"
+    | playlist_directory = "/share/saves-child/ports/lr/playlists"
+    | content_history_path = "/share/saves-child/ports/lr/content_history.lpl"
+    | history_list_enable = "false"
+    | cache_directory = "/tmp"
+    | log_dir = "/share/saves-child/ports/lr/logs"
+    | rgui_config_directory = "/share/saves-child/ports/lr"
+    | rgui_browser_directory = "/share/roms/ports/lr"
+    | cheat_database_path = "/share/saves-child/ports/lr/cheats"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port lr (libretro): P (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port lr: libretro, core.so with x.dat
+    | X7 Game: port lr: X7 Game's settings: private=data env=NOT=for a core args=-not -for -a -core
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share lr

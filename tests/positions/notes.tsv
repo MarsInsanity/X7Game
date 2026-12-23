@@ -1,0 +1,15 @@
+# file (notes/<file>)	positions_boot_take: a game	... the note after it	the note after positions_boot_drop	... after x7-position clear	what it is
+good	yes	gone	gone	gone	the note as both write it
+no-newline	yes	gone	gone	gone	without its newline
+other-game	no	gone	stays	stays	a key with no record
+upper	no	gone	stays	stays	the key in capitals
+short	no	gone	stays	stays	a digit short
+long	no	gone	stays	stays	a digit more
+space	no	gone	stays	stays	a space after it
+two-newlines	no	gone	stays	gone	two newlines
+two-lines	no	gone	stays	gone	a second line
+crlf	no	gone	stays	gone	a CR LF line end
+with-nul	no	gone	stays	gone	a NUL, then more
+empty	no	stays	stays	stays	an empty file
+max	no	gone	stays	gone	64 bytes, the most that is read
+over	no	stays	stays	gone	65 bytes

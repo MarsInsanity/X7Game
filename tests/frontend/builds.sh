@@ -20,9 +20,9 @@ mkdir -p "$W"
 cp "$SRC"/* "$W"/
 cd "$W" || exit 1
 STRICT="-Wmissing-prototypes -Wmissing-declarations -Werror"
-# the copy is outside the tree: the translations' paths, as Buildroot
-# passes them
-I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py"
+# the copy is outside the tree: the translations' and br2-external/common's
+# paths, as Buildroot passes them
+I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py X7_COMMON_DIR=$X7_COMMON_DIR"
 J=-j$X7_JOBS
 
 echo "== make host =="
@@ -48,8 +48,9 @@ G=$X7TEST_WORK/builds-gen
 mkdir -p "$G"
 rm -f "$W"/i18n_data.h
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" >/dev/null || { echo "FAIL: gen.py"; rc=1; }
-X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G"
+X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G -I$X7_COMMON_DIR"
 SRCS=$(make -s --no-print-directory -f Makefile -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources)
+SRCS="$SRCS $X7_COMMON_DIR/x7pos.c"
 # pass <name> <compiler and flags...>: every source file, -c, in parallel
 pass() {
 	local name=$1

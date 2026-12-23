@@ -1,0 +1,29 @@
+# memory-never: the AVP memory never comes: 30 seconds, then the start
+
+## 1: x7-launch pcsx4all /share/roms/psx/game.cue
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stdout:
+    | \x0d\x1b[KPreparing memory, the game starts in a few seconds...
+exec: /usr/bin/pcsx4all
+    [-iso]
+    [/share/roms/psx/game.cue]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue
+    | (the date)
+    | X7 Game: AVP memory pending, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [pcsx4all]
+  sleep 1 (30 times)

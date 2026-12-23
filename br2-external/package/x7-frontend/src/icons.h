@@ -53,4 +53,8 @@ void icon_draw_fit(int id, int x, int y, int w, int h, uint16_t c);
 /* the width icon_draw() uses for that height */
 int icon_width(int id, int h);
 
+/* mirror.h's icon: at x, y (left edge in the design): mirrored in place; flip: a
+ * directional icon (a chevron, an arrow) also turns round */
+void rtl_icon(int id, int x, int y, int h, uint16_t c, int flip);
+
 #endif

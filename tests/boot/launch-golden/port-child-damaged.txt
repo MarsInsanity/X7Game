@@ -1,0 +1,195 @@
+# port-child-damaged: a security file that cannot be trusted lets no port through
+--- security: 
+
+## 1: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port nat: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: mode=block
+
+## 2: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: child=1|pin_salt=00
+
+## 3: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: child=1|pin_hash=xx
+
+## 4: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: child=1|has_end=1
+
+## 5: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: child=1|has_end=1|end=1
+
+## 6: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/x7-sandbox
+    [--port]
+    [native]
+    [--]
+    [nat]
+    [run]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.port (644)
+    | id=nat
+    | type=native
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port nat (native): P
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: port nat: native, run
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: child=1|pin_salt=00112233445566778899aabbccddeeff
+
+## 7: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | shell: cannot open /proc/PID/cmdline: No such file
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  removed file /run/x7-app.pid
+  removed fifo /run/x7-emu.cmd
+  removed file /run/x7-emu.port
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port nat: not started: not available in child mode
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+--- security: the same with a NUL, CR LF, a link, a folder, 1 MiB, only the .tmp
+
+## 8: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 9: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 10: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 11: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 12: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat
+
+## 13: x7-launch --port nat
+called with: X7_EXTERNAL_MENU=1
+exit: 6
+stderr:
+    | X7 Game: port nat: not available in child mode
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share nat

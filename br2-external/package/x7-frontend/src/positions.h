@@ -10,7 +10,9 @@
 
 #include <stddef.h>
 #include <sys/types.h>
-#include <time.h>
+
+#include "x7pos.h"	/* the files: struct position, struct position_rec_id,
+			   POS_MAIN and POS_CHILD */
 
 #define POS_SLOT	99		/* the state slot a position uses: never
 					   one the FN menu's Save/Load lists */
@@ -20,17 +22,8 @@
 /* A position belongs to a profile (docs/GAME-SWITCHER.md, "Profiles"): in
  * child mode the emulators keep their saves, slot 99 too, in the child
  * profile. Everything below acts on the current profile only:
- * sec_child_on() ? POS_CHILD : POS_MAIN. */
-#define POS_MAIN	"main"
-#define POS_CHILD	"child"
-
-struct position {
-	char key[17];			/* 16 hex digits: the files' stem */
-	char profile[8];		/* POS_MAIN or POS_CHILD */
-	char folder[256];		/* the game, as launch.c names it */
-	char entry[256];
-	long long saved;		/* when, seconds since the epoch */
-};
+ * sec_child_on() ? POS_CHILD : POS_MAIN. (struct position and the two names
+ * are x7pos.h's.) */
 
 /* the current profile's positions on the card, newest first; returns how
  * many (<= max) */
@@ -52,13 +45,6 @@ int positions_record_entry(const char *folder, const char *entry, char *dst,
 /* One record's identity when the game started: a fresh save during the run
  * (POWER, x7-position --boot) replaces the file, so it is not marked older.
  * The two slots are the exact key and the folder's old, legacy key. */
-struct position_rec_id {
-	unsigned long long sum;	/* of its text: FAT and exFAT make inode
-				   numbers up, and they can change */
-	time_t mtime;
-	long mtime_ns;
-	int valid;
-};
 struct position_id {
 	struct position_rec_id key[2];	/* exact, legacy */
 	struct position_rec_id boot;	/* boot-resume marker, if any */

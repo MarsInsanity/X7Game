@@ -3,7 +3,8 @@
  * page - what a page needs to be one: the page type, and the calls a page
  * makes to move between screens. The shell behind them is nav.c (nav.h:
  * the main loop's side), except open_system() and view_dump(), which are
- * main.c's. nav_tab() and nav_depth() are in app.h.
+ * main.c's. nav_tab() and nav_depth() are in app.h. The few things a page
+ * tells the frame are here too.
  *
  * A settings page is a page_def: it fills a widget list (wlist.h) from its
  * own data and acts on what the list reports, or draws and handles the
@@ -15,6 +16,15 @@
 #include <stdint.h>
 
 #include "wlist.h"
+
+/* what a page tells the frame (frame.c; frame.h has the rest): the rows
+ * the last frame presented, and a request for the next one to be full: set
+ * by whatever draws on the screen outside draw_frame() */
+extern int prev_hy0, prev_hy1;
+extern int force_next_full;
+/* "Show frame time" or the Developer options changed (frametime.c): read
+ * the two settings again */
+void frametime_reload(void);
 
 /* the page types text: L1/R1 are for it, not page switches */
 #define PF_KEYBOARD	1

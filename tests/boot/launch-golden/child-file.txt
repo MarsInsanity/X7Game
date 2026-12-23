@@ -1,0 +1,116 @@
+# child-file: child mode in the security file alone: the menu shut, the usual saves
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-profile.cfg (644)
+    | # X7 Game: child mode, made by x7-launch
+    | menu_show_restart_retroarch = "false"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: child mode, made by x7-launch
+    | menu_show_restart_retroarch = "false"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [snes9x2005]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch pcsx4all /share/roms/psx/game.cue
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/pcsx4all
+    [-iso]
+    [/share/roms/psx/game.cue]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  removed file /run/x7-profile.cfg
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [pcsx4all]

@@ -27,7 +27,6 @@
 #include "dialog.h"
 #include "devopts.h"
 #include "display.h"
-#include "frametime.h"
 #include "i18n.h"
 #include "gfx.h"
 #include "input.h"

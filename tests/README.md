@@ -94,11 +94,29 @@ X7_DL_DIR        the emulators' and arcade cores' source archives
   that gains a zh-CN, ja, ar or th character needs its table baked again
   (docs/I18N.md).
 
+### saved positions, both programs (`tests/positions/`)
+
+The files of `system/positions` as they are on people's cards, for
+`tests/hwmon/position_test.c` (the real x7-position, with the frontend's
+`positions.c` linked into the test) and `positionstest.c`:
+
+- `names.tsv`, `written/`: records x7-position writes, byte for byte, with
+  names as FAT gives them; both programs' notes and marks for each.
+- `odd.tsv`, `odd/`: files that are no record (and the few odd ones that
+  are): skipped, never changed.
+- `notes.tsv`, `notes/`: odd boot notes, and what each program takes them for.
+- `sequence.txt`: a player's steps (save, pick, quit, POWER, boot, a save
+  over another, writes and removals that fail), each with what it returned,
+  what it changed in order - a power cut can come between any two - and the
+  files after it. `X7_GOLDEN_UPDATE=1 tests/hwmon/run-tests.sh` writes it
+  anew; read its diff as a change to people's saves.
+
 ### frontend (`tests/frontend/`)
 
 The frontend is built from the Makefile's own `SOURCES` list (via
 `mk_sources`, so a file in `src/` that is not wired in stays out, as the
-Buildroot build leaves it out), with `-DX7_HEADLESS`, ASan + UBSan and
+Buildroot build leaves it out) and `br2-external/common/x7pos.c`
+(`X7_COMMON_DIR`), with `-DX7_HEADLESS`, ASan + UBSan and
 strict warning flags at zero warnings (`build_fe` in `common.sh`, objects
 compiled in parallel), outside the tree. The translation header is
 generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
@@ -231,7 +249,8 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   key of profile, folder and entry, the strict record - control
   characters, a signed saved= -, the current profile only, newest first,
   the 12 newest of 14, the boot marker taken once - with a NUL inside, of
-  the other profile -, the clear, no link or FIFO followed); FN held on
+  the other profile -, the clear, no link or FIFO followed; the golden records
+  and notes of `tests/positions/`, below); FN held on
   Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
   the same frame), FN + VOL (the brightness pill) or the hold under the
   X7DATA repair question do not; the newest focused, Left/Right (mirrored
@@ -553,6 +572,23 @@ the arguments of `kexec -l` for kernel, dtb and `cmdline.txt`; the unmounts
 in order before `kexec -e`; refused files (symlink, pipe, folder, empty,
 too big, a bad command line); B held; `kexec -l` failing; the boot page's
 last line.
+
+The launch matrix (`launch-matrix.sh`): some three hundred starts of
+`x7-launch` in about a hundred cases (games, disc and arcade systems, apps,
+user apps, ports, child mode, save profiles, refusals), each recorded whole:
+the program it becomes with its arguments and environment, the files it
+makes, changes or removes, messages, exit status, the order of `sync` and
+`mv`. The golden files are in `launch-golden/`; a difference fails with a
+diff, and so does a missing file. After a change that is meant, write them
+again and read the git diff:
+
+    X7_LAUNCH_GOLDEN=write X7BOOT_ONLY=t_launchmatrix tests/boot/run-tests.sh
+
+The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
+`x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
+left nonsense on the card. The console still starts and switches off, and an
+update file is installed. `standins.sh` ends what a test starts on purpose
+to hang; use it for any new one.
 
 ### bootlogo (`tests/bootlogo/`)
 

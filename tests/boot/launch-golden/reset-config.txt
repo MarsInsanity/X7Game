@@ -1,0 +1,91 @@
+# reset-config: --reset-config: moved aside, the next game has the defaults
+
+## 1: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stdout:
+    | X7 Game: /share/system/retroarch/retroarch.cfg moved to /share/system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | the-last-game
+    | X7 Game: /share/system/retroarch/retroarch.cfg moved to /share/system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+  removed file /share/system/retroarch/retroarch.cfg
+  changed file /share/system/retroarch/retroarch.cfg.old (644)
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [retroarch] [--reset-config]
+  mv /share/system/retroarch/retroarch.cfg.old
+  sync
+
+## 2: x7-launch --reset-config retroarch
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stdout:
+    | X7 Game: no /share/system/retroarch/retroarch.cfg: the defaults are already in use
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | the-last-game
+    | X7 Game: /share/system/retroarch/retroarch.cfg moved to /share/system/retroarch/retroarch.cfg.old: the defaults come back at the next start
+    | X7 Game: no /share/system/retroarch/retroarch.cfg: the defaults are already in use
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [retroarch] [--reset-config]
+
+## 3: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2005_libretro.so]
+    [/share/roms/snes/game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: /share/system/retroarch/retroarch.cfg missing or damaged: copying the defaults
+  new file /share/system/retroarch/retroarch.cfg (644)
+    | # the shipped defaults
+    | input_player1_a_btn = "1"
+    | input_exit_emulator_btn = "9"
+    | video_scale_integer = "true"
+    | video_smooth = "false"
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [snes9x2005]
+  mv /share/system/retroarch/retroarch.cfg
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

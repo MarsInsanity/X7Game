@@ -24,8 +24,6 @@
 
 #include "app.h"
 #include "arcadedb.h"
-#include "batpage.h"
-#include "egg.h"
 #include "fb.h"
 #include "frame.h"
 #include "games.h"
@@ -39,6 +37,7 @@
 #include "main.h"
 #include "memstat.h"
 #include "motion.h"
+#include "nav.h"
 #include "overlay.h"
 #include "ports.h"
 #include "positions.h"
@@ -49,7 +48,6 @@
 #include "settings.h"
 #include "sfx.h"
 #include "slide.h"
-#include "storage.h"
 #include "switcher.h"
 #include "sysconf.h"
 #include "toast.h"
@@ -1069,9 +1067,7 @@ void run_game(void)
 	 * the label picture and the label cache, then give the freed
 	 * memory back */
 	slide_end();		/* the move's pictures, should one be left */
-	storage_release();	/* the Storage pages' scan and shelves */
-	egg_release();		/* About's Easter egg */
-	batpage_release();	/* the Battery page's picture */
+	launch_release_pages();
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();

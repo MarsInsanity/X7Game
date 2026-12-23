@@ -44,12 +44,12 @@ LAYERS = ["common", "store", "draw", "widgets", "services", "pages",
           "shell"]
 # The lines layers.allow has. Lower it when a line goes; never raise it to
 # get a new include past the check.
-ALLOW_MAX = 34
+ALLOW_MAX = 16
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"store": 7, "draw": 44, "widgets": 36, "services": 66, "pages": 71,
-               "shell": 17}
+LAYER_FILES = {"store": 7, "draw": 45, "widgets": 36, "services": 64, "pages": 71,
+               "shell": 18}
 # The files of draw and widgets that write the stored settings today. The
 # others only read them. An entry that writes nothing any more goes.
 STORE_WRITERS = {"handheld.c", "i18n.c", "theme.c"}

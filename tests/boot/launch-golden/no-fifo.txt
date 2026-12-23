@@ -1,0 +1,27 @@
+# no-fifo: no FIFO for the in-game menu: the game starts without
+
+## 1: x7-launch pcsx4all /share/roms/psx/game.cue
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/pcsx4all
+    [-iso]
+    [/share/roms/psx/game.cue]
+  process: x7-launch's own
+  stdin: /dev/null (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx4all: /share/roms/psx/game.cue
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | mkfifo: /run/x7-emu.cmd: File exists
+    | X7 Game: no /run/x7-emu.cmd: the in-game menu can't reach the emulator
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [pcsx4all]
