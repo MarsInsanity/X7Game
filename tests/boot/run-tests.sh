@@ -4274,6 +4274,7 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
@@ -4410,6 +4411,7 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
 		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"

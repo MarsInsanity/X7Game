@@ -61,8 +61,10 @@ if test -n "$app"; then
 	yes) ;;
 	no) app= ;;
 	*)
+		# never this script, rcK above it, or the owner of the repair
+		# lock: a repair past the 3 minutes above goes on writing
 		case "$app" in
-		*[!0-9]*) app= ;;
+		*[!0-9]*|"$$"|"$PPID"|"$(cat "$REPAIRLOCK/pid" 2>/dev/null)") app= ;;
 		esac
 		test "$app" -gt 1 2>/dev/null && kill -0 "$app" 2>/dev/null || app=
 		;;

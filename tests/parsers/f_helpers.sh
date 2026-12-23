@@ -4,7 +4,8 @@
 # a subshell; every byte of the helper is tried as the last one.
 #
 # x7-apppid.sh: x7-launch starts nothing beside a live process of the pid
-# file's number, S90x7games ends it; with no such process both go on.
+# file's number, S90x7games ends it (never itself, its parent or the repair
+# lock's owner); with no such process both go on.
 # x7-uptime.sh: no time, so "Charge only" is not ended and the USB shell
 # stays closed.
 #
@@ -136,14 +137,19 @@ hcopy "$OVL/etc/init.d/S90x7games" "$H/S90x7games"
 # shellcheck disable=SC2046
 family "helpers/apppid-launch" $(shell_readers launch)
 # x7-launch's exit: 4 a game or app runs, 3 it went on (and found no core)
-start_game() {	# start_game <case> <helper state> <pid or ""> <want>
+start_game() {	# start_game <case> <helper state> <pid or ""> <want> [shut]
 	local s
 
 	rm -f "$H/run/x7-app.pid"
 	[ -z "$3" ] || echo "$3" >"$H/run/x7-app.pid"
 	for s in "${SHELLS[@]}"; do
-		XENV="LIB=${HLIB[$2]}" sh_run "$s" "$H/x7-launch" gpsp \
-			/nonexistent/game.gba >/dev/null 2>"$H/err.$s"
+		if [ "${5:-}" = shut ]; then	# started with no stderr at all
+			XENV="LIB=${HLIB[$2]}" sh_run "$s" "$H/x7-launch" gpsp \
+				/nonexistent/game.gba >/dev/null 2>&-
+		else
+			XENV="LIB=${HLIB[$2]}" sh_run "$s" "$H/x7-launch" gpsp \
+				/nonexistent/game.gba >/dev/null 2>"$H/err.$s"
+		fi
 		ANS[launch.$s]=$?
 	done
 	judge "helper $2, $1" "$4"
@@ -161,6 +167,8 @@ for st in whole missing cut comments empty; do
 		# (the copy's path for the helper is $LIB, in the message too)
 		grep -q "is missing or broken: process $OTHER is taken" "$H/err.sh" ||
 			fail "helper $st: the refusal does not name the helper"
+		start_game "another live process, stderr closed" "$st" \
+			"$OTHER" 4 shut
 	fi
 	start_game "a dead pid" "$st" "$HP_DEAD" 3
 	start_game "a file that is no number" "$st" junk 3
@@ -196,6 +204,47 @@ for st in whole missing cut comments empty; do
 		power_off "another process of that number is ended too" "$st" \
 			/usr/bin/sleep killed
 	fi
+done
+# never ended, with the rule or without: the script itself, what runs it
+# (rcK), and the owner of the repair lock (a repair past the 3 minute wait)
+cat >"$H/self.sh" <<EOF
+echo \$\$ >$H/run/x7-app.pid
+. $H/S90x7games
+EOF
+cat >"$H/parent.sh" <<EOF
+echo \$\$ >$H/run/x7-app.pid
+"\$SH_BIN" \${SH_ARG:+"\$SH_ARG"} $H/S90x7games stop
+echo "after \$?"
+EOF
+for st in whole missing cut comments empty; do
+	for s in "${SHELLS[@]}"; do
+		XENV="LIB=${HLIB[$st]}" sh_run "$s" "$H/self.sh" stop \
+			>/dev/null 2>"$H/err.$s"
+		ANS[s90.$s]="exit $?"
+	done
+	judge "helper $st, its own pid: it goes on to the end" "exit 0"
+	for s in "${SHELLS[@]}"; do
+		bin=$s arg=
+		[ "$s" != busybox ] || { bin=$X7_BUSYBOX arg=sh; }
+		v=$(XENV="LIB=${HLIB[$st]} SH_BIN=$bin SH_ARG=$arg" \
+			sh_run "$s" "$H/parent.sh" 2>"$H/err.$s")
+		ANS[s90.$s]="exit $?, $v"
+	done
+	judge "helper $st, its parent's pid: the parent is left" "exit 0, after 0"
+	mkdir -p "$H/run/x7-datarepair.lock"
+	for s in "${SHELLS[@]}"; do
+		hp_start /usr/bin/sleep
+		echo "$P" >"$H/run/x7-app.pid"
+		echo "$P" >"$H/run/x7-datarepair.lock/pid"
+		XENV="LIB=${HLIB[$st]}" sh_run "$s" "$H/S90x7games" stop \
+			>/dev/null 2>"$H/err.$s"
+		v=$?
+		if alive "$P"; then v="$v left"; else v="$v killed"; fi
+		ANS[s90.$s]=$v
+		kill -9 "$P" 2>/dev/null
+	done
+	rm -rf "$H/run/x7-datarepair.lock"
+	judge "helper $st, the repair lock's pid: left" "0 left"
 done
 family_end
 
