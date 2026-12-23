@@ -481,6 +481,11 @@ fi
 if test -n "$app"; then
 	echo "$app" > /run/x7-emu.app 2>/dev/null
 fi
+# A game's emulator: x7-position writes it beside the place it saves, so that
+# the place is loaded in that one again (gone at the next launch as well)
+if test -n "$rom"; then
+	echo "$emu" > /run/x7-emu.core 2>/dev/null
+fi
 
 test -n "$port" && pt_start
 test -n "$userapp" && ua_start

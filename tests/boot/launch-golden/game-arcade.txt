@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | fbalpha2012_cps1
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
@@ -68,6 +70,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | fbalpha2012_cps2
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps2: /share/roms/mame/xmvsf.zip
@@ -102,6 +106,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | fbalpha2012_neogeo
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_neogeo: /share/roms/fbneo/mslug.v2.zip
@@ -136,6 +142,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  changed file /run/x7-emu.core (644)
+    | fbalpha2012_cps1
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps1: /share/roms/mame/sf2.zip
@@ -170,6 +178,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps1: /share/roms/mame/unknown.zip

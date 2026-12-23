@@ -90,6 +90,8 @@ exit: 2
 exec: nothing
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | files
   new file /share/system/logs/last-game.log (644)
     | X7 Game: files: /share/roms/snes/game.smc
     | (the date)
