@@ -383,6 +383,7 @@ static void resume_tick(struct play *p, long long now)
 			fprintf(stderr, "x7-frontend: the position was not loaded: "
 				"the emulator did not take it\n");
 			p->pos_pending = 0;
+			p->pos_given_up = 1;
 			/* the game runs from its start: what is saved in it
 			 * from now on is newer than the place */
 			place_mark_older(p, NULL);
@@ -596,7 +597,12 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 				 * POWER save then (x7-hwmon would wait for a
 				 * game that cannot answer) */
 				power_resume_hide();
+				/* one whose load was given up is not lost with
+				 * Exit Game; a new one (its record has no
+				 * mark) is that game's own, as ever */
 				g.place_pending = !p.resumed || p.pos_pending ||
+						  (p.pos_given_up &&
+						   !positions_unmarked(folder, entry)) ||
 						  getenv("X7FE_SAFE");
 				ingame_menu(&g);
 				g.notice = NULL;
