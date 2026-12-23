@@ -12,13 +12,14 @@ detailed write-ups have every measurement and how to check a port.
 | PCSX4ALL: renderer, GTE, dynarec and output (patches 0010-0035, 0042-0044, 0049, 0050) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`, `0042-*.patch` to `0044-*.patch`, `0049-*.patch`, `0050-*.patch` | PCSX4ALL-PERF.md |
 | Kernel: 16 KB pages | PCSX4ALL +2.4% to +6.3%; RetroArch cores +1.8% to +15% (Neo Geo +15%, picodrive +12-14%, gpsp +10%, Yoshi's Island +12%) | `linux-x7.fragment`, X7Game `ad37164` | KERNEL-PERF.md |
 | System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
+| Snes9x 2005: nearly all of its inner loops, and a Super FX recompiler | 1.3 to 4 times as fast in 14 heavy scenes, 2.1 times on average; 3.1 times with the newest version, which has only run in a simulator of the CPU so far | [X7-Game/snes9x2005](https://github.com/X7-Game/snes9x2005), branch `x7`, `2138276` | SNES9X2005-PERF.md |
 | FB Alpha 2012 Neo Geo: ROM cache | The 80 MB games (KOF '98 to 2003, Garou, Metal Slug 3-5, SNK vs. Capcom) run in 128 MB; without it they are killed for lack of memory | [X7-Game/fbalpha2012_neogeo](https://github.com/X7-Game/fbalpha2012_neogeo), branch `x7`, `e5a3800` | FBA-NEOGEO-ROM-CACHE.md |
 | PCSX-ReMIPSed: PCSX4ALL's MIPS recompiler in PCSX-ReARMed | Within 2-4% of PCSX4ALL on screen, with RetroArch's save states, rewind and achievements | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), `master`, `063378cd` | PCSX4ALL-PERF.md, section 9 |
 
-Licences differ. PCSX4ALL is GPL-2.0. FB Alpha 2012 has its own
-non-commercial licence (changes published, the licence shipped with the
-core, no donations), so don't mix it into GPL code. PCSX-ReMIPSed's README
-says how its files are licensed.
+Licences differ. PCSX4ALL is GPL-2.0. FB Alpha 2012 and Snes9x have their own
+non-commercial licences (FB Alpha's: changes published, the licence shipped
+with the core, no donations), so don't mix them into GPL code. PCSX-ReMIPSed's
+README says how its files are licensed.
 
 ## How every change was judged
 
@@ -85,6 +86,26 @@ The DSP and PREF 30 parts need a MIPS32r2 CPU with the DSP ASE (check
 fall back to the plain C paths. PCSX4ALL-PERF.md, section 3, lists what
 each patch needs.
 
+## Snes9x 2005, in short
+
+The original runs every instruction of every CPU through a table of
+functions, and draws one tile and one line at a time. The fork's results
+are the same, but:
+
+- **Super FX games** (Star Fox, Doom, Yoshi's Island) get their GSU programs
+  recompiled to MIPS code.
+- **The three other CPUs** (65816, SA-1, SPC700) run in one large function
+  each, only catch up with each other when it makes a difference, and count
+  the rounds of wait loops instead of running them.
+- **Drawing** works on up to 8 lines and four pixels at a time, also with
+  effects that change on every line, in mode 7 and in hi-res.
+- Everything was checked against the original with checksums of the pictures,
+  the sound and the memory (17 scenes, and two minutes each of 44 games), and
+  with random tests of every part.
+
+SNES9X2005-PERF.md also lists what the 74K's instructions and cache misses
+cost, which helps with any emulator.
+
 ## Settings: X7's defaults are already the fast ones
 
 Measured in real time with sound (PCSX4ALL-PERF.md, sections 9.1 and 10):
@@ -101,7 +122,8 @@ Measured in real time with sound (PCSX4ALL-PERF.md, sections 9.1 and 10):
   against 192 ms at ReARMed's default of 3).
 - **snes9x2005:** X7's frame skip on auto is fine. The heaviest spot
   measured, Yoshi's Island's level 1-1 cave, needed 16 KB pages to get
-  near full speed: 52.6 fps on screen before, 58.9 with them.
+  near full speed: 52.6 fps on screen before, 58.9 with them. That was the
+  original core; the fork is 2.6 times as fast there.
 
 ## Sound: the mono mix cost 0.44 ms of every frame
 
