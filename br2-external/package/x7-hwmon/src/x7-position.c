@@ -454,36 +454,52 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 /* ---------------------------------------------------------------- state */
 
 struct emu_info {
-	char emu[16];
-	char state[PATH_MAX_LEN];	/* the savestate pattern, %d the slot */
-	char last[64];			/* the last= line's value, "" none */
+	char emu[X7EMU_LINE_MAX];
+	char state[X7EMU_LINE_MAX];	/* the savestate pattern, %d the slot */
+	char last[X7EMU_LINE_MAX];	/* the last= line's value, "" none */
 };
 
-/* Read the info file the running emulator keeps. A line that is not one of
- * ours costs only itself. 0 = read. */
+#define INFO_MAX	4095	/* bytes: our emulators write a few hundred */
+#define INFO_DAMAGED	(-2)
+
+/* Read the info file the running emulator keeps, once: all of it is of one
+ * moment. What it does not say is "". Of two last= lines the last one counts,
+ * not the first as for the other keys: a "fail" after an "ok" must not pass
+ * for a save. For the same reason a file with something in it that x7emu.c's
+ * reader passes over (a NUL byte, a line that is too long), or that is too
+ * large, says nothing at all. 0 = read, -1 = no file, or INFO_DAMAGED */
 static int info_read(struct emu_info *e)
 {
-	char buf[4096], *line, *next;
-	size_t n;
+	char buf[INFO_MAX + 1], line[X7EMU_LINE_MAX];
+	size_t n, i, start = 0, left = X7EMU_INFO_BYTES;
 	FILE *f = fopen(path_env("X7P_EMU_INFO", X7EMU_INFO), "re");
 
 	memset(e, 0, sizeof(*e));
 	if (!f)
 		return -1;
-	n = fread(buf, 1, sizeof(buf) - 1, f);
+	n = fread(buf, 1, sizeof(buf), f);
 	fclose(f);
-	buf[n] = 0;
-	for (line = buf; line && *line; line = next) {
-		next = strchr(line, '\n');
-		if (next)
-			*next++ = 0;
-		if (!strncmp(line, "emu=", 4))
-			snprintf(e->emu, sizeof(e->emu), "%s", line + 4);
-		else if (!strncmp(line, "state=", 6))
-			snprintf(e->state, sizeof(e->state), "%s", line + 6);
-		else if (!strncmp(line, "last=", 5))
-			snprintf(e->last, sizeof(e->last), "%s", line + 5);
+	if (n > INFO_MAX || memchr(buf, 0, n))
+		return INFO_DAMAGED;
+	for (i = 0; i < n; i++) {
+		if (buf[i] == '\n')
+			start = i + 1;
+		else if (i - start >= X7EMU_LINE_MAX - 2)
+			return INFO_DAMAGED;
 	}
+	if (!n)
+		return 0;
+	f = fmemopen(buf, n, "r");
+	if (!f)
+		return -1;
+	x7emu_info_find(f, "emu=", e->emu, sizeof(e->emu));
+	rewind(f);
+	x7emu_info_find(f, "state=", e->state, sizeof(e->state));
+	rewind(f);
+	while (x7emu_next_line(line, sizeof(line), f, &left))
+		if (!strncmp(line, "last=", 5))
+			snprintf(e->last, sizeof(e->last), "%s", line + 5);
+	fclose(f);
 	return 0;
 }
 
@@ -557,19 +573,18 @@ static int wait_ms(void)
 }
 
 /* What a last= line says about our slot: 1 saved, 0 failed, -1 another
- * slot's or no save at all. */
+ * slot's or no save at all. Only the emulator's exact line is a save; a
+ * failure is one in a damaged line too. */
 static int last_result(const char *last)
 {
 	char what[16];
-	int slot;
+	int slot, ok;
 
-	if (sscanf(last, "save %d %15s", &slot, what) != 2 ||
-	    slot != X7EMU_POS_SLOT)
-		return -1;
-	if (!strcmp(what, "ok"))
-		return 1;
-	if (!strcmp(what, "fail"))
+	if (sscanf(last, "save %d %15s", &slot, what) == 2 &&
+	    slot == X7EMU_POS_SLOT && !strcmp(what, "fail"))
 		return 0;
+	if (!x7emu_last_save(last, &slot, &ok) && slot == X7EMU_POS_SLOT && ok)
+		return 1;
 	return -1;
 }
 
@@ -596,9 +611,13 @@ static int save_state(void)
 	struct state_watch watch;
 	char cmd[32];
 	double until;
+	int rc = info_read(&before);
 
 	memset(&now_info, 0, sizeof(now_info));
-	if (info_read(&before))
+	if (rc == INFO_DAMAGED)
+		return why("%s is damaged: nothing is asked for",
+			   path_env("X7P_EMU_INFO", X7EMU_INFO));
+	if (rc)
 		return why("cannot read %s (the game quit?): %s",
 			   path_env("X7P_EMU_INFO", X7EMU_INFO),
 			   strerror(errno));
@@ -628,7 +647,11 @@ static int save_state(void)
 				   watch.path, watch.exists ? "unchanged" :
 				   "not there");
 		usleep(20000);	/* the result is read soon after it is there */
-		if (info_read(&now_info))
+		rc = info_read(&now_info);
+		if (rc == INFO_DAMAGED)
+			return why("the info file is damaged now: whether the "
+				   "state was saved cannot be told");
+		if (rc)
 			return why("cannot read the info file any more (the game "
 				   "quit?)");
 		if (strcmp(now_info.last, before.last)) {

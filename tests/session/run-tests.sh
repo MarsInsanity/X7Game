@@ -4,6 +4,8 @@
 #   writers  the info files of the patched RetroArch and PCSX4All and of
 #            the sandbox's relay, made now and compared with fixtures/
 #   readers  every reader's answers for those and for damaged files
+#   saves    what x7-position does with each damaged file, whatever the
+#            emulator does: asks, checks which state file, says "saved" or not
 #   fillers  every state= pattern filler's answer for a corpus of patterns
 #   senders  the bytes each C sender writes, and what it does when the FIFO
 #            is missing, unread, full, a plain file or a link
@@ -12,6 +14,8 @@
 # golden/ holds today's answers: they say what the programs do, also where
 # that is not what they should do (golden/rule.txt's BROKEN lines).
 # golden/intended.tsv names every place the two parsers differ, and why.
+# golden/reader-changed.tsv and saves-changed.tsv: what changed when
+# x7-position got the frontend's reader, and what it does with it.
 #
 # The functions under test are taken out of the sources by name. When one
 # moves or is renamed, change how it is taken out here; golden/ and
@@ -331,6 +335,13 @@ d two-emu 'emu=retroarch\nemu=pcsx4all\n'
 d two-last "$B$L"'last=save 1 fail\n'
 d last-unknown-word "$B"'last=save 99 maybe\n'
 d last-load "$B"'last=load 99 ok\n'
+d last-fail "$B"'last=save 99 fail\n'
+d last-fail-extra-text "$B"'last=save 99 fail extra\n'
+d last-fail-two-spaces "$B"'last=save  99 fail\n'
+d last-ok-then-fail "$B$L"'last=save 99 fail\n'
+d last-ok-then-fail-nul "$B$L"'last=save 99 fail\000\n'
+d last-ok-then-fail-long "$B$L"'last=save 99 fail%s\n' "$(rep 1100 ' ')"
+d last-fail-then-ok "$B"'last=save 99 fail\n'"$L"
 d last-extra-text "$B"'last=save 99 ok extra\n'
 d last-glued "$B"'last=save 99ok\n'
 d last-two-spaces "$B"'last=save  99 ok\n'
@@ -353,6 +364,8 @@ d past-16k '%s\nemu=retroarch\n'"$S$L" \
 d nul-in-state 'emu=retroarch\nstate=/share/a\000b.%%d\n'"$L"
 d nul-first 'emu=retroarch\000\n'"$S$L"
 d nul-own-line 'x\000y\n''emu=retroarch\n'"$S$L"
+# (more of them than the readers read of the file: what follows is not seen)
+{ head -c 100000 /dev/zero; printf "\n$B$L"; } > "$WORK/in/bad-nuls.info"
 d pattern-bad 'emu=retroarch\nstate=/etc/passwd\ncheats=/etc/passwd\n'
 
 inputs=()
@@ -397,6 +410,26 @@ else
 	fail "golden/intended.tsv does not match the differences (< differs, > has a reason):"
 	diff "$WORK/diff.keys" "$WORK/why.keys"
 fi
+
+# ---------------------------------------------------------------- saves
+echo "== what x7-position does with a damaged file =="
+"$WORK/pos" save "$WORK/send" "$WORK"/in/*.info > "$GOT/saves.txt" 2>> "$WORK/read.err" ||
+	die "pos save"
+golden saves.txt
+# every answer that is not the one x7-position gave with a parser of its own
+changed() {	# changed <table> <answers> <what is between key and answer>
+	sed -n "s/^\\([^#\t][^\t]*\\)\t[^\t]*\t\\([^\t]*\\)\t..*/\\1$3\\2/p" \
+		"$HERE/golden/$1" > "$WORK/changed"
+	if [ -s "$WORK/changed" ] && [ "$(wc -l < "$WORK/changed")" = \
+		"$(grep -vc '^#' "$HERE/golden/$1")" ] &&
+	   ! grep -vxFf "$GOT/$2" "$WORK/changed"; then
+		ok "golden/$1: its $(wc -l < "$WORK/changed") answers are x7-position's"
+	else
+		fail "golden/$1 names answers x7-position does not give"
+	fi
+}
+changed reader-changed.tsv readers.txt ' '
+changed saves-changed.tsv saves.txt ': '
 
 # ---------------------------------------------------------------- fillers
 echo "== the pattern fillers =="
