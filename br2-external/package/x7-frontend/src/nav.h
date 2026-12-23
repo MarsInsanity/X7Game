@@ -57,11 +57,17 @@ void nav_slide_frame(void);
  * page's own, else the theme's */
 uint16_t nav_bg(void);
 
-/* What a service asks of the screens: the shell knows the pages, it does
+/* What two services ask of the screens: the shell knows the pages, they do
  * not. */
 /* what holds a new USB connection back (usbxfer.c): a panel, a dialog, the
  * Game Switcher ..., each reason added to buf for the switcher log; the
  * length of them, 0 when the screen is free */
 size_t usbx_screen_held(char *buf, size_t n);
+/* the pages let go of the memory they hold, before a game or an app starts
+ * (launch.c) ... */
+void launch_release_pages(void);
+/* ... and of what they hold of X7DATA, before the computer gets it
+ * (usbxfer.c) */
+void usbx_release_pages(void);
 
 #endif

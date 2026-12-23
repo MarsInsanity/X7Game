@@ -76,12 +76,10 @@
 #include "main.h"
 #include "nav.h"
 #include "security.h"
-#include "storage.h"
 #include "sysconf.h"
 #include "thumb.h"
 #include "toast.h"
 #include "usbxfer.h"
-#include "views.h"
 
 #define XFER		"/usr/sbin/x7-usb-transfer"
 #define XFER_CHECK	"/run/x7-usb-transfer.check"
@@ -625,9 +623,7 @@ static void release_share(void)
 	sysconf_flush();
 	sec_play_flush();
 	thumb_cancel();
-	storage_release();
-	games_label_free();
-	views_release();
+	usbx_release_pages();
 }
 
 static void build_xfer(void)

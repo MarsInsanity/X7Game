@@ -13,22 +13,18 @@ mirror.c -> icons.h
 
 # services -> pages
 launch.c -> app.h
-launch.c -> batpage.h
-launch.c -> egg.h
 launch.c -> ginfo.h
 launch.c -> ingame.h
 launch.c -> pinpick.h
 launch.c -> scenes.h
-launch.c -> storage.h
 launch.c -> switcher.h
 launch.c -> views.h
 sfx.c -> app.h
 usbxfer.c -> app.h
-usbxfer.c -> storage.h
-usbxfer.c -> views.h
 
 # services -> shell
 launch.c -> frame.h
 launch.c -> main.h
+launch.c -> nav.h
 usbxfer.c -> main.h
 usbxfer.c -> nav.h
