@@ -2527,8 +2527,8 @@ int sec_play_banner(char *dst, size_t n, int events)
 
 	if (events & SEC_OVER)
 		minutes = 0;
-	else if (events & SEC_WARN_2)
-		minutes = 2;
+	else if (events & SEC_WARN_2)	/* a game can start with less left */
+		minutes = sec_play_left_s() > 60 ? 2 : 1;
 	else if (events & SEC_WARN_10)
 		minutes = 10;
 	else
