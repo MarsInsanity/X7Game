@@ -170,5 +170,5 @@ neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	00dad01abdbf8ea9e79ad
 neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games
 mame	Arcade	roms/mame/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
 mame	Arcade	roms/mame/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games
-fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
-fbneo	FB Alpha (CPS-1, CPS-2, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games
+fbneo	FB Alpha (CPS-1 to CPS-3, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
+fbneo	FB Alpha (CPS-1 to CPS-3, Neo Geo)	roms/fbneo/neogeo.zip	optional	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games

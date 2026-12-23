@@ -45,7 +45,7 @@ int arcadedb_find_any(const char *const *cores, int ncores, const char *set,
 
 /* The set name of a game file: its name without the folder and the
  * extension ("/share/roms/mame/sf2.zip" -> "sf2"); 0 ok, -1 no name or
- * longer than n - 1. An FB Alpha core knows a set only by that name. */
+ * longer than n - 1. An arcade core knows a set only by that name. */
 int arcadedb_set_of(const char *file, char *dst, size_t n);
 
 /* <core> is one of the arcade cores the table covers */
@@ -61,8 +61,8 @@ void arcadedb_bytes(size_t *rows, size_t *strings);
  * <cores>: every game no gamelist entry covered (GMETA_LISTED unset) and
  * whose file name is a set of those cores gets its name and metadata; a
  * BIOS is marked GMETA_NOTGAME ("Hide non-games" hides it). Where gmeta.h
- * defines GMETA_UNSUPPORTED, a file no core of the system runs (a MAME-only
- * set) is marked with it, gamelist entry or not. The games keep
+ * defines GMETA_UNSUPPORTED, a file no core of the system runs (a set of
+ * a newer MAME) is marked with it, gamelist entry or not. The games keep
  * their order: the caller sorts by name afterwards. Returns how many games
  * were named. */
 int arcadedb_apply(const char *const *cores, int ncores, struct ggame *g,
