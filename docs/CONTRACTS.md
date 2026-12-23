@@ -131,6 +131,7 @@ or the reader, and that means each program here.
 | Library | Used by |
 |---|---|
 | `x7-bootpage` | S07x7kexec, rcS |
+| `x7-data.sh` | S05x7data, x7-datarepair, x7-usb-transfer |
 | `x7-initrun` | rcK, rcS |
 | `x7emu.c` | ingame.c, launch.c, x7-hwmon.c, x7-position.c |
 | `x7pos.c` | positions.c, x7-position.c |
@@ -145,12 +146,12 @@ or the reader, and that means each program here.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/run/x7-usb-transfer` | x7-usb-transfer | x7-usb-transfer | S05x7data, x7-datarepair, x7-hwmon.c, x7files.c | The guard: the PC has X7DATA, or a start or stop is not finished. `<pid>` or `<pid> <exfat or fat32>`. Taken away and written back around S05x7data's mount, which refuses while it is there | Missing: the card is ours. S05x7data also asks the gadget's `lun.0/file`. Every reader but the owner only asks whether it is there |
+| `/run/x7-usb-transfer` | x7-data.sh | x7-data.sh | x7-usb-transfer, x7-datarepair, x7-hwmon.c, x7files.c | The guard: the PC has X7DATA, or a start or stop is not finished. `<pid>` or `<pid> <exfat or fat32>`. x7-data.sh's mount refuses while it is there, except for a transfer that mounts back under its own guard (`mine`, and its pid is in it) | Missing: the card is ours. x7-data.sh's mount also asks the gadget's `lun.0/file`. Every reader but the owner only asks whether it is there |
 | `/run/x7-usb-transfer.check` | x7-usb-transfer | x7-usb-transfer, usbxfer.c (removes an old one) | - | A mark, empty: a read-only check of X7DATA runs | Missing: the wait screen does not say that a check runs |
 | `/run/x7-usb-transfer.lock/` | x7-usb-transfer | x7-usb-transfer | - | Lock folder (x7-lock.sh): `pid` | Missing: free. Owner dead or another program: taken over |
-| `/run/x7-data.dirty` | unclear: S05x7data, x7-usb-transfer or x7-datarepair | S05x7data, x7-usb-transfer, x7-datarepair (removes) | S07x7kexec, main.c, storage.c, x7-browser.c | X7DATA needs a check: `exfat` or `fat32`, or empty when the type is not known. S05x7data also writes the type its probe printed for a card it cannot mount | Missing: nothing to repair. Empty: x7-datarepair goes by its own probe. Another type than the probe's: x7-datarepair leaves the card alone (exit 3) |
-| `/run/x7-datarepair.lock/` | x7-datarepair | x7-datarepair, x7-usb-transfer | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
-| `/run/x7-data.state` | S05x7data | S05x7data | x7-hwmon.c, x7-report | One sentence for people | Missing: the line is left out or says so |
+| `/run/x7-data.dirty` | x7-data.sh | x7-data.sh | x7-datarepair, S07x7kexec, main.c, storage.c, x7-browser.c | X7DATA needs a check: `exfat` or `fat32`, or empty when the type is not known. S05x7data also writes the type its probe printed for a card it cannot mount | Missing: nothing to repair. Empty: x7-datarepair goes by its own probe. Another type than the probe's: x7-datarepair leaves the card alone (exit 3) |
+| `/run/x7-datarepair.lock/` | x7-data.sh | x7-data.sh | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
+| `/run/x7-data.state` | x7-data.sh | x7-data.sh, S05x7data (at power-on, and when x7-data.sh is missing) | x7-hwmon.c, x7-report | One sentence for people | Missing: the line is left out or says so |
 | `/run/x7-usb-storage` | x7-usb-gadget | x7-usb-gadget | S20x7usb | The gadget is (or was becoming) a USB drive: the partition's device | Missing: the gadget says `off`, unless the drive is still set up in configfs |
 | `/run/x7-usb-started` | usbxfer.c | usbxfer.c | - | A mark, `1`: the frontend has started once since power-on | Missing: this is the first start |
 
@@ -351,9 +352,8 @@ design.
 
 | Path | Why there is more than one | Settled by |
 |---|---|---|
-| `/run/x7-usb-transfer.check` | The frontend removes a mark that a killed run may have left, before it starts a new one | One owner of card state |
-| `/run/x7-data.dirty` | Three scripts find out that the card needs a check, or that it does not any more | One owner of card state |
-| `/run/x7-datarepair.lock` | One lock for the two programs that check the card: whoever has it writes its pid | One owner of card state |
+| `/run/x7-usb-transfer.check` | The frontend removes a mark that a killed run may have left, before it starts a new one | open: the card's one owner did not take it. x7-usb-transfer removes an old mark too, once it has its lock |
+| `/run/x7-data.state` | x7-data.sh writes it with its mount and its `say`. S05x7data writes it itself too: during the first format and after its own mount at power-on, and when x7-data.sh is missing | stays: without x7-data.sh nobody else is there to tell the user why there is no card. (The lines at power-on could go through x7-data.sh) |
 | `/run/x7-emu.cmd` | x7-launch makes the FIFO; four programs send lines, all with x7emu.c's sender | One emulator-session client (the sender is; who may send stays with this row) |
 | `/run/x7-emu.info` | Each emulator describes itself, x7-sandbox passes on what a boxed one says, x7-launch clears it before a start | One emulator-session client |
 | `/run/x7-emu.cheats` | Each emulator lists its own cheats, x7-sandbox passes on a boxed one's list, x7-launch clears it before a start | One emulator-session client |
