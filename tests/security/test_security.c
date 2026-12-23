@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "security.h"
+#include "x7emu.h"
 
 #ifndef WORKDIR
 #define WORKDIR "/tmp/x7sec/root"	/* where the run script points SEC_FILE */
@@ -2398,7 +2399,7 @@ static const char *state_path(void)
 	static char path[256];
 
 	snprintf(path, sizeof(path), "%s/game.%d.sav", WORKDIR,
-		 sec_play_limit_slot());
+		 X7EMU_LIMIT_SLOT);
 	return path;
 }
 
@@ -2406,15 +2407,14 @@ static void test_state_path(void)
 {
 	char path[128], path2[128], tiny[8];
 
-	CHECK(sec_play_limit_slot() == 10);
-	CHECK(sec_play_limit_slot() != 0);
-	CHECK(sec_state_path(path, sizeof(path),
-			     "/share/saves-child/psx/states/game.%d.sav", 10) == 0);
+	CHECK(X7EMU_LIMIT_SLOT == 10);
+	CHECK(x7emu_state_path(path, sizeof(path),
+			       "/share/saves-child/psx/states/game.%d.sav", 10) == 0);
 	CHECK_STR(path, "/share/saves-child/psx/states/game.10.sav");
-	CHECK(sec_state_path(path, sizeof(path), "/share/saves/a%%b%d", 3) == 0);
+	CHECK(x7emu_state_path(path, sizeof(path), "/share/saves/a%%b%d", 3) == 0);
 	CHECK_STR(path, "/share/saves/a%b3");
-	CHECK(sec_state_path(path, sizeof(path),
-			     "/tmp/x7-system/saves/snes/Mario %d.state", 10) == 0);
+	CHECK(x7emu_state_path(path, sizeof(path),
+			       "/tmp/x7-system/saves/snes/Mario %d.state", 10) == 0);
 	CHECK_STR(path, "/tmp/x7-system/saves/snes/Mario 10.state");
 	/* the file is untrusted (the emulator's, a port's code): a pattern
 	 * with no %d would be any file; anything but the one %d and %% is
@@ -2433,35 +2433,35 @@ static void test_state_path(void)
 			"/sharex/a%d", "/tmp/a%d", "/boot/x7game/security%d",
 			"", NULL,
 		};
-		char lng[SEC_PATTERN_MAX + 8];
+		char lng[X7EMU_PATTERN_MAX + 8];
 		int i;
 
 		for (i = 0; bad[i]; i++) {
-			CHECK(!sec_state_pattern_ok(bad[i]));
-			CHECK(sec_state_path(path2, sizeof(path2), bad[i], 1) ==
-			      -1);
+			CHECK(!x7emu_state_pattern_ok(bad[i]));
+			CHECK(x7emu_state_path(path2, sizeof(path2), bad[i],
+					       1) == -1);
 		}
-		CHECK(!sec_state_pattern_ok(NULL));
+		CHECK(!x7emu_state_pattern_ok(NULL));
 		/* bounded */
 		memset(lng, 'a', sizeof(lng) - 1);
 		lng[sizeof(lng) - 1] = 0;
 		memcpy(lng, "/share/", 7);
 		memcpy(lng + sizeof(lng) - 3, "%d", 2);
-		CHECK(!sec_state_pattern_ok(lng));
-		lng[SEC_PATTERN_MAX - 2] = '%';
-		lng[SEC_PATTERN_MAX - 1] = 'd';
-		lng[SEC_PATTERN_MAX] = 0;
-		CHECK(sec_state_pattern_ok(lng));
-		CHECK(sec_state_pattern_ok("/share/saves-child/ports/2048/2048.state%d"));
+		CHECK(!x7emu_state_pattern_ok(lng));
+		lng[X7EMU_PATTERN_MAX - 2] = '%';
+		lng[X7EMU_PATTERN_MAX - 1] = 'd';
+		lng[X7EMU_PATTERN_MAX] = 0;
+		CHECK(x7emu_state_pattern_ok(lng));
+		CHECK(x7emu_state_pattern_ok("/share/saves-child/ports/2048/2048.state%d"));
 		/* where x7-launch keeps the states of a game in a folder of
 		 * its system's: Resume and the Switcher read the emulator's
 		 * own pattern, so they find them there */
-		CHECK(sec_state_pattern_ok("/share/saves/.folders/snes/Favorites/Sonic.state%d"));
-		CHECK(sec_state_pattern_ok("/share/saves-kid/.folders/psx/A/B/C/Game (Disc 1).state%d"));
-		CHECK(!sec_state_pattern_ok("/share/saves/.folders/snes/../x.state%d"));
+		CHECK(x7emu_state_pattern_ok("/share/saves/.folders/snes/Favorites/Sonic.state%d"));
+		CHECK(x7emu_state_pattern_ok("/share/saves-kid/.folders/psx/A/B/C/Game (Disc 1).state%d"));
+		CHECK(!x7emu_state_pattern_ok("/share/saves/.folders/snes/../x.state%d"));
 	}
 	/* it will not cut a name short */
-	CHECK(sec_state_path(tiny, sizeof(tiny), "/share/saves/%d.sav", 10) ==
+	CHECK(x7emu_state_path(tiny, sizeof(tiny), "/share/saves/%d.sav", 10) ==
 	      -1);
 	/* the playtime file's lines: no control character from the path */
 	CHECK(sec_resume_note("snes", "a.smc", "/share/s/a\nchild=0") == -1);

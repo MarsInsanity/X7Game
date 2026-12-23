@@ -735,7 +735,7 @@ a numbered slot is the way.
 1. write `X7_OSD timer 0` (5.4) - the timer banner;
 2. work out the state path for slot 10 from the emulator's `state=`
    pattern (`/run/x7-emu.info`; in child mode it is under
-   `/share/saves-child/...`, 6.2) with `sec_state_path(pattern, 10)`, and
+   `/share/saves-child/...`, 6.2) with `x7emu_state_path(pattern, 10)`, and
    `unlink()` that one file - it is the dedicated slot, so "a file is
    there" then means "this save wrote it", and no user state is touched;
 3. send `SAVE_STATE_SLOT 10` on the command FIFO;
@@ -1046,9 +1046,10 @@ it:
   `sec_press()`, `sec_play_left_s()`,
   `sec_limit_locked()`, `sec_play_used_s()`,
   `sec_new_day()`, `sec_play_flush()`, `sec_play_banner()`
-- time's up (5.5): `sec_play_limit_slot()`, `sec_state_path()`,
-  `sec_wait_state()`, `sec_resume_note()`, `sec_resume_pending()`,
-  `sec_resume_state()`, `sec_resume_done()`
+- time's up (5.5; the slot and its file: `X7EMU_LIMIT_SLOT`,
+  `x7emu_state_path()` of `common/x7emu.h`): `sec_wait_state()`,
+  `sec_resume_note()`, `sec_resume_pending()`, `sec_resume_state()`,
+  `sec_resume_done()`
 - the KDF, exposed for the test vectors: `sec_sha256*()`,
   `sec_hmac_sha256()`, `sec_pbkdf2_sha256()`
 - the tests' clock and view: `sec_clock_override()`, `sec_test_writable()`
@@ -1151,9 +1152,9 @@ same FIFO the in-game menu uses:
 		/* the resume needs content up (5.5) */
 		if (!resumed && emu_info_ready()) {
 			if (sec_resume_pending(folder, entry)) {
-				sec_state_path(line, sizeof(line),
-					       state_pattern,
-					       sec_play_limit_slot());
+				x7emu_state_path(line, sizeof(line),
+						 state_pattern,
+						 X7EMU_LIMIT_SLOT);
 				write_to_emu_fifo("LOAD_STATE_SLOT 10\n");
 			}
 			sec_resume_done(folder, entry);
@@ -1174,8 +1175,8 @@ and `limit_wait()` in `launch_play.c`. It needs about this:
 ```c
 	static char path[RESUME_PATH_MAX];
 
-	sec_state_path(path, sizeof(path), state_pattern,
-		       sec_play_limit_slot());
+	x7emu_state_path(path, sizeof(path), state_pattern,
+			 X7EMU_LIMIT_SLOT);
 	unlink(path);				/* the dedicated slot only */
 	write_to_emu_fifo("SAVE_STATE_SLOT 10\n");
 	start = now_ms();
@@ -1208,7 +1209,7 @@ and in its Load page add the slot 10 row when that file exists:
 
 ```c
 	/* the time's-up state has its own row in Load */
-	if (m->page == PAGE_LOAD && state_file_ok(sec_play_limit_slot()))
+	if (m->page == PAGE_LOAD && state_file_ok(X7EMU_LIMIT_SLOT))
 		row with T("Time's up"), loading it as LOAD_STATE_SLOT 10
 ```
 
