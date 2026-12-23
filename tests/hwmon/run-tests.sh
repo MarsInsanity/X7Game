@@ -8,8 +8,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 # x7_work_init, X7_BUSYBOX, have_mips, x7_skip
 . "$REPO/tests/lib/common.sh"
-# X7_HWMON_SRC: another copy of x7-hwmon.c (to see a test fail without its fix)
-SRC=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-hwmon.c}
+# X7_HWMON_SRC: another copy of x7-hwmon's folder (to see a test fail without
+# its fix)
+SRC=${X7_HWMON_SRC:-$REPO/br2-external/package/x7-hwmon/src}
+# x7-hwmon's files: the header first, the test build joins them into one
+HWMON=("$SRC"/hwmon.h "$SRC"/hwmon-*.c "$SRC"/x7-hwmon.c)
 x7_work_init
 # the host builds: no warning, and every memory or undefined-behaviour
 # error ends the run (the children _exit, so no leak report)
@@ -83,7 +86,8 @@ sed \
 	-e "s|ioctl(in->fd, EVIOCGRAB, |test_grab(in->fd, |g" \
 	-e "s|ioctl(in->fd, EVIOCGKEY(|test_getkey(in->fd, EVIOCGKEY(|g" \
 	-e "s|^#define CONF[[:space:]].*|&\nint test_grab(int fd, int on);\nint test_getkey(int fd, unsigned long req, void *bits);\nint test_ctl(int fd, unsigned long req, void *arg);\nvoid test_claimed(void);|" \
-	"$SRC" > "$WORK/x7-hwmon-test.c"
+	-e '/^#include "hwmon.h"$/d' \
+	"${HWMON[@]}" > "$WORK/x7-hwmon-test.c"
 # no real system path may be left in the test build (a test must never
 # write the PC's /run or /boot); these few are read-only or only names
 left=$(grep -nE '"/(run|boot|share|etc)/' "$WORK/x7-hwmon-test.c" |
@@ -156,7 +160,8 @@ chmod +x "$T/x7-position"
 
 cp "$HERE/harness.c" "$WORK/harness.c"
 echo "== host build (real code, scratch paths, fake poweroff; ASan, UBSan) =="
-if "${HOSTCC[@]}" -I"$WORK" -o "$WORK/harness" "$WORK/harness.c"; then
+if "${HOSTCC[@]}" -I"$WORK" -I"$X7_COMMON_DIR" -o "$WORK/harness" \
+	"$WORK/harness.c" "$X7_COMMON_DIR/x7emu.c"; then
 	:
 else
 	echo "host build FAILED"
@@ -227,16 +232,42 @@ fi
 # X7P_* test overrides; the test runs it against a fake frame buffer, a
 # fake scale attribute and a fake emulator command FIFO (X7_POSITION_SRC:
 # another copy, as X7_HWMON_SRC) -------------------------------------------
+# The test has the frontend's positions.c in it, which reads, marks and
+# removes the same files; what the two do to them step by step is the golden
+# tests/positions/sequence.txt (X7_GOLDEN_UPDATE=1 writes it anew: look at
+# the difference, these files are on people's cards).
 POSITION=${X7_POSITION_SRC:-$REPO/br2-external/package/x7-hwmon/src/x7-position.c}
+FE_SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
+# the files' format and what is done to them, which both programs compile in
+X7POS=("-I$X7_COMMON_DIR" "$X7_COMMON_DIR/x7pos.c" "$X7_COMMON_DIR/x7emu.c")
+GOLDEN=$REPO/tests/positions
+POS_WRAP=-Wl
+for f in rename time open write fsync unlink mkdir; do
+	POS_WRAP=$POS_WRAP,--wrap=$f
+done
 echo "== x7-position =="
 mkdir -p "$WORK/position"
 # the tests build it with -DX7P_TEST (the X7P_* overrides); the release
 # binary has none, and ignores them (checked below)
-if "${HOSTCC[@]}" -DX7P_TEST -Wl,--wrap=rename -o "$WORK/x7-position" \
-	"$POSITION" "$HERE/position_wrap.c"; then
-	if "${HOSTCC[@]}" -o "$WORK/position_test" "$HERE/position_test.c"; then
+if "${HOSTCC[@]}" -DX7P_TEST "$POS_WRAP" -o "$WORK/x7-position" \
+	"$POSITION" "${X7POS[@]}" "$HERE/position_wrap.c"; then
+	if "${HOSTCC[@]}" -iquote "$FE_SRC" "$POS_WRAP" -o "$WORK/position_test" \
+		"$HERE/position_test.c" "$HERE/position_wrap.c" \
+		"$FE_SRC/positions.c" "${X7POS[@]}"; then
 		run_checked "$WORK/position_test.log" "$WORK/position_test" \
-			"$WORK/x7-position" "$WORK/position" || rc=1
+			"$WORK/x7-position" "$WORK/position" "$GOLDEN" \
+			"$WORK/sequence.txt" || rc=1
+		if [ "${X7_GOLDEN_UPDATE:-0}" = 1 ]; then
+			cp "$WORK/sequence.txt" "$GOLDEN/sequence.txt"
+			echo "tests/positions/sequence.txt written anew"
+		fi
+		if diff -u "$GOLDEN/sequence.txt" "$WORK/sequence.txt"; then
+			echo "the sequence table is the golden one, $(grep -c '^  -> ' \
+				"$WORK/sequence.txt") steps: ok"
+		else
+			echo "FAIL: the sequence table differs from tests/positions/sequence.txt"
+			rc=1
+		fi
 	else
 		echo "x7-position test build FAILED"
 		rc=1
@@ -253,7 +284,7 @@ fi
 echo "== x7-position: the release build ignores the test overrides =="
 REL=$WORK/position-release
 mkdir -p "$REL/data/system/positions" "$REL/saves"
-if "${HOSTCC[@]}" -o "$WORK/x7-position-rel" "$POSITION"; then
+if "${HOSTCC[@]}" -o "$WORK/x7-position-rel" "$POSITION" "${X7POS[@]}"; then
 	printf 'emu=retroarch\nstate=%s/Game.state%%d\n' "$REL/saves" > "$REL/emu.info"
 	: > "$REL/data/system/positions/planted.pos"
 	key=$(printf 'main\nroms\nGame' | python3 -c '
@@ -295,8 +326,8 @@ fi
 # the position step of the power-off is bounded under 5 s in the real
 # source (the tests above shorten POSITION_WAIT to 1)
 echo "== x7-hwmon: the position step's bound =="
-wait_s=$(sed -n 's/^#define POSITION_WAIT[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$SRC")
-wait_ms=$(sed -n 's/^#define POSITION_WAIT_MS[[:space:]]*"\([0-9][0-9]*\)".*/\1/p' "$SRC")
+wait_s=$(sed -n 's/^#define POSITION_WAIT[[:space:]]*\([0-9][0-9]*\).*/\1/p' "${HWMON[@]}")
+wait_ms=$(sed -n 's/^#define POSITION_WAIT_MS[[:space:]]*"\([0-9][0-9]*\)".*/\1/p' "${HWMON[@]}")
 if [ -n "$wait_s" ] && [ -n "$wait_ms" ] && [ "$wait_s" -lt 5 ] &&
    [ "$wait_ms" -lt $((wait_s * 1000)) ]; then
 	echo "POSITION_WAIT ${wait_s} s, x7-position told ${wait_ms} ms: ok"
@@ -305,11 +336,46 @@ else
 	rc=1
 fi
 
+# the real program, in its own files. The harness runs them joined into one,
+# where "static int x;" in two files is ONE variable; on the console it is
+# two. So no file-scope static may have a name another file's has. (-O0:
+# optimized, a small one leaves no name; one inside a function is "name.N")
+echo "== x7-hwmon: its files compiled one by one and linked =="
+mkdir -p "$WORK/real"
+objs=()
+for f in "${HWMON[@]:1}" "$X7_COMMON_DIR/x7emu.c"; do
+	o=$WORK/real/$(basename "$f" .c).o
+	objs+=("$o")
+	gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Werror -O0 \
+		-I"$X7_COMMON_DIR" -c -o "$o" "$f" || { echo "FAIL: ${f##*/} does not compile"; rc=1; }
+done
+if gcc -o "$WORK/real/x7-hwmon" "${objs[@]}"; then
+	echo "x7-hwmon links from its ${#objs[@]} files: ok"
+else
+	echo "FAIL: x7-hwmon does not link from its files"
+	rc=1
+fi
+nm -A "${objs[@]}" | sed 's|.*/||; s|:| |' |
+	awk 'NF == 4 && $3 ~ /^[a-z]$/ && $4 !~ /\./ { print $4, $1 }' |
+	sort > "$WORK/real/statics"
+twice=$(cut -d' ' -f1 "$WORK/real/statics" | uniq -d)
+if [ ! -s "$WORK/real/statics" ]; then
+	echo "FAIL: nm shows no static name in x7-hwmon's objects"
+	rc=1
+elif [ -n "$twice" ]; then
+	echo "FAIL: a static name in two of x7-hwmon's files (one variable in the harness, two on the console):"
+	grep -wF "$twice" "$WORK/real/statics"
+	rc=1
+else
+	echo "$(wc -l < "$WORK/real/statics") static names, none in two files: ok"
+fi
+
 echo "== MIPS cross-compile with -Wall -Wextra -Werror =="
 if have_mips; then
-	for f in "$SRC" "$PADD" "$POSITION" "$KEYHELD"; do
-		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -c "$f" \
-			-o "$WORK/mips.o"; then
+	for f in "${HWMON[@]:1}" "$PADD" "$POSITION" "$X7_COMMON_DIR/x7pos.c" \
+		"$X7_COMMON_DIR/x7emu.c" "$KEYHELD"; do
+		if mipsel-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 \
+			-I"$X7_COMMON_DIR" -c "$f" -o "$WORK/mips.o"; then
 			echo "clean: ${f##*/}"
 		else
 			echo "MIPS build FAILED: ${f##*/}"

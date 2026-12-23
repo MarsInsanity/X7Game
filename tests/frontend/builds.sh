@@ -20,13 +20,17 @@ mkdir -p "$W"
 cp "$SRC"/* "$W"/
 cd "$W" || exit 1
 STRICT="-Wmissing-prototypes -Wmissing-declarations -Werror"
-# the copy is outside the tree: the translations' paths, as Buildroot
-# passes them
-I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py"
+# the copy is outside the tree: the translations' and br2-external/common's
+# paths, as Buildroot passes them
+I18N="I18N_DIR=$REPO/assets/i18n I18N_GEN=$REPO/tools/i18n/gen.py X7_COMMON_DIR=$X7_COMMON_DIR"
 J=-j$X7_JOBS
 
 echo "== make host =="
 make $J $I18N host HOSTFLAGS="-O2 -g -DX7_HEADLESS -std=gnu11 -Wall -Wextra -Wno-unused-parameter $STRICT" 2>&1 | grep -E '(warning|error):' ; [ "${PIPESTATUS[0]}" -eq 0 ] && echo "ok: make host" || { echo "FAIL: make host"; rc=1; }
+# x7-frontend sets every hook of the table (hooktab.h, hooks.c), each to its
+# own function: a NULL is a call that silently never happens (the USB shell
+# left open in child mode, a play time that never pauses)
+bash "$REPO/tests/arch/check-weak.sh" --table ./x7-frontend-host || rc=1
 echo "== make (native) =="
 make $J $I18N CFLAGS="$STRICT" 2>&1 | grep -E '(warning|error):'; [ "${PIPESTATUS[0]}" -eq 0 ] && echo "ok: make" || { echo "FAIL: make"; rc=1; }
 make clean >/dev/null
@@ -44,8 +48,9 @@ G=$X7TEST_WORK/builds-gen
 mkdir -p "$G"
 rm -f "$W"/i18n_data.h
 python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" >/dev/null || { echo "FAIL: gen.py"; rc=1; }
-X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G"
+X="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror -I$G -I$X7_COMMON_DIR"
 SRCS=$(make -s --no-print-directory -f Makefile -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources)
+SRCS="$SRCS $X7_COMMON_DIR/x7pos.c $X7_COMMON_DIR/x7emu.c"
 # pass <name> <compiler and flags...>: every source file, -c, in parallel
 pass() {
 	local name=$1

@@ -25,14 +25,17 @@ USAGE_DEF="\"$ROOT/playtime\""
 BOOT_DEF="\"$ROOT/boot.state\""
 SAN="-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 
+# hooktab.c: the table of hooks security.c closes the USB shell through. It
+# stays empty in all the builds here, on purpose: there is no devopts.c (the
+# shell closing with a PIN and with child mode is tests/frontend/g3core.sh's)
 echo "== host build (ASan + UBSan) =="
 if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 $SAN \
-	-I"$SRC" -DSEC_FILE="$FILE_DEF" -DSEC_USAGE_FILE="$USAGE_DEF" \
+	-I"$SRC" -I"$X7_COMMON_DIR" -DSEC_FILE="$FILE_DEF" -DSEC_USAGE_FILE="$USAGE_DEF" \
 	-DSEC_BOOT_STATE="$BOOT_DEF" \
 	-DWORKDIR="\"$ROOT\"" \
 	-Wl,--wrap=open \
 	-o "$WORK/test" "$HERE/test_security.c" "$HERE/faultio.c" \
-	"$SRC/security.c"; then
+	"$SRC/security.c" "$SRC/hooktab.c" "$X7_COMMON_DIR/x7emu.c"; then
 	:
 else
 	echo "host build FAILED"
@@ -53,7 +56,7 @@ X7TEST_WORK=$X7TEST_WORK bash "$HERE/agree.sh" || rc=1
 
 echo "== the KDF's cost on this PC (the console is slower; see docs) =="
 gcc -std=gnu11 -O2 -I"$SRC" -o "$WORK/bench" "$HERE/bench.c" \
-	"$SRC/security.c" && "$WORK/bench" || rc=1
+	"$SRC/security.c" "$SRC/hooktab.c" && "$WORK/bench" || rc=1
 
 echo "== MIPS cross-compile with -Wall -Wextra =="
 if have_mips; then

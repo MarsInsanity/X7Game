@@ -13,7 +13,7 @@ set -u
 SRC=${1:?usage: root-tests.sh <x7-sandbox.c>}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-DATA=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S05x7data
+DATA=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-data.sh	# S05x7data's mount
 TUID=${X7TEST_SANDBOX_UID:-4242}
 [ "$(id -u)" = 0 ] || { echo "FAIL root-tests.sh needs root"; exit 1; }
 if getent passwd "$TUID" > /dev/null; then
@@ -65,10 +65,10 @@ bad() { failn=$((failn + 1)); rc=1; echo "FAIL $*"; }
 # --- the test card: FAT32, mounted exactly as S05x7data mounts one, only
 # --- with the test gid
 opts=$(sed -n 's/.*mount -t vfat -o \([^ ]*\) .*/\1/p' "$DATA")
-[ -n "$opts" ] || { echo "FAIL no vfat mount line in S05x7data"; exit 1; }
+[ -n "$opts" ] || { echo "FAIL no vfat mount line in x7-data.sh"; exit 1; }
 case ",$opts," in
 *,gid=1000,*) ;;
-*) echo "FAIL S05x7data's vfat options have no gid=1000: '$opts'"; exit 1 ;;
+*) echo "FAIL x7-data.sh's vfat options have no gid=1000: '$opts'"; exit 1 ;;
 esac
 opts=$(echo "$opts" | sed "s/gid=1000/gid=$TUID/")
 dd if=/dev/zero of="$T/x7data.img" bs=1M count=40 status=none

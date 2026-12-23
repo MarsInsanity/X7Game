@@ -125,18 +125,23 @@ if [ -f "$LAUNCH_SH" ]; then
 	st=$?
 	[ "$st" -eq 2 ] || fail "x7-launch with one argument: status $st, not the usage exit 2 (the old LAUNCH shape)"
 	# Two arguments pass the usage check and stop at the missing core
-	# (exit 3).  Its own work is stubbed out: the script writes under
-	# /run and /tmp/x7-system, which a test must not touch.
+	# (exit 3, as for a missing part of x7-launch: the log tells them
+	# apart).  A copy with its paths moved: the script writes under /run
+	# and /tmp/x7-system, which a test must not touch.
 	S=$WORK/launch-stubs
 	rm -rf "$S"
-	mkdir -p "$S"
+	mkdir -p "$S/run" "$S/sys/logs"
+	cp "$LAUNCH_SH" "${LAUNCH_SH%/bin/*}"/libexec/x7-launch-*.sh "$S/"
+	sed -i -e "s|/usr/libexec/x7-launch-|$S/x7-launch-|g" \
+		-e "s|/tmp/x7-system|$S/sys|g" -e "s|/run/|$S/run/|g" "$S"/x7-launch*
 	for c in pidof mountpoint rm mkdir mkfifo; do
 		printf '#!/bin/sh\nexit 1\n' > "$S/$c"
 		chmod +x "$S/$c"
 	done
-	PATH=$S:$PATH sh "$LAUNCH_SH" gpsp /nonexistent/game.gba >/dev/null 2>&1
+	PATH=$S:$PATH sh "$S/x7-launch" gpsp /nonexistent/game.gba >/dev/null 2>&1
 	st=$?
-	[ "$st" -eq 3 ] || fail "x7-launch <core> <file>: status $st, not 3 (the missing core)"
+	[ "$st" -eq 3 ] && grep -q "no emulator .*/gpsp_libretro.so" "$S/sys/logs/last-game.log" ||
+		fail "x7-launch <core> <file>: status $st, not 3 for the missing core"
 else
 	x7_skip "the real x7-launch check (no $LAUNCH_SH)"
 fi
