@@ -632,6 +632,10 @@ static int save_state(void)
 				     before.state, X7EMU_POS_SLOT))
 		return why("the state= pattern does not fit: %.100s", before.state);
 	watch_take(&watch);
+	/* (watch_take() ends with the stat()) an old state that cannot be seen
+	 * now would pass for a new one later */
+	if (!watch.exists && errno != ENOENT)
+		return why("cannot look at %s: %s", watch.path, strerror(errno));
 	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n", X7EMU_POS_SLOT);
 	if (emu_send(cmd))
 		return why("could not send SAVE_STATE_SLOT %d to %s: %s",

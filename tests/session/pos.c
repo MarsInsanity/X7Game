@@ -114,10 +114,13 @@ static const struct start {
 	int old_state;		/* both state files are there, from before */
 	int leftover;		/* the info file's last= is an earlier "ok" */
 	int clean;		/* an undamaged info file, with no last= */
+	int no_stat;		/* the card gives an error for the state file
+				   once, at the first look */
 } starts[] = {
-	{ "", 0, 0, 0 },
-	{ "again-", 1, 1, 0 },
-	{ "clean-", 0, 0, 1 },
+	{ "", 0, 0, 0, 0 },
+	{ "again-", 1, 1, 0, 0 },
+	{ "clean-", 0, 0, 1, 0 },
+	{ "card-error-", 1, 1, 0, 1 },
 };
 /* What the emulator does with the command: the state file it writes (or
  * none), and whether the info file is the damaged one, with its last= */
@@ -136,7 +139,7 @@ static const char *const state_file[2] = {
 };
 static int state_time[2];	/* when each was written; 0 = not there */
 static const struct deed *deed;
-static int emu_fd, asked;
+static int emu_fd, asked, no_stat;
 static long long clock_us;
 static char info_now[600], info_then[600];
 static char looked[PATH_MAX_LEN];	/* the state file the program checks */
@@ -146,6 +149,11 @@ static int x7s_stat(const char *path, struct stat *st)
 	int i;
 
 	snprintf(looked, sizeof(looked), "%s", path);
+	if (no_stat) {
+		no_stat = 0;
+		errno = EIO;
+		return -1;
+	}
 	for (i = 0; i < 2; i++) {
 		if (strcmp(path, state_file[i]) || !state_time[i])
 			continue;
@@ -222,6 +230,7 @@ static void saves(const char *file)
 		if (starts[s].clean && !deed->says)
 			continue;	/* no damage in it at all */
 		state_time[0] = state_time[1] = starts[s].old_state;
+		no_stat = starts[s].no_stat;
 		asked = 0;
 		looked[0] = 0;
 		info_copy(file, info_now, &starts[s]);
