@@ -15,9 +15,10 @@
 #   stop    at power-off (rcK)
 #
 # X7DATA's files, its mount and its marker are /usr/libexec/x7-data.sh's.
-# Without that file (or with only a part of it) X7DATA is left alone and the
-# start goes on without /share. "stop" does not read it: power-off must close
-# X7DATA whatever is missing, and half a file would end this script here.
+# Without that file X7DATA is left alone, X7DATA's state says why, and the
+# start goes on without /share. (A file cut inside a function ends this script
+# here with exit 2 and no word: the start goes on all the same.) "stop" does
+# not read it: power-off must close X7DATA whatever is missing.
 X7DATA_LIB=
 test "$1" != stop && test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh
 case "$X7DATA_LIB:$1" in
