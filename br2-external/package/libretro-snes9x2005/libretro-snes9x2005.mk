@@ -4,16 +4,18 @@
 #
 ################################################################################
 
-LIBRETRO_SNES9X2005_VERSION = a79dfe9047e7fec58808aefe48ad2bf499c7af11
-LIBRETRO_SNES9X2005_SITE = $(call github,libretro,snes9x2005,$(LIBRETRO_SNES9X2005_VERSION))
+LIBRETRO_SNES9X2005_VERSION = 2138276e78838c52c522b0a64df6c9a2e849ecd8
+LIBRETRO_SNES9X2005_SITE = $(call github,X7-Game,snes9x2005,$(LIBRETRO_SNES9X2005_VERSION))
 LIBRETRO_SNES9X2005_LICENSE = Snes9x non-commercial
 LIBRETRO_SNES9X2005_LICENSE_FILES = copyright
 
-# Plain C, no arch detection (source/tile.c turns on its own MIPS
-# little-endian asm from __MIPSEL). USE_BLARGG_APU stays 0: the faster
-# core, built as snes9x2005_libretro.so (1 would make the "_plus" one).
-# GIT_VERSION: git would report the X7 Game checkout around output/.
+# X7 Game's fork (docs/SNES9X2005-PERF.md). -mdspr2: the drawing, the sound
+# mixer and the Super FX recompiler use the 74K's DSP ASE. USE_BLARGG_APU
+# stays 0: the faster core, built as snes9x2005_libretro.so (1 would make the
+# "_plus" one, which has none of the fork's CPU loops). GIT_VERSION: git would
+# report the X7 Game checkout around output/.
 LIBRETRO_SNES9X2005_MAKE_OPTS = \
+	CC="$(TARGET_CC) $(X7_LIBRETRO_CC_FLAGS) -mdspr2" \
 	USE_BLARGG_APU=0 \
 	GIT_VERSION='" $(shell echo $(LIBRETRO_SNES9X2005_VERSION) | cut -c1-7)"'
 
