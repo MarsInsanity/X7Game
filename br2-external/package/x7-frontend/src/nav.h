@@ -17,6 +17,8 @@
 #ifndef X7_NAV_H
 #define X7_NAV_H
 
+#include <stddef.h>
+
 #include "app.h"	/* nav_tab(), nav_depth() */
 #include "page.h"	/* what a page needs: its type, the moves */
 
@@ -54,5 +56,18 @@ void nav_slide_frame(void);
 /* the background of what is shown under the header: the top Settings
  * page's own, else the theme's */
 uint16_t nav_bg(void);
+
+/* What two services ask of the screens: the shell knows the pages, they do
+ * not. */
+/* what holds a new USB connection back (usbxfer.c): a panel, a dialog, the
+ * Game Switcher ..., each reason added to buf for the switcher log; the
+ * length of them, 0 when the screen is free */
+size_t usbx_screen_held(char *buf, size_t n);
+/* the pages let go of the memory they hold, before a game or an app starts
+ * (launch.c) ... */
+void launch_release_pages(void);
+/* ... and of what they hold of X7DATA, before the computer gets it
+ * (usbxfer.c) */
+void usbx_release_pages(void);
 
 #endif

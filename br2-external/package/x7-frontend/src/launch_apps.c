@@ -15,8 +15,6 @@
 #endif
 
 #include "app.h"
-#include "batpage.h"
-#include "egg.h"
 #include "fb.h"
 #include "frame.h"
 #include "games.h"
@@ -27,12 +25,12 @@
 #include "launch_int.h"
 #include "main.h"
 #include "memstat.h"
+#include "nav.h"
 #include "overlay.h"
 #include "ports.h"
 #include "r3d.h"
 #include "sfx.h"
 #include "slide.h"
-#include "storage.h"
 #include "toast.h"
 
 #define APP_ARGS	8
@@ -98,9 +96,7 @@ void run_app(void)
 	/* the same memory as for a game: the emulators need nearly all
 	 * of it. The Games tab's open system keeps its list */
 	slide_end();
-	storage_release();	/* the Storage pages' scan and shelves */
-	egg_release();		/* About's Easter egg */
-	batpage_release();	/* the Battery page's picture */
+	launch_release_pages();
 	games_models_free(cur_sys);
 	games_lists_free(cur_sys);
 	gfx_release();
