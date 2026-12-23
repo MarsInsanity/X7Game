@@ -9,7 +9,6 @@
 # draw -> widgets
 input.c -> overlay.h
 input.c -> toast.h
-mirror.c -> icons.h
 
 # services -> pages
 launch.c -> app.h
