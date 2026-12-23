@@ -24,10 +24,13 @@
 #include "apps.h"
 #include "appperm.h"
 #include "appspage.h"
+#include "batpage.h"
 #include "dialog.h"
 #include "ease.h"
+#include "egg.h"
 #include "frame.h"
 #include "frametime.h"
+#include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
 #include "i18n.h"
@@ -51,6 +54,7 @@
 #include "syspage.h"
 #include "ui.h"
 #include "usbxfer.h"
+#include "views.h"
 
 #define SLIDE_TIME	EASE_PAGE	/* s, both kinds of move */
 #define OVER_SHIFT	96	/* how far a page comes in from (opening) or
@@ -955,4 +959,21 @@ size_t usbx_screen_held(char *buf, size_t n)
 		why_add(buf, n, &len, "%spanel=%d", len ? ", " : "",
 			(int)panel);
 	return len;
+}
+
+/* A page that holds memory or card data between frames is let go here:
+ * before a program starts (launch.h) ... */
+void launch_release_pages(void)
+{
+	storage_release();	/* the Storage pages' scan and shelves */
+	egg_release();		/* About's Easter egg */
+	batpage_release();	/* the Battery page's picture */
+}
+
+/* ... and before a computer gets X7DATA (usbxfer.h) */
+void usbx_release_pages(void)
+{
+	storage_release();
+	games_label_free();
+	views_release();
 }
