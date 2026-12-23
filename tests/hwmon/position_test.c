@@ -1888,6 +1888,84 @@ static void seq_save_fails(void)
 	rmdir(card("boot-resume.tmp"));
 }
 
+/* position_wrap.c's: its count of writes and syncs from 0 */
+void wrap_fail_reset(void);
+
+/* The card fails while a file is written: no space, half a write, an error
+ * at the sync (position_wrap.c, X7P_FAIL). Each step starts from the same
+ * card: an older place with its picture; for a save it has its mark too, for
+ * the note there is one of another game. Whatever fails, a file is the old
+ * one or the whole new one, and no <file>.tmp stays. */
+static void seq_card_fails(void)
+{
+	static const struct {
+		char who;	/* s: a save --boot, m: the mark, n: the note */
+		const char *fail, *what;
+	} c[] = {
+		{ 's', "write 1", "the picture, no space" },
+		{ 's', "full 1", "the picture, half of it fits" },
+		{ 's', "short 1", "the picture, in two writes" },
+		{ 's', "write 2", "the record, no space" },
+		{ 's', "full 2", "the record, half of it fits" },
+		{ 's', "short 2", "the record, in two writes" },
+		{ 's', "sync 1", "the record, its sync fails" },
+		{ 's', "write 3", "the note, no space" },
+		{ 's', "full 3", "the note, half of it fits" },
+		{ 's', "short 3", "the note, in two writes" },
+		{ 's', "sync 2", "the note, its sync fails" },
+		{ 's', "sync 3", "the note, the folder's sync fails" },
+		{ 'm', "write 1", "no space" },
+		{ 'm', "short 1", "half a write" },
+		{ 'm', "sync 1", "its sync fails" },
+		{ 'm', "sync 2", "the folder's sync fails" },
+		{ 'n', "write 1", "no space" },
+		{ 'n', "short 1", "half a write" },
+		{ 'n', "sync 1", "its sync fails" },
+		{ 'n', "sync 2", "the folder's sync fails" },
+	};
+	const char *f = "snes", *e = "mario.smc";
+	char key[17], name[40], what[120];
+	size_t i;
+
+	key_of(f, e, key);
+	seq_part("the card fails a write or a sync");
+	for (i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+		clean();
+		card_folder();
+		snprintf(name, sizeof(name), "%s.pos", key);
+		write_text(card(name), "profile=main\nfolder=snes\n"
+			   "entry=mario.smc\nsaved=1700000000\n");
+		snprintf(name, sizeof(name), "%s.x7th", key);
+		write_text(card(name), "X7TH");
+		if (c[i].who == 's') {
+			snprintf(name, sizeof(name), "%s.stale", key);
+			write_text(card(name), "1\n");
+		}
+		if (c[i].who == 'n')
+			write_text(card("boot-resume"), "0123456789abcdef\n");
+		snprintf(what, sizeof(what), "%s: %s", c[i].what,
+			 c[i].who == 's' ? "x7-position save --boot" :
+			 c[i].who == 'm' ? "positions_mark_stale, no identity" :
+			 "positions_boot_mark");
+		wrap_fail_reset();
+		setenv("X7P_FAIL", c[i].fail, 1);
+		if (c[i].who == 's')
+			seq_save(what, f, e, 1, "1700001250", ANS_RA_OK);
+		else
+			STEP(what, c[i].who == 'm' ?
+			     positions_mark_stale(f, e, NULL) :
+			     positions_boot_mark(f, e));
+		unsetenv("X7P_FAIL");
+		snprintf(name, sizeof(name), "%s.pos.tmp", key);
+		CHECK(!file_there(card(name)));
+		snprintf(name, sizeof(name), "%s.x7th.tmp", key);
+		CHECK(!file_there(card(name)));
+		snprintf(name, sizeof(name), "%s.stale.tmp", key);
+		CHECK(!file_there(card(name)));
+		CHECK(!file_there(card("boot-resume.tmp")));
+	}
+}
+
 /* the two profiles, and a folder that used to be one game */
 static void seq_other_keys(void)
 {
@@ -1946,6 +2024,7 @@ static void test_sequences(void)
 	seq_mark_fails();
 	seq_record_stays();
 	seq_save_fails();
+	seq_card_fails();
 	seq_other_keys();
 	CHECK(fclose(seq) == 0);
 	umask(old);

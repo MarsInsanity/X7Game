@@ -7,7 +7,13 @@
  *  - time: X7P_TIME is the clock, so a record can be compared byte for byte;
  *  - open, write, fsync, rename, unlink, mkdir: with X7P_TRACE set, what is
  *    changed in system/positions is noted in that file, in order: a power cut
- *    can come between any two of them. */
+ *    can come between any two of them;
+ *  - write, fsync: X7P_FAIL="<what> <N>" with the trace on is a card that
+ *    fails the Nth write or sync noted there:
+ *      write N  no space: nothing of it is written
+ *      short N  half of it is written, and the next write goes well
+ *      full N   half of it is written, and there is no space after that
+ *      sync N   an input/output error */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -120,6 +126,24 @@ static void note(const char *fmt, ...)
 	errno = saved;
 }
 
+/* the writes and syncs noted so far, for X7P_FAIL; position_test, whose
+ * steps are all one process, starts each from 0 */
+static int writes, syncs, no_space;
+
+void wrap_fail_reset(void);
+void wrap_fail_reset(void)
+{
+	writes = syncs = no_space = 0;
+}
+
+static int fails(const char *what, int nth)
+{
+	const char *v = getenv("X7P_FAIL");
+	size_t n = strlen(what);
+
+	return v && !strncmp(v, what, n) && v[n] == ' ' && atoi(v + n) == nth;
+}
+
 /* how a call ended: the reasons that matter here by name */
 static const char *how(int failed)
 {
@@ -151,10 +175,23 @@ ssize_t __wrap_write(int fd, const void *buf, size_t n)
 {
 	char link[1024];
 	const char *name = fd_name(fd, link, sizeof(link));
-	ssize_t r = __real_write(fd, buf, n);
+	ssize_t r;
 
-	if (name)
-		note("write %s %zu%s\n", name, n, how(r != (ssize_t)n));
+	if (!name)
+		return __real_write(fd, buf, n);
+	writes++;
+	if (no_space || fails("write", writes)) {
+		errno = ENOSPC;
+		r = -1;
+	} else if (fails("short", writes) || fails("full", writes)) {
+		no_space = fails("full", writes);
+		r = __real_write(fd, buf, n / 2);
+		note("write %s %zu, only %zd of them\n", name, n, r);
+		return r;
+	} else {
+		r = __real_write(fd, buf, n);
+	}
+	note("write %s %zu%s\n", name, n, how(r != (ssize_t)n));
 	return r;
 }
 
@@ -162,8 +199,14 @@ int __wrap_fsync(int fd)
 {
 	char link[1024];
 	const char *name = fd_name(fd, link, sizeof(link));
-	int r = __real_fsync(fd);
+	int r;
 
+	if (name && fails("sync", ++syncs)) {
+		errno = EIO;
+		r = -1;
+	} else {
+		r = __real_fsync(fd);
+	}
 	if (name)
 		note("sync %s%s\n", name, how(r));
 	return r;
