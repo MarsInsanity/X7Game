@@ -1,0 +1,442 @@
+#!/bin/sh
+# X7 Game: the RetroArch config part of x7-launch: its games, its app, a port that is a core
+#
+# Sourced by x7-launch, by that kind of start alone (see "the parts" there).
+# Functions and constants only: x7-launch calls nothing in it before it has
+# seen the last line, so that a file cut short starts nothing. Keep that line
+# the last one, and let no command run while the file is read.
+
+# A RetroArch config that is safe to start with: RetroArch writes every input
+# key when it saves (unbound ones as "nul"), so a copy without these two is
+# missing, empty or cut short (X7DATA full or read-only). It writes its keys
+# sorted, the video ones after the input ones: a save cut off after the
+# buttons has no video_smooth (nor video_vsync, sorted after it; either will
+# do, so that one of the lines deleted by hand does not reset the file).
+cfg_ok() {
+	grep -q '^input_player1_a_btn' "$1" 2>/dev/null &&
+		grep -q '^input_exit_emulator_btn' "$1" 2>/dev/null &&
+		grep -Eq '^video_(smooth|vsync)[[:space:]]*=' "$1" 2>/dev/null
+}
+
+# Small screens are drawn sharp-bilinear by default instead of in
+# whole-number steps: x7fb prescales the core's frame by the largest whole
+# factor that fits (nearest pixels) and the GMA's hardware filter does the
+# small remaining step up to the aspect-correct window in 640x480. These are
+# the systems where whole-number scaling leaves a small picture and the
+# aspect is not 4:3 (GBA 240x160, GB/GBC and Game Gear 160x144, NGP 160x152,
+# WonderSwan 224x144, Lynx 160x102, PICO-8 128x128). <system> is the game's
+# folder under roms/; 0: sharp-bilinear, 1: the integer default.
+ra_sharp_system() {
+	case "$1" in
+	gba|gb|gbc|gamegear|ngp|ngpc|wswan|wswanc|lynx|pico8) return 0 ;;
+	esac
+	return 1
+}
+
+# Write the appended config that gives a sharp-bilinear system its picture
+# (video_scale_integer off, video_smooth on: x7fb's sharp-bilinear mode), or
+# remove it for any other system. It is appended after retroarch-fixed.cfg,
+# which pins the integer default for every other game (RetroArch writes the
+# settings in force back into retroarch.cfg on quit), and a game's or core's
+# override saved in RetroArch's menu still wins. 0: done (also when it cannot
+# be written: the game then starts with the integer default, logged), the
+# caller appends the file only when it exists.
+ra_scale_config() {	# <system>
+	local f=/run/x7-scale.cfg
+
+	if ! ra_sharp_system "$1"; then
+		rm -f "$f" 2>/dev/null
+		return 0
+	fi
+	if ! printf '%s\n' \
+		"# X7 Game: sharp-bilinear scaling for $1 (small screen), made by x7-launch" \
+		'video_scale_integer = "false"' \
+		'video_smooth = "true"' > "$f" 2>> "$LOG"; then
+		rm -f "$f" 2>/dev/null
+		echo "X7 Game: cannot write $f: $1 starts with the integer default" >> "$LOG"
+	fi
+	return 0
+}
+
+# Child mode's RetroArch: the lines that keep its own menu shut (see the
+# RetroArch case below for why each is there)
+ra_lock_lines() {
+	echo 'config_save_on_exit = "false"'
+	for b in menu_toggle close_content; do
+		echo "input_${b} = \"nul\""
+		echo "input_${b}_btn = \"nul\""
+		echo "input_${b}_axis = \"nul\""
+		echo "input_${b}_mbtn = \"nul\""
+	done
+	echo 'input_menu_toggle_gamepad_combo = "0"'
+	echo 'input_autodetect_enable = "false"'
+	echo 'quit_on_close_content = "1"'
+	echo 'load_dummy_on_core_shutdown = "false"'
+	echo 'pause_on_disconnect = "false"'
+	echo 'network_cmd_enable = "false"'
+	echo 'menu_show_load_content = "false"'
+	echo 'menu_show_load_core = "false"'
+	echo 'content_show_history = "false"'
+	echo 'content_show_playlists = "false"'
+	# a restarted instance has no content and opens at the main menu
+	# (ra_restart_config): its Settings must not bring Load Content, the
+	# playlists or the core loader back by turning the menu_show_ lines
+	# above on again. Kiosk mode (no password) hides Settings. Only the
+	# lines of a child's start are these: the adult's RetroArch app and
+	# games never get them.
+	echo 'kiosk_mode_enable = "true"'
+}
+
+# v1 -> v2 only adds pixel-exact scaling (integer steps, duplicate mode).
+# Change those two keys in the user's file and keep everything else, through
+# a temporary file so a full card can't leave a half-written config. 0: done
+# (or nothing to do - cfg_ok creates the file from the defaults below),
+# 1: refused, leave both the config and its version untouched.
+ra_migrate_v1_v2() {
+	local tmp=$CFG.mig
+
+	test -f "$CFG" || return 0
+	sed -e 's/^video_scale_integer[[:space:]]*=.*/video_scale_integer = "true"/' \
+	    -e 's/^video_smooth[[:space:]]*=.*/video_smooth = "false"/' \
+	    "$CFG" 2>> "$LOG" > "$tmp" || {
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	}
+	grep -q '^video_scale_integer[[:space:]]*=' "$tmp" ||
+		printf 'video_scale_integer = "true"\n' >> "$tmp" 2>> "$LOG"
+	grep -q '^video_smooth[[:space:]]*=' "$tmp" ||
+		printf 'video_smooth = "false"\n' >> "$tmp" 2>> "$LOG"
+	if ! mv -f "$tmp" "$CFG" 2>> "$LOG"; then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	return 0
+}
+
+# The user's copy of the defaults (RetroArch saves menu changes into it),
+# checked before every start; sets CFG. A bad copy is replaced through a
+# temporary file, so a full card can't leave a half-written one in its
+# place. If even that fails, RetroArch gets the read-only defaults: without
+# a readable --config it ignores --appendconfig and shows no picture, and
+# with an empty one no button works, not even quit.
+ra_user_config() {
+	RA=$SYS/retroarch
+	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" 2>/dev/null
+	DEF=/usr/share/x7game/retroarch.cfg
+	CFG=$RA/retroarch.cfg
+	# X7 Game's starting core options (automatic frameskip for the heavier
+	# systems), copied once; RetroArch keeps each core's own after that
+	test -s "$RA/retroarch-core-options.cfg" ||
+		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
+	# PCSX-ReMIPSed's picture at the PlayStation's 4:3 instead of in
+	# whole-number steps (a PlayStation game's pixel shape changes with its
+	# screen mode): RetroArch's core override for that core, copied once,
+	# when its folder is made; RetroArch's Quick Menu > Overrides can change
+	# or remove it, and a removed one is not copied back. A copy that fails
+	# (a full card) takes the folder with it, so the next start tries again.
+	if ! test -d "$RA/PCSX-ReMIPSed" && mkdir "$RA/PCSX-ReMIPSed" 2>> "$LOG"; then
+		cp /usr/share/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg \
+			"$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg" 2>> "$LOG" || {
+			rm -f "$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg"
+			rmdir "$RA/PCSX-ReMIPSed"
+		} 2>/dev/null
+	fi
+	# X7 Game's defaults have a version number (RetroArch drops comments
+	# when it saves, so the version lives in its own file). Most changes
+	# still need a full reset: the user's copy is kept as retroarch.cfg.old
+	# and the new defaults are copied below. v1 -> v2 only adds integer
+	# scaling and the duplicate mode, so it is migrated in place instead:
+	# losing every button, audio and hotkey to turn on one video setting
+	# would not be worth it.
+	defver=
+	userver=
+	ra_migrated=1
+	read -r defver 2>/dev/null < /usr/share/x7game/retroarch-defaults.version
+	read -r userver 2>/dev/null < "$RA/defaults.version"
+	if test -n "$defver" && test "$defver" != "$userver"; then
+		if test "$userver" = 1 && test "$defver" = 2; then
+			if ra_migrate_v1_v2; then
+				echo "X7 Game: RetroArch defaults v1 -> v2: pixel-exact scaling migrated, the other settings are kept" >> "$LOG"
+			else
+				ra_migrated=0
+				echo "X7 Game: could not migrate the v1 RetroArch config: it is left untouched" >> "$LOG"
+			fi
+		else
+			if test -f "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+				echo "X7 Game: new RetroArch defaults (version $defver): the old settings are in $CFG.old" >> "$LOG"
+			fi
+		fi
+		if test "$ra_migrated" = 1; then
+			# on the card before it takes the old one's place (the
+			# config just written with it): an empty version file
+			# would reset the config at the next start
+			echo "$defver" > "$RA/defaults.version.new" 2>> "$LOG" &&
+				sync &&
+				mv -f "$RA/defaults.version.new" "$RA/defaults.version" 2>> "$LOG" ||
+				rm -f "$RA/defaults.version.new"
+		fi
+	fi
+	if ! cfg_ok "$CFG"; then
+		echo "X7 Game: $CFG missing or damaged: copying the defaults" >> "$LOG"
+		if cp "$DEF" "$CFG.new" 2>> "$LOG"; then
+			# the rejected file is kept, once the defaults are there to
+			# take its place (an empty one is not worth an older .old)
+			if test -s "$CFG" && mv -f "$CFG" "$CFG.old" 2>> "$LOG"; then
+				echo "X7 Game: the rejected settings are in $CFG.old" >> "$LOG"
+			fi
+			mv -f "$CFG.new" "$CFG" 2>> "$LOG"
+		fi
+		if ! cfg_ok "$CFG"; then
+			rm -f "$CFG.new" 2>/dev/null
+			echo "X7 Game: could not write $CFG: using $DEF, menu changes will not be kept" >> "$LOG"
+			CFG=$DEF
+		fi
+	fi
+}
+
+# A restart of RetroArch's own ("Restart RetroArch": hidden by
+# retroarch-fixed.cfg, but the menu can turn it back on in a session)
+# execs the binary again with no arguments at all (RetroArch 1.22.2,
+# frontend_unix_exec: execv(path, {path, NULL}) - same pid, no --config,
+# no --appendconfig, no core or content). A start without --config reads
+# the default file, $XDG_CONFIG_HOME/retroarch/retroarch.cfg
+# ($HOME/.config/retroarch/retroarch.cfg without it), so this launch's
+# whole config is mirrored there, and the restarted instance is then the
+# same console - a child's menu stays shut, a save profile keeps its
+# saves, the in-game menu's FIFO (stdin, inherited over the exec) still
+# reaches it - and it can be left normally instead of holding the launch
+# page up. A game is lost to the menu, as upstream intends; the entry is
+# hidden, so this is only the way back if it is reached anyway.
+#
+# The mirror is the files in reverse order, last appended first and the
+# main config last. Inside one file RetroArch's parser keeps the FIRST
+# occurrence of a key (config_file_load_internal); --appendconfig files
+# win over the main config and over earlier appends because each is
+# loaded apart and overwrites the map (config_append_file). Reversing
+# the concatenation gives a single file the same effective values.
+# Returns non-zero (and removes the half-written mirror) if a file
+# cannot be read, so the caller can leave the environment alone.
+ra_restart_config() {	# <dest file> <main config> <appended files, | between, in --appendconfig order>
+	ra_dest=$1
+	ra_tmp=$ra_dest.tmp
+	ra_ifs=$IFS
+	# the user's whole config, secrets included: root's alone to read
+	ra_um=$(umask)
+	umask 077
+	IFS='|'
+	set -f
+	ra_rev=
+	for ra_f in $3; do
+		test -n "$ra_f" && ra_rev="$ra_f${ra_rev:+|$ra_rev}"
+	done
+	{
+		ra_ok=1
+		for ra_f in $ra_rev; do
+			test -n "$ra_f" && { cat "$ra_f" || ra_ok=0; }
+		done
+		cat "$2" || ra_ok=0
+		test "$ra_ok" = 1
+	} > "$ra_tmp" 2>> "$LOG"
+	ra_rc=$?
+	set +f
+	IFS=$ra_ifs
+	umask "$ra_um"
+	if test "$ra_rc" != 0; then
+		echo "X7 Game: cannot mirror the RetroArch config to $ra_dest" >> "$LOG"
+		rm -f "$ra_tmp"
+		return 1
+	fi
+	# (a leftover temp file of an earlier start keeps its old mode)
+	chmod 600 "$ra_tmp" 2>> "$LOG" && mv -f "$ra_tmp" "$ra_dest" 2>> "$LOG"
+}
+
+# Everything RetroArch reads at this start, for a game or the app: sets CFG
+# and APPEND.
+ra_configure() {
+	mkdir -p /share/saves /share/screenshots /share/bios /share/cheats 2>/dev/null
+	# blueMSX reads its machines (the free C-BIOS ones, BIOS ROMs
+	# included) and its ROM databases from the system folder: the
+	# firmware's set (/usr/share/bluemsx) is copied there once, so MSX
+	# games start without BIOS files of the user's. A Machines or
+	# Databases folder already there is the user's and is kept.
+	if test "$emu" = bluemsx; then
+		for d in Machines Databases; do
+			test -d "/share/bios/$d" ||
+				cp -R "/usr/share/bluemsx/$d" /share/bios/ 2>> "$LOG"
+		done
+	fi
+	# The per-system picture default: the game's system folder
+	# (roms/<system>/..., also for a game in one of its sub-folders; a plain
+	# name only: no empty, "." or ".." part, no quote or control character).
+	# A small screen gets /run/x7-scale.cfg (sharp-bilinear: integer steps
+	# off, smooth filter on); any other game, the app included, removes it.
+	# It is appended right after retroarch-fixed.cfg (whose integer default
+	# it overrides; overrides saved in RetroArch's menu still win).
+	ra_sys=
+	case "$rom" in
+	/share/roms/*/*)
+		ra_sys=${rom#/share/roms/}
+		ra_sys=${ra_sys%%/*}
+		case "$ra_sys" in
+		''|.|..|*[!a-z0-9_-]*) ra_sys= ;;
+		esac
+		;;
+	esac
+	ra_scale_config "$ra_sys"
+
+	# A child profile keeps its saves and states away from the parent's:
+	# same layout, another root. The profile config comes after the fixed
+	# one, and RetroArch takes an appended file's keys over the main
+	# config's (the last appended wins), so these win over both.
+	#
+	# Child mode (a save profile, or the security file) also keeps
+	# RetroArch's own menu shut: its Load Content browses /share/roms and
+	# would start any game, also one child mode blocks. Every way it
+	# opens a menu here: the menu toggle (FN+X; also its keyboard key,
+	# axis, mouse button and the pad combo, and an autoconfig profile's
+	# toggle, which only counts with autodetection on), close content
+	# (it goes to the menu unless set to quit), a core that shuts itself
+	# down (the dummy core's menu), a pad that disconnects (pause opens
+	# the menu) and the network command port. The stdin channel's
+	# MENU_TOGGLE is the frontend's, which leaves Native Menu out in child
+	# mode. Nothing of this may be saved into the parent's retroarch.cfg
+	# on quit, so the child changes none of the parent's settings either.
+	# And should the menu open some other way, it has no Load Content,
+	# Load Core, history or playlists to start another game from. A game
+	# that fails to load (a missing BIOS, a bad zip) ends RetroArch: it
+	# was started with content on its command line and without
+	# --load-menu-on-error, so it does not fall back to its menu
+	# (retroarch_main_init, RetroArch 1.22.2).
+	APPEND=/usr/share/x7game/retroarch-fixed.cfg
+	test -f /run/x7-scale.cfg && APPEND=$APPEND"|/run/x7-scale.cfg"
+	child=
+	child_mode && child=1
+	if test -n "$profile" || test -n "$child"; then
+		if ! {
+			echo "# X7 Game: ${profile:+save profile $profile, }${child:+child mode, }made by x7-launch"
+			echo 'menu_show_restart_retroarch = "false"'
+			if test -n "$profile"; then
+				echo "savefile_directory = \"$PROFILE_SAVES\""
+				echo "savestate_directory = \"$PROFILE_SAVES\""
+				echo "screenshot_directory = \"$PROFILE_SAVES/screenshots\""
+			fi
+			if test -n "$child"; then
+				ra_lock_lines
+			fi
+		} > /run/x7-profile.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves or open to the menu" >> "$LOG"
+			exit 3
+		fi
+		APPEND=$APPEND"|/run/x7-profile.cfg"
+	fi
+	# A game in a sub-folder of its system's folder (a category of the
+	# Games page) keeps its saves and states in a folder of its own:
+	# RetroArch sorts them by the name of the content's folder, and two
+	# categories of one name ("Favorites", "Sonic") or a game's folder of
+	# the name of a system's would share them, slot 99 (Resume, the
+	# Switcher) included. A game at the top of its system's folder keeps
+	# today's saves/<system>/. Last in APPEND, so it wins over the profile
+	# and over retroarch-fixed.cfg, which turns the sorting back on for
+	# every other game: RetroArch writes what was in force back into
+	# retroarch.cfg when it quits, and this file's "false" must not stay
+	# there.
+	rm -f /run/x7-nested.cfg
+	nest_dir=
+	case "$rom" in
+	/share/roms/?*/?*/?*)
+		nest_rel=${rom#/share/roms/}
+		nest_sys=${nest_rel%%/*}
+		nest_rel=${nest_rel#*/}
+		nest_dir=${nest_rel%/*}
+		# a plain path only: no empty, "." or ".." part, no quote, no
+		# control character (a newline would write a line of its own
+		# into the config)
+		case "/$nest_sys/$nest_rel/" in
+		*//*|*/./*|*/../*|*\"*|*[[:cntrl:]]*) nest_dir= ;;
+		esac
+		;;
+	esac
+	if test -n "$nest_dir"; then
+		nest_root=/share/saves
+		test -n "$profile" && nest_root=$PROFILE_SAVES
+		nest_new=$nest_root/.folders/$nest_sys/$nest_dir
+		if ! mkdir -p "$nest_new" 2>> "$LOG"; then
+			# a card that is read-only or full: the game starts as
+			# before (saves/<folder>/<game>.*; on such a card
+			# nothing new is saved anyway), no other game's saves
+			# are touched by the move
+			echo "X7 Game: cannot create $nest_new: starting with the saves of the folder's name" >> "$LOG"
+			nest_dir=
+		fi
+	fi
+	if test -n "$nest_dir"; then
+		# the saves a game's folder had when it sat at the top of its
+		# system's folder (saves/<folder's name>/<game>.*, also the
+		# multi-disc folder of a game): copied, never moved, once for each game (a
+		# marker in the new folder; saves deleted since do not come
+		# back), only for a folder that was at the top (no unrelated
+		# folder's saves are borrowed), each file under a temporary
+		# name first, the ones already here kept
+		case "$nest_dir" in
+		*/*) ;;
+		*)
+			nest_base=${rom##*/}
+			nest_base=${nest_base%.*}
+			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
+			   test -d "$nest_root/$nest_dir"; then
+				nest_ok=1
+				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
+					test -f "$nest_f" || continue
+					test -e "$nest_new/${nest_f##*/}" && continue
+					nest_t=$nest_new/.x7-copy.$$
+					# on the card before it gets the name: a
+					# half-written save under it would be kept
+					if cp "$nest_f" "$nest_t" 2>> "$LOG" &&
+					   sync &&
+					   mv "$nest_t" "$nest_new/${nest_f##*/}" 2>> "$LOG"; then
+						:
+					else
+						rm -f "$nest_t"
+						nest_ok=
+					fi
+				done
+				# the marker only when every file came over: a full
+				# card, or a file that could not be read, tries again
+				# at the next start. The copies are written out first:
+				# after a power cut the marker must not be there
+				# without them
+				test -n "$nest_ok" && sync &&
+					: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+			else
+				: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+			fi
+			;;
+		esac
+		if ! {
+			echo "# X7 Game: a game in a sub-folder, made by x7-launch"
+			echo 'sort_savefiles_by_content_enable = "false"'
+			echo 'sort_savestates_by_content_enable = "false"'
+			echo "savefile_directory = \"$nest_new\""
+			echo "savestate_directory = \"$nest_new\""
+		} > /run/x7-nested.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-nested.cfg: not starting with the other games' saves" >> "$LOG"
+			exit 3
+		fi
+		APPEND=$APPEND"|/run/x7-nested.cfg"
+	fi
+	ra_user_config
+	# the default-config mirror a restart would read (see
+	# ra_restart_config): under /run, gone at the next start and
+	# written again then. XDG_CONFIG_HOME is set only when the mirror
+	# is whole, so the first instance (started with --config, which
+	# wins) is unaffected either way.
+	ra_dir=/run/x7-retroarch
+	rm -rf "$ra_dir"
+	if mkdir -p "$ra_dir/retroarch" 2>> "$LOG" &&
+	   ra_restart_config "$ra_dir/retroarch/retroarch.cfg" "$CFG" "$APPEND"; then
+		XDG_CONFIG_HOME=$ra_dir
+		export XDG_CONFIG_HOME
+	fi
+}
+
+x7_part=retroarch

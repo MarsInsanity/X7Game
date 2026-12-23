@@ -14,7 +14,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 x7_work_init
 W=$X7TEST_WORK/ra-defaults
 mkdir -p "$W"
-L=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
+L=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-launch-retroarch.sh
 SHIP=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game
 
 # cut the functions out of the real script (a copy in a test would stop

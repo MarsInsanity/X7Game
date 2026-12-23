@@ -87,7 +87,7 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Wno-unused-parameter -DX7_HEADLESS \
 	"$SRC/hooktab.c" || exit 1
 gcc -std=gnu11 -O1 -Wno-unused-function -o "$W/remoted" \
 	"$REMOTE/x7-remoted.c" "$REMOTE/inject.c" || exit 1
-awk '/^pt_child_allows\(\)/,/^}$/' "$OVL/usr/bin/x7-launch" >"$W/pt.sh"
+awk '/^pt_child_allows\(\)/,/^}$/' "$OVL/usr/libexec/x7-launch-port.sh" >"$W/pt.sh"
 [ "$(wc -l <"$W/pt.sh")" -ge 3 ] || { echo "FAIL: pt_child_allows not found"; exit 1; }
 printf 'usb_shell=on\n' >"$W/devopts"
 
