@@ -13,6 +13,7 @@ PCSRC=$REPO/br2-external/package/x7-sandbox/src/x7-portcfg.c
 MKELF=$HERE/mkelf.py
 LAUNCH=$REPO/br2-external/board/r36sx/overlay/usr/bin/x7-launch
 DATA=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S05x7data
+DATALIB=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-data.sh	# its mount
 GAMES=$REPO/br2-external/board/r36sx/overlay/etc/init.d/S90x7games
 # x7_work_init, X7_BUSYBOX, have_mips, x7_skip
 . "$REPO/tests/lib/common.sh"
@@ -791,7 +792,7 @@ done
 # --- the scripts parse in every shell the console or a PC may use --------
 echo "== sh -n =="
 CM=$REPO/br2-external/board/r36sx/overlay/usr/libexec/x7-childmode
-for f in "$LAUNCH" "$CM" "$DATA" "$GAMES"; do
+for f in "$LAUNCH" "$CM" "$DATA" "$DATALIB" "$GAMES"; do
 	for sh in sh dash busybox; do
 		case $sh in
 		busybox) [ -n "$X7_BUSYBOX" ] || continue
@@ -813,11 +814,11 @@ done
 
 # --- the boot path: only the mount options changed ------------------------
 echo "== S05x7data mount options =="
-if grep -q 'mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 "$PART" "$MNT" 2>/dev/null' "$DATA" &&
-   grep -q 'mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush "$PART" "$MNT" 2>/dev/null' "$DATA"; then
+if grep -q 'mount -t exfat -o rw,noatime,iocharset=utf8,gid=1000,dmask=0007,fmask=0007 "$PART" "$MNT" 2>/dev/null' "$DATALIB" &&
+   grep -q 'mount -t vfat -o rw,noatime,utf8,gid=1000,umask=0007,flush "$PART" "$MNT" 2>/dev/null' "$DATALIB"; then
 	ok "S05x7data mounts X7DATA root:apps, group-writable"
 else
-	bad "S05x7data mount lines"
+	bad "x7-data.sh mount lines"
 fi
 for d in apps appdata; do
 	if grep -qx "$d" "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/data-folders.txt"; then

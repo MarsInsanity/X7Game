@@ -459,7 +459,7 @@ xfer() {
 	fail "x7-usb-transfer $1: codes (code:returns) '$told', others '$other';" \
 		"this check has '$2', others '$3': see what $USBXFER_C does with them"
 }
-xfer start '0:2 1:2 2:3 3:1 9:2' '4 5 6'
+xfer start '0:2 1:2 2:4 3:1 9:2' '4 5 6'
 xfer stop '0:2 1:3 2:2 3:1 9:2' ''
 xfer mount_again '0:1 2:2 3:1' '6'
 xfer locked '' '7 8'

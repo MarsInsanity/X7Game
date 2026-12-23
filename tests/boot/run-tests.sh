@@ -447,7 +447,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$BP}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
-		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh)}{$T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh|x7-data\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
@@ -531,7 +531,7 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-initrun x7-keyscrub; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-data.sh x7-initrun x7-keyscrub; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -3424,6 +3424,9 @@ EOF
 		eval '[ -s "$T/udc.writes" ] && ! grep -q -v "bmAttributes=0xc0 MaxPower=2$" "$T/udc.writes"'
 }
 
+# CARD: every state of X7DATA against every script that changes it
+. "$HERE/card-states.sh"
+
 # DEF: the USB debug shell is OFF by default. A missing devopts file, line
 # or value means off everywhere it is read (x7-devopts, x7-usb-shell,
 # x7-usb-gadget). An update writes nothing: a console that never chose has
@@ -5634,6 +5637,8 @@ for SHN in $SHELLS; do
 	t_mountopts
 	t_usbnet
 	t_usbxfer
+	t_cardstates
+	t_cardlib
 	t_remote_wake
 	t_paddlog
 	t_festart

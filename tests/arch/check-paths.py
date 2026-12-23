@@ -55,10 +55,8 @@ SELF = "tests/arch/check-paths.py"
 FROZEN = {
     "/run/x7-usb-transfer.check":
         "x7-usb-transfer, usbxfer.c",
-    "/run/x7-data.dirty":
-        "S05x7data, x7-usb-transfer, x7-datarepair",
-    "/run/x7-datarepair.lock/":
-        "x7-datarepair, x7-usb-transfer",
+    "/run/x7-data.state":
+        "S05x7data, x7-data.sh",
     "/run/x7-emu.cmd":
         "x7-launch, ingame.c, launch.c, x7-hwmon.c, x7-position.c",
     "/run/x7-emu.info":
@@ -119,7 +117,6 @@ FROZEN = {
 # The rows whose owner is "unclear: ..." and "outside: ...", and the ones
 # marked "soon:". Only ever take away from them, too.
 UNCLEAR = set([
-    "/run/x7-data.dirty",
     "/run/x7-emu.info",
     "/run/x7-emu.cheats",
     "/share/system/logs/switcher.log",
@@ -139,6 +136,7 @@ SOON = set([
 # its users writes. A program more here is one more writer.
 LIBRARIES = {
     "x7-bootpage": "S07x7kexec, rcS",
+    "x7-data.sh": "S05x7data, x7-datarepair, x7-usb-transfer",
     "x7-initrun": "rcK, rcS",
     "x7pos.c": "positions.c, x7-position.c",
 }
