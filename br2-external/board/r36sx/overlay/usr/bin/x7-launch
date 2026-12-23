@@ -111,30 +111,26 @@ elif test -z "$emu" || test -z "$rom"; then
 	exit 2
 fi
 
-# A user app's pid: x7-launch's, which becomes x7-sandbox's (it stays as
-# the waiting parent, also for a root app). The file can outlive a crash,
-# and the number can belong to another process by now: only a live
-# x7-sandbox counts - or a process of the app's own, under /share/apps,
-# which is what x7-sandbox puts there when x7-launch was a process group
-# leader and its child had to start the session (own_session()).
-# This is THE rule for reading the file: x7-hwmon's app_pid_live() and
-# S90x7games' copy must match it word for word (security review, the pid
-# file's readers).
+# A user app's pid. The file can outlive a crash and the number be reused:
+# x7-apppid.sh has THE rule for reading it, here and for S90x7games. In a
+# subshell: without the file (missing or cut short) a live process of that
+# number is taken for a running app, so no second one starts beside it.
 APP_PID=/run/x7-app.pid
 app_running() {
 	p=
 	test -f "$APP_PID" && read -r p < "$APP_PID" 2>/dev/null
+	test -n "$p" || return 1
+	case $(. /usr/libexec/x7-apppid.sh && x7_app_pid "$p") in
+	yes) return 0 ;;
+	no) return 1 ;;
+	esac
 	case "$p" in
-	''|*[!0-9]*) return 1 ;;
+	*[!0-9]*) return 1 ;;
 	esac
-	test "$p" -gt 1 || return 1
-	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
-	case "$first" in
-	*/x7-sandbox|/share/apps/*) return 0 ;;
-	esac
-	return 1
+	test "$p" -gt 1 && kill -0 "$p" 2>/dev/null || return 1
+	echo "X7 Game: /usr/libexec/x7-apppid.sh is missing or broken: process $p is taken for a running app" >&2
+	return 0	# the answer, also with no stderr to say it on
 }
-
 # One emulator at a time: two would fight over the screen, the buttons and
 # the sound card (e.g. a game started from the USB shell while the game list
 # still reacts to the buttons). A reset moves a file the running emulator

@@ -50,20 +50,12 @@ if test -r "$FILE"; then
 		fi
 	done < "$FILE"
 fi
-# hundredths of a second of uptime, empty and status 1 when it cannot be
-# read. /proc/uptime never goes backwards, but counts suspend: the shell has
-# no clock that does not.
+# hundredths of a second of uptime (x7-uptime.sh), a status other than 0 when
+# it cannot be read, a missing or cut helper too (in a subshell: a cut one
+# does not end this script). Then "Charge only" stays, and the shell off: no
+# look can tell how long the gadget has been bound.
 up_cs() {
-	read -r up rest 2>/dev/null < /proc/uptime || return 1
-	case "$up" in
-	*.*)	hi=${up%%.*}; lo=${up#*.} ;;
-	*)	hi=$up; lo=0 ;;
-	esac
-	lo=${lo#0}
-	[ -n "$lo" ] || lo=0
-	case "$hi" in ''|*[!0-9]*) return 1 ;; esac
-	case "$lo" in ''|*[!0-9]*) return 1 ;; esac
-	echo $((hi * 100 + lo))
+	( . /usr/libexec/x7-uptime.sh && x7_up_cs )
 }
 
 # The cable that was chosen for is out (the frontend says "unplugged" only

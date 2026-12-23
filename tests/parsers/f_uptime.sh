@@ -1,5 +1,5 @@
-# f_uptime.sh - up_cs(), the uptime helper: x7-usb-gadget, x7-devopts and
-# x7-usb-transfer each have it, and x7-remoted.c has uptime_cs().
+# f_uptime.sh - up_cs(): x7-usb-gadget, x7-devopts and x7-usb-transfer get it
+# from x7-uptime.sh, and x7-remoted.c has uptime_cs().
 
 reason I-kernel "an input /proc/uptime never gives: the kernel writes two numbers with two decimals each, no leading zero, and a newline"
 
@@ -7,12 +7,15 @@ reason I-kernel "an input /proc/uptime never gives: the kernel writes two number
 family "uptime" $(shell_readers gadget devopts transfer) remoted
 
 UP=$W/uptime
+UPLIB=$W/uptime-lib.sh
+cp "$OVL/usr/libexec/x7-uptime.sh" "$UPLIB"
+rewrite "$UPLIB" "/proc/uptime" "$UP"
 for p in gadget:usr/sbin/x7-usb-gadget devopts:usr/libexec/x7-devopts \
 	transfer:usr/sbin/x7-usb-transfer; do
 	f=$W/up-${p%%:*}.sh
 	: >"$f"
 	extract_fn "$OVL/${p#*:}" up_cs "$f"
-	rewrite "$f" "/proc/uptime" "$UP"
+	rewrite "$f" /usr/libexec/x7-uptime.sh "$UPLIB"
 	cat >>"$f" <<'EOF'
 if v=$(up_cs); then echo "$v"; else echo "fail${v:+ and printed $v}"; fi
 EOF

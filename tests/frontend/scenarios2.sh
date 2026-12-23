@@ -746,8 +746,11 @@ ap_x7launch() {
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
 	' "$apxOVL/usr/bin/x7-launch" >"$apxL"
+	sed "s|/share|$apxT/share|g" "$apxOVL/usr/libexec/x7-apppid.sh" \
+		>"$apxT/libexec/x7-apppid.sh"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/launch-args\n' "$apxT" >"$apxT/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' >"$apxT/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' >"$apxT/bin/pidof"

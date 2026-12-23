@@ -447,7 +447,7 @@ prep() {	# prep <source> <dest>
 		s{/usr/libexec/x7-keyheld}{$T/stub/x7-keyheld}g;
 		s{/usr/libexec/x7-bootpage}{$BP}g;
 		s{(?<![\w./-])/usr/libexec/(x7-clock|x7-battery|x7-devopts|x7-keyscrub)}{$SH $T/libexec/$1}g;
-		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh|x7-data\.sh)}{$T/libexec/$1}g;
+		s{(?<![\w./-])/usr/libexec/(x7-lock\.sh|x7-data\.sh|x7-apppid\.sh|x7-uptime\.sh)}{$T/libexec/$1}g;
 		s{(?<![\w./-])/etc/init.d/(S\w+)}{$SH $T/initd/$1}g;
 		s{(?<![\w./-])/usr/sbin/}{$T/sbin/}g;
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
@@ -531,7 +531,8 @@ install_scripts() {
 	for s in S00x7boot S01x7power S05x7data S07x7kexec S30x7audio S90x7games; do
 		[ -f "$OVL/etc/init.d/$s" ] && prep "$OVL/etc/init.d/$s" "$T/initd/$s"
 	done
-	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-data.sh x7-initrun x7-keyscrub; do
+	for s in x7-clock x7-battery x7-devopts x7-childmode x7-lock.sh x7-data.sh x7-initrun x7-keyscrub \
+		x7-apppid.sh x7-uptime.sh; do
 		[ -f "$OVL/usr/libexec/$s" ] && prep "$OVL/usr/libexec/$s" "$T/libexec/$s"
 	done
 	# x7-childmode is run as a program (the scripts call it by path)
@@ -2183,6 +2184,7 @@ t_hw7() {	# HW-7: the root grant covers every file of the app's folder
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
 		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
@@ -2378,6 +2380,7 @@ usbnet_gadget() {	# the gadget script with its paths moved under $T
 		s{^LOCKD=.*}{LOCKD=$T/run/x7-usb-net.lock};
 		s{^BOUND=.*}{BOUND=$T/run/x7-usb-bound};
 		s{^DEVOPTS=.*}{DEVOPTS=$T/stub/devopts};
+		s{/usr/libexec/x7-uptime\.sh}{$T/libexec/x7-uptime.sh}g;
 		s{^HOLD=.*}{HOLD=0};	# (the PC is held without the device: XFER-17)
 		s{^DIAG=.*}{DIAG=0};
 	' "$OVL/usr/sbin/x7-usb-gadget" > "$T/x7-usb-gadget"
@@ -4274,6 +4277,7 @@ t_ra_app() {	# RA: a RetroArch restart comes back to the same console
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
 	printf '#!/bin/sh\nexit 0\n' > "$T/bin/mountpoint"
@@ -4410,6 +4414,7 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^PORTCFG=.*}{PORTCFG=$W/x7-portcfg};
 		s{\x01T}{$ENV{T}}g;
 	' "$OVL/usr/bin/x7-launch" > "$L"
@@ -4906,7 +4911,8 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode; do
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode \
+		x7-apppid.sh x7-uptime.sh; do
 		: > "$W/usr/libexec/$f"
 	done
 	# no x7-remoted binary: post-build may fail later at the retroarch

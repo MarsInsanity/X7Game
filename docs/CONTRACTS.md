@@ -165,7 +165,7 @@ or the reader, and that means each program here.
 | `/run/x7-emu.app` | x7-launch | x7-launch, launch.c (removes it when the app has ended) | ingame.c, x7-hwmon.c | The app's id, one line | Missing: no app (a game or a port). x7-hwmon.c: a name it cannot use is not counted |
 | `/run/x7-emu.port` | x7-launch | x7-launch, launch.c (removes it when the port has ended) | - | `id=<id>`, `type=native` or `type=libretro` (a script is `native`). launch.c asks only whether it is there | Missing after a port's launch: x7-launch refused it, and its exit code is the reason |
 | `/run/x7-emu.log` | outside: nothing writes it | x7-launch (removes, with all `/run/x7-emu.*`) | x7-remoted.c, x7remote.py | The emulator's messages, by docs/REMOTE-PLAN.md. x7-launch sends them to last-game.log instead | Missing (always, today): x7-remoted answers `nolog` |
-| `/run/x7-app.pid` | x7-launch | x7-launch, x7-sandbox.c (its child's pid, when the child leads the session), launch.c (removes it after a forced stop) | S90x7games, x7-bench, x7-hwmon.c | One pid | Not a number over 1: no app. The process must also be `x7-sandbox` or run from `/share/apps/`: a rule written out in x7-launch, launch.c, x7-hwmon.c, S90x7games and x7-bench |
+| `/run/x7-app.pid` | x7-launch | x7-launch, x7-sandbox.c (its child's pid, when the child leads the session), launch.c (removes it after a forced stop) | S90x7games, x7-bench, x7-hwmon.c | One pid | Not a number over 1: no app. The process must also be `x7-sandbox` or run from `/share/apps/`: x7-apppid.sh's rule for x7-launch and S90x7games, written out again in launch.c, x7-hwmon.c and x7-bench. Without x7-apppid.sh those two take any live process with that number for the app (S90x7games never itself, rcK or a repair) |
 | `/run/x7-port.cfg` | x7-launch | x7-launch | x7-sandbox.c (box copy) | RetroArch config lines for a libretro port | Missing or over 64 KiB: x7-sandbox does not start the port |
 | `/run/x7-profile.cfg` | x7-launch | x7-launch | - | RetroArch config lines (`--appendconfig`): the child's save folders, no menu | Cannot be written: the game does not start |
 | `/run/x7-nested.cfg` | x7-launch | x7-launch | - | RetroArch config lines: the save folders of a game in a sub-folder | Cannot be written: the game does not start |
@@ -359,7 +359,7 @@ design.
 | `/run/x7-emu.cheats` | Each emulator lists its own cheats, x7-sandbox passes on a boxed one's list, x7-launch clears it before a start | One emulator-session client |
 | `/run/x7-emu.app` | x7-launch becomes the app, so only the frontend is there to remove it at the end | One emulator-session client |
 | `/run/x7-emu.port` | x7-launch becomes the port, so only the frontend is there to remove it at the end | One emulator-session client |
-| `/run/x7-app.pid` | x7-sandbox corrects the pid when its child leads the session; the frontend removes the file after a forced stop | Small shared helpers |
+| `/run/x7-app.pid` | x7-sandbox corrects the pid when its child leads the session; the frontend removes the file after a forced stop | open: x7-apppid.sh is the rule for reading it, not for who writes it |
 | `/share/system/positions/<key>.x7th` | x7-position makes the picture (and removes it when the record cannot be written), the library removes it with the place | open: the picture is x7-position's alone, its name and its removal are the library's |
 | `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | open: the positions library did not take the log |
 | `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
@@ -377,8 +377,8 @@ design.
 | `/run/x7-audio.mode` | As x7-asound.conf | not planned |
 | `/run/x7-frontend.log` | x7-fe-start starts the log, and only the frontend runs long enough to cut it | stays |
 | `/run/x7-fe-start.count` | x7-fe-start counts, and the frontend says that it left on purpose by removing the count | stays |
-| `/run/x7-usb-charge` | x7-devopts and x7-remoted end "Charge only" themselves when they find the cable out | Small shared helpers |
-| `/run/x7-usb-charge.away` | The rule for "the cable is out" is written in both of them | Small shared helpers |
+| `/run/x7-usb-charge` | x7-devopts and x7-remoted end "Charge only" themselves when they find the cable out | open: they share the uptime (x7-uptime.sh), not the rule |
+| `/run/x7-usb-charge.away` | The rule for "the cable is out" is written in both of them | open: as x7-usb-charge |
 | `/run/x7-bench.lock` | Two benchmark scripts take one lock; x7pcsx-bench is not in the image | stays |
 | `/boot/x7game/logs` | x7-bugreport makes the folder when it is missing | stays |
 | `/boot/x7game/logs/bugreport-<date>` | S99x7done takes the button presses out of reports an older system wrote | stays while those reports are about |
@@ -424,5 +424,7 @@ common/x7emu.h.
 | `X7_OSD_FILL`, `X7_OSD_TRACK`, `X7_OSD_TEXT`, `PCSX4ALL_SAVE_DIR`, `XDG_CONFIG_HOME` | x7-launch | RetroArch, PCSX4All |
 | `X7FE_SAFE`, `X7FE_LOG` | x7-fe-start | The frontend |
 | The lock folder's protocol | x7-lock.sh | x7-update, x7-datarepair, x7-usb-transfer, S90x7games. Copies of their own: x7-bench, x7pcsx-bench, x7-usb-gadget |
+| Which process is the running app (`/run/x7-app.pid`) | x7-apppid.sh | x7-launch, S90x7games. Copies of their own: launch.c, x7-hwmon.c, x7-bench |
+| The uptime in 1/100 s | x7-uptime.sh | x7-usb-gadget, x7-devopts, x7-usb-transfer. A copy of its own: x7-remoted.c |
 | The language ids | tools/i18n/gen.py | x7-launch and x7-sandbox.c have a copy |
-| The drive's `lun.0/file` in configfs | x7-usb-gadget | S05x7data |
+| The drive's `lun.0/file` in configfs | x7-usb-gadget | x7-data.sh |
