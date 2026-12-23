@@ -40,6 +40,7 @@
 #include "radio.h"
 #include "secpage.h"
 #include "security.h"
+#include "sysconf.h"
 #include "toast.h"
 #include "wlist.h"
 
@@ -1312,12 +1313,21 @@ static const struct page_def pd_sec_review = {
 
 static const char *const mode_opts[] = { N_("Block selected"),
 					 N_("Allow selected") };
-/* the play time choices (docs/SECURITY.md 8: 0, 30, 60, 90, 120, 180) */
+/* the play time choices (docs/SECURITY.md 8: 0, 30, 60, 90, 120, 180). The
+ * last one, 1 min, is there to try the limit out: see limit_n() */
 static const char *const limit_opts[] = { N_("Off"), N_("30 min"),
-	N_("1 h"), N_("1 h 30"), N_("2 h"), N_("3 h") };
-static const int limit_mins[] = { 0, 30, 60, 90, 120, 180 };
+	N_("1 h"), N_("1 h 30"), N_("2 h"), N_("3 h"), N_("1 min") };
+static const int limit_mins[] = { 0, 30, 60, 90, 120, 180, 1 };
 
 _Static_assert(N(limit_opts) == N(limit_mins), "a minute count per choice");
+
+/* how many of them are offered: 1 min only with the Developer options on,
+ * or while it is the one set (the row must not show another) */
+static int limit_n(void)
+{
+	return N(limit_mins) - (!sysconf_get_bool(SC_DEV_OPTIONS, 0) &&
+				sec_limit_min() != 1);
+}
 
 /* the choice the allowance is: its own, else the nearest (the file may
  * hold another number: the usage line still says the real one) */
@@ -1325,7 +1335,7 @@ static int limit_pos(void)
 {
 	int m = sec_limit_min(), i, best = 0;
 
-	for (i = 1; i < N(limit_mins); i++) {
+	for (i = 1; i < limit_n(); i++) {
 		int d = abs(limit_mins[i] - m), bd = abs(limit_mins[best] - m);
 
 		if (d < bd)
@@ -1572,7 +1582,7 @@ static void security_build(struct page *p)
 	wl_row(l, M_APPS, T("Apps"), NULL, NULL, WF_CHEVRON);
 	wl_row(l, M_GAMES, T("Games"), NULL, NULL, WF_CHEVRON);
 	wl_spacer(l, 16, 1);
-	r = wl_choice(l, M_LIMIT, T("Play time"), limit_opts, N(limit_opts),
+	r = wl_choice(l, M_LIMIT, T("Play time"), limit_opts, limit_n(),
 		      limit_pos());
 	usage_line(r->sub, sizeof(r->sub));
 	/* what the allowance counts (docs/SECURITY.md 5.1): a game or an
@@ -1651,7 +1661,7 @@ static void security_act(struct page *p, int ev, int id)
 		break;
 	case M_LIMIT:
 		if (ev == WL_ACTIVATE)
-			radio_open(N_("Play time"), limit_opts, N(limit_opts),
+			radio_open(N_("Play time"), limit_opts, limit_n(),
 				   r->pos, limit_picked, NULL);
 		else
 			set_limit(r->pos);

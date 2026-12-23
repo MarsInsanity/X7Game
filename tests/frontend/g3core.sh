@@ -585,8 +585,8 @@ E=$LOG/g3secB.err
 g3_ck "the game got X7_SAVE_PROFILE=child" grep -q 'start X7_SAVE_PROFILE=child' "$GL"
 # (the first is due before the emulator listens: it is sent again until the
 # emulator takes it)
-g3_ck "the emulator's banner: 2 minutes left at the start, then 0 at the limit" \
-	sh -c "grep -q 'command: X7_OSD timer 2' '$GL' &&
+g3_ck "the emulator's banner: 1 minute left at the start (10 s), then 0 at the limit" \
+	sh -c "grep -q 'command: X7_OSD timer 1$' '$GL' &&
 	       grep -q 'command: X7_OSD timer 0' '$GL'"
 g3_ck "the Time's-up save went to slot 10, and its file is there" \
 	sh -c "grep -q 'command: SAVE_STATE_SLOT 10' '$GL' && test -f '$G3ST'"
@@ -1020,6 +1020,35 @@ if [ "$(id -u)" != 0 ]; then
 else
 	echo "note: the unreadable-file check skipped (root reads any file)"
 fi
+
+echo "-- Play time: 1 min, to try the limit out, only with the Developer options"
+pl=$(g3_row g3secR1 2 'Play time')
+# g3_lim <tag> <n>: the nth Play time list the run opened, then the limit set
+g3_lim() {
+	grep '^x7fe: page Play time:' "$LOG/$1.err" | sed -n "$2s/^[^[]*//p"
+	sed -n 's/^limit_min=//p' "$G3SEC/security"
+}
+lim6='[Off] [30 min] [1 h] [1 h 30] [2 h] [3 h]'
+# the last entry of the list picked, from Off
+toks="$G3SECP,$(g3_downs "$pl")A,w800,$(g3_downs 7)A,w800"
+g3_fresh
+g3_sec child=0 limit_min=0
+g3_srun g3secT1 "$PGROOT" "$toks,q"
+g3_ck "Developer options off: the list ends with 3 h" \
+	test "$(g3_lim g3secT1 1)" = "$lim6"$'\n180'
+g3_cfg dev_options=1
+g3_sec child=0 limit_min=0
+g3_srun g3secT2 "$PGROOT" "$toks,q"
+g3_ck "on: 1 min is the last one, and it is set (limit_min=1)" \
+	test "$(g3_lim g3secT2 1)" = "$lim6 [1 min]"$'\n1'
+# the options off again: 1 min is still the one that shows (Up from it is
+# 3 h), and gone from the list once another is picked
+g3_fresh
+g3_sec child=0 limit_min=1
+g3_srun g3secT3 "$PGROOT" "$G3SECP,$(g3_downs "$pl")A,w800,U,w150,A,w800,A,w800,q"
+g3_ck "off again with 1 min set: listed and chosen, until another is picked" \
+	test "$(g3_lim g3secT3 1)/$(g3_lim g3secT3 2)" = "$lim6 [1 min]"$'\n180/'"$lim6"$'\n180'
+unset pl lim6 toks
 
 echo "-- the start-up lock is a switch of its own; a PIN made for child mode leaves it off"
 # the Security page's rows with a PIN (g3secR1) and without one

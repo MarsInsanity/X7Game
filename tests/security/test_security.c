@@ -1529,6 +1529,7 @@ static void test_flush_only_on_change(void)
  * between events the 30 s cadence stands */
 static void test_play_event_flush(void)
 {
+	char banner[64];
 	int e;
 
 	fresh();
@@ -1539,6 +1540,8 @@ static void test_play_event_flush(void)
 	sec_play_start(0);
 	e = sec_play_tick(1000);
 	CHECK(e == SEC_WARN_2);		/* a minute left: warn now */
+	CHECK(sec_play_banner(banner, sizeof(banner), e) == 1);
+	CHECK_STR(banner, "X7_OSD timer 1\n");	/* ...and not of two */
 	CHECK(strstr(slurp(SEC_USAGE_FILE), "played_s=1\n") != NULL);
 
 	play_for(1000, 29, &e);		/* ticks 2..30: nothing new */

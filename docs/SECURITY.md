@@ -536,7 +536,9 @@ which is to say the parent has already entered it):
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
   round's usage ("1 h 12 m of the 2 h allowance played"). Under it, always:
   "Only time in games and apps counts" (5.1; the lock screen's own line
-  asks a parent to unlock, 5.4).
+  asks a parent to unlock, 5.4). With the Developer options on the list
+  ends with **1 min**, to try the limit out; it stays listed while it is
+  the one set.
 - Two short lines at the bottom: "Forgot the PIN?" and "Delete the
   security files in X7GAME/x7game on a PC." (3.6).
 
@@ -695,7 +697,8 @@ two minutes (each once per round), and `SEC_OVER` at zero.
   draws a timer banner over the game for a few seconds and carries on;
   nothing is stopped, nothing is saved, and the game does not know it
   happened. `sec_play_banner()` builds the line from the tick's events
-  (`10`, `2`, and `0` at the limit), so the thresholds live in one place.
+  (`10`, `2` - or `1` when a game starts with a minute or less left - and
+  `0` at the limit), so the thresholds live in one place.
   A number of minutes is all the banner needs: no words to translate at
   the emulator.
 
@@ -998,7 +1001,7 @@ end=1
   the line is a count of 0. `fail_until` is a wall time and is written
   only when the clock is set.
 - `limit_min` is 0 (off) or 1..1440; the Settings page offers 0, 30, 60,
-  90, 120 and 180 minutes.
+  90, 120 and 180 minutes, and 1 with the Developer options on.
 
 `/boot/x7game/playtime`:
 

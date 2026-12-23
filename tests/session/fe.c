@@ -36,6 +36,7 @@ static void path_of(char *dst, size_t n, const char *file)
 #include "fe_defs.h"		/* INFO_LINE_MAX, INFO_BYTES, SEC_LIMIT_SLOT */
 
 int sec_play_limit_slot(void) { return SEC_LIMIT_SLOT; }
+int sec_play_left_s(void) { return 120; }	/* sec_play_banner() asks */
 
 struct cheat {
 	int index;
