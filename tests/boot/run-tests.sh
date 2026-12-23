@@ -1490,8 +1490,13 @@ t_poff() {	# S90x7games at power-off: SIGTERM, a bounded wait, then SIGKILL
 		mkdir -p "$T/bin"
 		chmod +x "$T"/initd/*
 		rm -f "$T/stub/usleep"
-		printf '#!/bin/sh\nexec %s/sleep "0.$1"\n' "$T/real" > "$T/real/usleep"
+		# each wait is written down, in microseconds (see waited); a script
+		# that asks for more than 200 is waiting with no end: killed
+		printf '#!/bin/sh\necho "$1" >> %s/waits\ntest $(wc -l < %s/waits) -le 200 || kill -9 $PPID\nexec %s/sleep "0.$1"\n' \
+			"$T" "$T" "$T/real" > "$T/real/usleep"
 		chmod +x "$T/real/usleep"
+		stub sleep 'echo "sleep $*" >> "$EV"; echo "${1}000000" >> "$T/waits"
+test $(wc -l < "$T/waits") -le 200 || kill -9 $PPID'
 		p=$(command -v pgrep) && ln -s "$p" "$T/real/pgrep"
 		cat > "$T/stub/pidof" <<EOF
 #!/bin/sh
@@ -1516,6 +1521,10 @@ EOF
 		chmod +x "$T/stub/pidof"
 		stub dmesg 'echo "dmesg $*" >> "$EV"'
 	}
+	# What a run waited, in ms, by the stubs' own account: the clock also
+	# counts what a busy PC adds to each pass. S90x7games waits 50 passes of
+	# 0.1 s for the games, and 10 more at most after its SIGKILL: 6 s.
+	waited() { awk '{ s += $1 } END { printf "%d\n", s / 1000 }' "$T/waits"; }
 
 	# A game that quits on SIGTERM (the copy dies with the signal, as an
 	# emulator does once its save went through): gone at once, nothing
@@ -1548,12 +1557,14 @@ EOF
 	t0=$(date +%s)
 	run "$T/initd/S90x7games" stop
 	t1=$(date +%s)
+	local w
+	w=$(waited)
 	check "POFF an app that ignores SIGTERM: the group is gone after the wait" \
 		eval '[ "$(pgrep -fc "$T/bin/x7-sandbox")" = 0 ]'
 	check "POFF ...said in the kernel log, naming the group" \
 		grep -q "SIGKILL: app group $a" "$T/dev/kmsg"
-	check "POFF ...after about the frontend's 5 s, never more than 8" \
-		eval '[ $((t1 - t0)) -ge 5 ] && [ $((t1 - t0)) -le 8 ]'
+	check "POFF ...after about the frontend's 5 s, at most 6 s of waits (waited $w ms, $((t1 - t0)) s on the clock)" \
+		eval '[ $((t1 - t0)) -ge 5 ] && [ "$w" -le 6000 ]'
 	echo "s90-done" >> "$EV"
 	run "$T/initd/S05x7data" stop
 	check "POFF ...X7DATA unmounted only after the kill" \
@@ -1675,8 +1686,9 @@ EOF
 		eval '! grep -qx "$T/share" "$T/mounted"'
 	check "POFF rcK: the card unmounted after X7DATA" \
 		eval '! grep -qx "$T/boot" "$T/mounted"'
-	check "POFF rcK: bounded (a 5 s wait, never more than 8)" \
-		[ $((t1 - t0)) -le 8 ]
+	w=$(waited)
+	check "POFF rcK: bounded (at most 6 s of waits: waited $w ms, $((t1 - t0)) s on the clock)" \
+		[ "$w" -le 6000 ]
 	# the runner names each script in the boot log as rcK takes it: the
 	# last start script stopped first, S00x7boot (which unmounts the
 	# card) last
