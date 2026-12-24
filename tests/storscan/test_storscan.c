@@ -1660,6 +1660,71 @@ static void test_nested(void)
 	storscan_close(s);
 }
 
+/* "states" is PCSX4All's folder of save states (saves/psx/states/), and it
+ * can be the name of a game's folder or of a category too. What is in one of
+ * those is a state only when it is called like one: a battery save is counted
+ * as a save, and neither "keep the newest" nor "Delete its save states" takes
+ * it */
+static void test_states_name(void)
+{
+	const struct stors_game *g;
+	struct stors_game gg;
+	struct storscan *s;
+	struct stors_free f;
+
+	use_root("statesname");
+	file("roms/snes/states/Game.smc", 500, 0);
+	file("roms/gb/states/a.gb", 10, 0);
+	file("roms/gb/states/b.gb", 10, 0);
+	file("saves/.folders/snes/states/Game.srm", 100, 5);
+	file("saves/.folders/snes/states/Game.state1", 200, 10);
+	file("saves/.folders/snes/states/Game.state2", 300, 20);
+	file("saves/.folders/gb/states/a.srm", 8, 1);
+	file("saves/.folders/gb/states/a.state", 9, 2);
+	file("saves/.cores/mgba/.folders/gb/states/a.srm", 16, 1);
+	file("saves/.cores/mgba/.folders/gb/states/a.state", 17, 2);
+	file("saves/psx/states/SLUS01234.1.sav", 600, 20);
+	file("saves/psx/states/SLUS01234.2.sav", 700, 30);
+	file("saves/psx/memcards/SLUS01234.1.mcr", 128, 1);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("states name: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "snes", "states");
+	ck_ok("states name: a battery save there is a save",
+	      g && g->saves == 1 && g->save_bytes == 100 && g->states == 2 &&
+	      g->state_bytes == 500);
+	eq("states name: all battery saves and memory cards",
+	   storscan_saves_bytes(s), 100 + 8 + 16 + 128);
+	eq("states name: all states, PCSX4All's too",
+	   storscan_states_bytes(s), 200 + 300 + 9 + 17 + 600 + 700);
+	if (!g) {
+		storscan_close(s);
+		return;
+	}
+	gg = *g;
+	gg.start = "Game.smc";
+	ck_ok("states name: the old states go",
+	      storscan_delete_old_states(s, 1, 0, &f) == 0 && f.files == 2 &&
+	      f.bytes == 200 + 600 &&
+	      !exists("saves/.folders/snes/states/Game.state1") &&
+	      !exists("saves/psx/states/SLUS01234.1.sav"));
+	ck_ok("states name: and no battery save with them",
+	      exists("saves/.folders/snes/states/Game.srm") &&
+	      exists("saves/.folders/gb/states/a.srm") &&
+	      exists("saves/.folders/gb/states/a.state") &&
+	      exists("saves/.cores/mgba/.folders/gb/states/a.srm") &&
+	      exists("saves/.cores/mgba/.folders/gb/states/a.state"));
+	ck_ok("states name: Delete its save states leaves the battery save",
+	      storscan_delete_game_saves(s, &gg, STORS_DEL_STATES, 0,
+					 &f) == 0 && f.files == 1 &&
+	      !exists("saves/.folders/snes/states/Game.state2") &&
+	      exists("saves/.folders/snes/states/Game.srm"));
+	storscan_close(s);
+}
+
 /* a system's second emulators (saves/.cores/<emulator>/, and saves-child/
  * likewise, laid out as saves/ is): their files are the game's by the same
  * rules, counted and deleted with the first emulator's; "keep the newest"
@@ -3082,6 +3147,7 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_states_name();
 	test_cores();
 	test_there_games();
 	test_kept();
