@@ -71,7 +71,6 @@ static const struct emu_info {
 	/* i18n: no */
 	{ "quicknes", "QuickNES", "nes zip" },
 	{ "race", "RACE", NULL },
-	{ "retro8", "Retro8", NULL },
 	{ "scummvm", "ScummVM", NULL },
 	{ "snes9x2002", "Snes9x 2002", NULL },
 	{ "snes9x2005", "Snes9x 2005", NULL },

@@ -35,7 +35,7 @@ static const struct { const char *folder, *emu; } seconds[] = {
 	{ "lynx", "mednafen_lynx" },
 	{ "psx", "pcsx_rearmed" },
 	{ "neogeo", "geolith" },
-	{ "pico8", "fake08" }, { "pico8", "retro8" },
+	{ "pico8", "fake08" },
 	{ "mame", "mame2000" }, { "fbneo", "mame2000" },
 	{ "amstradcpc", "crocods" },
 	{ "c64", "frodo" },
