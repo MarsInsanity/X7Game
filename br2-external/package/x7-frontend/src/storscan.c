@@ -1241,9 +1241,20 @@ static const char *state_suffix(const char *b)
 	return best;
 }
 
+/* is rel, a path from the top of the card, in PCSX4All's folder of states
+ * (saves/psx/states/, the child's likewise)? That one only: a game's folder
+ * or a category called "states" holds battery saves as well */
+static int in_psx_states(const char *rel)
+{
+	size_t n = !strncasecmp(rel, "saves-child/", 12) ? 12 :
+		   !strncasecmp(rel, "saves/", 6) ? 6 : 0;
+
+	return n && !strncasecmp(rel + n, "psx/states/", 11);
+}
+
 static int is_state_name(const char *rel, const char *name)
 {
-	if (strstr(rel, "/states/"))
+	if (in_psx_states(rel))
 		return 1;
 	return state_suffix(base_name(name)) != NULL;
 }
@@ -1264,7 +1275,7 @@ static void state_key(char *dst, size_t n, const char *rel, const char *name)
 	char *dot;
 
 	copy_str(buf, sizeof(buf), name);
-	if (strstr(rel, "/states/")) {
+	if (in_psx_states(rel)) {
 		dot = strrchr(buf, '.');
 		if (dot && !strcasecmp(dot + 1, "sav")) {
 			char *dot2 = dot;
