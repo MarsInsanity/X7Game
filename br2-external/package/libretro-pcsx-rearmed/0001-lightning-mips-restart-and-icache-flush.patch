@@ -1,0 +1,41 @@
+lightning MIPS: clear the pending delay slot on a function restart and
+flush the instruction cache with the compiler builtin
+
+From TreeFrogUI's patches/pcsx_rearmed-sf3000-lightrec.patch (its points 3
+and 4), found there on the SF3000 but not specific to it:
+
+- When GNU lightning restarts a function's emission, the MIPS backend
+  resets the output PC to the function start but not its one-deep delay
+  slot pending buffer; the old instruction is then emitted at offset 0,
+  before the prologue. In lightrec's C-wrapper trampoline this made
+  blocks jump into the entry with a bad register and fault. Clear
+  _jitc->inst.pend before goto restart_function.
+- jit_flush used glibc's _flush_cache(ICACHE), which on their kernel did
+  not invalidate the I-cache; __builtin___clear_cache does the same job
+  through the compiler and works on any MIPS Linux.
+
+--- a/deps/lightning/lib/jit_mips.c
++++ b/deps/lightning/lib/jit_mips.c
+@@ -2148,6 +2148,10 @@
+ #endif
+ 		    _jitc->patches.offset = undo.patch_offset;
+ 		    patch_alist(1);
++		    /* X7 Game: drop an instruction left in the delay-slot pending
++		     * buffer by the aborted emission; it would otherwise be
++		     * flushed at offset 0, before the function's prologue. */
++		    _jitc->inst.pend = 0;
+ 		    goto restart_function;
+ 		}
+ 		/* remember label is defined */
+@@ -2411,7 +2415,10 @@
+     s = sysconf(_SC_PAGE_SIZE);
+     f = (jit_word_t)fptr & -s;
+     t = (((jit_word_t)tptr) + s - 1) & -s;
+-    _flush_cache((void *)f, t - f, ICACHE);
++    /* X7 Game: glibc's _flush_cache did not reach the I-cache on the
++     * handheld's kernel (TreeFrogUI measured it); the compiler builtin
++     * emits the cacheflush syscall. */
++    __builtin___clear_cache((char *)f, (char *)t);
+ #endif
+ }
+ 

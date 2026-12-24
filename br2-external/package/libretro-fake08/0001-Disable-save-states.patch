@@ -1,0 +1,40 @@
+fake-08's save states do not restore a cart's Lua state: most carts replay
+differently after loading, and loading a state in a fresh run can abort with
+heap corruption on 3d_cube.p8. The sf3000 fork's Eris persistence fix did not
+help and added a bus error, so X7 Game must treat this core as having no save
+states (no Save/Load in the FN menu, no resumed place).
+
+--- a/platform/libretro/libretro.cpp
++++ b/platform/libretro/libretro.cpp
+@@ -516,21 +516,14 @@
+ 
+ EXPORT size_t retro_serialize_size()
+ {
+-    return 
+-    //header
+-    4 + 
+-    //size plus ram state
+-    sizeof(size_t) + sizeof(PicoRam) + 
+-    //size plus audio state
+-    sizeof(size_t) + sizeof(audioState_t) + 
+-    //size plus lua state
+-    sizeof(size_t) + LUASTATEBUFFSIZE;
++    return 0;
+ }
+ 
+ #define SAVE_STATE_HEADER_SIZE 4
+ 
+ EXPORT bool retro_serialize(void *data, size_t size)
+ {
++    return false;
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "retro_serialize. Checking size\n");
+     }
+@@ -657,6 +650,7 @@
+ 
+ EXPORT bool retro_unserialize(const void *data, size_t size)
+ {
++    return false;
+     if (log_cb) {
+         log_cb(RETRO_LOG_INFO, "lua deserialize\n");
+     }

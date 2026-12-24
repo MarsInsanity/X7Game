@@ -1,0 +1,17 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game <x7game@localhost>
+Date: Wed, 23 Dec 2026 12:00:00 +0000
+Subject: [PATCH] lite_engines.list: add the adl engine
+
+The Hi-Res Adventure games (Mystery House among them, in the games folder
+for testing the core) are run by the adl engine, which the LITE list did
+not have. It is 340 KB of source and needs the 16 bit and high resolution
+features, both on for this console.
+---
+--- a/backends/platform/libretro/lite_engines.list	2026-12-23 15:25:15.127286592 -0800
++++ b/backends/platform/libretro/lite_engines.list	2026-12-23 15:25:15.130916112 -0800
+@@ -1,3 +1,4 @@
++adl
+ agi
+ agos
+ agos2
