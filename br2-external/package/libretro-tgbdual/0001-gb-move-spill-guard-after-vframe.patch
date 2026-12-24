@@ -1,0 +1,23 @@
+The PPU's one-past-end writes to vframe (at scanline 143) land in the
+fields that follow it in the gb object. In upstream the spill guard
+`dmy[160*5]` sits *before* vframe, so those writes corrupt `skip_buf`
+with 0xffff; once skip_buf is -1 the core stops calling video_refresh
+and the screen stays white after frame 2. Put the guard after vframe
+so the spill is absorbed.
+
+diff --git a/gb_core/gb.h b/gb_core/gb.h
+--- a/gb_core/gb.h
++++ b/gb_core/gb.h
+@@ -225,11 +225,8 @@
+ 	gb_regs regs;
+ 	gbc_regs c_regs;
+ 
+-	word dmy[160*5]; // vframe はみ出した時用 (spill guard for one-past-end writes)
+-	// PPU writes lines 0..143 only; lcd-off path memsets 160*144*2 bytes.
+-	// Original used [160*(144+100)] = 78 KB; the +100 lines are dead
+-	// capacity. Shrink to exactly 144 lines.
+ 	word vframe[160*144];
++	word dmy[160*5]; // spill guard AFTER vframe for one-past-end PPU writes
+ 
+ 	ext_hook hook_proc;
+ 
