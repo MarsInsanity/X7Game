@@ -1,0 +1,33 @@
+The 6840 timer of the Midway MCR-68k games got its length wrong
+
+m6840_counter_periods[] and m6840_internal_counter_period already hold timer
+ticks (2^30 a second), and count is the number of them to wait for.
+reload_count() still passed the product through TIME_IN_SEC(), which
+multiplies by 2^30 again; in 32 bits only its lowest two bits were left, so
+every timer was over at once or after a second.  Arch Rivals (both sets)
+waits for this timer in its power-up test: it began again and again and the
+picture stayed black.
+
+Use the ticks as they are, and keep TIME_NEVER (no clock connected) as never.
+timer_set() adds the length to a time of up to a second in 32 bits, so a
+longer one would turn negative and be over at once: cut it to 15/16 second.
+The other games on this board share the timer.
+
+--- a/src/machine/mcr.c
++++ b/src/machine/mcr.c
+@@ -599,7 +599,14 @@
+ 		count = count + 1;
+ 
+ 	/* set the timer */
+-	m6840_state[counter].timer = timer_set(TIME_IN_SEC(period * (timer_tm)count), (count << 2) + counter, counter_fired_callback);
++	if (period != TIME_NEVER)
++	{
++		int64_t length = (int64_t)period * count;
++		int64_t longest = TIME_ONE_SEC / 16 * 15;
++
++		period = (timer_tm)(length < longest ? length : longest);
++	}
++	m6840_state[counter].timer = timer_set(period, (count << 2) + counter, counter_fired_callback);
+ }
+ 
+ 
