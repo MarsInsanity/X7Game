@@ -212,9 +212,10 @@ start makes it again.
 free MSX BIOS that runs most cartridge games.
 
 **Typing on a computer**: **SELECT** opens a keyboard on the screen on the
-Commodore 64 and VIC-20 (VICE), ZX81, Amiga, Atari ST and DOS. In Frodo it is
-**Y**. The D-pad moves over the keys, **A** or **B** presses one, and the same
-button closes it.
+Commodore 64 and VIC-20 (VICE), ZX81, Amiga, Atari 800, Atari ST and DOS. In
+Frodo it is **Y**. The D-pad moves over the keys, **A** or **B** presses one,
+and the same button closes it. The Amstrad CPC, PC-8800 and Sharp X1 have no
+such keyboard: a few keys are on buttons (see below).
 
 **Commodore 64 and VIC-20** (`c64`, `vic20`): these need the computer's own
 ROM files (see the table); VICE for the PC has them in its `C64`, `VIC20` and
@@ -233,10 +234,24 @@ the emulator's menu (disks, joystick or mouse, speed), **Y** puts in the next
 disk, **L + R** switches between joystick and mouse. Number the disks of one
 game (`Game1.adf`, `Game2.adf`), and they are all found.
 
+**Atari 800** (`atari800`): the 400, 800, XL and XE computers, as `.atr`,
+`.xex`, `.car` or `.cas` files. No ROM file is needed. **START** and **L** are
+the Atari's own START and OPTION keys, **L2** is its SELECT, which many games
+use to choose a level.
+
 **Atari ST** (`atarist`): `.st` and `.msa` disks. They run on EmuTOS, a free
 Atari system that is built in. If a game asks for another TOS version, copy
 your Atari's own TOS to `X7DATA/bios/tos.rom`. **START** opens the emulator's
 menu; holding **L + R** for 3 seconds switches between joystick and mouse.
+
+**NEC PC-8800** (`pc88`): `.d88` disks. The computer's own ROM files are
+needed (see the table). **Y** is the space bar, **START** is Return, and the
+D-pad is the number keys 2, 4, 6 and 8; **L** and **R** change the disk in
+drive 1 and 2.
+
+**Sharp X1** (`x1`): disks as `.d88`, `.2d`, `.88d` and others. They start by
+themselves, without a ROM file. **Y** is the space bar and **START** is
+Return: many games ask for one of them on their title screen.
 
 **DOS** (`dos`): a game is one `.zip` (or `.dosz`) file with all its files
 inside. At the first start a list shows the programs in it: pick the game's
@@ -267,9 +282,15 @@ save states.
 **Game & Watch** (`gw`): **SELECT** shows the buttons of the unit (Game A, Game
 B, Time), **START** shows what each button does.
 
-**LowRes NX, CHIP-8 and VaporSpec** are small game systems made for
-home-made games: `.nx`; `.ch8`, `.sc8` and `.xo8`; `.vaporbin`. VaporSpec has
-no sound.
+**PocketStation** (`pocketstation`): the programs of Sony's memory card with a
+screen, as `.mcs`, `.pss`, `.gme`, `.bin` or `.mcd` files. Its BIOS file is
+needed, and its own menu comes first.
+
+**TIC-80, Arduboy, LowRes NX, CHIP-8 and VaporSpec** are small game systems
+made for home-made games: `.tic`; `.hex` and `.arduboy`; `.nx`; `.ch8`, `.sc8`
+and `.xo8`; `.vaporbin`. VaporSpec has no sound. For a TIC-80 game that is
+played with a mouse, set **Pointer Device** to **D-Pad** (**FN + X**, **Quick
+Menu** > **Core Options**).
 
 ### More than one emulator
 
@@ -301,8 +322,8 @@ is copied to the new emulator the first time you start the game there. A game
 you left with the Game Switcher or **POWER** goes on in the emulator you left
 it in.
 
-**No save states** in these: MAME 2000, ScummVM, Frodo, GW, LowRes NX and
-FAKE-08. The FN menu then has no Save and Load, and the Game Switcher and
+**No save states** in these: MAME 2000, ScummVM, Frodo, GW, LowRes NX, TIC-80
+and FAKE-08. The FN menu then has no Save and Load, and the Game Switcher and
 Resume after power off can't keep your place. What the game saves by itself is
 kept as always. Leave such a game with **Exit Game**.
 
