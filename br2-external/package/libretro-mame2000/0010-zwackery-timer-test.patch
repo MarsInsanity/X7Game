@@ -1,0 +1,45 @@
+Zwackery's timer self-test ran its status loop too fast for the 6840
+
+The power-up test loads 0x1388 into counter 1 on the 68000 E clock (control
+0xE2), then polls status bit 1 while DBNE counts 0x4E4 = 1252 iterations down
+in D1.  The 5001-clock timer (about 6.5 ms) has to end while D1 still holds
+0..4, and the driver let each 6840 read cost 14 extra cycles on top of the
+loop's 24.  This C 68000 core's taken DBNE costs 8 cycles, not 10, so the
+loop ran at 38 cycles an iteration, finished in 6.19 ms and D1 ended at
+0xFFFF: TIMER ERROR.  Allow the read 16 extra cycles, making the loop 40
+cycles an iteration, which is what the test was tuned for.
+
+The timer length was off too.  m6840_internal_counter_period was
+TIME_IN_HZ(cpu_clock / 10) = 1403 ticks, but the timer system moves a CPU
+cycle by cycles_to_sec[0] = 140 ticks (the 2^30 ticks a second base
+truncated to int), so 5001 E clocks became 50,117 CPU cycles instead of
+50,010 and the timer still ran out just after the last poll.  For Zwackery
+set the E clock to ten CPU cycles, 10 * cycles_to_sec[0] = 1400 ticks; its
+self-test then sees the timer expire two or three polls before the loop
+ends and boots.  Zwackery never loads counter 2 or its slow line clock here,
+and never reads a counter: only counter 1 is written, plus status reads.
+
+--- a/src/machine/mcr.c
++++ b/src/machine/mcr.c
+@@ -288,6 +288,8 @@
+ {
+ 	/* for the most part all MCR/68k games are the same */
+ 	mcr68_common_init();
++	/* the E clock: ten 68000 cycles, counted in this timer's ticks */
++	m6840_internal_counter_period = 10 * cycles_to_sec[0];
+ 	v493_callback = zwackery_493_callback;
+ 
+ 	/* append our PIA state onto the existing one and reinit */
+--- a/src/drivers/mcr68.c
++++ b/src/drivers/mcr68.c
+@@ -97,8 +97,8 @@
+ 	/*       DBNE D1,*-6                                    */
+ 	/* It expects D1 to end up between 0 and 5; in order to */
+ 	/* make this happen, we must assume that reads from the */
+-	/* 6840 take 14 additional cycles                       */
+-	*cpuintf[Machine->drv->cpu[0].cpu_type & ~CPU_FLAGS_MASK].icount -= 14;
++	/* 6840 take 16 additional cycles                       */
++	*cpuintf[Machine->drv->cpu[0].cpu_type & ~CPU_FLAGS_MASK].icount -= 16;
+ 	return mcr68_6840_upper_r(offset);
+ }
+ 
