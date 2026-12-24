@@ -1,0 +1,31 @@
+Guard both ends of vframe, and the start of trans_tbl
+
+The PPU writes whole tiles. A line's last tile ends up to 8 pixels behind the
+line: after line 143 that is behind vframe, where skip_buf is. It got 0xffff,
+and at -1 the core stops calling video_refresh (the screen stayed white after
+frame 2). A window at WX 0 to 6 starts up to 7 pixels before its line: at line
+0 that is in front of vframe, where the CGB's registers are. Upstream's `dmy`
+guards the front only, so the end gets a guard of its own.
+
+The same window starts before trans_tbl on every line, and wrote over the last
+colours of mapped_pal there.
+
+diff --git a/gb_core/gb.h b/gb_core/gb.h
+--- a/gb_core/gb.h
++++ b/gb_core/gb.h
+@@ -230,6 +230,7 @@
+ 	// Original used [160*(144+100)] = 78 KB; the +100 lines are dead
+ 	// capacity. Shrink to exactly 144 lines.
+ 	word vframe[160*144];
++	word dmy_end[160]; // and behind it: a line's last tile ends up to 8 pixels late
+ 
+ 	ext_hook hook_proc;
+ 
+@@ -307,6 +308,7 @@
+ 	word mapped_pal[16][4];
+ 
+ 	int trans_count;
++	byte trans_guard[8]; // a window at WX 0 to 6 starts before the table
+ 	byte trans_tbl[160+160],priority_tbl[320];
+ 
+ 	int now_win_line;
