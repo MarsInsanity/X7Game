@@ -1,0 +1,53 @@
+Keep a copy of the cart
+
+retro_load_game() only kept the pointer to the cart's contents and read them
+in the first retro_run(). RetroArch frees them before that: with luck the
+memory still held the cart.
+
+A reset asked for the cart by its file name, which one from memory does not
+have: FAKE-08's own menu came up, with no carts in it.
+
+diff --git a/platform/libretro/libretro.cpp b/platform/libretro/libretro.cpp
+--- a/platform/libretro/libretro.cpp
++++ b/platform/libretro/libretro.cpp
+@@ -1,6 +1,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <array>
++#include <vector>
+ 
+ #include "libretro.h"
+ #include "libretro_core_options.h"
+@@ -284,9 +285,18 @@
+ {
+ }
+ 
++// the cart's contents: they are read in the first retro_run(), and again after
++// a reset, but the frontend's copy is gone when retro_load_game() has returned
++static std::vector<unsigned char> cart_data;
++
+ EXPORT void retro_reset()
+ {
+-    _vm->QueueCartChange(_vm->CurrentCartFilename());
++    if (cart_data.empty()) {
++        _vm->QueueCartChange(_vm->CurrentCartFilename());
++    }
++    else {
++        _vm->QueueCartChange(cart_data.data(), cart_data.size());
++    }
+ }
+ 
+ static std::array<int, 7> buttons
+@@ -754,9 +764,11 @@
+ 
+     if (info->size > 0) {
+         const unsigned char* data = reinterpret_cast<const unsigned char*>(info->data);
+-        _vm->QueueCartChange(data, info->size);
++        cart_data.assign(data, data + info->size);
++        _vm->QueueCartChange(cart_data.data(), cart_data.size());
+     }
+     else {
++        cart_data.clear();
+         _vm->QueueCartChange(info->path);
+     }
+ 
