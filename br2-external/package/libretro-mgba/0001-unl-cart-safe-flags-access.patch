@@ -1,0 +1,50 @@
+Only the GBA unlicensed-cartridge flags field is misaligned for the width
+upstream uses to access it: GBASerializedState.hw.unlCartFlags is a
+uint16_t at offset 0x2c2 (odd), read and written with LOAD_32/STORE_32 in
+src/gba/cart/unlicensed.c. MIPS32r2 has no unaligned 32-bit load or store,
+so retro_serialize/retro_unserialize stop with Bus error. Use memcpy for
+those two accesses only: GCC turns it into lwl/lwr and swl/swr here,
+leaving LOAD_*/STORE_* for the CPU's aligned opcode fetches and memory
+accesses untouched.
+
+diff --git a/src/gba/cart/unlicensed.c b/src/gba/cart/unlicensed.c
+--- a/src/gba/cart/unlicensed.c
++++ b/src/gba/cart/unlicensed.c
+@@ -169,6 +169,20 @@
+ 	gba->memory.romSize = size;
+ }
+ 
++/* hw.unlCartFlags is a 16-bit field at odd offset 0x2c2 in the saved
++ * state; MIPS32r2 has no unaligned 32-bit load or store. memcpy compiles
++ * to lwl/lwr and swl/swr here, keeping upstream's 4-byte access. */
++static inline void store_unl_cart_flags(void* dst, GBASerializedUnlCartFlags flags) {
++	uint32_t v = flags;
++	memcpy(dst, &v, sizeof(v));
++}
++
++static inline GBASerializedUnlCartFlags load_unl_cart_flags(const void* src) {
++	uint32_t v;
++	memcpy(&v, src, sizeof(v));
++	return (GBASerializedUnlCartFlags) v;
++}
++
+ void GBAUnlCartSerialize(const struct GBA* gba, struct GBASerializedState* state) {
+ 	GBASerializedUnlCartFlags flags = 0;
+ 	GBASerializedMulticartFlags multiFlags = 0;
+@@ -201,14 +215,14 @@
+ 		STORE_32(multiFlags, 0, &state->multicart.flags);
+ 		break;
+ 	}
+-	STORE_32(flags, 0, &state->hw.unlCartFlags);
++	store_unl_cart_flags(&state->hw.unlCartFlags, flags);
+ }
+ 
+ void GBAUnlCartDeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 	GBASerializedUnlCartFlags flags;
+ 	struct GBAUnlCart* unl = &gba->memory.unl;
+ 
+-	LOAD_32(flags, 0, &state->hw.unlCartFlags);
++	flags = load_unl_cart_flags(&state->hw.unlCartFlags);
+ 	enum GBAUnlCartType type = GBASerializedUnlCartFlagsGetType(flags);
+ 	if (type != unl->type) {
+ 		mLOG(GBA_STATE, WARN, "Save state expects different bootleg type; not restoring bootleg state");
