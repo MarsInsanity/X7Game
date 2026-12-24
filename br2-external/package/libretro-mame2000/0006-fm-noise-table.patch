@@ -1,0 +1,30 @@
+YM2151 played its noise channel from a table that was filled too early
+
+OPMInitTable() made the noise pointer table from TL_TABLE and only then called
+FMInitTable(), which allocates TL_TABLE.  Before the first chip was started
+TL_TABLE was still NULL, so every NOISE_TABLE[] entry was a small offset
+instead of a pointer into the level table.  Most games never switch channel 7
+to noise mode, but Major League and Thunder Cross II do, and the FM mixer then
+read through such a pointer and crashed the emulator (signal 11).  Allocate
+TL_TABLE first, and return its failure, before the noise table is built.
+
+--- a/src/sound/fm.c
++++ b/src/sound/fm.c
+@@ -3234,6 +3234,8 @@
+ {
+ 	int i;
+ 
++	if( !FMInitTable() ) return 0;
++
+ 	/* NOISE wave table */
+ 	for(i=0;i<SIN_ENT;i++)
+ 	{
+@@ -3254,7 +3256,7 @@
+ 		OPM_LFO_waves[LFO_ENT*3+i]= LFO_RATE * (rand()&0xff) /256 /127;
+ 	}
+ #endif
+-	return FMInitTable();
++	return 1;
+ }
+ 
+ /* ---------- priscaler set(and make time tables) ---------- */

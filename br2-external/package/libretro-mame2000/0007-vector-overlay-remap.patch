@@ -1,0 +1,25 @@
+Vector games with a built-in overlay never remapped their artwork
+
+Star Castle, Tailgunner, Solar Quest and Sundance draw through artwork_overlay
+created during palette init from a simple overlay.  Its bitmaps and its
+brightness table are filled by overlay_remap(), whose comment says it must be
+called at startup once the palette's pens exist.  mame.c only calls it from
+draw_screen() when bitmap_dirty is set, and nothing sets that at startup;
+raster overlay games escaped because overlay_create() calls
+backdrop_set_palette() for VIDEO_MODIFIES_PALETTE, vector drivers don't have
+that flag.  So the artwork stayed all black and brightness stayed 0, which
+also hides every vector line: a black screen with one colour.  Map the pens
+into the overlay once in run_machine_init(), after vh_start, for vector games.
+
+--- a/src/mame.c
++++ b/src/mame.c
+@@ -786,6 +786,9 @@
+ 	}
+ 	rm_state = 2;
+ 
++	if (Machine->drv->video_attributes & VIDEO_TYPE_VECTOR)
++		overlay_remap();
++
+ 	if (sound_start() != 0)
+ 	{
+ 		if (!bailing) { bailing = 1; printf("Unable to start audio emulation\n"); }

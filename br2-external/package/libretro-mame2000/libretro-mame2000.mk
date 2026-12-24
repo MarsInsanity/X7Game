@@ -14,7 +14,9 @@ LIBRETRO_MAME2000_LICENSE_FILES = readme.txt
 define LIBRETRO_MAME2000_LF
 	$(SED) 's/\r$$//' $(@D)/src/vidhrdw/cinemat.c \
 		$(@D)/src/cpu/m68000/m68kmame.h $(@D)/src/drivers/snk.c \
-		$(@D)/src/drivers/jackal.c $(@D)/src/sound/3812intf.c
+		$(@D)/src/drivers/jackal.c $(@D)/src/sound/3812intf.c \
+		$(@D)/src/sound/fm.c $(@D)/src/mame.c \
+		$(@D)/src/drivers/hyperspt.c $(@D)/src/machine/mcr.c
 endef
 LIBRETRO_MAME2000_PRE_PATCH_HOOKS += LIBRETRO_MAME2000_LF
 
