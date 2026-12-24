@@ -1137,7 +1137,9 @@ static const char *past_cores(const char *p)
 	size_t l = sizeof(CORES_NAME) - 1;
 	const char *q;
 
-	if (strncmp(p, CORES_NAME, l) || p[l] != '/')
+	/* (a card put back from a PC may have it in capitals; cores_walk()
+	 * finds that one too) */
+	if (strncasecmp(p, CORES_NAME, l) || p[l] != '/')
 		return p;
 	q = strchr(p + l + 1, '/');
 	return q && q != p + l + 1 && q[1] ? q + 1 : p;
@@ -1156,7 +1158,8 @@ static int nested_parse(const char *p, char *sys, size_t sn, char *top,
 	const char *a, *b, *c;
 	char buf[NAME_BUF];
 
-	if (strncmp(p, NEST_DIR, sizeof(NEST_DIR) - 1))
+	/* (in any case, as nested_walk() finds it) */
+	if (strncasecmp(p, NEST_DIR, sizeof(NEST_DIR) - 1))
 		return 0;
 	a = p + sizeof(NEST_DIR) - 1;
 	b = strchr(a, '/');

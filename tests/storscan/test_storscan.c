@@ -1873,6 +1873,36 @@ static void test_cores(void)
 	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
 					 STORS_DEL_CHILD, 0, &f) == 0);
 	storscan_close(s);
+
+	/* the folder's name in capitals (a card put back from a PC) */
+	use_root("corescase");
+	file("roms/snes/Mario.smc", 10, 0);
+	file("roms/snes/RPG/RPG.smc", 10, 0);
+	file("saves/.CORES/snes9x2010/snes/Mario.srm", 9, 0);
+	file("saves/.CORES/snes9x2010/gba/Mario.srm", 5, 0);
+	file("saves/.FOLDERS/snes/RPG/RPG.srm", 3, 0);
+	file("saves/.CORES/snes9x2010/.FOLDERS/snes/RPG/RPG.srm", 4, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000) || !(g = find_game(s, "Mario"))) {
+		fail("cores in capitals: scan");
+		storscan_close(s);
+		return;
+	}
+	mg = *g;
+	ck_ok("cores in capitals: counted and deleted with the game",
+	      g->saves == 1 &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 1 &&
+	      !exists("saves/.CORES/snes9x2010/snes/Mario.srm") &&
+	      exists("saves/.CORES/snes9x2010/gba/Mario.srm"));
+	g = find_game(s, "RPG");
+	if (g)
+		mg = *g;
+	ck_ok("folders in capitals: the same",
+	      g && g->saves == 2 &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 2 && !exists("saves/.FOLDERS/snes/RPG/RPG.srm"));
+	storscan_close(s);
 }
 
 /* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
