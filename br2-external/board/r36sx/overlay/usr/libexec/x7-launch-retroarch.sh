@@ -41,7 +41,7 @@ ra_sharp_system() {
 # saves would no longer be found). An emulator that is not here keeps
 # saves/<system>/, as before there was a choice: at most one RetroArch core of
 # a system may do that (the FB Alpha 2012 ones count as one: no set runs in
-# two of them). The frontend has the same list (seconds.c), tests/seconds
+# two of them). The frontend has the same list (launch_emu.c), tests/seconds
 # holds both together and against systems.txt.
 ra_second() {	# <system> <emulator>
 	case "$1:$2" in
