@@ -1813,6 +1813,35 @@ static void test_cores(void)
 /* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
  * games apart from the parent's, listed per game, deleted one by one, per
  * game and all at once; never the parent's, never through a link */
+/* a PICO-8 cart that is a picture and a PocketStation program in a card image
+ * are games in their own system's folder, and only there */
+static void test_there_games(void)
+{
+	const struct stors_game *g;
+	struct storscan *s;
+
+	use_root("there");
+	file("roms/pico8/Celeste.p8.png", 10, 0);
+	file("roms/pico8/cover.png", 1, 0);
+	file("roms/pocketstation/Chocobo.mcd", 20, 0);
+	file("roms/pocketstation/card.mcr", 1, 0);
+	file("roms/gb/z.mcd", 1, 0);
+	file("roms/gb/y.p8.png", 1, 0);
+	file("saves/pocketstation/Chocobo.srm", 5, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("there: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "pocketstation", "Chocobo");
+	ck_ok("a .mcd in roms/pocketstation is a game, with its save",
+	      g && g->game_bytes == 20 && g->save_bytes == 5);
+	ck_ok("a .p8.png in roms/pico8 is one, other pictures and cards aren't",
+	      storscan_ngames(s) == 2);
+	storscan_close(s);
+}
+
 static void test_child(void)
 {
 	static const struct {
@@ -3054,6 +3083,7 @@ int main(int argc, char **argv)
 	test_child();
 	test_nested();
 	test_cores();
+	test_there_games();
 	test_kept();
 	test_twins();
 	test_card_gone();

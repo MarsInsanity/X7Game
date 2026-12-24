@@ -453,6 +453,17 @@ static int not_a_game(const char *name)
 	       !dot[6 + strspn(dot + 6, "0123456789")];
 }
 
+/* but these are, in their own system's folder (games.c's md_roms()): a
+ * PICO-8 cart that is a picture, a PocketStation program in a card image */
+static int a_game_there(const char *name, const char *sys)
+{
+	size_t n = strlen(name);
+
+	if (!strcasecmp(sys, "pico8"))
+		return n > 7 && !strcasecmp(name + n - 7, ".p8.png");
+	return !strcasecmp(sys, "pocketstation") && ext_is(name, "mcd");
+}
+
 /* which startable file names a multi-disc game: the same order
  * games.c uses, so the key is the one RetroArch sees as the content */
 static int startable_prio(const char *name)
@@ -1726,10 +1737,7 @@ static void system_entry(struct storscan *s, const char *rel,
 		pending_add(s, name, bytes);
 		return;
 	}
-	/* a PICO-8 cart is a picture in its folder (games.c's md_roms()) */
-	if (not_a_game(name) &&
-	    !(!strcmp(s->cur_sys, "pico8") && strlen(name) > 7 &&
-	      !strcasecmp(name + strlen(name) - 7, ".p8.png"))) {
+	if (not_a_game(name) && !a_game_there(name, s->cur_sys)) {
 		game_add(s, -1, bytes);
 		return;
 	}
@@ -3026,9 +3034,7 @@ static int game_name(const char *name, const char *sys)
 		"sbi", "sub", "wav", "mp3", "ogg", "raw", NULL
 	};
 
-	if (not_a_game(name) &&
-	    !(!strcasecmp(sys, "pico8") && strlen(name) > 7 &&
-	      !strcasecmp(name + strlen(name) - 7, ".p8.png")))
+	if (not_a_game(name) && !a_game_there(name, sys))
 		return 0;
 	return !ext_in(name, extra) && !no_game(name, sys);
 }
