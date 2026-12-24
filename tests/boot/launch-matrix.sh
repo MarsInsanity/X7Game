@@ -269,6 +269,19 @@ lm_pin() {	# a whole PIN's lines, for lm_secure
 	echo pin_hash=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
 }
 
+# lm_full <file in /run>: it opens but takes no line, as on a full /run
+# (x7-launch's rm leaves it there). lm_full alone: over
+lm_full() {
+	rm -f "$T/stub/rm"
+	[ $# -gt 0 ] || return 0
+	ln -s /dev/full "$RUN_/$1"
+	stub rm 'for a; do
+	shift
+	test "$("$REAL/readlink" "$a" 2>/dev/null)" = /dev/full || set -- "$@" "$a"
+done
+exec "$REAL/rm" "$@"'
+}
+
 # --- games ----------------------------------------------------------------------
 lm_games() {
 	local s
@@ -415,6 +428,11 @@ lm_nested() {
 	lm_case nested-no-config "its config cannot be written: exit 3"
 	mkdir "$RUN_/x7-nested.cfg"
 	lm_run snes9x2005 /share/roms/snes/Favorites/Game.smc
+
+	lm_case nested-config-full "its config opens but takes no line: exit 3"
+	lm_full x7-nested.cfg
+	lm_run snes9x2005 /share/roms/snes/Favorites/Game.smc
+	lm_full
 }
 
 # --- a system's second emulators (ra_second) ------------------------------------
@@ -550,6 +568,17 @@ lm_seconds() {
 	lm_case second-no-config "its config cannot be written: exit 3"
 	mkdir "$RUN_/x7-cores.cfg"
 	lm_run mgba /share/roms/gba/Game.gba
+
+	lm_case second-config-full "its config opens but takes no line: exit 3, not the first one's saves"
+	lm_full x7-cores.cfg
+	lm_run mgba /share/roms/gba/Game.gba
+	lm_full
+
+	lm_case second-nested-no-folder "its sub-folder cannot be made: no save is copied from a folder that another system's games may share"
+	mkdir -p "$SH_/saves/Favorites" "$SH_/saves/.cores/quicknes"
+	echo whose-save > "$SH_/saves/Favorites/Game.srm"
+	echo a-file > "$SH_/saves/.cores/quicknes/.folders"
+	lm_run quicknes /share/roms/nes/Favorites/Game.nes
 }
 
 lm_config() {
@@ -673,6 +702,11 @@ lm_child() {
 	lm_case child-no-config "the child's config cannot be written: exit 3"
 	mkdir "$RUN_/x7-profile.cfg"
 	lm_run -e X7_SAVE_PROFILE=child snes9x2005 /share/roms/snes/game.smc
+
+	lm_case child-config-full "the child's config opens but takes no line: exit 3, not the parent's saves"
+	lm_full x7-profile.cfg
+	lm_run -e X7_SAVE_PROFILE=child snes9x2005 /share/roms/snes/game.smc
+	lm_full
 }
 
 # --- built-in apps -------------------------------------------------------------
@@ -1137,6 +1171,12 @@ lm_ports() {
 	lm_pt lr 0 result=ok name=P type=libretro binary=core.so argc=0
 	mkdir "$RUN_/x7-port.cfg"
 	lm_run --port lr
+
+	lm_case port-config-full "a core's config opens but takes no line: exit 3"
+	lm_pt lr 0 result=ok name=P type=libretro binary=core.so argc=0
+	lm_full x7-port.cfg
+	lm_run --port lr
+	lm_full
 
 	lm_case port-status "the box's own refusals and the port's status (6 to 8 too)"
 	lm_pt nat 0 result=ok name=P type=native binary=run argc=0

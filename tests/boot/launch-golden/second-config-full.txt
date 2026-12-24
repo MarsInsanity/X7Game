@@ -1,0 +1,24 @@
+# second-config-full: its config opens but takes no line: exit 3, not the first one's saves
+
+## 1: x7-launch mgba /share/roms/gba/Game.gba
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+exec: nothing
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | mgba
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for gba (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+  new folder /share/saves/.cores (755)
+  new folder /share/saves/.cores/mgba (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: mgba: /share/roms/gba/Game.gba
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: cannot write /run/x7-cores.cfg: not starting with another emulator's saves
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [mgba]

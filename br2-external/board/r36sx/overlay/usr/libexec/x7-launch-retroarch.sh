@@ -465,7 +465,11 @@ ra_configure() {
 	child=
 	child_mode && child=1
 	if test -n "$profile" || test -n "$child"; then
-		if ! {
+		# (the lines first, then one write, here and in the configs
+		# below: of one echo after the other into the file only the
+		# last one's result counts, and a full /run could leave the
+		# save folders out without a word)
+		ra_lines=$(
 			echo "# X7 Game: ${profile:+save profile $profile, }${child:+child mode, }made by x7-launch"
 			echo 'menu_show_restart_retroarch = "false"'
 			if test -n "$profile"; then
@@ -476,7 +480,8 @@ ra_configure() {
 			if test -n "$child"; then
 				ra_lock_lines
 			fi
-		} > /run/x7-profile.cfg 2>> "$LOG"; then
+		)
+		if ! printf '%s\n' "$ra_lines" > /run/x7-profile.cfg 2>/dev/null; then
 			echo "X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves or open to the menu" >> "$LOG"
 			exit 3
 		fi
@@ -499,7 +504,7 @@ ra_configure() {
 			echo "X7 Game: cannot create $saves_root: not starting with another emulator's saves" >> "$LOG"
 			exit 3
 		fi
-		if ! {
+		ra_lines=$(
 			echo "# X7 Game: the saves of $emu, made by x7-launch"
 			echo "savefile_directory = \"$saves_root\""
 			echo "savestate_directory = \"$saves_root\""
@@ -509,7 +514,8 @@ ra_configure() {
 			   test -e /share/roms/neogeo/neogeo.zip; then
 				echo 'system_directory = "/share/roms/neogeo"'
 			fi
-		} > /run/x7-cores.cfg 2>> "$LOG"; then
+		)
+		if ! printf '%s\n' "$ra_lines" > /run/x7-cores.cfg 2>/dev/null; then
 			echo "X7 Game: cannot write /run/x7-cores.cfg: not starting with another emulator's saves" >> "$LOG"
 			exit 3
 		fi
@@ -528,6 +534,7 @@ ra_configure() {
 	# there.
 	rm -f /run/x7-nested.cfg
 	nest_dir=
+	nest_lost=
 	case "$rom" in
 	/share/roms/?*/?*/?*)
 		nest_rel=${rom#/share/roms/}
@@ -552,9 +559,12 @@ ra_configure() {
 			# are touched by the move
 			echo "X7 Game: cannot create $nest_new: starting with the saves of the folder's name" >> "$LOG"
 			nest_dir=
+			nest_lost=1
 		fi
 	fi
-	if test -n "$second" && ra_srm_alike "$ra_sys" "$emu"; then
+	# (not into the folder's name alone: another system can have one of that
+	# name, with a game of this one's)
+	if test -n "$second" && test -z "$nest_lost" && ra_srm_alike "$ra_sys" "$emu"; then
 		srm_base=${rom##*/}
 		srm_base=${srm_base%.*}
 		if test -z "$nest_dir"; then
@@ -628,13 +638,14 @@ ra_configure() {
 			fi
 			;;
 		esac
-		if ! {
+		ra_lines=$(
 			echo "# X7 Game: a game in a sub-folder, made by x7-launch"
 			echo 'sort_savefiles_by_content_enable = "false"'
 			echo 'sort_savestates_by_content_enable = "false"'
 			echo "savefile_directory = \"$nest_new\""
 			echo "savestate_directory = \"$nest_new\""
-		} > /run/x7-nested.cfg 2>> "$LOG"; then
+		)
+		if ! printf '%s\n' "$ra_lines" > /run/x7-nested.cfg 2>/dev/null; then
 			echo "X7 Game: cannot write /run/x7-nested.cfg: not starting with the other games' saves" >> "$LOG"
 			exit 3
 		fi
