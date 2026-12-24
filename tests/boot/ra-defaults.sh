@@ -5,8 +5,9 @@
 # shipped x7-launch and run against a fake /share and /usr/share: a v1 file
 # with menu changes keeps every other line byte-identical, a missing file
 # gets the defaults, and a read-only /share is left untouched. Also
-# PCSX-ReMIPSed's 4:3 core override: copied once, kept when changed, not
-# copied back once removed, tried again after a failed copy.
+# PCSX-ReMIPSed's 4:3 core override and a core's buttons: copied once, kept
+# when changed, not copied back once removed, tried again after a failed copy.
+# And the starting core options: a file that is there gets the lines it lacks.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -20,8 +21,8 @@ SHIP=$REPO/br2-external/board/r36sx/overlay/usr/share/x7game
 # cut the functions out of the real script (a copy in a test would stop
 # testing the shipped one): the config defaults and the per-system
 # sharp-bilinear scaling config
-for f in cfg_ok ra_migrate_v1_v2 ra_user_config ra_sharp_system \
-	 ra_scale_config; do
+for f in cfg_ok ra_migrate_v1_v2 ra_core_options ra_core_file ra_user_config \
+	 ra_sharp_system ra_scale_config; do
 	awk -v n="$f" '
 		!on && $0 ~ "^" n "\\(\\) \\{" { on = 1 }
 		on { print }
@@ -52,6 +53,9 @@ fresh() {	# fresh <version>: an empty fake partition with that version
 	cp "$SHIP/retroarch.cfg" "$SHIP/retroarch-core-options.cfg" \
 		"$T/usrshare/x7game/"
 	cp -r "$SHIP/retroarch-overrides" "$T/usrshare/x7game/"
+	mkdir "$T/usrshare/x7game/retroarch-remaps"
+	printf 'input_player1_btn_select = "14"\n' > "$T/usrshare/x7game/retroarch-remaps/A Core.rmp"
+	OPT=$T/share/system/retroarch/retroarch-core-options.cfg
 	O=$T/share/system/retroarch/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg
 	: > "$T/log"
 	USR=$T/usrshare/x7game/
@@ -212,19 +216,68 @@ check "a removed override is not copied back" test ! -e "$O"
 echo "== a failed override copy is tried again =="
 fresh 2
 printf '2\n' > "$T/share/system/retroarch/defaults.version"
-mv "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg" "$W/ovr-away"
+# (a card that fills up: cp leaves half a file and fails)
+cp() { case "$2" in */PCSX-ReMIPSed.cfg) echo half > "$2"; return 1 ;; esac; command cp "$@"; }
 run
-check "no empty folder is left behind" test ! -e "$T/share/system/retroarch/PCSX-ReMIPSed"
-mv "$W/ovr-away" "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg"
+unset -f cp
+check "no folder and no half file is left behind" test ! -e "$T/share/system/retroarch/PCSX-ReMIPSed"
 run
 check "the next start copies it" cmp -s "$O" "$SHIP/retroarch-overrides/PCSX-ReMIPSed.cfg"
+
+echo "== a core's buttons are copied once =="
+fresh 2
+printf '2\n' > "$T/share/system/retroarch/defaults.version"
+K="$T/share/system/retroarch/remaps/A Core/A Core.rmp"
+run
+check "the buttons were copied" cmp -s "$K" "$T/usrshare/x7game/retroarch-remaps/A Core.rmp"
+printf 'input_player1_btn_select = "2"\n' > "$K"
+run
+check "changed in the menu: kept" grep -qx 'input_player1_btn_select = "2"' "$K"
+rm -f "$K"
+run
+check "removed in the menu: not copied back" test ! -e "$K"
+rm -rf "$T/usrshare/x7game/retroarch-remaps" "$T/share/system/retroarch/remaps"/*
+run
+check "an image without any: nothing is made" \
+	sh -c 'test -z "$(ls -A "$1")"' sh "$T/share/system/retroarch/remaps"
+
+echo "== the starting core options =="
+fresh 2
+printf '2\n' > "$T/share/system/retroarch/defaults.version"
+run
+check "none there: the whole file" cmp -s "$OPT" "$SHIP/retroarch-core-options.cfg"
+command cp "$OPT" "$W/opt-whole"
+run
+check "all there: not touched" cmp -s "$OPT" "$W/opt-whole"
+# as RetroArch leaves it after a core has run: its lines only, no comments,
+# one of them changed; and the last line without its end
+printf 'core_a = "x"\npicodrive_frameskip = "disabled"\nvb_3dmode="side-by-side"' > "$OPT"
+run
+check "what is there stays, first in the file" \
+	sh -c 'head -n 3 "$1" | cmp -s - "$2"' sh "$OPT" \
+	<(printf 'core_a = "x"\npicodrive_frameskip = "disabled"\nvb_3dmode="side-by-side"\n')
+check "each option is there once" \
+	sh -c '! grep -v "^#" "$1" | sed -n "s/[ ]*=.*//p" | sort | uniq -d | grep -q .' sh "$OPT"
+check "and none is missing" \
+	sh -c 'grep "^[a-z]" "$2" | sed "s/ =.*//" | while read -r k; do
+		grep -q "^$k *=" "$1" || exit 1; done' sh "$OPT" "$SHIP/retroarch-core-options.cfg"
+check "a line of the image is there as it is" grep -qx 'nestopia_blargg_ntsc_filter = "disabled"' "$OPT"
+check "no temporary file is left" test ! -e "$OPT.new"
+# a full card: the file the user has stays whole
+printf 'core_a = "x"\n' > "$OPT"
+mv() { case "$*" in *core-options*) return 1 ;; esac; command mv "$@"; }
+run
+unset -f mv
+check "a failed write leaves the user's file, and nothing beside it" \
+	sh -c 'test "$(cat "$1")" = "core_a = \"x\"" && test ! -e "$1.new"' sh "$OPT"
 
 echo "== small screens get the sharp-bilinear config, others keep integer =="
 fresh 2
 printf '2\n' > "$T/share/system/retroarch/defaults.version"
 SC=$T/run/x7-scale.cfg
-for s in gba gb gbc gamegear ngp ngpc wswan wswanc lynx pico8; do
-	if ra_sharp_system "$s" && ra_scale_config "$s" &&
+for s in gba gb gbc gamegear ngp ngpc wswan wswanc lynx pico8 tic80 lowresnx \
+	 virtualboy intellivision o2em amstradcpc vic20; do
+	if ra_sharp_system "$s" a_core && ra_scale_config "$s" a_core &&
 	   grep -qx 'video_scale_integer = "false"' "$SC" &&
 	   grep -qx 'video_smooth = "true"' "$SC" &&
 	   grep -q "^# X7 Game: sharp-bilinear scaling for $s " "$SC"; then
@@ -234,26 +287,34 @@ for s in gba gb gbc gamegear ngp ngpc wswan wswanc lynx pico8; do
 	fi
 done
 # x7-launch's per-system file must not force the filter type either
-ra_scale_config gba
+ra_scale_config gba gpsp
 check "the launch scaling config never writes x7fb_filter_type" \
 	sh -c 'test -f "$1" && ! grep -Eq "^[[:space:]]*x7fb_filter_type[[:space:]]*=" "$1"' sh "$SC"
-for s in snes nes megadrive mastersystem psx arcade; do
-	if ra_sharp_system "$s"; then
+# arcade: by the emulator that runs the set
+for s in fbalpha2012_cps1 fbalpha2012_cps2 mame2000; do
+	check "mame in $s gets the sharp-bilinear config" ra_sharp_system mame "$s"
+done
+for s in fbalpha2012_neogeo geolith; do
+	check "neogeo and mame in $s stay integer" \
+		sh -c '. "$1"; ! ra_sharp_system neogeo "$2" && ! ra_sharp_system mame "$2"' sh "$W/funcs.sh" "$s"
+done
+for s in snes nes megadrive mastersystem psx c64 dos; do
+	if ra_sharp_system "$s" a_core; then
 		check "$s stays integer" false
 	else
 		check "$s stays integer" true
 	fi
 done
-ra_scale_config snes
+ra_scale_config snes snes9x2005
 check "a game outside the list removes a stale scaling config" test ! -e "$SC"
 printf 'stale\n' > "$SC"
-ra_scale_config ""
+ra_scale_config "" snes9x2005
 check "an unknown system (no system folder) removes it too" test ! -e "$SC"
 # a config that cannot be written (a directory in its place): the game still
 # starts, with the integer default, and the log says so
 rm -f "$SC"
 mkdir "$SC"
-ra_scale_config gba 2>/dev/null
+ra_scale_config gba gpsp 2>/dev/null
 r=$?
 check "a failed write returns 0 (the game starts)" test "$r" = 0
 check "a failed write logs the integer fallback" \

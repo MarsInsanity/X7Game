@@ -47,8 +47,7 @@ sf_tree() {
 	rm -rf "$R"
 	mkdir -p "$R/share/roms/psx/media/x7" "$R/share/system" "$R/run" \
 		 "$R/usr/share/x7game/frontend"
-	cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
-	   "$R/usr/share/x7game/systems.txt"
+	short_systems "$R/usr/share/x7game/systems.txt"
 	cp -r "$SFMODELS" "$R/usr/share/x7game/frontend/models"
 }
 sf_put() {	# sf_put <root> <path below psx> [text]

@@ -151,6 +151,8 @@ ELSEWHERE = {
         "*.x7-old, *.x7-old*, driver_sf3500.so, keymap.txt, "
         "x7-xdg/retroarch/retroarch.cfg",
     "x7-script.h": ".sh",			# a port's id, no file
+    "x7-launch":				# a save, copied to a second emulator
+        "*/*.srm, */.x7-copied.*, */.x7-copy",
     "pcsx4all patches":				# save states, a test's pictures
         "*/*.*.sav, .*.sav, ./shot-*.ppm",
 }
@@ -242,9 +244,11 @@ READS = {
     "x7pos_clear", "x7pos_clear_line", "x7pos_drop_unmarked",
     "x7pos_mark_clear", "x7pos_mark_older", "x7pos_note_drop",
     "x7pos_note_save", "x7pos_note_take", "x7pos_record_save",
+    "x7pos_emu_save", "x7pos_mark_second",
     # and these only look
     "x7pos_may_be_marked", "x7pos_no_record", "x7pos_note_id",
     "x7pos_record_id", "x7pos_record_read", "x7pos_unmarked",
+    "x7pos_emu_read", "x7pos.c:is_second", "positions.c:game_record",
     "x7pos.c:file_id", "x7pos.c:no_file", "x7pos.c:note_names",
     "x7pos.c:note_starts", "x7pos.c:read_small", "x7pos.c:sync_parent",
 }
@@ -298,7 +302,8 @@ SH_WRITES = {
     "ln": "last", "install": "last",
     "x7-lock.sh:x7_lock_take": "first", "x7-lock.sh:x7_lock_drop": "first",
     "x7-update:copy_checked": "second", "x7-update:put": "second",
-    "x7-launch:ra_restart_config": "first",
+    "x7-launch:ra_restart_config": "first", "x7-launch:ra_srm_copy": "second",
+    "x7-launch:ra_core_options": "second", "x7-launch:ra_core_file": "last",
     "S99x7done:scrub_report": "first",
 }
 # functions of our scripts that only look at the file, or say its name

@@ -90,6 +90,8 @@ lm_env() {
 
 	for p in retroarch pcsx4all x7-files x7-sandbox; do lm_recorder $p; done
 	for p in snes9x2005 gpsp gambatte picodrive bluemsx mednafen_pce_fast pcsx_remipsed \
+		fceumm quicknes nestopia snes9x2010 mgba mame2000 geolith \
+		handy mednafen_lynx \
 		fbalpha2012_cps1 fbalpha2012_cps2 fbalpha2012_neogeo; do
 		: > "$T/usrlib/libretro/${p}_libretro.so"
 	done
@@ -113,6 +115,8 @@ lm_env() {
 	echo 'core_option = "auto"' > "$T/usrshare/x7game/retroarch-core-options.cfg"
 	echo 2 > "$T/usrshare/x7game/retroarch-defaults.version"
 	echo 'video_scale_integer = "false"' > "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg"
+	mkdir -p "$T/usrshare/x7game/retroarch-remaps"
+	echo 'input_player1_btn_select = "14"' > "$T/usrshare/x7game/retroarch-remaps/DOSBox-pure.rmp"
 	cat > "$T/usrshare/x7game/ports.txt" <<'EOF'
 # a comment, a blank line and another port's lines
 
@@ -166,7 +170,7 @@ EOF
 	# the card of a console in use: its folders, RetroArch's files as an
 	# earlier start left them, a setting changed in its menu
 	mkdir -p "$T/share"/{saves,screenshots,bios,cheats,apps} "$T/share/system/logs" \
-		"$T/share/system/retroarch"/{cache,logs,remaps,playlists,PCSX-ReMIPSed}
+		"$T/share/system/retroarch"/{cache,logs,remaps/DOSBox-pure,playlists,PCSX-ReMIPSed}
 	{
 		echo 'audio_latency = "99"'
 		echo 'input_exit_emulator_btn = "9"'
@@ -334,6 +338,17 @@ lm_games() {
 	lm_run fbalpha2012_cps2,fbalpha2012_cps1 /share/roms/mame/sf2.zip
 	chmod +x "$T/bin/x7-arcadeset"
 
+	lm_case game-neo "a .neo file of a list is Geolith's, a zip is not; the BIOS from beside the games when bios/ has none"
+	s=fbalpha2012_neogeo,geolith
+	lm_run $s /share/roms/neogeo/homebrew.neo
+	mkdir -p "$SH_/roms/neogeo"
+	echo bios > "$SH_/roms/neogeo/neogeo.zip"
+	lm_run $s /share/roms/neogeo/Sub/mslug.v2.NEO
+	echo bios > "$SH_/bios/neogeo.zip"
+	lm_run $s /share/roms/neogeo/homebrew.neo
+	lm_run $s /share/roms/neogeo/mslug.v2.zip
+	lm_run fbalpha2012_neogeo /share/roms/neogeo/homebrew.neo
+
 	lm_case game-no-core "an emulator this image lacks: exit 3"
 	lm_run no_such_core /share/roms/snes/game.smc
 
@@ -402,11 +417,159 @@ lm_nested() {
 	lm_run snes9x2005 /share/roms/snes/Favorites/Game.smc
 }
 
+# --- a system's second emulators (ra_second) ------------------------------------
+lm_seconds() {
+	lm_case second-new "a second emulator's saves are apart; the first one's stay where they are (a pair that ra_srm_alike() has not)"
+	mkdir -p "$SH_/saves/lynx"
+	echo first-save > "$SH_/saves/lynx/Game.srm"
+	echo first-state > "$SH_/saves/lynx/Game.state99"
+	lm_run mednafen_lynx /share/roms/lynx/Game.lnx
+	lm_run handy /share/roms/lynx/Game.lnx
+
+	lm_case second-copy "the battery save is copied once, and only that: not the states, not the clock"
+	mkdir -p "$SH_/saves/nes"
+	echo first-save > "$SH_/saves/nes/Game.v1.srm"
+	echo first-state > "$SH_/saves/nes/Game.v1.state99"
+	echo first-clock > "$SH_/saves/nes/Game.v1.rtc"
+	echo another-game > "$SH_/saves/nes/Game.srm"
+	lm_run quicknes /share/roms/nes/Game.v1.nes
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/Game.v1.srm"
+	echo newer-first-save > "$SH_/saves/nes/Game.v1.srm"
+	lm_run quicknes /share/roms/nes/Game.v1.nes
+	rm "$SH_/saves/.cores/quicknes/nes/Game.v1.srm"
+	lm_run quicknes /share/roms/nes/Game.v1.nes
+	lm_run nestopia /share/roms/nes/Game.v1.nes
+
+	lm_case second-copy-later "no save to copy yet, an empty one: no marker, it comes over once there is one"
+	lm_run quicknes /share/roms/nes/Game.nes
+	mkdir -p "$SH_/saves/nes"
+	: > "$SH_/saves/nes/Game.srm"
+	lm_run quicknes /share/roms/nes/Game.nes
+	echo first-save > "$SH_/saves/nes/Game.srm"
+	lm_run quicknes /share/roms/nes/Game.nes
+
+	lm_case second-copy-own "its own save is there before the first one's: kept, and never copied over"
+	mkdir -p "$SH_/saves/nes" "$SH_/saves/.cores/quicknes/nes"
+	echo first-save > "$SH_/saves/nes/Game.srm"
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/Game.srm"
+	lm_run quicknes /share/roms/nes/Game.nes
+
+	lm_case second-copy-fails "a full card: no marker, no half save, the game starts; the next start copies"
+	mkdir -p "$SH_/saves/nes"
+	echo first-save > "$SH_/saves/nes/Game.srm"
+	touch "$T/ro.share"
+	lm_run quicknes /share/roms/nes/Game.nes
+	rm -f "$T/ro.share"
+	lm_run quicknes /share/roms/nes/Game.nes
+
+	lm_case second-copy-cut "power cuts: half a copy is not a save, a copy without its marker stays"
+	mkdir -p "$SH_/saves/snes" "$SH_/saves/.cores/snes9x2010/snes"
+	echo first-save > "$SH_/saves/snes/Game.srm"
+	printf fir > "$SH_/saves/.cores/snes9x2010/snes/.x7-copy"
+	lm_run snes9x2010 /share/roms/snes/Game.smc
+	rm "$SH_/saves/.cores/snes9x2010/snes/.x7-copied.Game"
+	echo newer-first-save > "$SH_/saves/snes/Game.srm"
+	lm_run snes9x2010 /share/roms/snes/Game.smc
+
+	lm_case second-read-only "a read-only card: with its folder it starts, without it does not (exit 3)"
+	mkdir -p "$SH_/saves/nes" "$SH_/saves/.cores/quicknes/nes"
+	echo first-save > "$SH_/saves/nes/Game.srm"
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/Other.srm"
+	chmod -R a-w "$SH_/saves"
+	lm_run quicknes /share/roms/nes/Game.nes
+	lm_run quicknes /share/roms/nes/Other.nes
+	lm_run nestopia /share/roms/nes/Game.nes
+	lm_run fceumm /share/roms/nes/Game.nes
+	chmod -R u+w "$SH_/saves"
+
+	lm_case second-nested "in a sub-folder: the same layout below its own folder, the save of the game there"
+	mkdir -p "$SH_/saves/.folders/nes/Favorites" "$SH_/saves/Favorites" "$SH_/saves/.folders/nes/A/B" "$SH_/saves/B"
+	echo first-save > "$SH_/saves/.folders/nes/Favorites/Game.srm"
+	echo older-place > "$SH_/saves/Favorites/Game.srm"
+	echo older-place > "$SH_/saves/Favorites/Only.srm"
+	echo older-state > "$SH_/saves/Favorites/Only.state99"
+	echo another-folder > "$SH_/saves/B/Game.srm"
+	lm_run quicknes /share/roms/nes/Favorites/Game.nes
+	lm_run quicknes /share/roms/nes/Favorites/Only.nes
+	lm_run quicknes /share/roms/nes/A/B/Game.nes
+	lm_run quicknes /share/roms/nes/1942/Game.nes
+
+	lm_case second-nested-digits "the first emulator, a sub-folder with a number for a name: its old saves come over"
+	mkdir -p "$SH_/saves/1942"
+	echo old-save > "$SH_/saves/1942/Game.srm"
+	lm_run fceumm /share/roms/nes/1942/Game.nes
+
+	lm_case second-nested-read-only "the first emulator's marker cannot be written: the game starts"
+	mkdir -p "$SH_/saves/.folders/nes/Favorites"
+	chmod a-w "$SH_/saves/.folders/nes/Favorites"
+	lm_run fceumm /share/roms/nes/Favorites/Game.nes
+	chmod u+w "$SH_/saves/.folders/nes/Favorites"
+
+	lm_case second-nested-deleted "a save deleted since the first emulator took the old ones over stays deleted"
+	mkdir -p "$SH_/saves/Favorites"
+	echo old-save > "$SH_/saves/Favorites/Game.srm"
+	lm_run fceumm /share/roms/nes/Favorites/Game.nes
+	rm "$SH_/saves/.folders/nes/Favorites/Game.srm"
+	lm_run quicknes /share/roms/nes/Favorites/Game.nes
+
+	lm_case second-nested-system "a sub-folder named like a system: not the save of that system's own game"
+	mkdir -p "$SH_/saves/gbc" "$SH_/roms/gbc"
+	echo game > "$SH_/roms/gbc/Own.gbc"
+	echo own-games-save > "$SH_/saves/gbc/Own.srm"
+	echo old-save > "$SH_/saves/gbc/Game.srm"
+	lm_run gearboy /share/roms/gb/gbc/Own.gbc
+	lm_run gearboy /share/roms/gb/gbc/Game.gbc
+	lm_run gambatte /share/roms/gb/gbc/Own.gbc
+	lm_run gambatte /share/roms/gb/gbc/Game.gbc
+
+	lm_case second-child "a child's second emulator: the child's saves, copied from the child's"
+	mkdir -p "$SH_/saves/nes" "$SH_/saves-child/nes" "$SH_/saves-child/.folders/nes/Favorites"
+	echo parent-save > "$SH_/saves/nes/Game.srm"
+	echo parent-save > "$SH_/saves/nes/Parents.srm"
+	echo child-save > "$SH_/saves-child/nes/Game.srm"
+	echo child-save > "$SH_/saves-child/.folders/nes/Favorites/Game.srm"
+	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Game.nes
+	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Parents.nes
+	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Favorites/Game.nes
+	lm_run quicknes /share/roms/nes/Game.nes
+
+	lm_case second-elsewhere "the same emulators where they are the first, and outside of roms/<system>/"
+	lm_run mgba /share/roms/snes/Game.gba
+	lm_run mgba /tmp/usb/gba/Game.gba
+	lm_run mgba /share/roms/Game.gba
+	lm_run --app retroarch
+
+	lm_case second-arcade "a list of the user's with a second arcade emulator"
+	lm_run mame2000 /share/roms/mame/pacman.v1.zip
+
+	lm_case second-no-folder "its folder cannot be made: exit 3, not the first one's saves"
+	echo a-file > "$SH_/saves/.cores"
+	lm_run mgba /share/roms/gba/Game.gba
+	lm_run gpsp /share/roms/gba/Game.gba
+
+	lm_case second-no-config "its config cannot be written: exit 3"
+	mkdir "$RUN_/x7-cores.cfg"
+	lm_run mgba /share/roms/gba/Game.gba
+}
+
 lm_config() {
 	lm_case config-v1 "RetroArch defaults version 1: only the scaling changes"
 	echo 1 > "$RA_/defaults.version"
 	echo 'video_scale_integer = "false"' >> "$RA_/retroarch.cfg"
 	lm_run snes9x2005 /share/roms/snes/game.smc
+
+	lm_case config-new-options "a newer system's core options: added once, what the file has stays"
+	cp "$T/usrshare/x7game/retroarch-core-options.cfg" "$T/away"
+	{
+		echo '# a comment = of the shipped file'
+		echo 'new_option = "auto"'
+		echo 'with-a-dash="1"'
+	} >> "$T/usrshare/x7game/retroarch-core-options.cfg"
+	printf '# mine\nmy_option = "a = b"\ncore_option="mine"' > "$RA_/retroarch-core-options.cfg"
+	lm_run snes9x2005 /share/roms/snes/game.smc
+	sed -i 's/new_option = "auto"/new_option = "changed"/' "$RA_/retroarch-core-options.cfg"
+	lm_run snes9x2005 /share/roms/snes/game.smc
+	mv "$T/away" "$T/usrshare/x7game/retroarch-core-options.cfg"
 
 	lm_case config-v1-none "version 1 without a config: the defaults"
 	echo 1 > "$RA_/defaults.version"
@@ -581,7 +744,7 @@ lm_common() {
 
 	lm_case leftovers "what the last game left in /run goes, an app's last brightness stays"
 	for i in x7-emu.info x7-emu.cheats x7-emu.app x7-emu.port x7-emu.cmd x7-profile.cfg x7-port.cfg \
-		x7-scale.cfg x7-nested.cfg x7-app.pid.tmp x7-display.req.app.tmp x7-display.req.app; do
+		x7-emu.core x7-scale.cfg x7-nested.cfg x7-cores.cfg x7-app.pid.tmp x7-display.req.app.tmp x7-display.req.app; do
 		echo old > "$RUN_/$i"
 	done
 	mkdir -p "$RUN_/x7-retroarch/retroarch"
@@ -1002,6 +1165,7 @@ t_launchmatrix() {
 	lm_common
 	lm_games
 	lm_nested
+	lm_seconds
 	lm_config
 	lm_child
 	lm_apps

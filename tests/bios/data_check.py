@@ -112,6 +112,38 @@ for sid, e in sorted(data.items()):
             errors.append('%s: %s is in the guide but not in the data' %
                           (sid, f))
 
+# The table's emulator column: every emulator of the system (systems.txt), by
+# the name the frontend shows (emus.c), the one that starts by itself first.
+shown = dict(re.findall(r'\{ "([a-z0-9_]+)", "([^"]+)"', open(os.path.join(
+    root, 'br2-external/package/x7-frontend/src/emus.c'),
+    encoding='utf-8').read()))
+for line in txt.splitlines():
+    if line.startswith('#') or not line.strip():
+        continue
+    sid, emus = line.split()[:2]
+    row = re.search(r'^\|\s+`%s`\s+\|(.*)\|\s*$' % sid, guide, re.M)
+    if not row:
+        errors.append('%s: no row in the USER-GUIDE systems table' % sid)
+        continue
+    cell = row.group(1).split('|')[1]
+    at = [cell.find(shown.get(e, e)) for e in emus.split(',')]
+    if -1 in at:
+        errors.append('%s: the guide does not name %s' %
+                      (sid, shown.get(emus.split(',')[at.index(-1)])))
+    elif at[0] != min(at):
+        errors.append('%s: the guide does not begin with %s' %
+                      (sid, shown.get(emus.split(',')[0])))
+
+# ... and each has its place in Settings > System > Legal (legal.c).
+credits = re.sub(r'"\s*"', '', open(os.path.join(
+    root, 'br2-external/package/x7-frontend/src/legal.c'),
+    encoding='utf-8').read())
+used = {e for line in txt.splitlines() if line.strip() and
+        not line.startswith('#') for e in line.split()[1].split(',')}
+for e in sorted(used):
+    if shown.get(e, e) not in credits:
+        errors.append('legal.c does not name %s' % shown.get(e, e))
+
 # A guide row that names a BIOS file must be in the data, too.
 for sid, (_, bios) in systems.items():
     if (bios.startswith('—') or not

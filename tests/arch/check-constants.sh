@@ -389,6 +389,8 @@ while IFS=: read -r f line text; do
 	[ -n "$f" ] || continue
 	case $text in
 	*'WEXITSTATUS(status) >= '*) ;;
+	# the missing BIOS message: not for a start that x7-launch refused
+	*'WEXITSTATUS(status) != 3'|*'WEXITSTATUS(status) != 4') ;;
 	*) fail "exit codes: $f:$line compares with $text, which this check does not know"
 		bad=1 ;;
 	esac
@@ -885,7 +887,7 @@ bad=0
 while IFS=: read -r f line name; do
 	name=${name%.}
 	case ${name#/run/} in
-	x7-emu.cmd|x7-emu.info|x7-emu.cheats|x7-emu.app|x7-emu.port) ;;
+	x7-emu.cmd|x7-emu.info|x7-emu.cheats|x7-emu.app|x7-emu.port|x7-emu.core) ;;
 	x7-emu.|x7-emu|x7-emu.log) ;;	# x7-launch's glob, the remote's log
 	x7-app.pid|x7-app.pid.tmp) ;;
 	x7-power-off|x7-power-resume) ;;

@@ -131,6 +131,34 @@ static void test_known(void)
 
 	CHECK(arcadedb_find("fbalpha2012_cps2", "ssf2t", &a) == 0);
 	CHECK(!strcmp(a.name, "Super Street Fighter II Turbo"));
+
+	/* title case leaves an ordinal alone (not "2Nd") */
+	CHECK(arcadedb_find("fbalpha2012_neogeo", "shocktr2", &a) == 0);
+	CHECK(!strcmp(a.name, "Shock Troopers: 2nd Squad"));
+}
+
+/* MAME 2000: its driver list, the names of its GAME() lines, the genres of
+ * its catver.ini; what MAME marks as not working is not in the table */
+static void test_mame2000(void)
+{
+	static const char *const broken[] = { "tetris", "popeye", "tokio" };
+	struct arcade_info a;
+	int i;
+
+	CHECK(arcadedb_find("mame2000", "dkong", &a) == 0);
+	CHECK(!strcmp(a.name, "Donkey Kong"));
+	CHECK(a.year == 1981 && !strncmp(a.maker, "Nintendo", 8));
+	CHECK(!strcmp(a.genre, "Platform") && !a.players && !a.is_clone);
+	CHECK(arcadedb_find("mame2000", "dkongjp", &a) == 0);
+	CHECK(a.is_clone && !strcmp(a.parent, "dkong"));
+	CHECK(strstr(a.name, "Donkey Kong (") == a.name);
+	/* a Neo Geo game's parent there is a "container", not a set */
+	CHECK(arcadedb_find("mame2000", "mslug", &a) == 0);
+	CHECK(!a.is_clone && !a.parent[0]);
+	for (i = 0; i < (int)(sizeof(broken) / sizeof(broken[0])); i++)
+		CHECK(arcadedb_find("mame2000", broken[i], &a) == -1);
+	/* a driver of its source that is not in the core (TESTDRIVER) */
+	CHECK(arcadedb_find("mame2000", "metalb", &a) == -1);
 }
 
 /* the Neo Geo sets the core keeps in a ROM cache file: sprites + ADPCM-A
@@ -264,7 +292,7 @@ static void test_table(void)
 		size_t rows, strings;
 
 		arcadedb_bytes(&rows, &strings);
-		CHECK(rows == (size_t)n * 16);	/* no padding in a row */
+		CHECK(rows == (size_t)n * 28);	/* five 4-byte offsets */
 		printf("table: %d sets, %zu bytes of rows + %zu bytes of strings\n",
 		       n, rows, strings);
 	}
@@ -348,13 +376,14 @@ static void test_apply_folder(void)
 
 /* the real systems.txt, read the way games.c and x7-browser read it:
  * every line fits their buffers, and mame is the Arcade system on the
- * three FB Alpha cores */
+ * three FB Alpha cores and MAME 2000, which comes last: a set that several
+ * run starts on FB Alpha's */
 static struct gsystem file_sys[G_MAX_SYSTEMS];
 static int file_nsys;
 
 static void test_systems_txt(const char *path)
 {
-	char line[256];
+	char line[512];
 	FILE *f = fopen(path, "r");
 	int i, j, mame = -1, fbneo = -1;
 
@@ -362,18 +391,18 @@ static void test_systems_txt(const char *path)
 	if (!f)
 		return;
 	while (fgets(line, sizeof(line), f)) {
-		char folder[32], emus[160], *name, *tok, *save;
+		char folder[32], emus[256], *name, *tok, *save;
 		struct gsystem *s;
 		int used;
 
-		CHECK(strchr(line, '\n') != NULL);	/* not cut at 255 */
-		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
+		CHECK(strchr(line, '\n') != NULL);	/* not cut at 511 */
+		if (line[0] == '#' || sscanf(line, "%31s %255s %n", folder, emus, &used) < 2)
 			continue;
-		CHECK(file_nsys < G_MAX_SYSTEMS);
-		if (file_nsys >= G_MAX_SYSTEMS)
+		CHECK(file_nsys < G_MAX_SYSTEMS - 1);
+		if (file_nsys >= G_MAX_SYSTEMS - 1)
 			break;
 		/* nothing cut by the widths */
-		CHECK(strlen(folder) < 31 && strlen(emus) < 159);
+		CHECK(strlen(folder) < 31 && strlen(emus) < 255);
 		s = &file_sys[file_nsys];
 		memset(s, 0, sizeof(*s));
 		snprintf(s->folder, sizeof(s->folder), "%s", folder);
@@ -403,15 +432,18 @@ static void test_systems_txt(const char *path)
 	if (mame < 0 || fbneo < 0)
 		return;
 	CHECK(!strcmp(file_sys[mame].name, "Arcade"));
-	CHECK(file_sys[mame].nemu == 3);
+	CHECK(file_sys[mame].nemu == 4);
 	CHECK(!strcmp(file_sys[mame].emu[0], "fbalpha2012_cps1"));
 	CHECK(!strcmp(file_sys[mame].emu[1], "fbalpha2012_cps2"));
 	CHECK(!strcmp(file_sys[mame].emu[2], "fbalpha2012_neogeo"));
-	/* the same cores, an honest and different name */
+	CHECK(!strcmp(file_sys[mame].emu[3], "mame2000"));
+	/* FB Alpha's alone, an honest and different name */
 	CHECK(file_sys[fbneo].nemu == 3);
 	CHECK(strstr(file_sys[fbneo].name, "FB Alpha") != NULL);
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < 4; i++)
 		CHECK(arcadedb_is_core(file_sys[mame].emu[i]));
+	for (i = 0; i < 3; i++)
+		CHECK(!strcmp(file_sys[fbneo].emu[i], file_sys[mame].emu[i]));
 }
 
 /* the mame folder: names from the table, each set on the core that runs
@@ -420,7 +452,7 @@ static void test_mame(void)
 {
 	const char *cores[G_MAX_EMU];
 	struct arcade_info a;
-	struct ggame g[5];
+	struct ggame g[6];
 	int i, k, n = 0;
 
 	for (i = 0; i < file_nsys; i++)
@@ -429,21 +461,23 @@ static void test_mame(void)
 			for (k = 0; k < file_sys[i].nemu; k++)
 				cores[n++] = file_sys[i].emu[k];
 		}
-	CHECK(n == 3);
-	if (n != 3)
+	CHECK(n == 4);
+	if (n != 4)
 		return;
 	test_nsys = 1;
 	game(&g[0], "sf2.zip", "sf2");
 	game(&g[1], "ssf2t.zip", "ssf2t");
 	game(&g[2], "mslug.zip", "mslug");
 	game(&g[3], "neogeo.zip", "neogeo");
-	game(&g[4], "pacman.zip", "pacman");	/* MAME only */
-	CHECK(arcadedb_apply_folder("mame", g, 5) == 4);
+	game(&g[4], "tekken3.zip", "tekken3");	/* a newer MAME's */
+	game(&g[5], "galaga.zip", "galaga");	/* MAME 2000 only */
+	CHECK(arcadedb_apply_folder("mame", g, 6) == 5);
 	CHECK(!strcmp(g[0].name, "Street Fighter II: The World Warrior"));
 	CHECK(!strcmp(g[1].name, "Super Street Fighter II Turbo"));
 	CHECK(!strcmp(g[2].name, "Metal Slug: Super Vehicle-001"));
 	CHECK(g[3].meta.flags & GMETA_NOTGAME);
-	CHECK(!strcmp(g[4].name, "pacman") && g[4].meta.year == 0);
+	CHECK(!strcmp(g[4].name, "tekken3") && g[4].meta.year == 0);
+	CHECK(!strcmp(g[5].name, "Galaga") && g[5].meta.year == 1981);
 
 	/* the core each one starts on, by the set: no trying in turn */
 	CHECK(!arcadedb_find_any(cores, n, "sf2", &a) &&
@@ -452,17 +486,20 @@ static void test_mame(void)
 	      !strcmp(a.core, "fbalpha2012_cps2"));
 	CHECK(!arcadedb_find_any(cores, n, "mslug", &a) &&
 	      !strcmp(a.core, "fbalpha2012_neogeo"));
-	CHECK(arcadedb_find_any(cores, n, "pacman", &a) == -1);
+	CHECK(!arcadedb_find_any(cores, n, "pacman", &a) &&
+	      !strcmp(a.core, "mame2000"));
+	CHECK(arcadedb_find_any(cores, n, "tekken3", &a) == -1);
 #ifdef GMETA_UNSUPPORTED
 	/* the mark for a set no core runs, also under a gamelist entry;
 	 * none on what runs */
 	CHECK(g[4].meta.flags & GMETA_UNSUPPORTED);
 	CHECK(!(g[0].meta.flags & GMETA_UNSUPPORTED));
 	CHECK(!(g[3].meta.flags & GMETA_UNSUPPORTED));
-	game(&g[0], "galaga.zip", "My Galaga");
+	CHECK(!(g[5].meta.flags & GMETA_UNSUPPORTED));
+	game(&g[0], "tekken3.zip", "My Tekken");
 	g[0].meta.flags = GMETA_SCRAPED | GMETA_LISTED;
 	arcadedb_apply_folder("mame", g, 1);
-	CHECK(!strcmp(g[0].name, "My Galaga"));
+	CHECK(!strcmp(g[0].name, "My Tekken"));
 	CHECK(g[0].meta.flags == (GMETA_SCRAPED | GMETA_LISTED | GMETA_UNSUPPORTED));
 	printf("checked with GMETA_UNSUPPORTED\n");
 #endif
@@ -488,6 +525,7 @@ static void test_mame(void)
 int main(int argc, char **argv)
 {
 	test_known();
+	test_mame2000();
 	test_rom_cache();
 	test_miss();
 	test_table();

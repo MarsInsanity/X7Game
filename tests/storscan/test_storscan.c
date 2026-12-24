@@ -1660,9 +1660,253 @@ static void test_nested(void)
 	storscan_close(s);
 }
 
+/* "states" is PCSX4All's folder of save states (saves/psx/states/), and it
+ * can be the name of a game's folder or of a category too. What is in one of
+ * those is a state only when it is called like one: a battery save is counted
+ * as a save, and neither "keep the newest" nor "Delete its save states" takes
+ * it */
+static void test_states_name(void)
+{
+	const struct stors_game *g;
+	struct stors_game gg;
+	struct storscan *s;
+	struct stors_free f;
+
+	use_root("statesname");
+	file("roms/snes/states/Game.smc", 500, 0);
+	file("roms/gb/states/a.gb", 10, 0);
+	file("roms/gb/states/b.gb", 10, 0);
+	file("saves/.folders/snes/states/Game.srm", 100, 5);
+	file("saves/.folders/snes/states/Game.state1", 200, 10);
+	file("saves/.folders/snes/states/Game.state2", 300, 20);
+	file("saves/.folders/gb/states/a.srm", 8, 1);
+	file("saves/.folders/gb/states/a.state", 9, 2);
+	file("saves/.cores/mgba/.folders/gb/states/a.srm", 16, 1);
+	file("saves/.cores/mgba/.folders/gb/states/a.state", 17, 2);
+	file("saves/psx/states/SLUS01234.1.sav", 600, 20);
+	file("saves/psx/states/SLUS01234.2.sav", 700, 30);
+	file("saves/psx/memcards/SLUS01234.1.mcr", 128, 1);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("states name: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "snes", "states");
+	ck_ok("states name: a battery save there is a save",
+	      g && g->saves == 1 && g->save_bytes == 100 && g->states == 2 &&
+	      g->state_bytes == 500);
+	eq("states name: all battery saves and memory cards",
+	   storscan_saves_bytes(s), 100 + 8 + 16 + 128);
+	eq("states name: all states, PCSX4All's too",
+	   storscan_states_bytes(s), 200 + 300 + 9 + 17 + 600 + 700);
+	if (!g) {
+		storscan_close(s);
+		return;
+	}
+	gg = *g;
+	gg.start = "Game.smc";
+	ck_ok("states name: the old states go",
+	      storscan_delete_old_states(s, 1, 0, &f) == 0 && f.files == 2 &&
+	      f.bytes == 200 + 600 &&
+	      !exists("saves/.folders/snes/states/Game.state1") &&
+	      !exists("saves/psx/states/SLUS01234.1.sav"));
+	ck_ok("states name: and no battery save with them",
+	      exists("saves/.folders/snes/states/Game.srm") &&
+	      exists("saves/.folders/gb/states/a.srm") &&
+	      exists("saves/.folders/gb/states/a.state") &&
+	      exists("saves/.cores/mgba/.folders/gb/states/a.srm") &&
+	      exists("saves/.cores/mgba/.folders/gb/states/a.state"));
+	ck_ok("states name: Delete its save states leaves the battery save",
+	      storscan_delete_game_saves(s, &gg, STORS_DEL_STATES, 0,
+					 &f) == 0 && f.files == 1 &&
+	      !exists("saves/.folders/snes/states/Game.state2") &&
+	      exists("saves/.folders/snes/states/Game.srm"));
+	storscan_close(s);
+}
+
+/* a system's second emulators (saves/.cores/<emulator>/, and saves-child/
+ * likewise, laid out as saves/ is): their files are the game's by the same
+ * rules, counted and deleted with the first emulator's; "keep the newest"
+ * keeps those of each emulator */
+static void test_cores(void)
+{
+	static const char *const mario[] = {
+		"saves/snes/Mario.srm", "saves/snes/Mario.state",
+		"saves/.cores/snes9x2010/snes/Mario.srm",
+		"saves/.cores/snes9x2010/snes/Mario.state99",
+		"saves/.cores/snes9x2010/snes/Mario.state99.png",
+		"saves/.cores/snes9x2002/SNES/Mario.state1",
+	};
+	static const char *const others[] = {
+		"saves/.cores/snes9x2010/snes/Zelda.srm",
+		"saves/.cores/snes9x2010/snes/.x7-copied.Mario",
+		"saves/.cores/snes9x2010/snes/.x7-copy",
+		"saves/.cores/snes9x2010/gba/Mario.srm",
+		"saves/.cores/snes9x2010/.folders/snes/RPG/Mario.srm",
+		"saves/.cores/Mario.srm", "saves/.cores/snes9x2010/Mario.srm",
+		"saves-child/.cores/snes9x2010/snes/Mario.srm",
+	};
+	const struct stors_game *g, *rpg;
+	struct stors_game mg, rg;
+	struct storscan *s;
+	struct stors_free f;
+	size_t i;
+	int bad = 0;
+
+	use_root("cores");
+	file("roms/snes/Mario.smc", 100, 0);
+	file("roms/snes/Zelda.smc", 100, 0);
+	file("roms/snes/RPG/a.smc", 100, 0);
+	file("roms/snes/RPG/Mario.smc", 100, 0);
+	file("roms/snes/RPG/Sub/b.smc", 100, 0);
+	file("roms/gba/Mario.gba", 100, 0);
+	for (i = 0; i < sizeof(mario) / sizeof(mario[0]); i++)
+		file(mario[i], (size_t)1 << i, 10 + (time_t)i);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
+		file(others[i], 1000, 5);
+	file("saves/.cores/snes9x2010/.folders/snes/RPG/a.state", 200, 5);
+	file("saves/.cores/snes9x2010/.folders/snes/RPG/Sub/b.srm", 300, 5);
+	file("saves-child/.cores/snes9x2010/snes/Mario.state3", 7, 5);
+	file("saves-child/.cores/snes9x2010/.folders/snes/RPG/a.srm", 8, 5);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("cores: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "snes", "Mario");
+	rpg = find_in(s, "snes", "RPG");
+	if (!g || !rpg) {
+		fail("cores: the games");
+		storscan_close(s);
+		return;
+	}
+	ck_ok("cores: a game has the saves and states of all its emulators",
+	      g->saves == 2 && g->save_bytes == 1 + 4 &&
+	      g->states == 3 && g->state_bytes == 2 + 8 + 16 + 32);
+	ck_ok("cores: ... in child mode too",
+	      g->child_saves == 1 && g->child_save_bytes == 1000 &&
+	      g->child_states == 1 && g->child_state_bytes == 7);
+	ck_ok("cores: ... and a sub-folder's games",
+	      rpg->saves == 2 && rpg->save_bytes == 1300 &&
+	      rpg->states == 1 && rpg->state_bytes == 200 &&
+	      rpg->child_saves == 1 && rpg->child_save_bytes == 8);
+	eq("cores: every file is counted once",
+	   storscan_saves_bytes(s) + storscan_states_bytes(s),
+	   63 + 7 * 1000 + 500);
+	ck_ok("cores: a child file's game is found",
+	      storscan_child_game_of(s, "saves-child/.cores/snes9x2010/snes/"
+				     "Mario.state3") ==
+	      (int)(g - storscan_game(s, 0)) &&
+	      storscan_child_game_of(s, "saves-child/.cores/snes9x2010/"
+				     ".folders/snes/RPG/a.srm") ==
+	      (int)(rpg - storscan_game(s, 0)) &&
+	      storscan_child_game_of(s, "saves-child/.cores/Mario.srm") == -1);
+
+	mg = *g;
+	rg = *rpg;
+	/* one state of each emulator stays, whichever is newer */
+	ck_ok("cores: keeping the newest state counts for each emulator",
+	      storscan_delete_old_states(s, 1, 0, &f) == 0 && f.files == 0 &&
+	      exists("saves/snes/Mario.state"));
+	ck_ok("cores: a dry run counts them all",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 1, &f) == 0 &&
+	      f.files == 6 && f.bytes == 63);
+	ck_ok("cores: the saves alone",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 2 && !exists(mario[0]) && exists(mario[1]) &&
+	      !exists(mario[2]) && exists(mario[3]) && exists(mario[5]));
+	ck_ok("cores: then the states",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 4);
+	for (i = 0; i < sizeof(mario) / sizeof(mario[0]); i++)
+		bad += exists(mario[i]);
+	ck_ok("cores: ... nothing of the game's is left", !bad);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
+		bad += !exists(others[i]);
+	ck_ok("cores: ... and nothing else went: other games, a folder's, the "
+	      "child's, x7-launch's marker", !bad);
+	ck_ok("cores: the child's, with the flag",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_CHILD |
+					 STORS_DEL_SAVES | STORS_DEL_STATES, 0,
+					 &f) == 0 && f.files == 2 &&
+	      !exists(others[7]) && exists("saves-child/.cores/snes9x2010/"
+					   ".folders/snes/RPG/a.srm"));
+	/* a folder's: with the file that starts it known, that game's alone */
+	rg.start = "a.smc";
+	ck_ok("cores: a sub-folder's game: its own state, not the next game's "
+	      "save nor a deeper folder's",
+	      storscan_delete_game_saves(s, &rg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      !exists("saves/.cores/snes9x2010/.folders/snes/RPG/a.state") &&
+	      exists(others[4]) &&
+	      exists("saves/.cores/snes9x2010/.folders/snes/RPG/Sub/b.srm"));
+	storscan_close(s);
+
+	/* a link in the way is not followed; .cores as a file is no error */
+	use_root("coreslink");
+	file("roms/snes/Mario.smc", 10, 0);
+	file("outside/snes/Mario.srm", 9, 0);
+	file("saves-child/.cores", 3, 0);
+	{
+		char path[1200];
+
+		snprintf(path, sizeof(path), "%s/saves/.cores", root);
+		mkdirs(path);
+		snprintf(path, sizeof(path), "%s/saves/.cores/x", root);
+		if (symlink("../../outside", path))
+			perror("symlink");
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000) || !(g = find_game(s, "Mario"))) {
+		fail("cores link: scan");
+		storscan_close(s);
+		return;
+	}
+	mg = *g;
+	ck_ok("cores link: not followed",
+	      g->saves == 0 &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 0 && exists("outside/snes/Mario.srm") &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_CHILD, 0, &f) == 0);
+	storscan_close(s);
+}
+
 /* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
  * games apart from the parent's, listed per game, deleted one by one, per
  * game and all at once; never the parent's, never through a link */
+/* a PICO-8 cart that is a picture and a PocketStation program in a card image
+ * are games in their own system's folder, and only there */
+static void test_there_games(void)
+{
+	const struct stors_game *g;
+	struct storscan *s;
+
+	use_root("there");
+	file("roms/pico8/Celeste.p8.png", 10, 0);
+	file("roms/pico8/cover.png", 1, 0);
+	file("roms/pocketstation/Chocobo.mcd", 20, 0);
+	file("roms/pocketstation/card.mcr", 1, 0);
+	file("roms/gb/z.mcd", 1, 0);
+	file("roms/gb/y.p8.png", 1, 0);
+	file("saves/pocketstation/Chocobo.srm", 5, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("there: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "pocketstation", "Chocobo");
+	ck_ok("a .mcd in roms/pocketstation is a game, with its save",
+	      g && g->game_bytes == 20 && g->save_bytes == 5);
+	ck_ok("a .p8.png in roms/pico8 is one, other pictures and cards aren't",
+	      storscan_ngames(s) == 2);
+	storscan_close(s);
+}
+
 static void test_child(void)
 {
 	static const struct {
@@ -2903,6 +3147,9 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_states_name();
+	test_cores();
+	test_there_games();
 	test_kept();
 	test_twins();
 	test_card_gone();
