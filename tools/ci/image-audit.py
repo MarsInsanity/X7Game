@@ -154,7 +154,9 @@ class Audit:
 		"""(name, version) of the defined and of the undefined dynamic
 		symbols, weak ones marked. readelf prints the version of a symbol
 		as name@VER (undefined, .gnu.version_r) or name@@VER (defined,
-		.gnu.version_d), and the version table index in (...) after it."""
+		.gnu.version_d), and the version table index in (...) after it.
+		UNIQUE is a global one of which ld.so keeps one copy in the
+		process: libstdc++'s templates have their static members so."""
 		defs, undefs = [], []
 		for line in out.splitlines():
 			parts = line.split()
@@ -178,7 +180,7 @@ class Audit:
 				continue
 			if ndx == 'UND':
 				undefs.append((name, ver, bind))
-			elif bind in ('GLOBAL', 'WEAK'):
+			elif bind in ('GLOBAL', 'WEAK', 'UNIQUE'):
 				defs.append((name, ver, bind))
 		return defs, undefs
 
@@ -216,7 +218,7 @@ class Audit:
 				'soname': sn,
 				'interp': self._interp(l) if l is not None else None,
 				'defs': {(n, v) for n, v, b in defs if b == 'GLOBAL'},
-				'prov': {(n, v) for n, v, b in defs if b in ('GLOBAL', 'WEAK')},
+				'prov': {(n, v) for n, v, b in defs},
 				'undefs': [(n, v, b) for n, v, b in undefs],
 			}
 		# providers: who defines a symbol at all, and with which version
