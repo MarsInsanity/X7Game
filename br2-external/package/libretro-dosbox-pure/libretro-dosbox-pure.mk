@@ -23,7 +23,7 @@ define LIBRETRO_DOSBOX_PURE_BUILD_CMDS
 endef
 
 # DOSBox-pure.rmp: Select opens the menu and on-screen keyboard instead of
-# L3, which the console lacks. RetroArch reads it from
+# L3, which the console lacks, and R2 is Esc. RetroArch reads it from
 # /share/system/retroarch/remaps/DOSBox-pure/DOSBox-pure.rmp (the core's
 # library_name is DOSBox-pure); x7-launch has to copy this default there.
 define LIBRETRO_DOSBOX_PURE_INSTALL_TARGET_CMDS
