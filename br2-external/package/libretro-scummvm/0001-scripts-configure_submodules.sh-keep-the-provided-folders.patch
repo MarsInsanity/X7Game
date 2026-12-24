@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game <x7game@localhost>
+Date: Wed, 23 Dec 2026 12:00:00 +0000
+Subject: [PATCH] scripts: keep the dependency folders the package provides
+
+The libretro makefile asks this script to fetch libretro-deps and
+libretro-common during the build. Buildroot downloads both of them
+itself (they are pinned extra downloads of the package) and unpacks them
+into deps/; the git check here would delete those folders and clone them
+again. Keep a folder that is already there.
+--- a/backends/platform/libretro/scripts/configure_submodules.sh	2026-12-23 15:22:09.206138414 -0800
++++ b/backends/platform/libretro/scripts/configure_submodules.sh	2026-12-23 15:22:09.289887095 -0800
+@@ -46,18 +46,12 @@
+ 
+ # Folder exists
+ if [ -d $SUBMODULE_FOLDER ]; then
+-	# Folder is not our repo, not our commit or not git repo at all, remove and clone (no history) again
+-	if [ ! $(cd $SUBMODULE_FOLDER && git config --get remote.origin.url 2>/dev/null) = $TARGET_URL ] || [ ! $(cd $SUBMODULE_FOLDER && git rev-parse HEAD 2>/dev/null) = $TARGET_COMMIT ] ; then
+-		rm -rf ${SUBMODULE_FOLDER} && clone=1
+-	fi
+-
+-	# Dirty repo in folder, reset hard
+-	[ $ALLOW_DIRTY -ne 1 ] && [ $clone -ne 1 ] && [ ! -z "$(cd $SUBMODULE_FOLDER && git diff --shortstat 2>/dev/null)" ] && reset=1
+-
+-# Folder does not exist
+-else
+-	clone=1
++	# X7 Game: the package unpacks libretro-deps and libretro-common itself
++	# from its pinned downloads; keep them and do not clone during the build.
++	echo 0
++	exit 0
+ fi
++clone=1
+ 
+ # Apply collected actions
+ if [ $clone -eq 1 ] ; then
