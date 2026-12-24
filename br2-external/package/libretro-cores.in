@@ -41,7 +41,6 @@ source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-pcsx-rearmed/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-mame2000/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-geolith/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-fake08/Config.in"
-source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-retro8/Config.in"
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-crocods/Config.in"
 # systems that are new (docs/NEW-SYSTEMS-HANDOFF.md)
 source "$BR2_EXTERNAL_X7GAME_PATH/package/libretro-beetle-supergrafx/Config.in"

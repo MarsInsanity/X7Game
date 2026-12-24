@@ -70,7 +70,7 @@ ra_second() {	# <system> <emulator>
 	lynx:mednafen_lynx) return 0 ;;
 	psx:pcsx_rearmed) return 0 ;;
 	neogeo:geolith) return 0 ;;
-	pico8:fake08|pico8:retro8) return 0 ;;
+	pico8:fake08) return 0 ;;
 	mame:mame2000|fbneo:mame2000) return 0 ;;
 	amstradcpc:crocods) return 0 ;;
 	c64:frodo) return 0 ;;

@@ -126,16 +126,15 @@ wrong "only in launch_emu.c: psx pcsx_rearmed" sh '/psx:pcsx_rearmed)/d'
 wrong "the script's function does not know: psx pcsx_rearmed" sh \
 	's/psx:pcsx_rearmed) return 0/psx:pcsx_rearmed) return 1/'
 wrong "nes: fceumm and other share saves/nes/" txt \
-	's/^nes  *fceumm /nes fceumm,other /'
+	's/^nes  *fceumm[^ ]* /nes fceumm,other /'
 wrong "nes: other would get the saves of fceumm" txt \
-	's/^nes  *fceumm /nes other /'
+	's/^nes  *fceumm[^ ]* /nes other /'
 wrong "nes: fceumm has its saves in saves/nes/" sh \
 	's/nes:quicknes|/nes:fceumm|&/'
 wrong "copied to, but not in the list: nes other" sh \
 	'/^ra_srm_alike()/,/^}/s/nes:nestopia/nes:other/'
 # what may come: second ones as the default, a fourth FB Alpha core
-wrong "" txt 's/^nes  *fceumm /nes fceumm,quicknes,nestopia /'
-wrong "" txt 's/^nes  *fceumm /nes quicknes,fceumm /'
+wrong "" txt 's/^nes  *fceumm[^ ]* /nes quicknes,fceumm /'
 wrong "" txt '/^mame /s/fbalpha2012_cps2/&,fbalpha2012_cps3/'
 
 [ "$fail" = 0 ] && echo "seconds: all passed" || echo "seconds: FAILED"

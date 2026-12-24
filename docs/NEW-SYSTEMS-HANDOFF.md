@@ -342,7 +342,8 @@ These need no new model:
   `mame2000` (the MAME 0.37b5 sets) is shipped, in the `mame` folder.
 - **Other cores for systems X7 Game has:** quicknes, nestopia, snes9x2002,
   snes9x2005_plus, mgba, vba_next, gearboy, tgbdual, gearsystem,
-  genesis_plus_gx, pcsx_rearmed, geolith, fake08, retro8.
+  genesis_plus_gx, pcsx_rearmed, geolith and fake08, all shipped as second
+  emulators. `retro8` isn't: 5 of 7 free carts stay black in it.
 - **Single games:** Quake, Quake II, Doom, Wolfenstein 3D, Out Run, Cave
   Story, Flashback, Rick Dangerous, Jump 'n Bump. They belong in Ports.
 - **Players:** karaoke, game music, music, video, pictures, books.
