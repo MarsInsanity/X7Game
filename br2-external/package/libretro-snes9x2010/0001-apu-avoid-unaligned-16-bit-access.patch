@@ -1,0 +1,39 @@
+Snes9x 2010's SPC700 DSP reads and writes 16-bit words at arbitrary
+addresses in its RAM (the echo buffer pointer can be odd). On little-endian
+hosts it casts the byte pointer to uint16_t* for a single access; the R36SX's
+MIPS 74K has no unaligned 16-bit loads or stores, so each one traps to the
+kernel and makes the core crawl (qemu stops with Bus error). Read and write
+the two bytes separately on MIPS instead.
+
+diff --git a/src/apu.c b/src/apu.c
+--- a/src/apu.c
++++ b/src/apu.c
+@@ -216,6 +216,20 @@
+ 
+ #ifndef MSB_FIRST
+ 
++#if defined(__mips__)
++/* The SPC700 echo buffer pointer may be odd, and MIPS has no unaligned
++ * 16-bit loads or stores (the console's kernel would trap each one). */
++#define GET_LE16(addr) \
++	((uint16_t) (((const uint8_t *) (addr))[0]) \
++	 | ((uint16_t) (((const uint8_t *) (addr))[1]) << 8))
++#define GET_LE32(addr)		((uint32_t) ((const uint8_t *) (addr))[0] | \
++				 ((uint32_t) ((const uint8_t *) (addr))[1] << 8) | \
++				 ((uint32_t) ((const uint8_t *) (addr))[2] << 16) | \
++				 ((uint32_t) ((const uint8_t *) (addr))[3] << 24))
++#define SET_LE16(addr, data) \
++	((void) (((uint8_t *) (addr))[0] = (uint8_t) (data), \
++		 ((uint8_t *) (addr))[1] = (uint8_t) ((data) >> 8)))
++#else
+ #define GET_LE16(addr)		(*(uint16_t *) (addr))
+ /* Byte loads: the source may be unaligned (savestate buffers). */
+ #define GET_LE32(addr)		((uint32_t) ((const uint8_t *) (addr))[0] | \
+@@ -223,6 +237,7 @@
+ 				 ((uint32_t) ((const uint8_t *) (addr))[2] << 16) | \
+ 				 ((uint32_t) ((const uint8_t *) (addr))[3] << 24))
+ #define SET_LE16(addr, data)	((void) (*(uint16_t *) (addr) = (uint16_t) (data)))
++#endif
+ #define SET_LE32(addr, data)	((void) (((uint8_t *) (addr))[0] = (uint8_t) (data), \
+ 				 ((uint8_t *) (addr))[1] = (uint8_t) ((data) >> 8), \
+ 				 ((uint8_t *) (addr))[2] = (uint8_t) ((data) >> 16), \
