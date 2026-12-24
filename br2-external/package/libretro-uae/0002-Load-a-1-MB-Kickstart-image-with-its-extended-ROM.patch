@@ -10,7 +10,7 @@ when the file is exactly 1 MB; 256/512 KB images load as before.
 diff --git a/src/memory.cpp b/src/memory.cpp
 --- a/src/memory.cpp
 +++ b/src/memory.cpp
-@@ -1040,6 +1040,39 @@
+@@ -1041,6 +1041,40 @@
  
  static int load_kickstart (void)
  {
@@ -28,7 +28,8 @@ diff --git a/src/memory.cpp b/src/memory.cpp
 +            fseek(rf, 0, SEEK_SET);
 +            if (size == 2 * kickmem_size) {
 +                extendedkickmem_size = kickmem_size;
-+                extendedkickmemory = (uae_u8 *) mapped_malloc(extendedkickmem_size, "rom_e0");
++                if (!extendedkickmemory)
++                    extendedkickmemory = (uae_u8 *) mapped_malloc(extendedkickmem_size, "rom_e0");
 +                if (extendedkickmemory) {
 +                    extendedkickmem_bank.baseaddr = (uae_u8 *) extendedkickmemory;
 +                    if (fread(extendedkickmemory, 1, extendedkickmem_size, rf) == (size_t)extendedkickmem_size &&

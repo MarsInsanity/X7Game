@@ -231,9 +231,9 @@ program starts by itself.
   then the **JOYP** key.
 - A game on several disks needs an `.m3u` file, as for CD games.
 
-**Amiga** (`amiga600`): games for the Amiga 500 and 600, as `.adf` or `.adz`
-files. The Kickstart 1.3 ROM goes in `X7DATA/bios/kick13.rom`. **START** opens
-the emulator's menu (disks, joystick or mouse, speed), **Y** puts in the next
+**Amiga** (`amiga600`): games for the Amiga 500 and 600, as `.adf` files. The
+Kickstart 1.3 ROM goes in `X7DATA/bios/kick13.rom`. **START** opens the
+emulator's menu (disks, joystick or mouse, speed), **Y** puts in the next
 disk, **L + R** switches between joystick and mouse. Number the disks of one
 game (`Game1.adf`, `Game2.adf`), and they are all found.
 

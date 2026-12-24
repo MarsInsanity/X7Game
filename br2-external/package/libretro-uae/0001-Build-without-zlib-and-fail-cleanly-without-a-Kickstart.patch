@@ -16,8 +16,9 @@ The core used to fall back to UAE's old "ersatz" boot code when no
 Kickstart was found; now a missing or bad Kickstart (kick13.rom in the
 system folder) shows a message and retro_load_game returns false.
 
-Sample rate is 48000 Hz (as the rest of the image) and zip is no longer
-listed as a content type (no zlib to read it).
+Sample rate is 48000 Hz (as the rest of the image). adz and zip are no longer
+listed as content types: there is no zlib to read them. RetroArch unpacks a
+zipped .adf itself.
 
 diff --git a/Makefile.libretro b/Makefile.libretro
 --- a/Makefile.libretro
@@ -64,56 +65,6 @@ diff --git a/Makefile.libretro b/Makefile.libretro
  
  ifdef LIB7Z
  CFLAGS+=-DUSE_LIB7Z
-diff --git a/src/sf2000_diag.h b/src/sf2000_diag.h
---- a/src/sf2000_diag.h
-+++ b/src/sf2000_diag.h
-@@ -43,6 +43,7 @@
- 
- #else /* not SF2000 */
- 
-+#define xlog(...) ((void)0)
- #define DIAG(msg)
- #define DIAG_FATAL(msg)
- 
-diff --git a/src/include/sound.h b/src/include/sound.h
---- a/src/include/sound.h
-+++ b/src/include/sound.h
-@@ -21,7 +21,7 @@
- #ifdef DINGOO
- #define DEFAULT_SOUND_FREQ 16000
- #else
--#define DEFAULT_SOUND_FREQ 44100
-+#define DEFAULT_SOUND_FREQ 48000
- #endif
- #endif
- 
-diff --git a/src/memory.cpp b/src/memory.cpp
---- a/src/memory.cpp
-+++ b/src/memory.cpp
-@@ -41,6 +41,7 @@
- #endif
- 
- int ersatzkickfile = 0;
-+int kickstart_failed = 0;
- 
- uae_u32 allocated_chipmem;
- uae_u32 allocated_fastmem;
-@@ -1391,10 +1392,13 @@
- 
- static void reload_kickstart(void)
- {
-+    kickstart_failed = 0;
-     load_extendedkickstart ();
-     if (!load_kickstart ()) {
--	init_ersatz_rom (kickmemory);
--	ersatzkickfile = 1;
-+        kickstart_failed = 1;
-+        memset(kickmemory, 0, kickmem_size);
-+        kickmem_checksum = 0;
-+        return;
-     }
-     swab_memory(kickmemory, kickmem_size);
-     kickmem_checksum=get_kickmem_checksum();
 diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
 --- a/libretro/core/libretro-core.cpp
 +++ b/libretro/core/libretro-core.cpp
@@ -122,7 +73,7 @@ diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
     info->library_name     = "uae4all";
     info->library_version  = UAE_VERSION;
 -   info->valid_extensions = "adf|adz|zip";
-+   info->valid_extensions = "adf|adz";
++   info->valid_extensions = "adf";
     info->need_fullpath    = true;
     info->block_extract    = false;
  }
@@ -135,7 +86,7 @@ diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
  
     info->geometry = geom;
     info->timing   = timing;
-@@ -860,6 +860,17 @@
+@@ -857,6 +857,17 @@
     DIAG("pre_main()");
     pre_main(RPATH);
  
@@ -218,3 +169,53 @@ new file mode 100644
 +    sync();
 +    return 0;
 +}
+diff --git a/src/include/sound.h b/src/include/sound.h
+--- a/src/include/sound.h
++++ b/src/include/sound.h
+@@ -21,7 +21,7 @@
+ #ifdef DINGOO
+ #define DEFAULT_SOUND_FREQ 16000
+ #else
+-#define DEFAULT_SOUND_FREQ 44100
++#define DEFAULT_SOUND_FREQ 48000
+ #endif
+ #endif
+ 
+diff --git a/src/memory.cpp b/src/memory.cpp
+--- a/src/memory.cpp
++++ b/src/memory.cpp
+@@ -41,6 +41,7 @@
+ #endif
+ 
+ int ersatzkickfile = 0;
++int kickstart_failed = 0;
+ 
+ uae_u32 allocated_chipmem;
+ uae_u32 allocated_fastmem;
+@@ -1391,10 +1392,13 @@
+ 
+ static void reload_kickstart(void)
+ {
++    kickstart_failed = 0;
+     load_extendedkickstart ();
+     if (!load_kickstart ()) {
+-	init_ersatz_rom (kickmemory);
+-	ersatzkickfile = 1;
++        kickstart_failed = 1;
++        memset(kickmemory, 0, kickmem_size);
++        kickmem_checksum = 0;
++        return;
+     }
+     swab_memory(kickmemory, kickmem_size);
+     kickmem_checksum=get_kickmem_checksum();
+diff --git a/src/sf2000_diag.h b/src/sf2000_diag.h
+--- a/src/sf2000_diag.h
++++ b/src/sf2000_diag.h
+@@ -43,6 +43,7 @@
+ 
+ #else /* not SF2000 */
+ 
++#define xlog(...) ((void)0)
+ #define DIAG(msg)
+ #define DIAG_FATAL(msg)
+ 
