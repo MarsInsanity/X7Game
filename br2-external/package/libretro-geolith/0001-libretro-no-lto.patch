@@ -1,0 +1,26 @@
+libretro: build without LTO
+
+Same change as TreeFrogUI's patches/geolith-no-lto.patch. Its note says
+LTO failed on a MIPS link with R_MIPS_HI16 relocations against the PIC
+objects (GCC 6.3); X7 Game builds with GCC 14 and keeps LTO off here too.
+The Makefile has no variable to turn it off, so the three -flto flags are
+removed.
+
+diff --git a/libretro/Makefile b/libretro/Makefile
+--- a/libretro/Makefile
++++ b/libretro/Makefile
+@@ -667,11 +667,11 @@ ifneq (,$(findstring msvc,$(platform)))
+    CFLAGS   += -MT
+    CXXFLAGS += -MT
+ endif
+-   CFLAGS   += -O2 -flto -DNDEBUG
+-   CXXFLAGS += -O2 -flto -DNDEBUG
++   CFLAGS   += -O2 -DNDEBUG
++   CXXFLAGS += -O2 -DNDEBUG
+ endif
+ 
+-LDFLAGS += $(fpic) $(SHARED) -flto
++LDFLAGS += $(fpic) $(SHARED)
+ FLAGS += $(fpic) 
+ FLAGS += $(INCFLAGS)
+ FLAGS += $(EXTRA_INCLUDES) 
