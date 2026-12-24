@@ -912,3 +912,5 @@ When connected to a computer	Kapag nakakonekta sa computer
 Connect the USB cable to a computer.	Ikonekta ang cable ng USB sa computer.
 X7DATA will appear there as a USB drive.	Lalabas doon ang X7DATA bilang USB drive.
 Safe start: settings and game positions are not saved	Ligtas na pagsisimula: hindi sine-save ang mga setting at posisyon sa laro
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	Kailangan ng system na ito ng BIOS file; tingnan ang Mga setting > System > Talaan ng pagsuri sa BIOS.
+Used if True Drive Emulation is turned on	Ginagamit lang kung naka-on ang True Drive Emulation

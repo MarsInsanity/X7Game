@@ -98,6 +98,43 @@ bios_fresh
 printf 'reduce_motion=2\n' >>"$PGROOT/share/system/x7-settings.cfg"
 bios_run bios_max "$BIOSOPEN,sBIOS-max,q"
 
+echo "== BIOS: a game that does not start =="
+# with the real list: ColecoVision needs one of six names, the Lynx none
+bios_need() {	# <tag> <system> <what the emulator does> [a file for bios/]
+	bios_fresh
+	cp "$REPO/assets/bios/bios.tsv" "$PGROOT/usr/share/x7game/frontend/bios.tsv"
+	rm -rf "$PGROOT/share/roms/"* "$PGROOT/share/bios/"*
+	mkdir -p "$PGROOT/share/roms/$2"
+	printf 'game' >"$PGROOT/share/roms/$2/game.zip"
+	[ -z "${4:-}" ] || printf 'a wrong one' >"$PGROOT/share/bios/$4"
+	bios_run "$1" "w300,A,w900,A,w3000,w3000,q" X7FE_FAKE_GAME="$3"
+}
+bios_toast() {	# <tag> <text, "" for none>
+	local got
+	got=$(sed -n 's/^x7fe: toast //p' "$LOG/$1.err" | head -1)
+	if ! grep -q 'game over, status' "$LOG/$1.err"; then
+		echo "FAIL: $1: the game did not run"; fail=1
+	elif [ "$got" = "$2" ]; then
+		echo "ok: $1: ${2:-no message}"
+	else
+		echo "FAIL: $1: says \"$got\", should say \"$2\""; fail=1
+	fi
+}
+BIOSNEED="This system needs a BIOS file; see Settings > System > BIOS Checklist."
+BIOSERR="The emulator stopped with error 1. Log: /share/system/logs/last-game.log"
+bios_need bios_need colecovision "exit 1"
+bios_toast bios_need "$BIOSNEED"
+bios_need bios_there colecovision "exit 1" coleco.rom
+bios_toast bios_there "$BIOSERR"
+bios_need bios_neednot lynx "exit 1"
+bios_toast bios_neednot "$BIOSERR"
+bios_need bios_none snes "exit 1"
+bios_toast bios_none "$BIOSERR"
+bios_need bios_refused colecovision "exit 3"
+bios_toast bios_refused "${BIOSERR/error 1/error 3}"
+bios_need bios_ran colecovision "exit 0"
+bios_toast bios_ran ""
+
 echo "== BIOS: the checks =="
 python3 -B "$PGDIR/bios_check.py" "$LOG" "$OUT" || fail=1
 

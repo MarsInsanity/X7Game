@@ -716,6 +716,40 @@ int bios_system_status(const struct bios *b, int s)
 	return status;
 }
 
+/* does the one file do for the other? */
+static int same_need(const struct bios_file *f, const struct bios_file *g)
+{
+	if (!f->group[0] || !g->group[0])
+		return f == g;
+	return !strcmp(f->group, g->group) ||
+	       (bios_group_is_region(f->group, NULL, 0) &&
+		bios_group_is_region(g->group, NULL, 0));
+}
+
+int bios_system_lacks(const struct bios *b, int s)
+{
+	int i, j, first, end;
+
+	if (s < 0 || s >= b->nsys)
+		return 0;
+	first = b->sys[s].first;
+	end = first + b->sys[s].nfiles;
+	if (end > b->nfiles)
+		end = b->nfiles;
+	for (i = first; i < end; i++) {
+		if (b->files[i].roletype != BIOS_ROLE_REQUIRED)
+			continue;
+		for (j = first; j < end; j++)
+			if (b->files[j].roletype == BIOS_ROLE_REQUIRED &&
+			    b->files[j].state != BIOS_MISSING &&
+			    same_need(&b->files[i], &b->files[j]))
+				break;
+		if (j == end)
+			return 1;
+	}
+	return 0;
+}
+
 /* Missing optional BIOS files a working system can do without. Only the
  * roles shown as Optional on the detail page count (optional and
  * option-only); required and X7-provided rows never do. Region files are

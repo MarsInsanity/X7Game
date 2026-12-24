@@ -25,6 +25,7 @@
 
 #include "app.h"
 #include "arcadedb.h"
+#include "biospage.h"
 #include "emus.h"
 #include "fb.h"
 #include "frame.h"
@@ -1168,6 +1169,13 @@ void run_game(void)
 		snprintf(msg, sizeof(msg), "%s",
 			 T("This arcade game needs another emulator; see "
 			   "last-game.log."));
+	else if (WIFEXITED(status) && WEXITSTATUS(status) &&
+		 WEXITSTATUS(status) != 3 && WEXITSTATUS(status) != 4 &&
+		 biospage_lacks(folder))
+		/* (3 and 4 are x7-launch's own: no emulator ran) */
+		snprintf(msg, sizeof(msg), "%s",
+			 T("This system needs a BIOS file; see Settings > "
+			   "System > BIOS Checklist."));
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
 			 T("The emulator stopped with error %d. Log: "
