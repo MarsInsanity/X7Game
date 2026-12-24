@@ -1,0 +1,26 @@
+ZipLoadFile() reports a failed read or inflate as a failed load
+
+The same shared FB Alpha fix as 0001 in libretro-fbalpha2012-neogeo, for
+this core's copy of src/burner/zipfn.cpp. ZipLoadFile() checked only
+unzCloseCurrentFile()'s CRC result, which never sees a read or inflate
+error or an entry that ends before nLen bytes were produced: a damaged
+ROM inside a zip was taken as loaded and the core ran on garbage (a
+corrupted BIOS of sfiii.zip ran to a Bus error under qemu). Now such an
+entry is a failed load, BurnDrvInit() fails and the load is refused.
+
+--- a/svn-current/trunk/src/burner/zipfn.cpp
++++ b/svn-current/trunk/src/burner/zipfn.cpp
+@@ -230,6 +230,13 @@
+ 		// Return how many bytes were copied
+ 		if (nRet >= 0 && pnWrote != NULL) *pnWrote = nRet;
+ 
++		// a read or inflate error, or a stream that ends before the entry
++		// does: the close below would report neither
++		if (nRet < 0 || (nRet < nLen && !unzeof(Zip))) {
++			unzCloseCurrentFile(Zip);
++			return 1;
++		}
++
+ 		nRet = unzCloseCurrentFile(Zip);
+ 		if (nRet == UNZ_CRCERROR) return 2;
+ 		if (nRet != UNZ_OK) return 1;
