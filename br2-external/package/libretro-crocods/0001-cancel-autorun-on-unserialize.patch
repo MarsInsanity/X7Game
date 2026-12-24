@@ -1,0 +1,12 @@
+--- a/libretro.c
++++ b/libretro.c
+@@ -1026,6 +1026,9 @@
+ bool retro_unserialize(const void *data_, size_t size)
+ {
+     LireSnapshotMem(&gb, (u8 *)data_);
++    // A state is loaded into a freshly started core: stop the disk
++    // autostart, which would otherwise type RUN"..." over the restored game.
++    gb.runApplication = NULL;
+ 
+     return true;
+ }
