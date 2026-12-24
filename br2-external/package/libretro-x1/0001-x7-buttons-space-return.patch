@@ -1,12 +1,17 @@
-diff -ruN a/libretro/libretro.c b/libretro/libretro.c
---- a/libretro/libretro.c	2026-12-23 19:52:40.764951839 -0800
-+++ b/libretro/libretro.c	2026-12-23 19:53:01.786770377 -0800
-@@ -335,6 +335,13 @@
+Space and Return on the buttons, and a reset
+
+retro_reset() was empty.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -335,6 +335,14 @@
     		for(i=0;i<320;i++)
        			Core_Key_Sate[i]=input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0,i) ? 0x80: 0;
  
-+   		// X7 Game has no keyboard: Y sends Space and Start sends Return in
-+   		// every key mode, so games with a "Press Space" title can start.
++   		// X7 Game has no keyboard: Y sends Space and Start sends Return, so
++   		// games with a "Press Space" title can start. (In the JoyKey and Mouse
++   		// key modes the core turns both keys into joystick buttons.)
 +   		if(input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y))
 +   			Core_Key_Sate[RETROK_SPACE] = 0x80;
 +   		if(input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START))
@@ -15,3 +20,20 @@ diff -ruN a/libretro/libretro.c b/libretro/libretro.c
     		if(memcmp( Core_Key_Sate,Core_old_Key_Sate , sizeof(Core_Key_Sate) ) )
  			for(i=0;i<320;i++){
  				KEYP(i,i);
+@@ -639,12 +647,14 @@
+    log_printf("Retro DeInit\n");
+ }
+ 
++static int firstcall=1;
++
+ void retro_reset(void)
+ {
++   if(!firstcall)
++      pccore_reset(); // the X1's IPL reset: the disk starts again
+ }
+ 
+-static int firstcall=1;
+-
+ void retro_run(void)
+ {
+    framecount++;
