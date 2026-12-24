@@ -12,8 +12,9 @@ lines, no second-level cache.
   commercial use. The changes are under the same licence. This isn't GPL
   code: don't mix it into GPL projects.
 - **To use it:** build the branch in place of the original core, with
-  `-mdspr2` if the CPU has the DSP ASE. The core's name, its options and the
-  format of save states are the same.
+  `-mdspr2` if the CPU has revision 2 of the DSP ASE (with revision 1 alone,
+  a game would stop at an unknown instruction). The core's name, its options
+  and the format of save states are the same.
 
 ## 1. Results
 

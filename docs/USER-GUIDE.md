@@ -490,7 +490,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | Folder | What's in it |
 |---|---|
 | `bios/` | BIOS files some systems need (table above) |
-| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`; the emulators that are not the system's first: `saves/.cores/<emulator>/`) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`; the emulators that are not the system's first: `saves/.cores/<emulator>/`, but PCSX-ReMIPSed: `saves/psx/`) |
 | `screenshots/` | Screenshots you take in a game |
 | `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |
@@ -718,7 +718,8 @@ shows only **Continue** and **Exit App**.
   with **FN + R1** (or the slot FN + left/right chose), and it can only be
   loaded, not overwritten from this menu.
 - Saves and save states go to `X7DATA/saves/<system>/`; those of a system's
-  other emulators to `X7DATA/saves/.cores/<emulator>/`. RetroArch also
+  other emulators to `X7DATA/saves/.cores/<emulator>/` (PCSX-ReMIPSed is the
+  exception: its saves are in `X7DATA/saves/psx/`, too). RetroArch also
   writes in-game saves every 30 seconds when they change.
 - A few emulators have no save states; the menu then has no Save and Load
   (see [More than one emulator](#more-than-one-emulator)).
@@ -1252,9 +1253,10 @@ game, or when X7DATA is not ready. Copy games into the folders from
   drive).
 - Check the game is in the right folder (table in section 2), that the
   file format is supported, and — for the systems that need one — that the
-  BIOS file is in `X7DATA/bios/`. When one is missing, the console says
-  "This system needs a BIOS file"; the
-  [BIOS checklist](#the-bios-checklist) names it.
+  BIOS file is in `X7DATA/bios/`. When a required one is missing, the console
+  usually says "This system needs a BIOS file". The
+  [BIOS checklist](#the-bios-checklist) names each file; look there without
+  that message, too.
 - Try the system's other emulator, if it has one: **X** on the game.
 - Zipped games work; a multi-file game goes in its own sub-folder (a
   multi-disc one with an `.m3u`, see "How to copy games"). Several games in
