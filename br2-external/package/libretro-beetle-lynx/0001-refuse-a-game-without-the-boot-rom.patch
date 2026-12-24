@@ -1,0 +1,42 @@
+No black screen when lynxboot.img is missing
+
+The core went on without the boot ROM and showed nothing, without a word.
+It refuses the game now, as it does with a file it cannot read, and X7 Game
+says "This system needs a BIOS file". (Handy, the first emulator for the
+Lynx, does without the file.)
+
+diff --git a/libretro.cpp b/libretro.cpp
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -173,6 +173,21 @@
+ 	if (!data || !size)
+ 		MDFNGameInfo = NULL;
+ 
++	// Without its boot ROM the Lynx runs on with a black picture: better
++	// not to start at all, the frontend says why
++	char bios_path[2048];
++	snprintf(bios_path, sizeof(bios_path),"%s" SLASH "%s", retro_system_directory, "lynxboot.img");
++
++	RFILE *boot = filestream_open(bios_path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++	int64_t boot_size = boot ? filestream_get_size(boot) : 0;
++	if (boot)
++		filestream_close(boot);
++	if (boot_size < 512)
++	{
++		log_cb(RETRO_LOG_ERROR, "%s is missing, or not the boot ROM\n", bios_path);
++		return false;
++	}
++
+ 	MDFNFILE *GameFile = file_open_mem(data, size);
+ 
+ 	if (!GameFile)
+@@ -187,9 +202,6 @@
+ 	// and automatically load all files in it?
+ 	// End load per-game settings
+ 	//
+-	char bios_path[2048];
+-	snprintf(bios_path, sizeof(bios_path),"%s" SLASH "%s", retro_system_directory, "lynxboot.img");
+-
+ 	Load(GameFile, bios_path);
+ 
+ 	MDFN_LoadGameCheats();

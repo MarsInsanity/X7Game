@@ -1034,7 +1034,9 @@ static int go_on_with_mame(int *may, int status, char *emu_name, size_t n)
  * likely lacks, or NULL */
 static const char *emu_lacks(const char *folder, const char *emu)
 {
-	if (bios_folder_lacks(folder))
+	/* (Beetle Lynx refuses without lynxboot.img; Handy, the system's first
+	 * one, does without it) */
+	if (bios_folder_lacks(folder) || !strcmp(emu, "mednafen_lynx"))
 		return T("This system needs a BIOS file; see Settings > "
 			 "System > BIOS Checklist.");
 	/* it goes by the set's name, but wants the files of its own time: a
