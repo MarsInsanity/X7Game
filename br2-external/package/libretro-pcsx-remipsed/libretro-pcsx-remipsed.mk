@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LIBRETRO_PCSX_REMIPSED_VERSION = 063378cd25203cf72361a02b12228f9c30f131c1
+LIBRETRO_PCSX_REMIPSED_VERSION = fafd0558ae592338c24e89789e5671f4dc0b4fb8
 LIBRETRO_PCSX_REMIPSED_SITE = $(call github,X7-Game,PCSX-ReMIPSed,$(LIBRETRO_PCSX_REMIPSED_VERSION))
 LIBRETRO_PCSX_REMIPSED_LICENSE = GPL-2.0, MIT and GPL-2.0+ (MIPS recompiler), BSD-3-Clause (libchdr), Public Domain (LZMA SDK), BSD-3-Clause or GPL-2.0 (zstd), MIT (miniz, libretro-common)
 LIBRETRO_PCSX_REMIPSED_LICENSE_FILES = COPYING deps/libchdr/LICENSE.txt deps/libchdr/deps/lzma-26.02/LICENSE

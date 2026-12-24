@@ -346,6 +346,7 @@ real one.
 | `/tmp/x7-bench/` | x7-bench | x7-bench | - | Files sent from the PC, when there is no `/share/bench` | - |
 | `/tmp/x7-bench.<any>` | x7-bench | x7-bench | - | A benchmark's scratch folder | - |
 | `/tmp/x7pb.<any>` | x7pcsx-bench | x7pcsx-bench | - | A benchmark's scratch folder | - |
+| `/tmp/x7-gte-stats.txt` | pcsx4all patches | pcsx4all patches | - | The counts of the GTE's self-test, a line for each run. Only a build with `X7_GTE_SELFTEST` writes it, which the image's is not | Cannot be made: the counts are only in what the emulator prints |
 | `/tmp/x7shot.raw` | x7shot.py | x7shot.py (its commands on the console) | - | A screen shot on its way to the PC | - |
 
 <!-- paths:end -->
