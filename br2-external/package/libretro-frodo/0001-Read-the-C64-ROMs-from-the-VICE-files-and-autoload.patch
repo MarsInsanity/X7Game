@@ -4,10 +4,10 @@ The built-in Commodore ROM images (BASIC, KERNAL, character generator,
 1541 DOS) are no longer compiled in: they have no licence to pass on.
 Frodo reads the same files as VICE's x64 core from the system folder,
 vice/C64/basic-901226-01.bin, kernal-901227-03.bin,
-chargen-901225-01.bin and vice/DRIVES/dos1541-325302-01+901229-05.bin
-(the drive ROM only while processor-level 1541 emulation is on), so a
-player needs one ROM set for both cores. A missing file is shown as a
-message and retro_load_game() returns false.
+chargen-901225-01.bin and vice/DRIVES/dos1541-325302-01+901229-05.bin,
+so a player needs one ROM set for both cores. A missing file is shown as
+a message and retro_load_game() returns false; the drive ROM may be
+missing while processor-level 1541 emulation is off.
 
 The KERNAL in the source was the Commodore one with Frodo's IEC patches
 already applied; PatchKernal() applies the same patches at startup to the
@@ -18,6 +18,27 @@ frodo-sf3000-autoload-r36sx.patch: without it the C64 stays at READY and
 does not start the inserted disk. The manual-autoload flags lose their
 'static' as in that patch (Display.h declares them extern).
 
+retro_reset() was empty: it starts the C64 anew now, and loads the disk
+again.
+
+diff --git a/Src/Display.cpp b/Src/Display.cpp
+--- a/Src/Display.cpp
++++ b/Src/Display.cpp
+@@ -317,9 +317,11 @@
+ int kbd_feedbuf_pos;
+ bool autoboot=true;
+ 
+-// Manual autoload coordination variables
+-static bool manual_autoload_triggered = false;
+-static bool any_autoload_in_progress = false;
++// Manual autoload coordination variables (must be the single definition shared
++// with core-mapper.cpp via the extern in Display.h - NOT static, or core-mapper
++// gets its own copy and the START-autostart guard never clears).
++bool manual_autoload_triggered = false;
++bool any_autoload_in_progress = false;
+ 
+ void kbd_buf_feed(char *s)
+ {
 diff --git a/Src/main.cpp b/Src/main.cpp
 --- a/Src/main.cpp
 +++ b/Src/main.cpp
@@ -37,47 +58,43 @@ diff --git a/Src/main.cpp b/Src/main.cpp
 -#ifndef DATADIR
 -#define DATADIR
 -#endif
--
--#define BASIC_ROM_FILE DATADIR "Basic ROM"
--#define KERNAL_ROM_FILE DATADIR "Kernal ROM"
--#define CHAR_ROM_FILE DATADIR "Char ROM"
--#define DRIVE_ROM_FILE DATADIR "1541 ROM"
--
--/* Builtin ROMs */
--#include "Basic_ROM.h"
--#include "Kernal_ROM.h"
--#include "Char_ROM.h"
--#include "1541_ROM.h"
--
--/* Load C64 ROM files */
--
--bool Frodo::load_rom(const char *which, const char *path,
--      uint8 *where, size_t size, const uint8 *builtin)
--{
 +/* The Commodore ROMs are not built in (they have no licence to pass them
 + * on): like VICE, read the same files from the system folder:
 + *   vice/C64/basic-901226-01.bin
 + *   vice/C64/kernal-901227-03.bin
 + *   vice/C64/chargen-901225-01.bin
 + *   vice/DRIVES/dos1541-325302-01+901229-05.bin (for 1541 emulation) */
-+
+ 
+-#define BASIC_ROM_FILE DATADIR "Basic ROM"
+-#define KERNAL_ROM_FILE DATADIR "Kernal ROM"
+-#define CHAR_ROM_FILE DATADIR "Char ROM"
+-#define DRIVE_ROM_FILE DATADIR "1541 ROM"
 +char frodo_rom_error[512];
 +bool frodo_rom_failed = false;
 +extern const char *retro_system_directory;
-+
+ 
+-/* Builtin ROMs */
+-#include "Basic_ROM.h"
+-#include "Kernal_ROM.h"
+-#include "Char_ROM.h"
+-#include "1541_ROM.h"
 +static bool load_sys_rom(const char *sub, const char *name, uint8 *where, size_t size)
 +{
 +   char path[1024];
 +   const char *sys = retro_system_directory;
-+
+ 
+-/* Load C64 ROM files */
 +   if (sys == NULL || *sys == '\0')
 +      sys = ".";
 +   snprintf(path, sizeof(path), "%s/vice/%s/%s", sys, sub, name);
-+
+ 
+-bool Frodo::load_rom(const char *which, const char *path,
+-      uint8 *where, size_t size, const uint8 *builtin)
+-{
     RFILE *f = rfopen(path, "rb");
     if (f)
     {
-@@ -92,26 +92,26 @@
+@@ -92,26 +92,28 @@
        if (actual == size)
           return true;
     }
@@ -89,7 +106,8 @@ diff --git a/Src/main.cpp b/Src/main.cpp
  }
  
 -void Frodo::load_rom_files()
--{
++bool Frodo::load_rom_files()
+ {
 -	if (!load_rom("Basic", BASIC_ROM_FILE, TheC64->Basic,
 -            BASIC_ROM_SIZE, builtin_basic_rom))
 -      memcpy(TheC64->Basic, builtin_basic_rom, BASIC_ROM_SIZE);
@@ -105,23 +123,23 @@ diff --git a/Src/main.cpp b/Src/main.cpp
 -	if (!load_rom("1541", DRIVE_ROM_FILE, TheC64->ROM1541,
 -            DRIVE_ROM_SIZE, builtin_drive_rom))
 -      memcpy(TheC64->ROM1541, builtin_drive_rom, DRIVE_ROM_SIZE);
-+bool Frodo::load_rom_files()
-+{
 +   if (!load_sys_rom("C64", "basic-901226-01.bin", TheC64->Basic, BASIC_ROM_SIZE))
 +      return false;
 +   if (!load_sys_rom("C64", "kernal-901227-03.bin", TheC64->Kernal, KERNAL_ROM_SIZE))
 +      return false;
 +   if (!load_sys_rom("C64", "chargen-901225-01.bin", TheC64->Char, CHAR_ROM_SIZE))
 +      return false;
-+   if (ThePrefs.Emul1541Proc)
-+      return load_sys_rom("DRIVES", "dos1541-325302-01+901229-05.bin",
-+                          TheC64->ROM1541, DRIVE_ROM_SIZE);
++   // needed for 1541 emulation only, but that can be switched on in the game
 +   memset(TheC64->ROM1541, 0, DRIVE_ROM_SIZE);
++   if (!load_sys_rom("DRIVES", "dos1541-325302-01+901229-05.bin",
++                     TheC64->ROM1541, DRIVE_ROM_SIZE) && ThePrefs.Emul1541Proc)
++      return false;
++   frodo_rom_failed = false;
 +   return true;
  }
  
  
-@@ -189,7 +189,8 @@
+@@ -189,7 +191,8 @@
  	// Create and start C64
  	TheC64 = new C64;
  
@@ -144,24 +162,6 @@ diff --git a/Src/main.h b/Src/main.h
  
  	static char device_path[256];	// Pathname of libretro content file
  
-diff --git a/Src/Display.cpp b/Src/Display.cpp
---- a/Src/Display.cpp
-+++ b/Src/Display.cpp
-@@ -317,9 +317,11 @@
- int kbd_feedbuf_pos;
- bool autoboot=true;
- 
--// Manual autoload coordination variables
--static bool manual_autoload_triggered = false;
--static bool any_autoload_in_progress = false;
-+// Manual autoload coordination variables (must be the single definition shared
-+// with core-mapper.cpp via the extern in Display.h - NOT static, or core-mapper
-+// gets its own copy and the START-autostart guard never clears).
-+bool manual_autoload_triggered = false;
-+bool any_autoload_in_progress = false;
- 
- void kbd_buf_feed(char *s)
- {
 diff --git a/libretro/core/libretro.cpp b/libretro/core/libretro.cpp
 --- a/libretro/core/libretro.cpp
 +++ b/libretro/core/libretro.cpp
@@ -174,8 +174,34 @@ diff --git a/libretro/core/libretro.cpp b/libretro/core/libretro.cpp
  
  #include "cmdline.c"
  
-@@ -626,8 +628,8 @@
-    static int frame_count = 0;
+@@ -446,8 +448,20 @@
+    environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+ }
+ 
+-/* TODO/FIXME - implement this */
+-void retro_reset(void) { }
++// frames since the game was started, and whether its disk was loaded
++static int frame_count = 0;
++static bool auto_loaded = false;
++
++void retro_reset(void)
++{
++   if (!TheC64)
++      return;
++   // as if switched off and on: a game in the RAM can catch a mere reset
++   memset(TheC64->RAM, 0, 0x10000);
++   TheC64->Reset();
++   frame_count = 60;    // no splash screen again
++   auto_loaded = false; // the disk is loaded and run again at READY
++}
+ 
+ void retro_init(void)
+ {    	
+@@ -623,11 +637,10 @@
+    }   
+ 
+    // Simple frame delay approach: Only apply frameskip after initial boot time
+-   static int frame_count = 0;
     frame_count++;
     
 -   // Show splash screen for first 180 frames (3 seconds at 60fps)
@@ -185,13 +211,12 @@ diff --git a/libretro/core/libretro.cpp b/libretro/core/libretro.cpp
     {
        draw_splash_screen();
        video_cb(Retro_Screen,retrow,retroh,retrow<<PIXEL_BYTES);
-@@ -646,6 +648,18 @@
+@@ -646,6 +659,17 @@
     // Give the C64 300 frames (~6 seconds at 50fps) to complete boot sequence
     bool allow_frameskip = (frame_count > 300);
  
 +   // Auto-load the inserted disk once the C64 has reached the READY prompt.
 +   // (START still works as a manual re-trigger via core-mapper.)
-+   static bool auto_loaded = false;
 +   if (!auto_loaded && frame_count > 200 && RPATH[0] != '\0')
 +   {
 +      extern void kbd_buf_feed(char *s);
@@ -204,10 +229,12 @@ diff --git a/libretro/core/libretro.cpp b/libretro/core/libretro.cpp
     // Frameskip logic - only apply when emulator is running AND after boot delay
     if(pauseg==0 && frameskip_value > 0 && allow_frameskip)
     {
-@@ -705,7 +719,16 @@
+@@ -705,7 +729,18 @@
  #ifndef NO_LIBCO
  	co_switch(emuThread);
  #else
++	frame_count = 0;
++	auto_loaded = false;
 +	frodo_rom_failed = false;
  	Emu_init();
 +	if (frodo_rom_failed)
