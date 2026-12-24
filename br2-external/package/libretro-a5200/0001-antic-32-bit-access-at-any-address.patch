@@ -1,0 +1,48 @@
+The drawing code tests four player/missile pixels at once and writes two
+pixels at once, at whatever address the scroll position and the shape give.
+The R36SX's MIPS 74K has no plain 32-bit loads or stores at such an address:
+each one is an address error that the kernel mends in a trap, which costs far
+more than the access itself, and qemu stops with a bus error (29 of 70
+cartridges did). Say so to the compiler with a packed type: it then uses the
+CPU's instructions for it.
+
+diff --git a/emu/antic.c b/emu/antic.c
+index cb66626..222f423 100644
+--- a/emu/antic.c
++++ b/emu/antic.c
+@@ -83,7 +83,7 @@ int prior_pos_buf[PRIOR_BUF_SIZE];
+ /* Video memory access is hidden behind these macros. It allows to track dirty video memory
+    to improve video system performance */
+ #define WRITE_VIDEO(ptr, val) (*(ptr) = val)
+-#define WRITE_VIDEO_LONG(ptr, val) (*(ptr) = val)
++#define WRITE_VIDEO_LONG(ptr, val) UNALIGNED_PUT_LONG((ptr), (val), atari_screen_write_long_stat)
+ #define WRITE_VIDEO_BYTE(ptr, val) (*(ptr) = val)
+ #define FILL_VIDEO(ptr, val, size) memset(ptr, val, size)
+ 
+diff --git a/emu/atari.h b/emu/atari.h
+index fe34ddb..830c24a 100644
+--- a/emu/atari.h
++++ b/emu/atari.h
+@@ -165,11 +165,22 @@ UNALIGNED_STAT_DECL(memory_write_aligned_word_stat)
+ #else
+ #define UNALIGNED_STAT_DEF(stat_arr)
+ #define UNALIGNED_STAT_DECL(stat_arr)
++#ifdef __GNUC__
++/* the compiler picks instructions that work at any address: a plain word
++   access at an odd one stops a MIPS program, or costs a trap to the kernel */
++typedef struct { UWORD v; } __attribute__((packed, may_alias)) unaligned_word;
++typedef struct { ULONG v; } __attribute__((packed, may_alias)) unaligned_long;
++#define UNALIGNED_GET_WORD(ptr, stat_arr)        (((const unaligned_word *) (ptr))->v)
++#define UNALIGNED_PUT_WORD(ptr, value, stat_arr) (((unaligned_word *) (ptr))->v = (value))
++#define UNALIGNED_GET_LONG(ptr, stat_arr)        (((const unaligned_long *) (ptr))->v)
++#define UNALIGNED_PUT_LONG(ptr, value, stat_arr) (((unaligned_long *) (ptr))->v = (value))
++#else
+ #define UNALIGNED_GET_WORD(ptr, stat_arr)        (*(const UWORD *) (ptr))
+ #define UNALIGNED_PUT_WORD(ptr, value, stat_arr) (*(UWORD *) (ptr) = (value))
+ #define UNALIGNED_GET_LONG(ptr, stat_arr)        (*(const ULONG *) (ptr))
+ #define UNALIGNED_PUT_LONG(ptr, value, stat_arr) (*(ULONG *) (ptr) = (value))
+ #endif
++#endif
+ 
+ /* Escape codes used to mark places in 6502 code that must
+    be handled specially by the emulator. An escape sequence
