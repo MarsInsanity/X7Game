@@ -6,8 +6,14 @@
 
 LIBRETRO_SCUMMVM_VERSION = 9ca99835452ed8a1c2ef22d6e30a4795e5417877
 LIBRETRO_SCUMMVM_SITE = $(call github,libretro,scummvm,$(LIBRETRO_SCUMMVM_VERSION))
-LIBRETRO_SCUMMVM_LICENSE = GPL-3.0-or-later, BSD-3-Clause, LGPL-2.1-or-later, MIT (some parts)
-LIBRETRO_SCUMMVM_LICENSE_FILES = COPYING LICENSES/COPYING.BSD LICENSES/COPYING.LGPL LICENSES/COPYING.MIT
+LIBRETRO_SCUMMVM_LICENSE = GPL-3.0-or-later, BSD-3-Clause, LGPL-2.1-or-later, MIT (some parts), \
+	libpng, IJG and libjpeg-turbo, GPL-2.0-or-later (libfaad, libmad, libmpeg2), \
+	BSD-3-Clause (Tremor), LGPL-2.1 (FluidLite)
+# the libraries that are compiled in from libretro-deps (below)
+LIBRETRO_SCUMMVM_LICENSE_FILES = COPYING LICENSES/COPYING.BSD LICENSES/COPYING.LGPL LICENSES/COPYING.MIT \
+	$(addprefix backends/platform/libretro/deps/libretro-deps/, \
+		libpng/LICENSE libjpeg/LICENSE.md libfaad/COPYING libmad/COPYING \
+		libmpeg2/COPYING tremor/COPYING fluidlite/LICENSE)
 
 # The libretro makefile clones these two while make reads its makefile
 # (dependencies.mk, scripts/configure_submodules.sh). Buildroot downloads the
