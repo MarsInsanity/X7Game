@@ -311,6 +311,7 @@ wrong, runs slowly or doesn't start:
 | PC Engine | Beetle SuperGrafx: also runs SuperGrafx games from this folder |
 | Atari Lynx | Beetle Lynx needs `lynxboot.img`, and what a game saves is only in its save states |
 | Commodore 64 | Frodo needs far less power, but has no save states and takes one disk |
+| Amstrad CPC | CrocoDS needs less power, but takes no tapes (`.cdt`), cartridges (`.cpr`) or disk lists (`.m3u`) |
 | PICO-8 | FAKE-08 is faster and draws some carts better, but has no save states |
 | Neo Geo, Arcade | Chosen by the game's file; see above |
 | PlayStation | PCSX-ReMIPSed runs some games that PCSX4All doesn't, and has RetroArch's menus. PCSX ReARMed is the original it was made from, and slower |
