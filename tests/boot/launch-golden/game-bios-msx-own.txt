@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | bluemsx
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
@@ -71,6 +73,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: bluemsx: /share/roms/msx2/game.rom

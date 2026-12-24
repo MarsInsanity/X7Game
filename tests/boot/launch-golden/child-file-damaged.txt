@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2005
   new file /run/x7-profile.cfg (644)
     | # X7 Game: child mode, made by x7-launch
     | menu_show_restart_retroarch = "false"

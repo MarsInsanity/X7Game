@@ -16,7 +16,7 @@ PREFIX ?= /usr
 
 PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
-	launch_play.c launch_fnhold.c launch_apps.c \
+	launch_play.c launch_fnhold.c launch_apps.c launch_emu.c \
 	games.c emus.c gamelist.c gmeta.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
 	scene.c colors.c tint.c ingame.c setmodel.c icons.c sysconf.c sysinfo.c \
 	binreader.c cfgwrite.c \

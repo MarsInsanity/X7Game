@@ -208,6 +208,11 @@ fi
 if [ -f "$PGDIR/feat_launch.sh" ]; then
 	. "$PGDIR/feat_launch.sh"
 fi
+# a saved place goes on in the emulator it was saved in (launch_emu.c);
+# also runs alone
+if [ -f "$PGDIR/placeemu.sh" ]; then
+	. "$PGDIR/placeemu.sh"
+fi
 # the launch frame's line for a Neo Geo game with a ROM cache (launch.c
 # rom_cache_game()); also runs alone
 if [ -f "$PGDIR/romcache.sh" ]; then
