@@ -25,6 +25,7 @@
 #include <time.h>
 
 #include "app.h"
+#include "emus.h"
 #include "gfx.h"
 #include "hints.h"
 #include "i18n.h"
@@ -193,15 +194,16 @@ static const char *proc_name(const struct ms_proc *p)
 /* the last game's emulator, as a line */
 static void emu_line(char *dst, size_t n, const char *emu)
 {
+	const char *name = emus_name(emu);
 	char e[64];
 
 	if (!emu[0])
 		snprintf(e, sizeof(e), "%s", T("App"));
-	else if (!strcmp(emu, "pcsx4all"))
-		snprintf(e, sizeof(e), "PCSX4All");
+	else if (!emus_libretro(emu))
+		snprintf(e, sizeof(e), "%s", name ? name : emu);
 	else
 		/* i18n: no */
-		snprintf(e, sizeof(e), "RetroArch · %s", emu);
+		snprintf(e, sizeof(e), "RetroArch · %s", name ? name : emu);
 	snprintf(dst, n, T("The most it used, in %s"), e);
 }
 

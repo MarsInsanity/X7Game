@@ -133,8 +133,11 @@ int bios_load(struct bios *b, const char *path)
 			md5[0] = 0;
 		si = find_sys(b, ids);
 		if (si < 0) {
-			if (b->nsys >= BIOS_MAX_SYS)
+			if (b->nsys >= BIOS_MAX_SYS) {
+				fprintf(stderr, "x7fe: bios: %s: left out, more "
+					"than %d systems\n", rel, BIOS_MAX_SYS);
 				continue;
+			}
 			si = b->nsys++;
 			copy(b->sys[si].id, sizeof(b->sys[si].id), ids);
 			copy(b->sys[si].name, sizeof(b->sys[si].name), name);
@@ -150,8 +153,12 @@ int bios_load(struct bios *b, const char *path)
 					break;
 				}
 			if (fi < 0) {
-				if (b->nfiles >= BIOS_MAX_FILES)
+				if (b->nfiles >= BIOS_MAX_FILES) {
+					fprintf(stderr, "x7fe: bios: %s: left out, "
+						"more than %d files\n", rel,
+						BIOS_MAX_FILES);
 					continue;
+				}
 				fi = b->nfiles++;
 				memset(&b->files[fi], 0, sizeof(b->files[fi]));
 				copy(b->files[fi].path, sizeof(b->files[fi].path),

@@ -76,6 +76,7 @@ widgets x7ui.h x7ui_core.c
 # -------------------------------------------------------------- services
 services security.c security.h positions.c positions.h
 services games.c games.h gamelist.c gamelist.h gmeta.c gmeta.h
+services emus.c emus.h
 services arcadedb.c arcadedb.h ports.c ports.h settings.c settings.h
 services colors.c colors.h
 services battery.c battery.h batlog.c batlog.h display.c display.h

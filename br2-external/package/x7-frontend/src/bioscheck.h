@@ -33,7 +33,7 @@
 
 #include "biosmd5.h"
 
-#define BIOS_MAX_SYS		24
+#define BIOS_MAX_SYS		48
 #define BIOS_MAX_FILES		160
 #define BIOS_MAX_DUMPS		200
 #define BIOS_MAX_DUMPS_FILE	10

@@ -1140,8 +1140,11 @@ static void review_build(struct page *p)
 		 * listed as allowed even when the rule would let them */
 		if (sec_app_never_child(id))
 			continue;
-		if (room < (any ? 1 : 2))
+		if (room < (any ? 1 : 2)) {
+			fprintf(stderr, "x7fe: security: review: no room for "
+				"every app after %d systems\n", ncard);
 			break;
+		}
 		if (!any) {
 			wl_section(l, T("Apps"));
 			room--;
