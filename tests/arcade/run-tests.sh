@@ -79,9 +79,8 @@ if [ -x "$WORK/bin/x7-arcadeset" ]; then
 	expect 1 'runs on fbalpha2012_cps1, not on fbalpha2012_neogeo' sf2 fbalpha2012_neogeo
 	expect 1 'not one this console.s arcade cores run' tekken3 "$ALL,mame2000"
 	expect 1 'Pac.* runs on mame2000, not on fbalpha2012_cps1,' pacmanm "$ALL"
-	expect 0 '^mame2000$' pacman "$ALL,fbalpha2012_cps3,mame2000"
-	expect 0 '^fbalpha2012_cps1$' sf2 "$ALL,fbalpha2012_cps3,mame2000"
-	expect 0 '^fbalpha2012_cps3$' sfiii3 "$ALL,fbalpha2012_cps3,mame2000"
+	expect 0 '^mame2000$' pacman "$ALL,mame2000"
+	expect 0 '^fbalpha2012_cps1$' sf2 "$ALL,mame2000"
 	expect 2 '^$' sf2 snes9x2005
 	expect 3 '^$' sf2
 	expect 3 '^$' "" "$ALL"

@@ -5,7 +5,7 @@ cores' own driver lists.
 
 An arcade folder without a gamelist.xml shows its zip names ("sf2",
 "mslug"). The cores the image ships (libretro-fbalpha2012-cps1, -cps2,
--neogeo, -cps3 and libretro-mame2000) know every set they run: its full
+-neogeo and libretro-mame2000) know every set they run: its full
 name, year, maker, genre, players and whether it is a BIOS or a clone.
 This reads that from their pinned source archives and writes a compact C
 table for arcadedb.c.
@@ -52,7 +52,7 @@ SUMS = os.path.join(HERE, "sources.sha256")
 
 # the cores, in the order a system with several of them looks them up
 CORES = ["fbalpha2012_cps1", "fbalpha2012_cps2", "fbalpha2012_neogeo",
-         "fbalpha2012_cps3", "mame2000"]
+         "mame2000"]
 
 # FB Alpha's genre flags as plain genres; with several flags the first of
 # this list wins

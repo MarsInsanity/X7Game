@@ -127,10 +127,10 @@ wrong "nes: other would get the saves of fceumm" txt \
 	's/^nes  *fceumm /nes other /'
 wrong "nes: fceumm has its saves in saves/nes/" sh \
 	's/nes:quicknes|/nes:fceumm|&/'
-# what is to come: second ones in systems.txt, a fourth FB Alpha core
+# what may come: second ones as the default, a fourth FB Alpha core
 wrong "" txt 's/^nes  *fceumm /nes fceumm,quicknes,nestopia /'
 wrong "" txt 's/^nes  *fceumm /nes quicknes,fceumm /'
-wrong "" txt '/^mame /s/fbalpha2012_cps2/&,fbalpha2012_cps3,mame2000/'
+wrong "" txt '/^mame /s/fbalpha2012_cps2/&,fbalpha2012_cps3/'
 
 [ "$fail" = 0 ] && echo "seconds: all passed" || echo "seconds: FAILED"
 exit "$fail"

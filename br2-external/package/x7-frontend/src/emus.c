@@ -28,7 +28,6 @@ static const struct emu_info {
 	{ "fake08", "FAKE-08", NULL },
 	{ "fbalpha2012_cps1", "FB Alpha 2012 CPS-1", NULL },
 	{ "fbalpha2012_cps2", "FB Alpha 2012 CPS-2", NULL },
-	{ "fbalpha2012_cps3", "FB Alpha 2012 CPS-3", NULL },
 	/* i18n: no */
 	{ "fbalpha2012_neogeo", "FB Alpha 2012 Neo Geo", "zip 7z" },
 	{ "fceumm", "FCEUmm", NULL },

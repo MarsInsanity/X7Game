@@ -334,9 +334,11 @@ inside the `.tic` file would fit exactly. The scraper does not read it yet.
 
 These need no new model:
 
-- **More arcade:** `cps3` (`fbalpha2012_cps3`, non-commercial; "expect low
-  fps") and `m2k` (`mame2000`, for the MAME 0.37b5 set). Both suit the `mame`
-  or `fbneo` folder.
+- **More arcade:** `cps3` (`fbalpha2012_cps3`, non-commercial). Not
+  shipped: it keeps a game's ROMs in memory, 80 MB for the smallest and
+  108 MB for Street Fighter III 3rd Strike, and a game has 60 to 70 MB on
+  this console. It would need the Neo Geo core's ROM cache first.
+  `mame2000` (the MAME 0.37b5 sets) is shipped, in the `mame` folder.
 - **Other cores for systems X7 Game has:** quicknes, nestopia, snes9x2002,
   snes9x2005_plus, mgba, vba_next, gearboy, tgbdual, gearsystem,
   genesis_plus_gx, pcsx_rearmed, geolith, fake08, retro8.
