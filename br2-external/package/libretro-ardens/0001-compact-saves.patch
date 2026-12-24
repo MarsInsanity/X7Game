@@ -1,6 +1,6 @@
 diff -ruN a/src/absim.hpp b/src/absim.hpp
---- a/src/absim.hpp	2026-12-23 20:23:12.133867416 -0800
-+++ b/src/absim.hpp	2026-12-23 20:23:12.152367259 -0800
+--- a/src/absim.hpp	2026-12-23 20:50:33.777222910 -0800
++++ b/src/absim.hpp	2026-12-23 20:50:33.801341345 -0800
 @@ -75,6 +75,8 @@
      bool sda;
  };
@@ -10,9 +10,50 @@ diff -ruN a/src/absim.hpp b/src/absim.hpp
  struct arduboy_t;
  struct atmega32u4_t;
  
+@@ -1613,7 +1615,7 @@
+     arduboy_t& operator=(arduboy_t&&) = delete;
+ 
+     void update_game_hash();
+-    void reload_fx();
++    void reload_fx(bool update_hash = true);
+     elf_data_symbol_t const* symbol_for_prog_addr(uint16_t addr);
+     elf_data_symbol_t const* symbol_for_data_addr(uint16_t addr);
+ 
+diff -ruN a/src/absim_arduboy.cpp b/src/absim_arduboy.cpp
+--- a/src/absim_arduboy.cpp	2026-12-23 20:50:33.780056958 -0800
++++ b/src/absim_arduboy.cpp	2026-12-23 20:50:33.801523103 -0800
+@@ -30,7 +30,7 @@
+ 
+ arduboy_t::arduboy_t() {}
+ 
+-void arduboy_t::reload_fx()
++void arduboy_t::reload_fx(bool update_hash)
+ {
+     peripherals.fx.erase_all_data();
+ 
+@@ -42,7 +42,8 @@
+                 w25q128_t::PAGE_BYTES - 1);
+         peripherals.fx.write_bytes(0, program_state.fxdata.data(), program_state.fxdata.size());
+         program_state.fxsave.clear();
+-        update_game_hash();
++        if(update_hash)
++            update_game_hash();
+     }
+     else
+     {
+@@ -62,7 +63,8 @@
+         }
+ 
+         peripherals.fx.write_bytes(layout.data_offset, program_state.fxdata.data(), program_state.fxdata.size());
+-        update_game_hash();
++        if(update_hash)
++            update_game_hash();
+         peripherals.fx.write_bytes(layout.save_offset, program_state.fxsave.data(), program_state.fxsave.size());
+     }
+ 
 diff -ruN a/src/absim_snapshot.cpp b/src/absim_snapshot.cpp
---- a/src/absim_snapshot.cpp	2026-12-23 20:23:12.133957694 -0800
-+++ b/src/absim_snapshot.cpp	2026-12-23 20:23:12.152595476 -0800
+--- a/src/absim_snapshot.cpp	2026-12-23 20:50:33.782591893 -0800
++++ b/src/absim_snapshot.cpp	2026-12-23 20:50:33.801829368 -0800
 @@ -452,7 +452,8 @@
  
      ar(a.core_state.cpu.serial_bytes);
@@ -42,27 +83,59 @@ diff -ruN a/src/absim_snapshot.cpp b/src/absim_snapshot.cpp
      // Calculate the theoretical maximum serialize size:
      // if all FX sectors are present (each sector is 4097 bytes serialized).
      size_t num_sectors = 0;
-@@ -564,6 +570,8 @@
+@@ -564,6 +570,26 @@
          serdes_savestate(bak, *this);
          return "Snapshot: invalid data";
      }
 +    if(g_no_fx_savestate)
-+        reload_fx();
++    {
++        if(program_state.flashcart_loaded || !program_state.fxdata.empty())
++            reload_fx(false);
++        else
++            peripherals.fx.erase_all_data();
++        for(size_t i = 0; i < peripherals.fx.NUM_SECTORS; ++i)
++            if(peripherals.fx.sectors_modified_data[i])
++                peripherals.fx.sectors_modified.set(i);
++        save_data_state.savedata.clear();
++        save_data_state.savedata.game_hash = program_state.game_hash;
++        save_data_state.savedata.eeprom.assign(
++            core_state.cpu.eeprom.begin(), core_state.cpu.eeprom.end());
++        save_data_state.savedata.eeprom_modified_bytes =
++            core_state.cpu.eeprom_modified_bytes;
++        for(size_t i = 0; i < peripherals.fx.NUM_SECTORS; ++i)
++            if(peripherals.fx.sectors_modified_data[i])
++                save_data_state.savedata.fx_sectors[(uint32_t)i] =
++                    *peripherals.fx.sectors_modified_data[i];
++    }
      return r;
  }
  
+@@ -757,6 +783,10 @@
+         auto const& sdata = kv.second;
+         if(sector >= peripherals.fx.NUM_SECTORS) continue;
+         peripherals.fx.write_bytes(sector * 4096, sdata.data(), 4096);
++        auto& smd = peripherals.fx.sectors_modified_data[sector];
++        if(!smd) smd = std::make_unique<w25q128_t::sector_t>();
++        memcpy(smd->data(), sdata.data(), w25q128_t::SECTOR_BYTES);
++        peripherals.fx.sectors_modified.set(sector);
+     }
+ 
+     return true;
 diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_impl.cpp
---- a/src/libretro_core/libretro_impl.cpp	2026-12-23 20:23:12.137782231 -0800
-+++ b/src/libretro_core/libretro_impl.cpp	2026-12-23 20:23:12.152758023 -0800
-@@ -4,6 +4,7 @@
+--- a/src/libretro_core/libretro_impl.cpp	2026-12-23 20:50:33.785400117 -0800
++++ b/src/libretro_core/libretro_impl.cpp	2026-12-23 20:50:33.802041125 -0800
+@@ -4,6 +4,10 @@
  #include "../absim_strstream.hpp"
  
  #include <algorithm>
 +#include <cstdio>
++#include <cstring>
++#include <unistd.h>
++#include <fcntl.h>
  #include <fstream>
  #include <memory>
  #include <sstream>
-@@ -58,39 +59,42 @@
+@@ -58,39 +62,47 @@
  
  static std::vector<int16_t> audio_buf;
  
@@ -91,6 +164,11 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
 +    size_t dot = name.find_last_of('.');
 +    if(dot != std::string::npos) name.erase(dot);
 +    return name;
++}
++
++static bool apply_savedata(std::istream& f)
++{
++    return arduboy->load_savedata(f);
  }
  
  static void load_savedata()
@@ -104,8 +182,9 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
      if(!f.fail())
      {
 -        func_log(RETRO_LOG_INFO, "Loaded from %s\n", fname.c_str());
+-        arduboy->load_savedata(f);
 +        func_log(RETRO_LOG_INFO, "Loaded from %s\n", srm_path.c_str());
-         arduboy->load_savedata(f);
++        apply_savedata(f);
      }
      else
      {
@@ -122,7 +201,7 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
      {
          return;
      }
-@@ -98,18 +102,28 @@
+@@ -98,17 +110,38 @@
      need_save = false;
      arduboy->save_data_state.dirty = false;
  
@@ -133,32 +212,42 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
 +    arduboy->save_savedata(ss);
 +    std::string data = ss.str();
 +    std::string tmp = srm_path + ".tmp";
++    bool ok = false;
      {
 -        arduboy->save_savedata(f);
-+        std::ofstream f(tmp, std::ios::out | std::ios::binary | std::ios::trunc);
-+        if(f.fail() || !f.write(data.data(), std::streamsize(data.size())) || !f.good())
-+        {
-+            func_log(RETRO_LOG_ERROR, "Could not save to %s\n", tmp.c_str());
-+            std::remove(tmp.c_str());
-+            return;
-+        }
-         f.close();
+-        f.close();
 -        func_log(RETRO_LOG_INFO, "Saved to %s\n", fname.c_str());
-+        if(f.fail()) { std::remove(tmp.c_str()); return; }
++        FILE* fe = fopen(tmp.c_str(), "wb");
++        if(fe)
++        {
++            ok = fwrite(data.data(), 1, data.size(), fe) == data.size() &&
++                fflush(fe) == 0 && fsync(fileno(fe)) == 0;
++            if(fclose(fe) != 0) ok = false;
++        }
++    }
++    if(ok && rename(tmp.c_str(), srm_path.c_str()) == 0)
++    {
++        // sync the rename itself onto the card
++        std::string dir = srm_path;
++        size_t slash = dir.find_last_of('/');
++        if(slash != std::string::npos) dir.erase(slash);
++        else dir = ".";
++        int d = open(dir.c_str(), O_RDONLY);
++        if(d >= 0) { fsync(d); close(d); }
++        func_log(RETRO_LOG_INFO, "Saved to %s\n", srm_path.c_str());
      }
--    else
-+    if(std::rename(tmp.c_str(), srm_path.c_str()) != 0)
+     else
      {
 -        func_log(RETRO_LOG_ERROR, "Could not save to %s\n", fname.c_str());
-+        func_log(RETRO_LOG_ERROR, "Could not rename %s\n", tmp.c_str());
++        func_log(RETRO_LOG_ERROR, "Could not save to %s\n", srm_path.c_str());
 +        std::remove(tmp.c_str());
-+        return;
++        need_save = true;
++        need_save_cycle = arduboy->core_state.cpu.cycle_count +
++            SAVE_INTERVAL_CYCLES * 25; // retry in 5 seconds of emulated time
      }
-+    func_log(RETRO_LOG_INFO, "Saved to %s\n", srm_path.c_str());
  }
  
- //
-@@ -133,17 +147,12 @@
+@@ -133,17 +166,12 @@
          func_log(RETRO_LOG_INFO, "Save path: %s\n", save_path);
  
      arduboy = std::make_unique<absim::arduboy_t>();
@@ -176,7 +265,7 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
  }
  
  unsigned retro_api_version()
-@@ -185,8 +194,20 @@
+@@ -185,8 +213,23 @@
  
  void retro_reset()
  {
@@ -193,13 +282,16 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
 +    {
 +        flush_savedata();
 +        arduboy->reset();
-+        arduboy->reload_fx();
-+        load_savedata();
++        arduboy->reload_fx(false);
++        std::ostringstream ss;
++        arduboy->save_savedata(ss);
++        std::istringstream is(ss.str());
++        apply_savedata(is);
 +    }
  }
  
  void retro_run()
-@@ -267,13 +288,7 @@
+@@ -267,13 +310,7 @@
  
  size_t retro_serialize_size()
  {
@@ -214,7 +306,7 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
  }
  
  bool retro_serialize(void* data, size_t size)
-@@ -322,6 +337,11 @@
+@@ -322,6 +359,11 @@
          func_log(RETRO_LOG_ERROR, "%s\n", err.c_str());
          return false;
      }
@@ -226,7 +318,7 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
      load_savedata();
      return true;
  }
-@@ -350,25 +370,7 @@
+@@ -350,25 +392,7 @@
      case RETRO_MEMORY_SYSTEM_RAM:
          return arduboy->core_state.cpu.data.data();
      case RETRO_MEMORY_SAVE_RAM:
@@ -253,7 +345,7 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
      case RETRO_MEMORY_VIDEO_RAM:
          return arduboy->peripherals.display.ram.data();
      default:
-@@ -383,7 +385,7 @@
+@@ -383,7 +407,7 @@
      case RETRO_MEMORY_SYSTEM_RAM:
          return sizeof(arduboy->core_state.cpu.data);
      case RETRO_MEMORY_SAVE_RAM:
