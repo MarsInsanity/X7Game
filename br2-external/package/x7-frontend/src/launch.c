@@ -988,6 +988,48 @@ static int rom_cache_game(const struct gsystem *s, const char *file,
 	return a.rom_cache_secs;
 }
 
+/* an emulator ran and ended with an error, as RetroArch does when a core
+ * refuses the game (3, 4 and 5 are x7-launch's own: none ran) */
+static int emu_gave_up(int status)
+{
+	return WIFEXITED(status) && WEXITSTATUS(status) &&
+	       WEXITSTATUS(status) != 3 && WEXITSTATUS(status) != 4 &&
+	       WEXITSTATUS(status) != 5;
+}
+
+/* Is MAME 2000 worth a try when <emu> gives the game up? FB Alpha goes by
+ * the set's name but wants the files of its own version; MAME 0.37b5 has
+ * sets of the same names with other files. */
+static int mame_may_run(const struct gsystem *s, const char *file,
+			const char *emu)
+{
+	struct arcade_info a;
+	char set[32];
+	int i;
+
+	if (strncmp(emu, "fbalpha2012_", 12) ||
+	    arcadedb_set_of(file, set, sizeof(set)) ||
+	    arcadedb_find("mame2000", set, &a))
+		return 0;
+	for (i = 0; i < s->nemu; i++)
+		if (!strcmp(s->emu[i], "mame2000"))
+			return 1;
+	return 0;
+}
+
+/* The game is over: go on with MAME 2000? Then emu_name (n bytes) names it
+ * now. *may: mame_may_run(); 0 after the one try. */
+static int go_on_with_mame(int *may, int status, char *emu_name, size_t n)
+{
+	if (!*may || !emu_gave_up(status) || time_up || quitting_after_game())
+		return 0;
+	*may = 0;
+	swlog("%s gave the game up: MAME 2000 is tried", emu_name);
+	snprintf(emu_name, n, "mame2000");
+	mem_game_begin(cur_games[sel_game].name, emu_name);
+	return 1;
+}
+
 /* the emulator <emu> ran and gave up on a game of <folder>: what it most
  * likely lacks, or NULL */
 static const char *emu_lacks(const char *folder, const char *emu)
@@ -1016,7 +1058,7 @@ void run_game(void)
 	const char *emu, *arg1, *lacks;
 	pid_t pid;
 	int status = 0, have_entry = 0, port = 0, native = 0;
-	int position = position_pending;
+	int position = position_pending, try_mame, tried_mame;
 
 	position_pending = 0;	/* one launch, one try */
 	sysconf_flush();	/* a settings change still waiting */
@@ -1073,6 +1115,10 @@ void run_game(void)
 	snprintf(game_path, sizeof(game_path), "%s",
 		 port ? entry : cur_games[sel_game].file);
 	arg1 = port ? "--port" : emu_name;
+	/* (a saved place belongs to its emulator) */
+	try_mame = !port && !position && !start_emu[0] &&
+		   mame_may_run(s, game_path, emu_name);
+	tried_mame = try_mame;
 	if (port)
 		have_entry = !native;	/* a libretro port's resume and
 					   time's-up save are RetroArch's */
@@ -1120,13 +1166,17 @@ void run_game(void)
 				   emulator takes over */
 	input_close();
 	pad_poll(8);		/* the game samples the pad at 8 ms */
-	pid = fork();
-	if (pid == 0)
-		exec_game(arg1, game_path);
-	if (pid > 0)
-		status = wait_game(pid, emu_name, port,
-				   native ? GAME_PORT : 0, folder,
-				   have_entry ? entry : NULL, position);
+	do {
+		pid = fork();
+		if (pid == 0)
+			exec_game(arg1, game_path);
+		if (pid > 0)
+			status = wait_game(pid, emu_name, port,
+					   native ? GAME_PORT : 0, folder,
+					   have_entry ? entry : NULL,
+					   position);
+	} while (pid > 0 && go_on_with_mame(&try_mame, status, emu_name,
+					    sizeof(emu_name)));
 	pad_poll(16);
 	/* the emulator has just written its saves and its config: get
 	 * them onto the card now, not at the next writeback ~30 s later
@@ -1137,15 +1187,17 @@ void run_game(void)
 #else
 	/* the test build: with X7FE_FAKE_GAME set, that command stands in
 	 * for the game; else it "ran" and went well */
-	pid = 0;
-	if (port)
-		fprintf(stderr, "x7fe: t=%lld ms: launching port: %s --port "
-			"%s (%s, headless)\n", vm_now, LAUNCH, game_path,
-			native ? "native" : "libretro");
-	else
-		fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s "
-			"(headless)\n", vm_now, game_path, emu_name);
-	if (getenv("X7FE_FAKE_GAME")) {
+	do {
+		pid = 0;
+		if (port)
+			fprintf(stderr, "x7fe: t=%lld ms: launching port: %s "
+				"--port %s (%s, headless)\n", vm_now, LAUNCH,
+				game_path, native ? "native" : "libretro");
+		else
+			fprintf(stderr, "x7fe: t=%lld ms: launching %s on %s "
+				"(headless)\n", vm_now, game_path, emu_name);
+		if (!getenv("X7FE_FAKE_GAME"))
+			break;
 		pid = fork();
 		if (pid == 0)
 			exec_game(arg1, game_path);
@@ -1157,8 +1209,10 @@ void run_game(void)
 			fprintf(stderr, "x7fe: t=%lld ms: game over, status "
 				"%d\n", vm_now, status);
 		}
-	}
+	} while (pid > 0 && go_on_with_mame(&try_mame, status, emu_name,
+					    sizeof(emu_name)));
 #endif
+	tried_mame = tried_mame && !try_mame;
 	/* the game is over, whatever it did: the next POWER starts nothing
 	 * (x7-hwmon may still be reading it for the one that is going on) */
 	power_resume_clear();
@@ -1190,10 +1244,8 @@ void run_game(void)
 		snprintf(msg, sizeof(msg), "%s",
 			 T("This arcade game needs another emulator; see "
 			   "last-game.log."));
-	else if (WIFEXITED(status) && WEXITSTATUS(status) &&
-		 WEXITSTATUS(status) != 3 && WEXITSTATUS(status) != 4 &&
+	else if (emu_gave_up(status) &&
 		 (lacks = emu_lacks(folder, emu_name)) != NULL)
-		/* (3 and 4 are x7-launch's own: no emulator ran) */
 		snprintf(msg, sizeof(msg), "%s", lacks);
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
@@ -1208,6 +1260,12 @@ void run_game(void)
 
 		if (warn)
 			snprintf(msg, sizeof(msg), "%s", warn);
+		/* the next start needs no first try (the emulator can be
+		 * chosen in the game's options as ever). Not for a child:
+		 * the choice is the parent's */
+		else if (tried_mame && !sec_child_on())
+			games_setting_set(cur_sys, sel_game, "emulator",
+					  emu_name);
 	}
 	snprintf(launch_msg, sizeof(launch_msg), "%s", msg);
 
