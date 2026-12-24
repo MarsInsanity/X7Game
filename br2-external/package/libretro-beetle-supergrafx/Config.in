@@ -4,5 +4,7 @@ config BR2_PACKAGE_LIBRETRO_BEETLE_SUPERGRAFX
 	depends on BR2_INSTALL_LIBSTDCPP
 	help
 	  Beetle SuperGrafx (Mednafen) libretro core: PC Engine SuperGrafx.
+	  Also runs plain PC Engine HuCards, with the same 2 KB BRAM .srm as
+	  Beetle PCE Fast; CD games need a System Card BIOS.
 
 	  https://github.com/libretro/beetle-supergrafx-libretro
