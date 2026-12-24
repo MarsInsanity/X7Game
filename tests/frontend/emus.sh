@@ -275,8 +275,10 @@ eq "pocketstation: .mcd is a game, .srm is not" \
 eq "scummvm: the .scummvm files only, a game's folder is one game" \
 	"$(em_list em_l2 scummvm)" "Loom Monkey Sam"
 eq "openbor: .pak only" "$(em_list em_l3 openbor)" "Folder beat"
-eq "dos: programs and images; helpers, data and tracks are no games" \
-	"$(em_list em_l4 dos)" "Keen cd cd2 floppy lone other top"
+# a folder is a category like any other: its programs and images
+eq "dos: DOSBox Pure's files; data and CD tracks are no games" \
+	"$(em_list em_l4 dos)" \
+	"INSTALL INSTALL KEEN SETUP cd cd2 disk1 disk2 other top"
 eq "j2me: a .jar and its .jad are one game" "$(em_list em_l5 j2me)" \
 	"a b c d e"
 eq "another system lists them as before" "$(em_list em_l6 gb)" \

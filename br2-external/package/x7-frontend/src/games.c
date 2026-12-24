@@ -199,8 +199,7 @@ static int save_like(const char *name);
  * ROMS_MCD its .mcd files are games (PocketStation), everywhere else a
  * memory card;
  * ROMS_SCUMMVM, ROMS_PAK, ROMS_DOS only some files are games, the rest is a
- * game's data (only_roms()); ROMS_DOS also leaves out a game's helper
- * programs and counts a folder of floppy disks as one game;
+ * game's data (only_roms());
  * ROMS_J2ME a .jad beside the .jar of its name is that game. */
 #define ROMS_MD		1
 #define ROMS_P8		2
@@ -243,7 +242,8 @@ static const char *only_roms(int md)
 		return "pak";		/* i18n: no */
 	if (md & ROMS_DOS)
 		/* i18n: no */
-		return "zip dosz exe com bat iso cue img m3u";
+		return "zip dosz exe com bat iso chd cue ins img ima vhd jrc "
+		       "tc m3u m3u8 conf";
 	return NULL;
 }
 
@@ -412,44 +412,6 @@ static void jad_mark(struct ent *e, size_t n)
 	}
 }
 
-/* DOS: what comes with a game to set it up or to run it under */
-static int dos_helper(const char *name)
-{
-	static const char *const helper[] = {
-		/* i18n: no */	/* file names, not text */
-		"setup", "install", "uninstall", "uninst", "config",
-		/* i18n: no */
-		"setsound", "sndsetup", "dos4gw", "dos32a", "cwsdpmi",
-		/* i18n: no */
-		"univbe", NULL,
-	};
-	size_t n;
-	int i;
-
-	if (!ext_in_list(name, "exe com bat"))
-		return 0;
-	n = (size_t)(strrchr(name, '.') - name);
-	for (i = 0; helper[i]; i++)
-		if (strlen(helper[i]) == n && !strncasecmp(name, helper[i], n))
-			return 1;
-	return 0;
-}
-
-/* the helpers of e are marked when there is something else to start */
-static void dos_mark(struct ent *e, size_t n)
-{
-	size_t i;
-
-	for (i = 0; i < n; i++)
-		if (!e[i].dir && !dos_helper(e[i].name))
-			break;
-	if (i == n)
-		return;
-	for (i = 0; i < n; i++)
-		if (!e[i].dir && dos_helper(e[i].name))
-			e[i].dir = -1;
-}
-
 /* read a rom folder (or a game's sub-folder): the entries x7-browser
  * would show, sorted by name; md: the system is the Mega Drive one
  * (hidden()); *cd: an image extension is present.
@@ -546,13 +508,10 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	closedir(d);
 	if (n > 1)
 		qsort(e, n, sizeof(*e), by_ent);
-	if (md & (ROMS_J2ME | ROMS_DOS)) {
+	if (md & ROMS_J2ME) {
 		size_t i, w = 0;
 
-		if (md & ROMS_J2ME)
-			jad_mark(e, n);
-		else
-			dos_mark(e, n);
+		jad_mark(e, n);
 		for (i = 0; i < n; i++)
 			if (e[i].dir >= 0)
 				e[w++] = e[i];
@@ -2286,7 +2245,6 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 	int icd, m, oom = 0, skips = 0, i, nidx = 0, has_m3u = 0, unsure = 0;
 	int nfile = 0, ndir = 0, longn = 0, mark = c->n, kind = F_EMPTY;
 	int total0 = c->total, nested0 = c->nested;
-	int disks = (c->md & ROMS_DOS) != 0;
 
 	m = read_dir(path, c->md, &in, &icd, &oom, &skips);
 	c->skips += skips;
@@ -2349,18 +2307,12 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 		}
 	}
 	refs_sort(&refs);
-	/* DOS: a folder of floppy disks is one game, its first disk */
-	for (i = 0; i < m && disks; i++)
-		if (!in[i].dir && !(hide && hide[i]) &&
-		    !refs_has(&refs, in[i].name) &&
-		    !ext_in_list(in[i].name, "img"))
-			disks = 0;
 	for (i = 0; i < m; i++) {
 		int r;
 
 		if (in[i].dir || sidecar(in[i].name) || (hide && hide[i]) ||
 		    refs_has(&refs, in[i].name) ||
-		    (unsure && ext_is_track(in[i].name)) || (disks && nfile))
+		    (unsure && ext_is_track(in[i].name)))
 			continue;
 		r = emit(c, path, rel, in[i].name, depth);
 		if (r < 0)

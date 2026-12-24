@@ -440,7 +440,8 @@ static int data_file(const char *dir, const char *name, int md)
 {
 	const char *only = md & ROMS_SCUMMVM ? " scummvm " :
 		md & ROMS_PAK ? " pak " :
-		md & ROMS_DOS ? " zip dosz exe com bat iso cue img m3u " :
+		md & ROMS_DOS ? " zip dosz exe com bat iso chd cue ins img "
+				"ima vhd jrc tc m3u m3u8 conf " :
 		NULL;
 	const char *dot = strrchr(name, '.');
 	char ext[16], jar[1280];
