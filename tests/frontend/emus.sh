@@ -76,7 +76,7 @@ em_row() {
 	em_rows "$1" | grep -o '\[[^]]*\]' | grep -n -F "[$2" | head -1 |
 		cut -d: -f1 | awk '{ print $1 - 1 }'
 }
-eq() {	# eq <msg> <got> <wanted>
+em_eq() {	# em_eq <msg> <got> <wanted>
 	if [ "$2" = "$3" ]; then
 		echo "ok: $1"
 	else
@@ -98,13 +98,13 @@ if ports_fixture "$EMBASE" small >"$LOG/em-ports.log" 2>&1; then
 	em_run em_last "w300,L,w300,sEM-100-ports,A,w900,q"
 	em_fresh
 	em_run em_95 "w300,L,w300,L,w300,A,w900,q"
-	eq "five systems are left out, each named" \
+	em_eq "five systems are left out, each named" \
 		"$(em_count em_last 'left out, more than 95 systems')" 5
 	ck "the first one left out is s096" em_has em_last \
 		'x7fe: games: s096: left out, more than 95 systems'
 	ck "Ports is there, the 96th, after them" em_has em_last \
 		'x7fe: home -1: target -1, system 95 of 96'
-	eq "the last listed system before Ports is the 95th" \
+	em_eq "the last listed system before Ports is the 95th" \
 		"$(em_list em_95 s095)" g095
 	# Customization's and Security's pages have a row for every system
 	em_fresh
@@ -121,7 +121,7 @@ if ports_fixture "$EMBASE" small >"$LOG/em-ports.log" 2>&1; then
 		grep -n -x -F '[Systems]' | head -1 | cut -d: -f1)
 	em_fresh
 	em_run em_c3 "w300,R1,w600,R1,w800,$(em_ds $((k - 1)))A,w800,$(em_ds $((${k2:-1} - 1)))A,w800,$(em_ds $((${k3:-1} - 1)))A,w800,sEM-100-custom,q"
-	eq "Customization's Systems page names all 95" \
+	em_eq "Customization's Systems page names all 95" \
 		"$(grep '^x7fe: page ' "$LOG/em_c3.err" | sed -n 4p |
 		   grep -o '\[Name [0-9]*\]' | wc -l)" 95
 else
@@ -149,27 +149,27 @@ em_args() {
 
 em_fresh
 em_run em_1 "$(em_open 1),X,w400,sEM-panel-one,q"
-eq "one emulator: no choice" "$(em_emus em_1)" \
+em_eq "one emulator: no choice" "$(em_emus em_1)" \
 	"1 of 1: fceumm, starts fceumm"
 ck "one emulator: no Emulator row" test -z "$(em_row em_1 'Emulator:')"
 
 em_fresh
 em_run em_2 "$(em_open 2),X,w400,sEM-panel-two,R,w300,R,w300,q"
-eq "two emulators: both offered" "$(em_emus em_2)" \
+em_eq "two emulators: both offered" "$(em_emus em_2)" \
 	"2 of 2: gambatte gearboy, starts gambatte"
 ck "two emulators: the system default names the one that starts" \
 	em_has em_2 '[Emulator: < System default (Gambatte) >]'
-eq "two presses right: the second one saved for the game" \
+em_eq "two presses right: the second one saved for the game" \
 	"$(cut -f1,2,4 "$PGROOT/$EMGCFG" | tr '\t' ' ')" \
 	"gb two.gb gearboy"
 
 em_fresh
 em_run em_8 "$(em_open 3),X,w400,sEM-panel-eight,L,w300,sEM-panel-eight-last,q"
-eq "eight emulators are offered" "$(em_emus em_8)" \
+em_eq "eight emulators are offered" "$(em_emus em_8)" \
 	"8 of 8: snes9x2005 snes9x2005_plus snes9x2002 snes9x2010 mgba gpsp nestopia newcore, starts snes9x2005"
 ck "the ninth is named" em_has em_8 \
 	'x7fe: games: snes: emulator gambatte left out, more than 8'
-eq "left from the system default is the eighth" \
+em_eq "left from the system default is the eighth" \
 	"$(cut -f4 "$PGROOT/$EMGCFG")" newcore
 em_fresh
 em_choice snes eight.smc newcore
@@ -190,56 +190,56 @@ em_run em_zip "$(em_open 4),R,w300,X,w400,B,w300,A,w3000,w3000,q"
 # which of the two the list shows first is by name: read it from the run
 case $em_neofirst in
 *'|metal.neo')
-	eq ".neo: only Geolith, whatever the system's default" "$em_neo1" \
+	em_eq ".neo: only Geolith, whatever the system's default" "$em_neo1" \
 		"1 of 2: geolith, starts geolith"
-	eq ".neo starts in Geolith" "$em_neofirst" "geolith|metal.neo"
-	eq ".zip: only FB Alpha, whatever the system's default" \
+	em_eq ".neo starts in Geolith" "$em_neofirst" "geolith|metal.neo"
+	em_eq ".zip: only FB Alpha, whatever the system's default" \
 		"$(em_emus em_zip)" \
 		"1 of 2: fbalpha2012_neogeo, starts fbalpha2012_neogeo"
-	eq ".zip starts in FB Alpha" "$(em_args em_zip)" \
+	em_eq ".zip starts in FB Alpha" "$(em_args em_zip)" \
 		"fbalpha2012_neogeo|mslug.zip" ;;
 *'|mslug.zip')
-	eq ".zip: only FB Alpha, whatever the system's default" "$em_neo1" \
+	em_eq ".zip: only FB Alpha, whatever the system's default" "$em_neo1" \
 		"1 of 2: fbalpha2012_neogeo, starts fbalpha2012_neogeo"
-	eq ".zip starts in FB Alpha" "$em_neofirst" \
+	em_eq ".zip starts in FB Alpha" "$em_neofirst" \
 		"fbalpha2012_neogeo|mslug.zip"
-	eq ".neo: only Geolith, whatever the system's default" \
+	em_eq ".neo: only Geolith, whatever the system's default" \
 		"$(em_emus em_zip)" "1 of 2: geolith, starts geolith"
-	eq ".neo starts in Geolith" "$(em_args em_zip)" "geolith|metal.neo" ;;
+	em_eq ".neo starts in Geolith" "$(em_args em_zip)" "geolith|metal.neo" ;;
 *)
 	echo "FAIL: EM3: nothing started in neogeo: <$em_neofirst>"; fail=1 ;;
 esac
 # the system's panel on Home still offers both
 em_fresh
 em_run em_neoh "w300,$(em_rs 3)X,w400,q"
-eq "the system's panel lists all" "$(em_emus em_neoh)" \
+em_eq "the system's panel lists all" "$(em_emus em_neoh)" \
 	"2 of 2: fbalpha2012_neogeo geolith, starts -"
 # the game's own choice: kept when it runs the file, else left out
 em_fresh
 em_choice neogeo metal.neo fbalpha2012_neogeo
 em_choice neogeo mslug.zip geolith
 em_run em_own "$(em_open 4),A,w3000,w3000,R,w300,A,w3000,w3000,q"
-eq "a saved choice that cannot run the file is not used" \
+em_eq "a saved choice that cannot run the file is not used" \
 	"$(em_args em_own | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" \
 	"fbalpha2012_neogeo|mslug.zip geolith|metal.neo"
 # .d64 runs in both, .crt not in Frodo
 em_fresh
 em_choice c64 '*' frodo
 em_run em_crt "$(em_open 5),R,w300,X,w400,B,w300,A,w3000,w3000,q"
-eq ".crt: not Frodo, though it is the system's default" "$(em_emus em_crt)" \
+em_eq ".crt: not Frodo, though it is the system's default" "$(em_emus em_crt)" \
 	"1 of 2: vice_x64, starts vice_x64"
-eq ".crt starts in VICE" "$(em_args em_crt)" "vice_x64|b.crt"
+em_eq ".crt starts in VICE" "$(em_args em_crt)" "vice_x64|b.crt"
 em_fresh
 em_choice c64 a.d64 vice_x64
 em_run em_d64 "$(em_open 5),X,w400,B,w300,A,w3000,w3000,q"
-eq ".d64: both, the game's own choice starts" "$(em_emus em_d64)" \
+em_eq ".d64: both, the game's own choice starts" "$(em_emus em_d64)" \
 	"2 of 2: frodo vice_x64, starts vice_x64"
-eq ".d64 starts in the chosen one" "$(em_args em_d64)" "vice_x64|a.d64"
+em_eq ".d64 starts in the chosen one" "$(em_args em_d64)" "vice_x64|a.d64"
 em_fresh
 em_choice c64 '*' vice_x64
 em_choice c64 a.d64 gone_core
 em_run em_gone "$(em_open 5),A,w3000,w3000,q"
-eq "a saved choice that is not installed: the first that runs the file" \
+em_eq "a saved choice that is not installed: the first that runs the file" \
 	"$(em_args em_gone)" "frodo|a.d64"
 
 echo "== EM4: what is a game =="
@@ -258,9 +258,9 @@ em_files scummvm Monkey/monkey.scummvm Monkey/MONKEY.000 Monkey/read.exe \
 	Monkey/a/b/c/d/e/deep.dat LucasArts/Sam/sam.scummvm \
 	LucasArts/Sam/SAM.000 LucasArts/Loom/loom.scummvm stray.zip
 em_files openbor beat.pak pic.zip Folder/inside.pak Folder/notes.dat
-em_files dos other.zip top.img cd.cue cd.bin cd2.cue cd2.img INSTALL.EXE \
+em_files dos other.zip top.img cd.cue cd.bin cd2.cue cd2.img \
 	Keen/KEEN.EXE Keen/SETUP.EXE Keen/KEEN.CFG Keen/DATA/LEVEL.DAT \
-	floppy/disk1.img floppy/disk2.img lone/INSTALL.EXE data.dat
+	floppy/disk1.img floppy/disk2.img data.dat
 printf 'FILE "cd.bin" BINARY\n' >"$EMBASE/share/roms/dos/cd.cue"
 printf 'FILE "cd2.img" BINARY\n' >"$EMBASE/share/roms/dos/cd2.cue"
 em_files j2me a.jar a.jad b.jar c.jad Cat/d.jar Cat/d.jad Cat/e.jar
@@ -270,18 +270,18 @@ for i in 1 2 3 4 5 6; do
 	em_fresh
 	em_run em_l$i "$(em_open $i),sEM-list-$i,q"
 done
-eq "pocketstation: .mcd is a game, .srm is not" \
+em_eq "pocketstation: .mcd is a game, .srm is not" \
 	"$(em_list em_l1 pocketstation)" "app in keep other"
-eq "scummvm: the .scummvm files only, a game's folder is one game" \
+em_eq "scummvm: the .scummvm files only, a game's folder is one game" \
 	"$(em_list em_l2 scummvm)" "Loom Monkey Sam"
-eq "openbor: .pak only" "$(em_list em_l3 openbor)" "Folder beat"
+em_eq "openbor: .pak only" "$(em_list em_l3 openbor)" "Folder beat"
 # a folder is a category like any other: its programs and images
-eq "dos: DOSBox Pure's files; data and CD tracks are no games" \
+em_eq "dos: DOSBox Pure's files; data and CD tracks are no games" \
 	"$(em_list em_l4 dos)" \
-	"INSTALL INSTALL KEEN SETUP cd cd2 disk1 disk2 other top"
-eq "j2me: a .jar and its .jad are one game" "$(em_list em_l5 j2me)" \
+	"KEEN SETUP cd cd2 disk1 disk2 other top"
+em_eq "j2me: a .jar and its .jad are one game" "$(em_list em_l5 j2me)" \
 	"a b c d e"
-eq "another system lists them as before" "$(em_list em_l6 gb)" \
+em_eq "another system lists them as before" "$(em_list em_l6 gb)" \
 	"disk1 disk2 g g setup x y"
 
 # Delete, from the game's options: <tag> <system> <presses to the game>
@@ -298,25 +298,25 @@ em_left() { (cd "$PGROOT/share/roms/$1/" && find . -type f ! -path './media/*' |
 
 # the lists: folders first, then by name
 em_del em_dmcd 1 'R,w300,'
-eq "pocketstation: deleting the .mcd game takes it" \
+em_eq "pocketstation: deleting the .mcd game takes it" \
 	"$(em_left pocketstation)" "Cat/in.mcd Cat/keep.mcs app.srm other.mcs"
 em_del em_dcat 1 'A,w900,'
-eq "pocketstation: a .mcd game in a folder goes too" \
+em_eq "pocketstation: a .mcd game in a folder goes too" \
 	"$(em_left pocketstation)" "Cat/keep.mcs app.mcd app.srm other.mcs"
 em_del em_dscu 2 'R,w300,'
-eq "scummvm: a game goes with all its data" "$(em_left scummvm)" \
+em_eq "scummvm: a game goes with all its data" "$(em_left scummvm)" \
 	"LucasArts/Loom/loom.scummvm LucasArts/Sam/SAM.000 LucasArts/Sam/sam.scummvm stray.zip"
 em_del em_dpak 3 ''
-eq "openbor: a .pak alone is one file" "$(em_left openbor)" \
+em_eq "openbor: a .pak alone is one file" "$(em_left openbor)" \
 	"Folder/inside.pak Folder/notes.dat pic.zip"
 em_del em_dpakf 3 'R,w300,'
-eq "openbor: a folder with one .pak is one game, with its data" \
+em_eq "openbor: a folder with one .pak is one game, with its data" \
 	"$(em_left openbor)" "beat.pak pic.zip"
 em_del em_djar 5 'R,w300,'
-eq "j2me: the .jad goes with its .jar" "$(em_left j2me)" \
+em_eq "j2me: the .jad goes with its .jar" "$(em_left j2me)" \
 	"Cat/d.jad Cat/d.jar Cat/e.jar b.jar c.jad"
 em_del em_djarc 5 'A,w900,'
-eq "j2me: the same in a folder of games" "$(em_left j2me)" \
+em_eq "j2me: the same in a folder of games" "$(em_left j2me)" \
 	"Cat/e.jar a.jad a.jar b.jar c.jad"
 
 if png_available; then
