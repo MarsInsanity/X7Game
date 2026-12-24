@@ -5,4 +5,4 @@ config BR2_PACKAGE_LIBRETRO_PICODRIVE
 	  PicoDrive libretro core: Sega Mega Drive / Genesis, Mega-CD,
 	  32X (MIPS SH2 recompiler), Master System, Game Gear and Pico.
 
-	  https://github.com/libretro/picodrive
+	  https://github.com/irixxxx/picodrive

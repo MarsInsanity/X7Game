@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:36:23 -0800
+Subject: [PATCH] libretro: keep the options for the pads
+
+"Input Device 1" and "2" are gone, the pad is only chosen as the port's
+device type. A saved "6 button pad" would do nothing after an update. The
+options are back with the same names and values; the default "3 button pad"
+leaves the choice to the port's device type.
+
+diff --git a/platform/libretro/libretro.c b/platform/libretro/libretro.c
+index 45da0d2c..ef3af392 100644
+--- a/platform/libretro/libretro.c
++++ b/platform/libretro/libretro.c
+@@ -730,11 +730,8 @@ unsigned retro_api_version(void)
+ 
+ static int has_4_pads;
+ 
+-void retro_set_controller_port_device(unsigned port, unsigned device)
++static void set_port_device(unsigned port, unsigned device)
+ {
+-   if (port > 1)
+-      return;
+-
+    if (port == 0)
+       has_4_pads = (device == RETRO_DEVICE_MD_TEAM || device == RETRO_DEVICE_MD_4WAY);
+    if (port == 1)
+@@ -779,6 +776,48 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
+    }
+ }
+ 
++/* The pad can be chosen as the port's device type or, as in older versions,
++ * with an option. The option's default "3 button pad" leaves it to the port. */
++#define PORT_BY_FRONTEND (~0u)
++static unsigned port_device[2] = { RETRO_DEVICE_JOYPAD, RETRO_DEVICE_JOYPAD };
++static unsigned port_option[2] = { PORT_BY_FRONTEND, PORT_BY_FRONTEND };
++
++static void update_port(unsigned port)
++{
++   set_port_device(port, port_option[port] != PORT_BY_FRONTEND ?
++         port_option[port] : port_device[port]);
++}
++
++void retro_set_controller_port_device(unsigned port, unsigned device)
++{
++   if (port > 1)
++      return;
++
++   port_device[port] = device;
++   update_port(port);
++}
++
++static void update_port_option(unsigned port, const char *key)
++{
++   struct retro_variable var = { key, NULL };
++   unsigned device = PORT_BY_FRONTEND;
++
++   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
++      if (strcmp(var.value, "6 button pad") == 0)
++         device = RETRO_DEVICE_MD_6BTN;
++      else if (port == 0 && strcmp(var.value, "team player") == 0)
++         device = RETRO_DEVICE_MD_TEAM;
++      else if (port == 0 && strcmp(var.value, "4way play") == 0)
++         device = RETRO_DEVICE_MD_4WAY;
++      else if (strcmp(var.value, "None") == 0)
++         device = RETRO_DEVICE_NONE;
++   }
++   if (device != port_option[port]) {
++      port_option[port] = device;
++      update_port(port);
++   }
++}
++
+ void retro_get_system_info(struct retro_system_info *info)
+ {
+    memset(info, 0, sizeof(*info));
+@@ -1991,6 +2030,9 @@ static void update_variables(bool first_run)
+    unsigned short old_snd_filter;
+    int32_t old_snd_filter_range;
+ 
++   update_port_option(0, "picodrive_input1");
++   update_port_option(1, "picodrive_input2");
++
+    var.value = NULL;
+    var.key = "picodrive_mouse_speed";
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+diff --git a/platform/libretro/libretro_core_options.h b/platform/libretro/libretro_core_options.h
+index 03c07099..80d132a2 100644
+--- a/platform/libretro/libretro_core_options.h
++++ b/platform/libretro/libretro_core_options.h
+@@ -322,6 +322,38 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "60"
+    },
++   {
++      "picodrive_input1",
++      "Input Device 1",
++      NULL,
++      "Choose which type of controller is plugged into slot 1. '3 Button Pad' uses the device type set for the port in the controls menu, a 3 button pad unless changed there. Note that a multiplayer adaptor uses both slots.",
++      NULL,
++      "input",
++      {
++         { "3 button pad", "3 Button Pad" },
++         { "6 button pad", "6 Button Pad" },
++         { "team player", "Sega 4 Player Adaptor" },
++         { "4way play", "EA 4way Play Adaptor" },
++         { "None", NULL },
++         { NULL, NULL },
++      },
++      "3 button pad"
++   },
++   {
++      "picodrive_input2",
++      "Input Device 2",
++      NULL,
++      "Choose which type of controller is plugged into slot 2. This setting is ignored when a multiplayer adaptor is plugged into slot 1.",
++      NULL,
++      "input",
++      {
++         { "3 button pad", "3 Button Pad" },
++         { "6 button pad", "6 Button Pad" },
++         { "None", NULL },
++         { NULL, NULL },
++      },
++      "3 button pad"
++   },
+    {
+       "picodrive_mouse_speed",
+       "Mouse Speed",

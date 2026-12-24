@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:36:23 -0800
+Subject: [PATCH] Pico: work out the PCM buffer pointer after loading a state
+
+The state holds the whole PicoPicohw record, with xpcm_ptr, an address in
+the process that saved it. Loaded into another process it points anywhere:
+the sound chip's interrupts stay away, the game gets very slow or the
+emulator crashes. All 23 Pico games crashed when the core was at another
+address than while saving. The pointer is always xpcm_buffer + fifo_bytes.
+
+diff --git a/pico/state.c b/pico/state.c
+index f981c428..5db8c0a1 100644
+--- a/pico/state.c
++++ b/pico/state.c
+@@ -543,6 +543,9 @@ static int state_load(void *file)
+         break;
+       case CHUNK_PICO:
+         CHECKED_READ_BUFF(PicoPicohw);
++        // X7: the saved pointer is only valid in the process that saved it
++        PicoPicohw.xpcm_ptr = PicoPicohw.xpcm_buffer +
++          (PicoPicohw.fifo_bytes < XPCM_BUFFER_SIZE ? PicoPicohw.fifo_bytes : XPCM_BUFFER_SIZE);
+         break;
+ 
+       case CHUNK_SMS:

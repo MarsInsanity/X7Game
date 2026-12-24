@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MarsInsanity <53840971+MarsInsanity@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:36:23 -0800
+Subject: [PATCH] Save states: keep the format of the version X7 Game shipped
+ before
+
+Two parts of the state changed their layout since libretro/picodrive
+1890c29, without a new version number:
+
+- Z80 with CZ80: "Z80a" states held the spare registers as F'A', now they
+  are read as A'F'. A state of the older version swapped them (Master
+  System, Game Gear, SG-1000, Mega Drive sound), and back. Written as
+  before and read by the magic number: 'a' is the old order, 'b' (DrZ80,
+  and newer CZ80 states) the new one.
+- VDP: the FIFO slot was put in front of the sprite cache, so an older
+  build read the cache 2 bytes off. It now goes to the end, where older
+  builds don't look. The author's layout (378 bytes) still loads.
+
+diff --git a/pico/videoport.c b/pico/videoport.c
+index 2ffc9c19..c634dbf8 100644
+--- a/pico/videoport.c
++++ b/pico/videoport.c
+@@ -1338,13 +1338,19 @@ int PicoVideoSave(void *buf)
+   int i;
+ 
+   // FIFO stuff
+-  memcpy(bp, &VdpFIFO, offsetof(struct VdpFIFO, fifo_maxslot));
+-  bp += offsetof(struct VdpFIFO, fifo_maxslot);
++  memcpy(bp, &VdpFIFO, offsetof(struct VdpFIFO, fifo_slot));
++  bp += offsetof(struct VdpFIFO, fifo_slot);
+ 
+   // SAT Cache
+   for (i = 0; i < 80; i++, bp += sizeof(u32))
+     memcpy(bp, VdpSATCache+2*i, sizeof(u32));
+ 
++  // X7: the scanline FIFO position comes last, older builds expect the SAT
++  // cache right behind the queue. 4 bytes, to tell it from the other layout.
++  memset(bp, 0, 4);
++  memcpy(bp, &VdpFIFO.fifo_slot, sizeof(VdpFIFO.fifo_slot));
++  bp += 4;
++
+   return bp - (u8 *)buf;
+ }
+ 
+@@ -1365,7 +1371,11 @@ void PicoVideoLoad(void *buf, int len)
+   if (len) {
+     int i;
+     int base = offsetof(struct VdpFIFO, fifo_slot);
+-    if (len >= offsetof(struct VdpFIFO, fifo_maxslot) + 80*sizeof(u32)) {
++    if (len == base + 80*sizeof(u32) + 4) {
++      // X7: scanline FIFO position behind the SAT cache
++      memcpy(&vf->fifo_slot, buf + len - 4, sizeof(vf->fifo_slot));
++      len -= 4;
++    } else if (len >= offsetof(struct VdpFIFO, fifo_maxslot) + 80*sizeof(u32)) {
+       // new: scanline FIFO position is part of the state too
+       base = offsetof(struct VdpFIFO, fifo_maxslot);
+     }
+diff --git a/pico/z80if.c b/pico/z80if.c
+index 561bd904..97933c2c 100644
+--- a/pico/z80if.c
++++ b/pico/z80if.c
+@@ -169,9 +169,14 @@ void z80_pack(void *data)
+ {
+   struct z80_state *s = data;
+   memset(data, 0, Z80_STATE_SIZE);
+-  // 'b': cz80 also stores AF' in A,F order. 'a' states (2022-05..2026-11) hold
+-  // AF' in either order, depending on the EX AF,AF' parity since the last load.
++  // 'b': cz80 also stores AF' in A,F order. Its 'a' states hold AF' in F,A order:
++  // old cz80 kept F in the high byte, and EX AF,AF' swapped the whole words.
++  // X7: cz80 goes on writing 'a' states, so older builds can load them as well.
++#if defined(_USE_CZ80)
++  memcpy(s->magic, "Z80a", 4);
++#else
+   memcpy(s->magic, "Z80b", 4);
++#endif
+   s->cyc = Pico.t.z80c_cnt;
+   s->busdelay = Pico.t.z80_busdelay;
+ #if defined(_USE_DRZ80)
+@@ -210,7 +215,7 @@ void z80_pack(void *data)
+     s->m.b = zB;  s->m.c = zC;
+     s->m.d = zD;  s->m.e = zE;
+     s->m.h = zH;  s->m.l = zL;
+-    s->a.a = zA2; s->a.f = zF2;
++    s->a.a = zF2; s->a.f = zA2; // 'a' order
+     s->a.b = CZ80.BC2.B.H; s->a.c = CZ80.BC2.B.L;
+     s->a.d = CZ80.DE2.B.H; s->a.e = CZ80.DE2.B.L;
+     s->a.h = CZ80.HL2.B.H; s->a.l = CZ80.HL2.B.L;
+@@ -291,7 +296,11 @@ int z80_unpack(const void *data)
+     zB  = s->m.b; zC  = s->m.c;
+     zD  = s->m.d; zE  = s->m.e;
+     zH  = s->m.h; zL  = s->m.l;
+-    zA2 = s->a.a; zF2 = s->a.f;
++    if (s->magic[3] < 'b') {
++      zF2 = s->a.a; zA2 = s->a.f;
++    } else {
++      zA2 = s->a.a; zF2 = s->a.f;
++    }
+     CZ80.BC2.B.H = s->a.b; CZ80.BC2.B.L = s->a.c;
+     CZ80.DE2.B.H = s->a.d; CZ80.DE2.B.L = s->a.e;
+     CZ80.HL2.B.H = s->a.h; CZ80.HL2.B.L = s->a.l;
+@@ -304,7 +313,7 @@ int z80_unpack(const void *data)
+     Cz80_Set_Reg(&CZ80, CZ80_IFF2, s->iff2);
+     zIM = s->im;
+     Cz80_Set_Reg(&CZ80, CZ80_IRQ, s->irq_pending ?
+-      (s->irq_level ? ASSERT_LINE : HOLD_LINE) : CLEAR_LINE);
++      (s->irq_level || s->magic[3] < 'b' ? ASSERT_LINE : HOLD_LINE) : CLEAR_LINE);
+     Cz80_Set_IRQ(&CZ80, 0, Cz80_Get_Reg(&CZ80, CZ80_IRQ));
+     // last, as set_irq arms the int and the halt restore overwrites Status;
+     // the line test also arms states saved before irq_armed existed
