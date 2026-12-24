@@ -241,33 +241,50 @@ int positions_unmarked(const char *folder, const char *entry)
 		unmarked_exact(folder, old));
 }
 
+/* the game's record under its key, else under its folder's old one */
+static int game_record(const char *dir, const char *folder, const char *entry,
+		       struct position *p)
+{
+	char key[KEY_LEN + 1], old[G_ENTRY_MAX];
+
+	make_key(folder, entry, key);
+	if (!x7pos_record_read(dir, key, p) &&
+	    !strcmp(p->profile, cur_profile()) &&
+	    !strcmp(p->folder, folder) && !strcmp(p->entry, entry))
+		return 0;
+	if (games_legacy_key(folder, entry, old, sizeof(old)))
+		return -1;
+	make_key(folder, old, key);
+	return !x7pos_record_read(dir, key, p) &&
+	       !strcmp(p->profile, cur_profile()) &&
+	       !strcmp(p->folder, folder) && !strcmp(p->entry, old) ? 0 : -1;
+}
+
 int positions_record_entry(const char *folder, const char *entry, char *dst,
 			   size_t n)
 {
-	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
+	char dir[600];
 	struct position p;
 
 	if (!folder || !entry || !dst || !n)
 		return -1;
 	pos_dir(dir, sizeof(dir));
-	make_key(folder, entry, key);
-	if (!x7pos_record_read(dir, key, &p) &&
-	    !strcmp(p.profile, cur_profile()) &&
-	    !strcmp(p.folder, folder) && !strcmp(p.entry, entry))
-		goto found;
-	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
-		make_key(folder, old, key);
-		if (!x7pos_record_read(dir, key, &p) &&
-		    !strcmp(p.profile, cur_profile()) &&
-		    !strcmp(p.folder, folder) && !strcmp(p.entry, old))
-			goto found;
-	}
-	return -1;
-found:
-	if (strlen(p.entry) >= n)
+	if (game_record(dir, folder, entry, &p) || strlen(p.entry) >= n)
 		return -1;
 	strcpy(dst, p.entry);
 	return 0;
+}
+
+int positions_emu(const char *folder, const char *entry, char *emu)
+{
+	char dir[600];
+	struct position p;
+
+	if (!folder || !entry)
+		return 0;
+	pos_dir(dir, sizeof(dir));
+	return game_record(dir, folder, entry, &p) ? 0 :
+	       x7pos_emu_read(dir, &p, emu);
 }
 
 void positions_boot_drop(const char *folder, const char *entry)

@@ -18,6 +18,8 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | pcsx4all
   new file /share/system/logs/last-game.log (644)
     | X7 Game: pcsx4all: /share/roms/psx/game.cue
     | (the date)
@@ -44,6 +46,7 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
@@ -67,6 +70,7 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
@@ -90,6 +94,7 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
@@ -115,6 +120,7 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
@@ -138,6 +144,7 @@ exec: /usr/bin/pcsx4all
 files:
   removed file /run/x7-app.pid
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files

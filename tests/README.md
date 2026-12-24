@@ -21,6 +21,7 @@ tests/boot/run-tests.sh      the boot, update and storage scripts
 tests/bootlogo/run-tests.sh  the power-on picture (mklogo.py)
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
 tests/session/run-tests.sh   the emulator session: x7-emu.info and its command FIFO
+tests/seconds/run-tests.sh   a system's second emulators: the two lists and systems.txt
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
 tests/files/run-tests.sh     the File Manager: fileops.c (host tests, 843 checks) and

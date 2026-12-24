@@ -201,6 +201,7 @@ Exit Game: positions_clear
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   sync .
   on the card: nothing
 
@@ -210,6 +211,7 @@ Exit Game again: positions_clear
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th (was not there)
+  remove 4730bebcfd7b6066.emu (was not there)
   sync .
   on the card: nothing
 
@@ -326,6 +328,7 @@ x7-position clear, another game
   sync .
   remove da5b0fb605670552.stale (was not there)
   remove da5b0fb605670552.x7th (was not there)
+  remove da5b0fb605670552.emu (was not there)
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000400\n"
     4730bebcfd7b6066.x7th 0644 153608 bytes, sum 2658a45af48678a7
@@ -337,6 +340,7 @@ x7-position clear
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   remove boot-resume
   on the card: nothing
 
@@ -346,6 +350,7 @@ x7-position clear again
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th (was not there)
+  remove 4730bebcfd7b6066.emu (was not there)
   on the card: nothing
 
 === the older mark cannot be written: the record is dropped
@@ -391,6 +396,7 @@ its state is loaded: positions_mark_stale, no identity
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   on the card:
     4730bebcfd7b6066.stale.tmp: a folder
 
@@ -434,6 +440,7 @@ the end: positions_mark_stale, the identity
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   on the card:
     4730bebcfd7b6066.stale.tmp: a folder
 
@@ -522,6 +529,7 @@ Exit Game: positions_clear
   sync .
   remove 4730bebcfd7b6066.stale FAILED
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   sync .
   on the card:
     4730bebcfd7b6066.stale: a folder
@@ -616,6 +624,20 @@ no <key>.pos.tmp can be made: x7-position save --boot
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
     4730bebcfd7b6066.pos.tmp: a folder
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+no <key>.emu.tmp can be made: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp FAILED
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link FAILED
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu.tmp: a folder
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
     4730bebcfd7b6066.stale 0644 "1\n"
 
 no boot-resume.tmp can be made: x7-position save --boot
@@ -866,6 +888,96 @@ the note, the folder's sync fails: x7-position save --boot
     4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
     boot-resume 0644 "4730bebcfd7b6066\n"
 
+the emulator, no space: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50 FAILED
+  remove 4730bebcfd7b6066.emu.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700000000\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the emulator, its sync fails: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp FAILED
+  remove 4730bebcfd7b6066.emu.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700000000\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
+the emulator, the folder's sync fails: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync . FAILED
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 7
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001250\nbefore=1700000000\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001250\n"
+    4730bebcfd7b6066.stale 0644 "second\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the record after the emulator, no space: x7-position save --boot
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58 FAILED
+  remove 4730bebcfd7b6066.pos.tmp
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001250\nbefore=1700000000\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+
 no space: positions_mark_stale, no identity
   -> -1
   remove 4730bebcfd7b6066.stale.tmp (was not there)
@@ -1019,6 +1131,7 @@ x7-position clear, main (the child's note stays)
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   on the card:
     boot-resume 0644 "dc0f5b42149653ad\n"
     dc0f5b42149653ad.pos 0644 "profile=child\nfolder=snes\nentry=mario.smc\nsaved=1700001400\n"
@@ -1055,11 +1168,13 @@ the game is deleted: positions_forget
   sync .
   remove 4730bebcfd7b6066.stale (was not there)
   remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu (was not there)
   sync .
   remove dc0f5b42149653ad.pos
   sync .
   remove dc0f5b42149653ad.stale (was not there)
   remove dc0f5b42149653ad.x7th
+  remove dc0f5b42149653ad.emu (was not there)
   sync .
   on the card: nothing
 
@@ -1190,10 +1305,223 @@ Exit Game: positions_clear
   sync .
   remove 29e2755fc763bd68.stale
   remove 29e2755fc763bd68.x7th
+  remove 29e2755fc763bd68.emu (was not there)
   sync .
   remove 494aca80f178cff2.pos
   sync .
   remove 494aca80f178cff2.stale
   remove 494aca80f178cff2.x7th
+  remove 494aca80f178cff2.emu (was not there)
+  sync .
+  on the card: nothing
+
+=== the first emulator, a second one, the first again
+
+FN hold in the first: x7-position save
+  -> 0
+  folder . 0755
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 32
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700001800\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001800\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 7f68a6a9ab5218a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700001800
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+  its emulator: 1 snes9x2005
+
+loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700001800\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001800\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 7f68a6a9ab5218a7
+
+POWER in a second one: x7-position save --boot
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 7
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  remove boot-resume.tmp (was not there)
+  make boot-resume.tmp 0644 new no-link
+  write boot-resume.tmp 17
+  sync boot-resume.tmp
+  rename boot-resume.tmp boot-resume
+  sync .
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001900\nbefore=1700001800\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001900\n"
+    4730bebcfd7b6066.stale 0644 "second\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+    boot-resume 0644 "4730bebcfd7b6066\n"
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700001900
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+  its emulator: 1 snes9x2010
+
+the next start: positions_boot_take
+  -> 0 snes mario.smc
+  remove boot-resume
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001900\nbefore=1700001800\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001900\n"
+    4730bebcfd7b6066.stale 0644 "second\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+
+loaded: positions_mark_stale, no identity
+  -> 0
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 2
+  sync 4730bebcfd7b6066.stale.tmp
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  sync .
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001900\nbefore=1700001800\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700001900\n"
+    4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700001900
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: 0 mario.smc
+  its emulator: 1 snes9x2010
+
+FN hold in it: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  remove 4730bebcfd7b6066.stale.tmp (was not there)
+  make 4730bebcfd7b6066.stale.tmp 0644 new no-link
+  write 4730bebcfd7b6066.stale.tmp 7
+  rename 4730bebcfd7b6066.stale.tmp 4730bebcfd7b6066.stale
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700002000\nbefore=1700001900\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700002000\n"
+    4730bebcfd7b6066.stale 0644 "second\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 320dbad43e2748a7
+
+the system before saves: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700002000\nbefore=1700001900\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700002100\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700002100
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+  its emulator: 0 
+
+FN hold in the first: x7-position save
+  -> 0
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 50
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp (was not there)
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link
+  write 4730bebcfd7b6066.pos.tmp 58
+  sync 4730bebcfd7b6066.pos.tmp
+  rename 4730bebcfd7b6066.pos.tmp 4730bebcfd7b6066.pos
+  remove 4730bebcfd7b6066.stale (was not there)
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700002200\nbefore=1700002100\n"
+    4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700002200\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 1fafd730a5e828a7
+
+the frontend reads (main):
+  the switcher lists 4730bebcfd7b6066 main snes mario.smc 1700002200
+  a plain start of snes mario.smc resumes: 1
+  a safe start has it to mark: 1
+  its record's entry: 0 mario.smc
+  its emulator: 1 snes9x2005
+
+Exit Game: positions_clear
+  -> 0
+  remove 4730bebcfd7b6066.pos
+  sync .
+  remove 4730bebcfd7b6066.stale (was not there)
+  remove 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu
   sync .
   on the card: nothing

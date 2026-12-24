@@ -5,7 +5,8 @@
  * state file that remembers the last game. While the game runs, a tap of FN
  * opens the in-game menu (ingame.c). Its other parts: launch_play.c (while
  * the game runs, the play time), launch_fnhold.c (positions, the FN hold,
- * the switcher log), launch_apps.c (apps and ports).
+ * the switcher log), launch_apps.c (apps and ports), launch_emu.c (the
+ * emulator a saved place is of).
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -589,8 +590,15 @@ int from_switcher;
 /* the direct launch is due: main's loop runs it before any frame */
 static int direct_launch;
 
-static int rom_cache_game(const struct gsystem *s, int sys, int game,
-			  const struct ggame *list);
+/* the emulator of the launch under way (start_game_at()) when it loads a
+ * state; "" is the game's usual one */
+static char start_emu[32];
+
+static const char *launch_emu_of(const struct gsystem *s, int sys, int game,
+				 const struct ggame *list, char *entry,
+				 size_t n, int *have_entry);
+static int rom_cache_game(const struct gsystem *s, const char *file,
+			  const char *emu);
 
 /* a refusal of the boot resume says why (it falls back to Home): the other
  * launches have the page they came from to say it on */
@@ -610,8 +618,9 @@ static int start_game_at(int sys, int game, int mode)
 {
 	const struct gsystem *s = games_get(sys);
 	const struct ggame *list;
+	const char *emu, *state_emu = NULL;
 	char entry[G_ENTRY_MAX];
-	int have_entry, n = 0, position = mode != START_NORMAL;
+	int have_entry, limit, n = 0, position = mode != START_NORMAL;
 
 	/* the page the launch comes from (what run_game() reads) is changed
 	 * only once the checks have passed: a position that cannot be
@@ -659,18 +668,44 @@ static int start_game_at(int sys, int game, int mode)
 			    "USB shell?)"));
 		return -1;
 	}
+	emu = launch_emu_of(s, sys, game, list, entry, sizeof(entry),
+			    &have_entry);
+	limit = have_entry && sec_resume_pending(s->folder, entry);
 	/* the time ran out in this game last time: its state is loaded
 	 * once the emulator is up (wait_game()); said with the launch
 	 * stage, before the emulator takes the screen (5.5). That state is
 	 * newer than a position: it wins over one found on a plain start */
-	if (have_entry && sec_resume_pending(s->folder, entry))
-		set_toast(T("Continuing where you left off"));
-	else if (mode == START_NORMAL && have_entry && !getenv("X7FE_SAFE") &&
-		 sysconf_get_bool(SC_GAME_SWITCHER, 1) &&
-		 positions_has(s->folder, entry)) {
+	if (!limit && mode == START_NORMAL && have_entry &&
+	    !getenv("X7FE_SAFE") && sysconf_get_bool(SC_GAME_SWITCHER, 1) &&
+	    positions_has(s->folder, entry))
 		position = 1;
-		set_toast(T("Continuing where you left off"));
+	/* either is loaded in the emulator it was saved in, whatever is chosen
+	 * now (a port has its own, and says it in no such file) */
+	if (have_entry && emu && !ports_is(s->folder)) {
+		const char *file = list[game].file;
+
+		if (position)
+			state_emu = launch_emu_place(s, entry, file, emu);
+		if (limit) {
+			const char *of = launch_emu_limit(s, file, emu);
+
+			/* a place in another one is not loaded there */
+			position = position && state_emu == of;
+			state_emu = of;
+		} else if (position && !state_emu) {
+			/* That emulator is gone, or not known. A plain start
+			 * plays from the start, and the place stays for the
+			 * switcher (wait_game() marks it older) */
+			if (mode != START_NORMAL) {
+				set_toast(T("Could not go back into the game"));
+				return -1;
+			}
+			position = 0;
+		}
 	}
+	if (limit || (mode == START_NORMAL && position))
+		set_toast(T("Continuing where you left off"));
+	snprintf(start_emu, sizeof(start_emu), "%s", state_emu ? state_emu : "");
 	/* it starts: the page the launch comes from */
 	cur_sys = sys;
 	cur_games = list;
@@ -680,7 +715,8 @@ static int start_game_at(int sys, int game, int mode)
 		gscroll = gscroll_target = (float)game;
 	write_state_file();
 	read_ram_state();
-	rom_cache_pending = rom_cache_game(s, sys, game, list);
+	rom_cache_pending = rom_cache_game(s, list[game].file,
+					   state_emu ? state_emu : emu);
 	launch_msg[0] = 0;
 	position_pending = position && have_entry;
 	return_home = mode == START_DIRECT;
@@ -922,23 +958,17 @@ static int rom_cache_built(const char *file, const char *set)
  * about 60 MB of graphics and sound and up), with no cache file yet? Its
  * first start builds the file on the black frame, for 15 s to over a
  * minute: the frame says about how long. The estimate in seconds, or 0. */
-static int rom_cache_game(const struct gsystem *s, int sys, int game,
-			  const struct ggame *list)
+static int rom_cache_game(const struct gsystem *s, const char *file,
+			  const char *emu)
 {
-	char entry[G_ENTRY_MAX], set[32];
+	char set[32];
 	struct arcade_info a;
-	const char *emu;
-	int have_entry;
 
-	if (!s || ports_is(s->folder))
-		return 0;
-	emu = launch_emu_of(s, sys, game, list, entry, sizeof(entry),
-			    &have_entry);
-	if (!emu || strcmp(emu, "fbalpha2012_neogeo") ||
-	    arcadedb_set_of(list[game].file, set, sizeof(set)) ||
+	if (ports_is(s->folder) || !emu || strcmp(emu, "fbalpha2012_neogeo") ||
+	    arcadedb_set_of(file, set, sizeof(set)) ||
 	    arcadedb_find(emu, set, &a) || !a.rom_cache)
 		return 0;
-	if (rom_cache_built(list[game].file, a.set)) {
+	if (rom_cache_built(file, a.set)) {
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: rom cache of %s: built\n", a.set);
 #endif
@@ -1002,6 +1032,8 @@ void run_game(void)
 		trans_t = 0;
 		return;
 	}
+	if (start_emu[0])	/* a state's own (start_game_at()) */
+		emu = start_emu;
 	/* x7-browser checks right before the fork: a game started from the
 	 * USB shell during the launch animation would make x7-launch refuse
 	 * (exit 4); say so instead and stay on the Game page */

@@ -84,7 +84,7 @@ A file for a PC, in x7game/logs	syspage.c:487
 A folder and a file cannot replace each other	x7files.c:344
 A folder cannot go into itself	x7files.c:346
 A folder goes with everything in it.	x7files.c:1171
-A game is already running (started from the USB shell?)	launch.c:658; launch.c:799; launch.c:1009; launch_apps.c:89; launch_apps.c:218
+A game is already running (started from the USB shell?)	launch.c:667; launch.c:835; launch.c:1041; launch_apps.c:89; launch_apps.c:218
 A readout in the corner, in ms	syspage.c:476
 A root shell on the USB cable	syspage.c:480
 A wrong file	biospage.c:98
@@ -221,7 +221,7 @@ CONFIRM	ingame.c:868; pinpick.c:274; pinpick.c:453; x7ui_core.c:1270; x7ui_core.
 Connect the USB cable to a computer.	usbxfer.c:638
 CONTINUE	x7ui_core.c:2341
 Continue	ingame.c:89; usbxfer.c:862
-Continuing where you left off	launch.c:667; launch.c:672
+Continuing where you left off	launch.c:707
 Controller daemon	mempage.c:190
 Controls	ingame.c:90; ingame.c:1099
 Copy each game into the folder for its system on the SD card.	emptyhome.c:700
@@ -240,7 +240,7 @@ Could not delete every save state: %s freed	storage.c:1218; storage.c:1279
 Could not delete every save: %s freed	storage.c:1214
 Could not delete everything of %s	games.c:3434
 Could not delete the game.	games.c:3386
-Could not go back into the game	launch.c:643; launch.c:1281
+Could not go back into the game	launch.c:652; launch.c:700; launch.c:1313
 Could not reset the cartridge colors	custpage.c:418
 Could not reset the RetroArch settings	apps.c:1126
 Could not reset the RetroArch settings (error %d)	apps.c:1130
@@ -254,7 +254,7 @@ Could not save the setting.	options.c:500; options.c:513; options.c:758; options
 Could not save to slot %d	ingame.c:561
 Could not set the clock	clockpick.c:223
 Could not start the app.	launch_apps.c:152
-Could not start the emulator.	launch.c:1129
+Could not start the emulator.	launch.c:1161
 Could not start the port.	launch_apps.c:200; launch_apps.c:221
 Could not uninstall the app	apps.c:1148; apps.c:1173; appspage.c:957
 Counting...	storage.c:932
@@ -589,7 +589,7 @@ PLAY	ui.c:370
 Play a random game from your library	egg.c:786
 Play sound	appperm.c:695
 Play time	secpage.c:1588; secpage.c:1667
-Play time is over for today	launch.c:638; launch.c:793; pinpick.c:467; switcher.c:1485
+Play time is over for today	launch.c:647; launch.c:829; pinpick.c:467; switcher.c:1485
 Players	ginfo.c:261; listview.c:1097
 Please wait...	usbxfer.c:722; usbxfer.c:764
 Plugged in	about.c:162; batpage.c:613; sfx.c:90
@@ -780,8 +780,8 @@ The card could not be read.	storage.c:1898
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	custpage.c:447
 The computer still has X7DATA. Eject it there first.	usbxfer.c:734
 The data partition (X7DATA) is not ready.	emptyhome.c:694
-The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1132
-The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1141
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1164
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1173
 The file is empty	x7files.c:1497
 The folder "%s" and everything in it are removed from X7DATA.	options.c:368; storage.c:747
 The folders are nested too deep	x7files.c:352
@@ -807,11 +807,11 @@ There is no space left	x7files.c:365
 These files start the console. If you change them, it might not start any more. Go on?	x7files.c:578
 Third party licenses	about.c:195
 This app may not open that folder	x7ui_main.c:487
-This arcade game needs another emulator; see last-game.log.	launch.c:1137
+This arcade game needs another emulator; see last-game.log.	launch.c:1169
 This file is too big to view	x7files.c:1468; x7files.c:1487
 This folder is read-only	x7files.c:358
 This game cannot be deleted here. Delete it on a PC.	options.c:359; storage.c:987
-This game is no longer on the card	launch.c:623; launch.c:1282; storage.c:1099; switcher.c:1465; switcher.c:1481
+This game is no longer on the card	launch.c:632; launch.c:1314; storage.c:1099; switcher.c:1465; switcher.c:1481
 This is not a text file	x7files.c:1447; x7files.c:1461; x7files.c:1492
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	x7files.c:354
 this menu	ingame.c:1071; ingame.c:1084
@@ -897,7 +897,7 @@ X7DATA is almost full: games may not save.	games.c:3466
 X7DATA is in use: Transfer files could not start	usbxfer.c:794
 X7DATA is on the computer as a USB drive.	usbxfer.c:633
 X7DATA is read-only: games will not save. Check the card on a PC.	games.c:3463
-X7DATA still has problems: check the card on a PC.	launch.c:1260
+X7DATA still has problems: check the card on a PC.	launch.c:1292
 X7DATA total	about.c:172
 X7DATA used	about.c:170
 X7DATA will appear there as a USB drive.	usbxfer.c:639

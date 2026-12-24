@@ -1,0 +1,41 @@
+# The emulator whose saves are in saves/<system>/ (v0.5.0 and before). A line
+# never changes and never goes: the saves on people's cards are that one's.
+# A system that is new gets one, with the emulator that has its folder.
+nes fceumm
+fds fceumm
+snes snes9x2005
+gb gambatte
+gbc gambatte
+gba gpsp
+pokemini pokemini
+virtualboy mednafen_vb
+mastersystem picodrive
+megadrive picodrive
+gamegear picodrive
+sg1000 picodrive
+segacd picodrive
+sega32x picodrive
+pico picodrive
+pcengine mednafen_pce_fast
+pcenginecd mednafen_pce_fast
+ngp race
+ngpc race
+wswan mednafen_wswan
+wswanc mednafen_wswan
+atari2600 stella2014
+atari5200 a5200
+atari7800 prosystem
+lynx handy
+colecovision gearcoleco
+intellivision freeintv
+vectrex vecx
+o2em o2em
+msx1 bluemsx
+msx2 bluemsx
+zxspectrum fuse
+amstradcpc cap32
+pico8 picante8
+psx pcsx_remipsed
+neogeo fbalpha2012
+mame fbalpha2012
+fbneo fbalpha2012

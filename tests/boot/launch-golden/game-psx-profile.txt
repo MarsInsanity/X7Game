@@ -18,6 +18,8 @@ exec: /usr/bin/pcsx4all
     X7_EXTERNAL_MENU=1
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | pcsx4all
   new folder /share/saves-child (755)
   new folder /share/saves-child/psx (755)
   new folder /share/saves-child/psx/memcards (755)

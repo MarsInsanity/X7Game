@@ -13,7 +13,9 @@
  *      write N  no space: nothing of it is written
  *      short N  half of it is written, and the next write goes well
  *      full N   half of it is written, and there is no space after that
- *      sync N   an input/output error */
+ *      sync N   an input/output error
+ *  - X7P_CUT=N with the trace on: the power goes off before the Nth of those
+ *    changes (the program ends there, as it stands) */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -144,6 +146,16 @@ static int fails(const char *what, int nth)
 	return v && !strncmp(v, what, n) && v[n] == ' ' && atoi(v + n) == nth;
 }
 
+/* a change of system/positions comes now: is there still power? */
+static void power(const char *name)
+{
+	static int changes;
+	const char *v = name ? getenv("X7P_CUT") : NULL;
+
+	if (v && ++changes == atoi(v))
+		_exit(99);
+}
+
 /* how a call ended: the reasons that matter here by name */
 static const char *how(int failed)
 {
@@ -163,6 +175,7 @@ int __wrap_open(const char *path, int flags, ...)
 		mode = va_arg(ap, mode_t);
 		va_end(ap);
 	}
+	power((flags & O_ACCMODE) != O_RDONLY ? name : NULL);
 	fd = __real_open(path, flags, mode);
 	if (name && (flags & O_ACCMODE) != O_RDONLY)
 		note("make %s %04o%s%s%s\n", name, (unsigned)mode,
@@ -179,6 +192,7 @@ ssize_t __wrap_write(int fd, const void *buf, size_t n)
 
 	if (!name)
 		return __real_write(fd, buf, n);
+	power(name);
 	writes++;
 	if (no_space || fails("write", writes)) {
 		errno = ENOSPC;
@@ -201,6 +215,7 @@ int __wrap_fsync(int fd)
 	const char *name = fd_name(fd, link, sizeof(link));
 	int r;
 
+	power(name);
 	if (name && fails("sync", ++syncs)) {
 		errno = EIO;
 		r = -1;
@@ -215,8 +230,10 @@ int __wrap_fsync(int fd)
 int __wrap_unlink(const char *path)
 {
 	const char *name = pos_name(path);
-	int r = __real_unlink(path);
+	int r;
 
+	power(name);
+	r = __real_unlink(path);
 	if (name)
 		note("remove %s%s\n", name, how(r));
 	return r;
@@ -243,6 +260,7 @@ int __wrap_rename(const char *from, const char *to)
 		errno = ENOSPC;
 		return -1;
 	}
+	power(a && b ? b : NULL);
 	r = __real_rename(from, to);
 	if (a && b)
 		note("rename %s %s%s\n", a, b, how(r));
