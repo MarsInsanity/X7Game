@@ -257,6 +257,7 @@ DONE	完了
 Done	完了
 Downloads	ダウンロード
 Drop	ドロップ
+Each emulator keeps its own saves	セーブはエミュレーターごとに別々です
 Eject X7DATA on the computer first, or files being copied may be damaged.	先に PC で X7DATA を取り出してください。コピー中のファイルが壊れることがあります。
 Empty	空き
 Emulator: %s	エミュレーター：%s

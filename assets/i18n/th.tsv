@@ -262,6 +262,7 @@ DONE	เสร็จ
 Done	เสร็จแล้ว
 Downloads	ดาวน์โหลด
 Drop	ร่วง
+Each emulator keeps its own saves	อีมูเลเตอร์แต่ละตัวมีเซฟของตัวเอง
 Eject X7DATA on the computer first, or files being copied may be damaged.	ถอด X7DATA ออกจากคอมพิวเตอร์ก่อน มิฉะนั้นไฟล์ที่กำลังคัดลอกอาจเสียหาย
 Empty	ว่างเปล่า
 Emulator: %s	อีมูเลเตอร์: %s
