@@ -1,0 +1,279 @@
+Read .ipf disk images in the Atari ST core
+
+x7disks (copied into the source tree by the package) decodes a track of the
+image, and the disk controller serves the sectors as they are on it: their
+own numbers, sizes and checksums, READ ADDRESS and READ TRACK too. So most
+copy-protected disks work, which no .st image can hold. The DMA chip moves 16
+bytes at a time and stops when its block count is used up. An .ipf is
+write-protected. A file that is larger than any disk is refused; it was read
+over the end of the buffer. The Makefile builds x7disks.o and links zlib.
+diff --git a/Makefile.libretro b/Makefile.libretro
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -27,7 +27,7 @@
+     CC = gcc
+     CXX = g++
+     CFLAGS += -fPIC
+-    LDFLAGS = -shared -lm
++    LDFLAGS = -shared -lm -lz
+ endif
+ 
+ all: $(TARGET)
+@@ -36,7 +36,7 @@
+ FAME_CORE = 1
+ 
+ # Include paths
+-CFLAGS += -Isrc -Isrc/m68k -Isrc/st -Isrc/menu -Isrc/vkbd -Isrc/unzip -Isrc/sound
++CFLAGS += -I. -Isrc -Isrc/m68k -Isrc/st -Isrc/menu -Isrc/vkbd -Isrc/unzip -Isrc/sound
+ CFLAGS += -Ilibretro
+ 
+ # Use SDL compatibility layer instead of real SDL
+@@ -87,7 +87,11 @@
+ 	src/st/blitter.o \
+ 	src/st/fdc.o \
+ 	src/st/tos.o \
+-	src/sound/sound.o
++	src/sound/sound.o \
++	x7disks.o
++
++x7disks.o: x7disks.c x7disks.h
++	$(CC) -O2 -fPIC -c $< -o $@
+ 
+ # Libretro wrapper (replaces main.cpp and SDL platform code)
+ # Note: .cpp file to properly link with C++ emulator code
+diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
+--- a/libretro/libretro-castaway.cpp
++++ b/libretro/libretro-castaway.cpp
+@@ -1053,7 +1053,7 @@
+     memset(info, 0, sizeof(*info));
+     info->library_name     = "castaway";
+     info->library_version  = CASTAWAY_VERSION;
+-    info->valid_extensions = "st|msa|zip";
++    info->valid_extensions = "st|msa|ipf|zip";
+     info->need_fullpath    = 1;  /* We need the disk image path */
+     info->block_extract    = 0;
+ }
+diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
+--- a/src/st/fdc.cpp
++++ b/src/st/fdc.cpp
+@@ -22,6 +22,7 @@
+ #endif
+ #include "st.h"
+ #include "savedisk.h"
++#include "x7disks.h"
+ 
+ #define DISKNULL \
+ 	"\0\0\0\0\0\0\0\0\0\0" \
+@@ -245,30 +246,148 @@
+ char *dcastaway_image_file=(char *)&disk[0].name[0];
+ char *dcastaway_image_file2=(char *)&disk[1].name[0];
+ 
++/* X7 Game: a drive with an .ipf in it. FDCCommand() reads the sectors as they
++ * are on the disk, so a copy protection finds what it looks for; there is no
++ * image in disc[]. */
++static struct x7fdc *ipf[2];
++static unsigned char dma_fifo[16];
++static int dma_fill;
++int dma_part;           /* bytes of the 512-byte block that is under way */
++
++void FDCdmareset(void)
++{
++    dma_fill = dma_part = 0;
++}
++
++/* The DMA chip writes 16 bytes at a time into memory, until its count of
++ * 512-byte blocks is used up. */
++static void ipf_dma(const unsigned char *p, uint32_t n)
++{
++    long address = (dma_adrh << 16) + (dma_adrm << 8) + dma_adrl;
++    int i;
++
++    while (n--) {
++        dma_fifo[dma_fill++] = *p++;
++        if (dma_fill < 16)
++            continue;
++        dma_fill = 0;
++        if (!dma_scr)
++            continue;
++        if (address + 16 <= MEMSIZE)
++            for (i = 0; i < 16; i++)
++#ifdef BYTES_SWAP
++                membase[address + (i ^ 1)] = dma_fifo[i];
++#else
++                membase[address + i] = dma_fifo[i];
++#endif
++        address += 16;
++        dma_part += 16;
++        if (dma_part >= 512) {
++            dma_part = 0;
++            dma_scr--;
++        }
++    }
++    dma_adrl = address & 0xff;
++    dma_adrm = (address >> 8) & 0xff;
++    dma_adrh = (address >> 16) & 0xff;
++}
++
++/* The read and write commands, with the chip's own answers */
++static void ipf_command(int drv, int side)
++{
++    static unsigned char buf[8192];
++    unsigned char id[6];
++    uint32_t len;
++    int st;
++
++    dma_sr = 1;
++    switch (fdc_command & 0xf0) {
++    case 0x80:                  /* READ SECTOR */
++    case 0x90:                  /* READ SECTOR multiple */
++        do {
++            st = x7fdc_read_sector(ipf[drv], disk[drv].head, side, fdc_track,
++                                   fdc_sector, buf, &len);
++            fdc_status |= st;
++            ipf_dma(buf, len);
++            if (st & (X7FDC_NOT_FOUND | X7FDC_BAD_CRC))
++                break;
++            if (fdc_command & 0x10)
++                fdc_sector++;
++        } while ((fdc_command & 0x10) && dma_scr);
++        break;
++    case 0xc0:                  /* READ ADDRESS */
++        st = x7fdc_read_address(ipf[drv], disk[drv].head, side, id);
++        fdc_status |= st;
++        if (!(st & X7FDC_NOT_FOUND)) {
++            ipf_dma(id, 6);
++            fdc_sector = id[0];
++        }
++        break;
++    case 0xe0:                  /* READ TRACK */
++        ipf_dma(buf, x7fdc_read_track(ipf[drv], disk[drv].head, side, buf,
++                                      sizeof(buf)));
++        break;
++    default:                    /* the writes: the disk is protected */
++        fdc_status |= 0x40;
++        break;
++    }
++    readdsk |= drv + 1;
++}
++
++static int is_ipf_name(const char *name)
++{
++    size_t l = strlen(name);
++
++    return l > 4 && !strcasecmp(name + l - 4, ".ipf");
++}
++
+ int FDCInit(int i)
+ {
+     unsigned char  *buf;
+     memset((void *)&disc[i][0],0,MAX_DISC_SIZE);
+-    int             len,len2,calcsides,calcsectors,calctracks,badbootsector;
++    int             len,len2,calcsides,calcsectors,calctracks,badbootsector = 0;
+ 	discpos[i]=0;
+ 
++	x7fdc_close(ipf[i]);
++	ipf[i] = NULL;
++	if (is_ipf_name(disk[i].name)) {
++		ipf[i] = x7fdc_open(disk[i].name);
++		disk[i].file = NULL;
++		disk[i].head = 0;
++		disk[i].sides = 2;
++		disk[i].tracks = 90;
++		disk[i].sectors = 11;
++		disk[i].secsize = 512;
++		disk[i].disksize = 0;
++		disk_ejected[i] = !ipf[i];
++		disk_changed[i] = 1;
++		fdc_status |= 0x40;
++		fdc_track = 0;
++		return 0;
++	}
+ 	if (NULL != (disk[i].file = fopen (disk[i].name, "rb"))) {
+ 		buf=&disc[i][0];
+-		
+-//		if(!strcasecmp(&disk[i].name[strlen(disk[i].name) - 4],".zip")){
+-			fclose(disk[i].file);
+-			len=unzipdisk((unsigned char*)disk[i].name,buf);
+-			if (len<=0)
+-			{
+-				disk[i].file=fopen (disk[i].name, "rb");
+-//		}else {
++		fclose(disk[i].file);
++		len=unzipdisk((unsigned char*)disk[i].name,buf);
++		if (len<=0)
++		{
++			disk[i].file=fopen (disk[i].name, "rb");
+ 			fseek(disk[i].file,0,SEEK_END);
+ 			len=ftell(disk[i].file);
+-			disk[i].disksize = len;
++			if (len > MAX_DISC_SIZE)
++				len = 0;	/* not a disk */
+ 			fseek(disk[i].file,0,SEEK_SET);
+-			fread(buf,1,len,disk[i].file);
++			if (len > 0 && fread(buf,1,len,disk[i].file) != (size_t)len)
++				len = 0;
+ 			fclose(disk[i].file);
+ 		}
++		disk[i].file = NULL;
++		disk[i].disksize = len;
++		if (len <= 0) {
++			disk_ejected[i] = 1;
++			dcastaway_disc_initsave(i);
++			return 0;
++		}
+ 		len2=MSA_UnCompress(buf);
+ 		if (len2) len=len2;
+ 		
+@@ -323,6 +442,8 @@
+ 
+ void FDCeject(int num){
+ 	int i;
++	x7fdc_close(ipf[num]);
++	ipf[num] = NULL;
+ 	for (i=0;i<1050*1024;i++) disc[num][i]=0;
+ 	disk[num].file = NULL;
+ 	sprintf(disk[num].name,"disk%01d",num);
+@@ -431,7 +552,9 @@
+             fdc_int = 0;
+         }
+     } else {                    /* OTHERS */
+-        if (drives >= 0) {      /* drive selected */
++        if (drives >= 0 && ipf[drives]) {
++            ipf_command(drives, sides);
++        } else if (drives >= 0) {      /* drive selected */
+             /* offset within floppy-file */
+             offset = disk[drives].secsize *
+                 (((disk[drives].sectors * disk[drives].sides * disk[drives].head))
+diff --git a/src/st/st.cpp b/src/st/st.cpp
+--- a/src/st/st.cpp
++++ b/src/st/st.cpp
+@@ -396,11 +396,16 @@
+ 	else
+         switch (address) {
+         case DMA_MODE:
++            if ((dma_mode ^ value) & 0x100)
++                FDCdmareset();
+             dma_mode = value;
+             break;
+         case DMA_CAR:
+ 	    waitstate+=4;
+-            if (dma_mode & 0x10) dma_scr = value;
++            if (dma_mode & 0x10) {
++                dma_scr = value;
++                dma_part = 0;
++            }
+ 			else if (dma_mode & 0x8) dma_car = value;
+ 			else {
+ 				switch (dma_mode & 0x6) {
+diff --git a/src/st/st.h b/src/st/st.h
+--- a/src/st/st.h
++++ b/src/st/st.h
+@@ -212,6 +212,8 @@
+ extern struct Disk disk[2];
+ extern int      FDCInit(int i);
+ extern void     FDCCommand(void);
++extern int      dma_part;
++extern void     FDCdmareset(void);
+ void FDCeject(int num);
+ int unzipdisk(unsigned char *RomPath,unsigned char *buf);
+ 

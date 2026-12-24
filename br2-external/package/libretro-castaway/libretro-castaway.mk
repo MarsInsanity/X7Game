@@ -6,8 +6,16 @@
 
 LIBRETRO_CASTAWAY_VERSION = 69047525e0dc5a7c3d7e18319d473e32f33d3bd0
 LIBRETRO_CASTAWAY_SITE = $(call github,angree,sf2000-atarist-emulator,$(LIBRETRO_CASTAWAY_VERSION))
-LIBRETRO_CASTAWAY_LICENSE = GPL-2.0-or-later (Castaway/DCaSTaway), GPL-2.0-or-later (EmuTOS)
+LIBRETRO_CASTAWAY_LICENSE = GPL-2.0-or-later (Castaway/DCaSTaway), GPL-2.0-or-later (EmuTOS), BSD-3-Clause (x7disks: MAME's IPF reader)
 LIBRETRO_CASTAWAY_LICENSE_FILES = LICENSE emutos-192k-1.4/doc/license.txt
+# zip archives are unpacked by x7disks with zlib (-lz)
+LIBRETRO_CASTAWAY_DEPENDENCIES = zlib
+
+define LIBRETRO_CASTAWAY_X7DISKS
+	$(INSTALL) -D -m 0644 $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-disks/x7disks.c $(@D)/x7disks.c
+	$(INSTALL) -D -m 0644 $(BR2_EXTERNAL_X7GAME_PATH)/package/x7-disks/x7disks.h $(@D)/x7disks.h
+endef
+LIBRETRO_CASTAWAY_PRE_PATCH_HOOKS += LIBRETRO_CASTAWAY_X7DISKS
 
 # EmuTOS 1.4, the 192 KB UK image for 68000 STs: the core boots it when the
 # player has no /share/bios/tos.rom. Its releases are on SourceForge only. The

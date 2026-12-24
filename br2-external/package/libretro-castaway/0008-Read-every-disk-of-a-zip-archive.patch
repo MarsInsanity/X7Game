@@ -1,0 +1,148 @@
+Read every disk of a .zip archive in the Atari ST core
+
+RetroArch unpacks only the first file of a zip, so a second disk could
+never be put in. The core keeps zips now (block_extract) and unpacks all
+their .ipf, .st and .msa disks with x7disks into /tmp/x7-disks, under the
+disks' own names ("Disk 2.st"), which its DISK SWAP menu shows. The per-game
+settings file and RetroArch's save names still come from the zip's name; the
+folder is removed at unload. The drive's file name held 79 characters and was
+written past its end; it holds 511 now. The two flags of
+retro_system_info are one byte each, as RetroArch reads them.
+diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
+--- a/libretro/libretro-castaway.cpp
++++ b/libretro/libretro-castaway.cpp
+@@ -22,6 +22,7 @@
+ #include "st/mem.h"
+ #include "dcastaway.h"
+ #include "m68k/m68k_intrf.h"  /* v033: For M68KCONTEXT (save states) */
++#include "x7disks.h"
+ 
+ /* Sound support - v017 */
+ #ifndef NO_SOUND
+@@ -150,7 +151,7 @@
+ /*===========================================================================*/
+ /* MULTI-DISK SUPPORT - v018 (like UAE4ALL)                                  */
+ /*===========================================================================*/
+-#define MAX_MULTIDISK 10
++#define MAX_MULTIDISK X7ZIP_MAX_DISKS
+ static char multidisk_paths[MAX_MULTIDISK][512];
+ static int multidisk_count = 0;
+ static int multidisk_current = 0;  /* Currently inserted disk index */
+@@ -724,6 +725,26 @@
+     }
+ }
+ 
++/* X7 Game: a .zip and its disks, unpacked into X7DISK_DIR until the game ends */
++static int is_zip_name(const char *name)
++{
++    size_t l = strlen(name);
++
++    return l > 4 && !strcasecmp(name + l - 4, ".zip");
++}
++
++static int zip_disks(const char *zip)
++{
++    static char paths[X7ZIP_MAX_DISKS][X7DISK_PATH_MAX];
++    int n = x7zip_unpack(zip, "|.ipf|.st|.msa|", X7DISK_DIR, 0, paths, MAX_MULTIDISK);
++
++    for (int i = 0; i < n; i++)
++        strcpy(multidisk_paths[i], paths[i]);
++    multidisk_count = n > 0 ? n : 0;
++    multidisk_current = 0;
++    return multidisk_count;
++}
++
+ /* Shuffle to next disk */
+ static void disk_shuffle(void)
+ {
+@@ -736,8 +757,8 @@
+     extern struct Disk disk[2];
+     extern int FDCInit(int i);
+ 
+-    strncpy(disk[0].name, multidisk_paths[multidisk_current], 79);
+-    disk[0].name[79] = '\0';
++    strncpy(disk[0].name, multidisk_paths[multidisk_current], sizeof(disk[0].name) - 1);
++    disk[0].name[sizeof(disk[0].name) - 1] = '\0';
+     FDCInit(0);
+ }
+ 
+@@ -1055,7 +1076,7 @@
+     info->library_version  = CASTAWAY_VERSION;
+     info->valid_extensions = "st|msa|ipf|zip";
+     info->need_fullpath    = 1;  /* We need the disk image path */
+-    info->block_extract    = 0;
++    info->block_extract    = 1;  /* the core reads every disk of a zip */
+ }
+ 
+ void retro_get_system_av_info(struct retro_system_av_info *info)
+@@ -1206,14 +1227,19 @@
+     dcastaway_init();
+ 
+     /* Set disk image path for FDC */
++    if (!is_zip_name(disk_path)) {
++        /* v018: Detect multi-disk set */
++        detect_multidisk(disk_path);
++    } else if (!zip_disks(disk_path)) {
++        static struct retro_message msg = { "No Atari ST disk in this .zip", 300 };
++        environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
++        return 0;
++    }
+     if (dcastaway_image_file) {
+-        strcpy(dcastaway_image_file, disk_path);
++        strcpy(dcastaway_image_file, is_zip_name(disk_path) ? multidisk_paths[0] : disk_path);
+         changed_fdc0 = 1;
+         FDCInit(0);
+     }
+-
+-    /* v018: Detect multi-disk set */
+-    detect_multidisk(disk_path);
+     DIAG("retro_load_game() - multidisk detection done");
+ 
+     /* v022: Load per-game config (frameskip, input mode, etc.) */
+@@ -1247,6 +1273,8 @@
+ void retro_unload_game(void)
+ {
+     emulating = 0;
++    if (is_zip_name(disk_path))
++        x7zip_remove(X7DISK_DIR);
+ }
+ 
+ /*
+diff --git a/libretro/libretro.h b/libretro/libretro.h
+--- a/libretro/libretro.h
++++ b/libretro/libretro.h
+@@ -102,8 +102,8 @@
+    const char *library_name;
+    const char *library_version;
+    const char *valid_extensions;
+-   int need_fullpath;
+-   int block_extract;
++   unsigned char need_fullpath;
++   unsigned char block_extract;
+ };
+ 
+ struct retro_game_geometry {
+diff --git a/src/events.cpp b/src/events.cpp
+--- a/src/events.cpp
++++ b/src/events.cpp
+@@ -286,7 +286,7 @@
+ 
+ static void swapDisk(void)
+ {
+-	char *tmp=(char *)calloc(1,128);
++	char *tmp=(char *)calloc(1,512);
+ 	strcpy(tmp,dcastaway_image_file);
+ 	strcpy(dcastaway_image_file,dcastaway_image_file2);
+ 	strcpy(dcastaway_image_file2,tmp);
+diff --git a/src/st/st.h b/src/st/st.h
+--- a/src/st/st.h
++++ b/src/st/st.h
+@@ -201,7 +201,7 @@
+ extern unsigned char	disk_changed[2];
+ struct Disk {
+     FILE       *file;
+-    char        name[80];
++    char        name[512];
+     int         head;
+     int         sides;
+     int         tracks;
