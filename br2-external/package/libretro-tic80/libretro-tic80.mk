@@ -19,6 +19,14 @@ define LIBRETRO_TIC80_FIXES
 	# QuickJS enables CONFIG_ATOMICS, which needs 64-bit atomics this CPU
 	# does not have (and libatomic in the image); no cart uses Atomics.
 	$(SED) '/^#define CONFIG_ATOMICS$$/d' $(@D)/vendor/quickjs/quickjs.c
+	# Save states hold only the persistent RAM (the .srm already does), so
+	# they would restart a running cart: report no save states instead.
+	$(SED) 's/return TIC_PERSISTENT_SIZE \* sizeof(u32);/return 0;/' \
+		$(@D)/src/system/libretro/tic80_libretro.c
+	$(SED) '/^RETRO_API bool retro_serialize(void\* data, size_t size)/,/^}/ s/^    TIC_UNUSED(size);$$/    TIC_UNUSED(size);\n    return false;/' \
+		$(@D)/src/system/libretro/tic80_libretro.c
+	$(SED) '/^RETRO_API bool retro_unserialize(/,/^}/ s/^    if(state == NULL/    return false;\n    if(state == NULL/' \
+		$(@D)/src/system/libretro/tic80_libretro.c
 endef
 LIBRETRO_TIC80_POST_PATCH_HOOKS += LIBRETRO_TIC80_FIXES
 
