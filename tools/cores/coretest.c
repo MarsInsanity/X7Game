@@ -12,6 +12,8 @@
  *                   FRAME for HOLD frames (default 6). NAME: b y select
  *                   start up down left right a x l r l2 r2 l3 r3, or keyN,
  *                   the keyboard key with the RETROK number N
+ *   -f N            the first frame's number (default 0): a fresh run that
+ *                   loads a state gets the -i buttons of the frames after it
  *   -o KEY=VALUE    a core option (as often as needed; the others: the
  *                   core's defaults)
  *   -l              list the core's options
@@ -24,11 +26,14 @@
  *                   later
  *   -L FRAME:FILE   load that state at FRAME in a fresh run, and say the
  *                   picture 60 frames later: the start of a resumed game
+ *   -r FRAME        reset the game there, as FN > Reset does, and say how many
+ *                   of the pictures after it are those after the start
  *   -m FILE         load the battery save (the .srm) before the first frame
  *   -M FILE         write it at the end
  *   -z ARCHIVE      GAME came out of this archive: a core that takes the
  *                   file's contents is told "ARCHIVE#GAME", as RetroArch
- *                   does (try-core.sh unpacks a zip and says so)
+ *                   does (try-core.sh unpacks a zip and says so); one that
+ *                   wants a path is told GAME's own
  *   -I              only say what the core is and which files it takes
  *   -v              the core's own log too
  *
@@ -36,6 +41,7 @@
  * line says why), 2 usage.
  */
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <malloc.h>
@@ -45,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -53,7 +60,9 @@
 
 #define MAX_OPTS	512
 #define MAX_PRESS	256
+#define MAX_KEYS	8	/* in one press */
 #define MAX_SHOTS	32
+#define MAX_TYPES	16
 #define REPLAY		60	/* frames compared after a state is loaded */
 
 static void die(const char *fmt, ...) __attribute__((format(printf, 1, 2), noreturn));
@@ -86,6 +95,7 @@ static struct {
 	void (*get_system_av_info)(struct retro_system_av_info *);
 	void (*set_controller_port_device)(unsigned, unsigned);
 	void (*run)(void);
+	void (*reset)(void);
 	size_t (*serialize_size)(void);
 	bool (*serialize)(void *, size_t);
 	bool (*unserialize)(const void *, size_t);
@@ -130,6 +140,7 @@ static void load_core(const char *path)
 	SYM(h, get_system_av_info);
 	SYM(h, set_controller_port_device);
 	SYM(h, run);
+	SYM(h, reset);
 	SYM(h, serialize_size);
 	SYM(h, serialize);
 	SYM(h, unserialize);
@@ -244,6 +255,10 @@ static struct retro_frame_time_callback frame_time;
 static struct retro_audio_callback audio_cb;
 static struct retro_disk_control_ext_callback disks;
 static bool opt_update;
+/* the file types that a core takes otherwise than its info says */
+static struct { char *types; bool path, keep; } types[MAX_TYPES];
+static int ntypes;
+static struct retro_game_info_ext game_ext;
 
 static void log_cb(enum retro_log_level level, const char *fmt, ...)
 {
@@ -409,6 +424,8 @@ static bool environment(unsigned cmd, void *data)
 	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
 		const struct retro_system_av_info *a = data;
 
+		if (!a)
+			return false;
 		geom = a->geometry;
 		geom_changes++;
 		printf("av change: %ux%u fps %.4f rate %.0f\n",
@@ -418,6 +435,21 @@ static bool environment(unsigned cmd, void *data)
 	}
 	case RETRO_ENVIRONMENT_SET_ROTATION:
 		rotation = (int)*(const unsigned *)data;
+		return true;
+	case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: {
+		const struct retro_system_content_info_override *o = data;
+
+		for (ntypes = 0; o && o->extensions && ntypes < MAX_TYPES; o++) {
+			types[ntypes].types = strdup(o->extensions);
+			types[ntypes].path = o->need_fullpath;
+			types[ntypes++].keep = o->persistent_data;
+		}
+		return true;
+	}
+	case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT:
+		if (!game_ext.full_path)
+			return false;
+		*(const struct retro_game_info_ext **)data = &game_ext;
 		return true;
 	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
 		no_game_ok = *(const bool *)data;
@@ -430,7 +462,8 @@ static bool environment(unsigned cmd, void *data)
 		frame_time = *(const struct retro_frame_time_callback *)data;
 		return true;
 	case RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK:
-		audio_cb = *(const struct retro_audio_callback *)data;
+		if (data)	/* NULL only asks whether there is one */
+			audio_cb = *(const struct retro_audio_callback *)data;
 		return true;
 	case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
 		/* NULL takes it back (Genesis Plus GX with a cartridge) */
@@ -608,10 +641,11 @@ static const char *const names[] = {
 static struct press {
 	long at, hold;
 	uint32_t pad;
-	unsigned key;		/* RETROK_*, 0: none */
+	unsigned key[MAX_KEYS];	/* RETROK_* */
+	int nkey;
 } press[MAX_PRESS];
 static int npress;
-static long frame;
+static long frame, first_frame;
 static uint32_t pad_now;
 
 static void parse_input(char *list)
@@ -638,7 +672,9 @@ static void parse_input(char *list)
 			unsigned i;
 
 			if (!strncmp(n, "key", 3) && n[3]) {
-				p->key = (unsigned)atoi(n + 3);
+				if (p->nkey == MAX_KEYS)
+					die("more than %d keys at once", MAX_KEYS);
+				p->key[p->nkey++] = (unsigned)atoi(n + 3);
 				continue;
 			}
 			for (i = 0; i < 16 && strcmp(names[i], n); i++)
@@ -655,14 +691,19 @@ static void poll_cb(void)
 {
 }
 
+static bool held(const struct press *p)
+{
+	return frame >= p->at && frame < p->at + p->hold;
+}
+
 static bool key_down(unsigned key)
 {
-	int i;
+	int i, k;
 
 	for (i = 0; i < npress; i++)
-		if (press[i].key == key && frame >= press[i].at &&
-		    frame < press[i].at + press[i].hold)
-			return true;
+		for (k = 0; k < press[i].nkey; k++)
+			if (press[i].key[k] == key && held(&press[i]))
+				return true;
 	return false;
 }
 
@@ -683,19 +724,21 @@ static int16_t input_cb(unsigned port, unsigned device, unsigned index,
 
 static void input_frame(void)
 {
-	int i;
+	int i, k;
 
 	pad_now = 0;
 	for (i = 0; i < npress; i++) {
-		if (frame >= press[i].at && frame < press[i].at + press[i].hold)
-			pad_now |= press[i].pad;
-		if (press[i].key && key_event) {
-			if (frame == press[i].at)
-				key_event(true, press[i].key,
-					  press[i].key < 128 ? press[i].key : 0,
-					  0);
-			if (frame == press[i].at + press[i].hold)
-				key_event(false, press[i].key, 0, 0);
+		const struct press *p = &press[i];
+
+		if (held(p))
+			pad_now |= p->pad;
+		for (k = 0; key_event && k < p->nkey; k++) {
+			unsigned key = p->key[k];
+
+			if (held(p) && (frame == p->at || frame == first_frame))
+				key_event(true, key, key < 128 ? key : 0, 0);
+			if (frame == p->at + p->hold)
+				key_event(false, key, 0, 0);
 		}
 	}
 }
@@ -717,6 +760,70 @@ static void *read_file(const char *path, size_t *n)
 	fclose(f);
 	*n = (size_t)st.st_size;
 	return buf;
+}
+
+/* t is one of the types "a|b|c" */
+static bool type_in(const char *list, const char *t)
+{
+	size_t n = strlen(t);
+
+	for (; list; list = strchr(list, '|') ? strchr(list, '|') + 1 : NULL)
+		if (strcspn(list, "|") == n && !strncasecmp(list, t, n))
+			return true;
+	return false;
+}
+
+/* The game as RetroArch hands it over (content_file_load() in its
+ * tasks/task_content.c): its path and, for a core that does not want the path
+ * alone, its contents; and both again for GET_GAME_INFO_EXT */
+static void game_file(struct retro_game_info *g, const char *path,
+		      const char *archive, bool need_path)
+{
+	const char *base = strrchr(path, '/');
+	const char *dot;
+	char *type, *full = NULL, *dir, *name, *s;
+	int i;
+
+	base = base ? base + 1 : path;
+	dot = strrchr(base, '.');
+	type = strdup(dot ? dot + 1 : "");
+	for (s = type; *s; s++)
+		*s = (char)tolower((unsigned char)*s);
+	for (i = 0; i < ntypes; i++)
+		if (type_in(types[i].types, type)) {
+			need_path = types[i].path;
+			game_ext.persistent_data = types[i].keep;
+			break;
+		}
+	if (access(path, R_OK))
+		die("%s: %s", path, strerror(errno));
+	if (need_path) {
+		archive = NULL;
+	} else {
+		g->data = read_file(path, &g->size);
+		if (!g->size)
+			die("%s: empty", path);
+	}
+	if (archive && asprintf(&full, "%s#%s", archive, base) < 0)
+		die("no memory");
+	/* the folder and the name: of the archive, or of the file */
+	dir = strdup(archive ? archive : path);
+	s = strrchr(dir, '/');
+	name = strdup(s ? s + 1 : dir);
+	if (s)
+		*s = 0;
+	if (strrchr(name, '.'))
+		*strrchr(name, '.') = 0;
+	g->path = full ? full : path;
+	game_ext.full_path = g->path;
+	game_ext.archive_path = archive;
+	game_ext.archive_file = archive ? base : NULL;
+	game_ext.file_in_archive = archive != NULL;
+	game_ext.dir = s ? dir : ".";
+	game_ext.name = name;
+	game_ext.ext = type;
+	game_ext.data = g->data;
+	game_ext.size = g->size;
 }
 
 static void write_file(const char *path, const void *data, size_t n)
@@ -774,6 +881,7 @@ static void write_png(const char *path)
 	uint8_t *r = malloc(raw ? raw : 1), *z = malloc(cap), hd[13];
 	uint32_t a = 1, b = 0;
 	unsigned y;
+	int bad;
 	FILE *f = fopen(path, "wb");
 
 	if (!f || !r || !z)
@@ -811,7 +919,9 @@ static void write_png(const char *path)
 	chunk(f, "IHDR", hd, sizeof(hd));
 	chunk(f, "IDAT", z, o);
 	chunk(f, "IEND", NULL, 0);
-	fclose(f);
+	bad = ferror(f);
+	if (fclose(f) || bad)
+		die("%s: cannot be written", path);
 	free(r);
 	free(z);
 }
@@ -844,60 +954,9 @@ static void one_frame(void)
 	t = cpu_now() - t0;
 	cpu_total += t;
 	cpu_frames++;
-	if (t > cpu_worst && frame > 10)
+	if (t > cpu_worst && cpu_frames > 10)
 		cpu_worst = t;
 	frame++;
-}
-
-/* save, play on, load, play the same again */
-static void state_test(void)
-{
-	size_t n = core.serialize_size(), n2;
-	uint32_t h[REPLAY];
-	long at = frame;
-	void *buf;
-	int i;
-
-	printf("state: size=%zu", n);
-	if (!n) {
-		printf(" (the core has no save states)\n");
-		return;
-	}
-	buf = malloc(n);
-	if (!buf)
-		die("no memory for a state of %zu bytes", n);
-	if (!core.serialize(buf, n)) {
-		printf(" save FAILED\n");
-		free(buf);
-		return;
-	}
-	printf(" save ok");
-	for (i = 0; i < REPLAY; i++) {
-		one_frame();
-		h[i] = pic_hash;
-	}
-	n2 = core.serialize_size();
-	if (n2 != n)
-		printf(" (size later %zu)", n2);
-	if (!core.unserialize(buf, n)) {
-		printf(" load FAILED\n");
-		free(buf);
-		return;
-	}
-	printf(" load ok");
-	frame = at;
-	for (i = 0; i < REPLAY; i++) {
-		one_frame();
-		if (h[i] != pic_hash)
-			break;
-	}
-	if (i < REPLAY)
-		printf(" replay DIFFERS from frame %d\n", i);
-	else
-		printf(" replay same\n");
-	while (frame < at + REPLAY)
-		one_frame();
-	free(buf);
 }
 
 static struct at_file {
@@ -905,6 +964,109 @@ static struct at_file {
 	const char *file;
 } shots[MAX_SHOTS], state_out = { -1, NULL }, state_in = { -1, NULL };
 static int nshots;
+static long tell_at = -1, reset_at = -1;
+static uint32_t *since_start;	/* the pictures up to the reset */
+static long resets_same;
+
+/* one frame, with what the options ask for at it */
+static void step(void)
+{
+	size_t n;
+	void *p;
+	int i;
+
+	if (frame == state_in.at) {
+		bool ok;
+
+		p = read_file(state_in.file, &n);
+		ok = core.unserialize(p, n);
+		printf("state file: loaded %zu bytes at frame %ld: %s\n",
+		       n, frame, ok ? "ok" : "REFUSED");
+		state_in.at = -1;
+		tell_at = frame + REPLAY;
+		free(p);
+	}
+	if (frame == state_out.at) {
+		n = core.serialize_size();
+		p = calloc(1, n ? n : 1);
+		if (!p || !n || !core.serialize(p, n))
+			die("no state to write (size %zu)", n);
+		write_file(state_out.file, p, n);
+		printf("state file: wrote %zu bytes at frame %ld\n", n,
+		       frame);
+		state_out.at = -1;
+		tell_at = frame + REPLAY;
+		free(p);
+	}
+	if (frame == reset_at)
+		core.reset();
+	one_frame();
+	if (reset_at >= 0 && frame <= reset_at)
+		since_start[frame - 1] = pic_hash;
+	else if (reset_at >= 0 && frame <= 2 * reset_at)
+		resets_same += since_start[frame - 1 - reset_at] == pic_hash;
+	if (frame == tell_at)
+		printf("state file: picture %d frames later: %08x\n",
+		       REPLAY, pic_hash);
+	for (i = 0; i < nshots; i++)
+		if (frame == shots[i].at && pic) {
+			write_png(shots[i].file);
+			printf("picture: frame %ld, %ux%u, %d colours, %08x: %s\n",
+			       frame, pic_w, pic_h, colours(), pic_hash,
+			       shots[i].file);
+		}
+}
+
+/* save, play on, load, play the same again */
+static void state_test(void)
+{
+	size_t n = core.serialize_size(), n2;
+	uint32_t h[REPLAY];
+	char later[40] = "";
+	long at = frame;
+	void *buf;
+	int i;
+
+	if (!n) {
+		printf("state: size=0 (the core has no save states)\n");
+		return;
+	}
+	buf = malloc(n);
+	if (!buf)
+		die("no memory for a state of %zu bytes", n);
+	if (!core.serialize(buf, n)) {
+		printf("state: size=%zu save FAILED\n", n);
+		free(buf);
+		return;
+	}
+	for (i = 0; i < REPLAY; i++) {
+		one_frame();
+		h[i] = pic_hash;
+	}
+	n2 = core.serialize_size();
+	if (n2 != n)
+		snprintf(later, sizeof(later), " (size later %zu)", n2);
+	if (!core.unserialize(buf, n)) {
+		printf("state: size=%zu save ok%s load FAILED\n", n, later);
+		free(buf);
+		return;
+	}
+	frame = at;
+	for (i = 0; i < REPLAY; i++) {
+		step();
+		if (h[i] != pic_hash)
+			break;
+	}
+	if (i < REPLAY)
+		printf("state: size=%zu save ok%s load ok replay DIFFERS from frame %d\n",
+		       n, later, i);
+	else
+		printf("state: size=%zu save ok%s load ok replay same\n",
+		       n, later);
+	while (frame < at + REPLAY)
+		step();
+	free(buf);
+}
 
 static struct at_file parse_at(char *s)
 {
@@ -939,17 +1101,18 @@ int main(int argc, char **argv)
 	struct retro_system_av_info av = { 0 };
 	struct retro_game_info game = { 0 };
 	const char *srm_in = NULL, *srm_out = NULL, *archive = NULL;
-	long nframes = 600, state_at = -1, tell_at = -1;
+	long nframes = 600, state_at = -1;
 	struct mallinfo2 mi;
 	size_t n;
 	void *p;
 	int c, i, only_info = 0;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	while ((c = getopt(argc, argv, "+n:i:o:ls:w:p:t:S:L:m:M:z:Iv")) != -1)
+	while ((c = getopt(argc, argv, "+n:i:f:o:ls:w:p:t:S:L:r:m:M:z:Iv")) != -1)
 		switch (c) {
 		case 'n': nframes = atol(optarg); break;
 		case 'i': parse_input(optarg); break;
+		case 'f': frame = first_frame = atol(optarg); break;
 		case 'o': {
 			char *eq = strchr(optarg, '=');
 
@@ -971,6 +1134,7 @@ int main(int argc, char **argv)
 		case 't': state_at = atol(optarg); break;
 		case 'S': state_out = parse_at(optarg); break;
 		case 'L': state_in = parse_at(optarg); break;
+		case 'r': reset_at = atol(optarg); break;
 		case 'm': srm_in = optarg; break;
 		case 'M': srm_out = optarg; break;
 		case 'z': archive = optarg; break;
@@ -983,6 +1147,12 @@ int main(int argc, char **argv)
 	if (optind >= argc) {
 		fprintf(stderr, "usage: coretest [options] CORE.so [GAME]\n");
 		return 2;
+	}
+	if (reset_at >= 0) {
+		since_start = calloc((size_t)reset_at + 1, sizeof(*since_start));
+		if (!since_start || first_frame)
+			die("-r %ld: not possible%s", reset_at,
+			    first_frame ? " with -f" : "");
 	}
 	load_core(argv[optind]);
 	if (core.api_version() != RETRO_API_VERSION)
@@ -1002,27 +1172,18 @@ int main(int argc, char **argv)
 	core.set_input_poll(poll_cb);
 	core.set_input_state(input_cb);
 	core.init();
-	if (optind + 1 < argc) {
-		game.path = argv[optind + 1];
-		if (!info.need_fullpath) {
-			game.data = read_file(game.path, &game.size);
-			if (archive) {
-				const char *base = strrchr(game.path, '/');
-				char *name;
-
-				if (asprintf(&name, "%s#%s", archive,
-					     base ? base + 1 : game.path) < 0)
-					die("no memory");
-				game.path = name;
-			}
-		} else if (access(game.path, R_OK)) {
-			die("%s: %s", game.path, strerror(errno));
-		}
-	} else if (!no_game_ok) {
+	if (optind + 1 < argc)
+		game_file(&game, argv[optind + 1], archive, info.need_fullpath);
+	else if (!no_game_ok)
 		die("this core needs a game file");
-	}
 	if (!core.load_game(game.path ? &game : NULL))
 		die("the core refused the game");
+	/* RetroArch frees the contents now: a core that reads them later without
+	 * having asked to keep them finds nonsense here */
+	if (game.data && !game_ext.persistent_data) {
+		memset((void *)game.data, 0xa5, game.size);
+		free((void *)game.data);
+	}
 	if (list_opts)
 		for (i = 0; i < nopts; i++)
 			printf("option: %s = %s%s [%s]\n", opts[i].key,
@@ -1056,45 +1217,16 @@ int main(int argc, char **argv)
 	}
 
 	while (frame < nframes && !want_shutdown) {
-		if (frame == state_in.at) {
-			size_t fn;
-			void *d = read_file(state_in.file, &fn);
-			bool ok = core.unserialize(d, fn);
-
-			printf("state file: loaded %zu bytes at frame %ld: %s\n",
-			       fn, frame, ok ? "ok" : "REFUSED");
-			state_in.at = -1;
-			tell_at = frame + REPLAY;
-			free(d);
-		}
-		if (frame == state_out.at) {
-			n = core.serialize_size();
-			p = calloc(1, n ? n : 1);
-			if (!p || !n || !core.serialize(p, n))
-				die("no state to write (size %zu)", n);
-			write_file(state_out.file, p, n);
-			printf("state file: wrote %zu bytes at frame %ld\n", n,
-			       frame);
-			state_out.at = -1;
-			tell_at = frame + REPLAY;
-			free(p);
-		}
 		if (frame == state_at) {
 			state_at = -1;
 			state_test();
 		}
-		one_frame();
-		if (frame == tell_at)
-			printf("state file: picture %d frames later: %08x\n",
-			       REPLAY, pic_hash);
-		for (i = 0; i < nshots; i++)
-			if (frame == shots[i].at && pic) {
-				write_png(shots[i].file);
-				printf("picture: frame %ld, %ux%u, %d colours, %08x: %s\n",
-				       frame, pic_w, pic_h, colours(), pic_hash,
-				       shots[i].file);
-			}
+		step();
 	}
+	if (reset_at >= 0 && frame > reset_at)
+		printf("reset: at frame %ld; of the %ld pictures after it %ld are those after the start\n",
+		       reset_at, (frame < 2 * reset_at ? frame : 2 * reset_at) -
+		       reset_at, resets_same);
 	if (want_shutdown)
 		printf("the core asked to quit at frame %ld\n", frame);
 	printf("pictures: %ld drawn, %ld repeated, last %ux%u, %d colours, sizes changed %u, geometry changed %d%s\n",

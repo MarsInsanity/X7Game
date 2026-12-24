@@ -279,8 +279,8 @@ def bench_once(con, h, d, remote_bin, iso, state=None, load_at=1, frames=1800, w
     # not change when the player changes a setting in the menu
     env = list(env)
     given = {e.split("=", 1)[0] for e in env}
-    for k, v in (("X7_HALF480", "1"), ("X7_HALFWIDTH", "0")):
-        if k not in given:
+    for k, cfg, v in (("X7_HALF480", "CFG:half480", "1"), ("X7_HALFWIDTH", "CFG:halfwidth", "0")):
+        if k not in given and cfg not in given:
             env.append("%s=%s" % (k, v))
     cmd = "%s/x7pcsx-bench %s %s %s %d %d %d %d %d %s %d %s 2>&1" % (
         REMOTE, q(remote_bin), q(iso), q(state or "-"), frames, warmup,

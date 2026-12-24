@@ -13,7 +13,9 @@
 #   try-core.sh check <core> [coretest options] <game>
 #                                     run, and the save state checks: replay
 #                                     in one run, and saved in one run and
-#                                     loaded in a fresh one, as Resume does
+#                                     loaded in a fresh one, as Resume does.
+#                                     Exit 0: both work, or the core says it
+#                                     has no save states
 #   try-core.sh missing <core>        the libraries it needs that the image
 #                                     has not
 #
@@ -25,7 +27,9 @@
 #                 used as it is; nothing in there is changed)
 #   X7_BR         the Buildroot source that build was made with
 #   X7_CORES      where downloads, builds and logs go (default ~/x7cores). Each
-#                 checkout of X7 Game has its own build folder in it.
+#                 checkout of X7 Game has its own build folder in it, by its
+#                 folder's name; a second checkout of that name needs its own
+#                 X7_CORES.
 #   X7_LOCK       a lock file: builds wait for it (flock), so that heavy jobs
 #                 of several checkouts run one after the other
 set -euo pipefail
@@ -58,6 +62,9 @@ configure() {
 	local cfg=$OUT/try-core.defconfig f
 	need_env
 	mkdir -p "$OUT" "$DL" "$CORES/log"
+	[ -f "$OUT/checkout" ] || echo "$ROOT" > "$OUT/checkout"
+	[ "$(cat "$OUT/checkout")" = "$ROOT" ] ||
+		die "$OUT is the build folder of $(cat "$OUT/checkout"): set X7_CORES to another folder"
 	{
 		# the CPU, as in the image's defconfig
 		grep -E '^(BR2_mipsel|BR2_mips_32r2|BR2_MIPS_FP32_MODE_XX|BR2_TARGET_OPTIMIZATION|BR2_OPTIMIZE_2)=|^# BR2_MIPS_SOFT_FLOAT' \
@@ -158,7 +165,7 @@ unzipped() {	# <core> <archive> <empty folder>
 		die "$2 holds none of: $types"
 	unzip -qo "$2" -d "$3"
 	game=$3/$f
-	[ "$path" = 1 ] || opts+=(-z "$2")
+	opts+=(-z "$2")
 }
 
 # <core> [options] <game>
@@ -171,6 +178,21 @@ run() {
 	timeout "${X7_TIMEOUT:-600}" qemu-mipsel-static -cpu 74Kf \
 		-L "$OUT/target" "$OUT/coretest" "${opts[@]}" "$so" "$@"
 }
+
+# a run of check's core with more options: its lines about states, and whether
+# it ran to its end. The whole output is in the log.
+states() {	# <log> <options> -- <game>
+	local log=$1 rc=0
+	shift
+	opts=("${base[@]}")
+	while [ "$1" != -- ]; do opts+=("$1"); shift; done
+	shift
+	run "$core" "$@" > "$log" || rc=$?
+	grep -aE '^(state|FAILED)' "$log" || true
+	[ $rc = 0 ] || echo "THE RUN FAILED (exit $rc)"
+	return $rc
+}
+picture() { sed -n 's/^state file: picture .*: //p' "$1"; }
 
 case "${1:-}" in
 build)
@@ -199,22 +221,31 @@ run|check)
 	run "$core" "$@"
 	[ "$what" = check ] || exit 0
 	base=("${opts[@]}")
-	at=${X7_STATE_AT:-300}
+	at=${X7_STATE_AT:-300} bad=0
+	[ "$at" -ge 20 ] || die "X7_STATE_AT: 20 or more"
 	echo "== a state saved at frame $at and played on in the same run"
-	opts=("${base[@]}" -n $((at + 70)) -t "$at")
-	run "$core" "$@" | grep -aE '^(state|FAILED)' || echo "no state line"
+	states "$st/log" -n $((at + 70)) -t "$at" -- "$@" || bad=1
+	if grep -qa '^state: size=0 ' "$st/log"; then exit $bad; fi
+	grep -qa '^state: .* replay same$' "$st/log" || bad=1
 	echo "== a state saved in one run, loaded in a fresh one"
-	opts=("${base[@]}" -n $((at + 70)) -S "$at:$st/state")
-	a=$(run "$core" "$@" | grep -aE '^(state file: picture|FAILED)' | sed 's/.*: //') || true
+	states "$st/log" -n $((at + 70)) -S "$at:$st/state" -- "$@" || bad=1
 	if [ -s "$st/state" ]; then
-		# no buttons in the fresh run but those after the state: its
-		# clock starts at another frame, so none at all is compared
-		opts=("${base[@]}" -n 100 -L "20:$st/state")
-		run "$core" "$@" | grep -aE '^(state file|FAILED)' || echo "no state line"
-		echo "the first run had: ${a:-nothing}"
+		# the fresh run starts 20 frames before the state, so that it
+		# gets the same buttons on the same frames after it
+		states "$st/log2" -f $((at - 20)) -n $((at + 70)) \
+			-L "$at:$st/state" -- "$@" || bad=1
+		a=$(picture "$st/log") b=$(picture "$st/log2")
+		if [ -n "$a" ] && [ "$a" = "$b" ]; then
+			echo "the same picture"
+		else
+			echo "ANOTHER PICTURE than in the first run"
+			bad=1
+		fi
 	else
-		echo "no state was written: ${a:-the core has none}"
+		echo "NO STATE was written"
+		bad=1
 	fi
+	exit $bad
 	;;
 missing)
 	[ -n "${2:-}" ] || die "missing <core>"
