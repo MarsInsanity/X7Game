@@ -145,7 +145,10 @@ int x7pos_mark_clear(const char *dir, const char *key);
 /* ... or, for a place in an emulator with a folder of its own, puts one there
  * that this system reads as no mark. The system before it takes any file for
  * the mark: it knows nothing of that emulator, and would load the game's
- * first emulator's old state instead at a plain start */
+ * first emulator's old state instead at a plain start. So a file has to be
+ * there BEFORE the record is: this one, or an older mark, which stays until
+ * the record is written (a save that fails must not take it off) and is then
+ * replaced by this one. -1: not written, and an older mark is still there */
 int x7pos_mark_second(const char *dir, const char *key);
 
 /* ------------------------------------------- the note for the next start */
