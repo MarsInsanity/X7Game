@@ -1,0 +1,27 @@
+Start the sound over when a VIC-20 state is loaded
+
+A VIC-20 snapshot does not hold the SID state, and loading one jumps
+maincpu_clk to the saved clock. With the sound device still open from
+the frames before, the next sound_flush() tried to render all the time
+in between at once: loading a state in a freshly started run (X7 Game's
+Resume, coretest -L) stalled for minutes. Close the sound device on a
+state load (VIC-20 only, x64 snapshots keep the SID); the next flush
+opens it again at the restored clock.
+
+
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8794,6 +8794,12 @@
+ 
+ static void retro_unserialize_post(void)
+ {
++#if defined(__XVIC__)
++   /* The VIC-20 snapshot has no SID state, and maincpu_clk jumps to the
++    * saved value: without closing the sound device, sound_flush would
++    * render all that skipped time at once (minutes on this CPU). */
++   libretro_sound_reset();
++#endif
+    /* Disable warp */
+    if (vsync_get_warp_mode())
+       vsync_set_warp_mode(0);
