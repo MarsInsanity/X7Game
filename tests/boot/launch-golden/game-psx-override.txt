@@ -41,7 +41,6 @@ files:
     | X7 Game: pcsx_remipsed: /share/roms/psx/game.cue
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | cp: cannot stat '/usr/share/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg': No such file or directory
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [game] [pcsx_remipsed]
@@ -73,10 +72,7 @@ files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
   written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
-  changed file /share/system/logs/last-game.log (644)
-    | X7 Game: pcsx_remipsed: /share/roms/psx/game.cue
-    | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+  written again, as it was: file /share/system/logs/last-game.log (644)
   new folder /share/system/retroarch/PCSX-ReMIPSed (755)
   new file /share/system/retroarch/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg (644)
     | video_scale_integer = "false"

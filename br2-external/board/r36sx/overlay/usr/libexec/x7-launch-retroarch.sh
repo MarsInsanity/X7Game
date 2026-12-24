@@ -22,13 +22,24 @@ cfg_ok() {
 # whole-number steps: x7fb prescales the core's frame by the largest whole
 # factor that fits (nearest pixels) and the GMA's hardware filter does the
 # small remaining step up to the aspect-correct window in 640x480. These are
-# the systems where whole-number scaling leaves a small picture and the
-# aspect is not 4:3 (GBA 240x160, GB/GBC and Game Gear 160x144, NGP 160x152,
-# WonderSwan 224x144, Lynx 160x102, PICO-8 128x128). <system> is the game's
+# the ones that whole-number scaling leaves small. <system> is the game's
 # folder under roms/; 0: sharp-bilinear, 1: the integer default.
-ra_sharp_system() {
+ra_sharp_system() {	# <system> <emulator>
 	case "$1" in
+	# a small screen that is not 4:3: GBA 240x160, GB/GBC and Game Gear
+	# 160x144, NGP 160x152, WonderSwan 224x144, Lynx 160x102, PICO-8
+	# 128x128, TIC-80 240x136, LowRes NX 160x128
 	gba|gb|gbc|gamegear|ngp|ngpc|wswan|wswanc|lynx|pico8) return 0 ;;
+	tic80|lowresnx) return 0 ;;
+	# too wide to fit twice: Virtual Boy 384x224, Intellivision 352x224,
+	# Videopac 340x250, Amstrad CPC 384x272, VIC-20 352x184. (No CPU work
+	# in these: the factor is 1, the GMA does it all)
+	virtualboy|intellivision|o2em|amstradcpc|vic20) return 0 ;;
+	esac
+	# arcade goes by the emulator: CPS-1 and CPS-2 are 384x224 and many of
+	# MAME's games upright, 224x288; the Neo Geo's 320x224 fits twice
+	case "$2" in
+	fbalpha2012_cps1|fbalpha2012_cps2|mame2000) return 0 ;;
 	esac
 	return 1
 }
@@ -62,7 +73,7 @@ ra_second() {	# <system> <emulator>
 	pico8:fake08|pico8:retro8) return 0 ;;
 	mame:mame2000|fbneo:mame2000) return 0 ;;
 	amstradcpc:crocods) return 0 ;;
-	c64:vice_x64) return 0 ;;
+	c64:frodo) return 0 ;;
 	esac
 	return 1
 }
@@ -122,10 +133,10 @@ ra_srm_copy() {	# <the game's name> <to: folder> <from: folder>...
 # override saved in RetroArch's menu still wins. 0: done (also when it cannot
 # be written: the game then starts with the integer default, logged), the
 # caller appends the file only when it exists.
-ra_scale_config() {	# <system>
+ra_scale_config() {	# <system> <emulator>
 	local f=/run/x7-scale.cfg
 
-	if ! ra_sharp_system "$1"; then
+	if ! ra_sharp_system "$1" "$2"; then
 		rm -f "$f" 2>/dev/null
 		return 0
 	fi
@@ -194,6 +205,49 @@ ra_migrate_v1_v2() {
 	return 0
 }
 
+# X7 Game's starting core options: the whole file where the user has none.
+# Later only the lines that are missing there, at its end: those of the
+# emulators a new system brought. What the file says of an option stays, and
+# once a core has run, RetroArch keeps all of that core's options in it.
+ra_core_options() {	# <the image's file> <the user's>
+	local new
+
+	if ! test -s "$2"; then
+		cp "$1" "$2" 2>> "$LOG"
+		return 0
+	fi
+	new=$(LC_ALL=C awk '
+		{ k = $0; sub(/[ \t]*=.*/, "", k) }
+		k !~ /^[a-z0-9]/ { next }
+		FNR == NR { have[k] = 1; next }
+		!(k in have)' "$2" "$1" 2>/dev/null)
+	test -n "$new" || return 0
+	# (whole and on the card before it takes the old one's place)
+	if { cat "$2" && printf '\n%s\n' "$new"; } 2>> "$LOG" > "$2.new" &&
+	   sync &&
+	   mv -f "$2.new" "$2" 2>> "$LOG"; then
+		echo "X7 Game: the starting options of new emulators are in $2" >> "$LOG"
+	else
+		rm -f "$2.new" 2>/dev/null
+	fi
+	return 0
+}
+
+# A core's own file of X7 Game's (a RetroArch override, the buttons of one),
+# copied once, when the core's folder is made: RetroArch's menu can change or
+# remove it, and a removed one is not copied back. A copy that fails (a full
+# card) takes the folder with it, so the next start tries again.
+ra_core_file() {	# <the image's file, named as the core> <where the folder is>
+	local n=${1##*/} d
+	d=$2/${n%.*}
+
+	test -f "$1" && ! test -d "$d" && mkdir "$d" 2>> "$LOG" || return 0
+	cp "$1" "$d/$n" 2>> "$LOG" && return 0
+	rm -f "$d/$n"
+	rmdir "$d" 2>/dev/null
+	return 0
+}
+
 # The user's copy of the defaults (RetroArch saves menu changes into it),
 # checked before every start; sets CFG. A bad copy is replaced through a
 # temporary file, so a full card can't leave a half-written one in its
@@ -205,23 +259,18 @@ ra_user_config() {
 	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" 2>/dev/null
 	DEF=/usr/share/x7game/retroarch.cfg
 	CFG=$RA/retroarch.cfg
-	# X7 Game's starting core options (automatic frameskip for the heavier
-	# systems), copied once; RetroArch keeps each core's own after that
-	test -s "$RA/retroarch-core-options.cfg" ||
-		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
-	# PCSX-ReMIPSed's picture at the PlayStation's 4:3 instead of in
+	ra_core_options /usr/share/x7game/retroarch-core-options.cfg \
+		"$RA/retroarch-core-options.cfg"
+	# PCSX-ReMIPSed: the picture at the PlayStation's 4:3 instead of in
 	# whole-number steps (a PlayStation game's pixel shape changes with its
-	# screen mode): RetroArch's core override for that core, copied once,
-	# when its folder is made; RetroArch's Quick Menu > Overrides can change
-	# or remove it, and a removed one is not copied back. A copy that fails
-	# (a full card) takes the folder with it, so the next start tries again.
-	if ! test -d "$RA/PCSX-ReMIPSed" && mkdir "$RA/PCSX-ReMIPSed" 2>> "$LOG"; then
-		cp /usr/share/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg \
-			"$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg" 2>> "$LOG" || {
-			rm -f "$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg"
-			rmdir "$RA/PCSX-ReMIPSed"
-		} 2>/dev/null
-	fi
+	# screen mode). DOSBox Pure: its menu and keyboard on a button this
+	# console has
+	for f in /usr/share/x7game/retroarch-overrides/*.cfg; do
+		ra_core_file "$f" "$RA"
+	done
+	for f in /usr/share/x7game/retroarch-remaps/*.rmp; do
+		ra_core_file "$f" "$RA/remaps"
+	done
 	# X7 Game's defaults have a version number (RetroArch drops comments
 	# when it saves, so the version lives in its own file). Most changes
 	# still need a full reset: the user's copy is kept as retroarch.cfg.old
@@ -363,7 +412,7 @@ ra_configure() {
 		esac
 		;;
 	esac
-	ra_scale_config "$ra_sys"
+	ra_scale_config "$ra_sys" "$emu"
 
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
@@ -431,6 +480,12 @@ ra_configure() {
 			echo "# X7 Game: the saves of $emu, made by x7-launch"
 			echo "savefile_directory = \"$saves_root\""
 			echo "savestate_directory = \"$saves_root\""
+			# Geolith asks the bios folder for the Neo Geo's BIOS,
+			# FB Alpha the games' own: one neogeo.zip does for both
+			if test "$emu" = geolith && ! test -e /share/bios/neogeo.zip &&
+			   test -e /share/roms/neogeo/neogeo.zip; then
+				echo 'system_directory = "/share/roms/neogeo"'
+			fi
 		} > /run/x7-cores.cfg 2>> "$LOG"; then
 			echo "X7 Game: cannot write /run/x7-cores.cfg: not starting with another emulator's saves" >> "$LOG"
 			exit 3

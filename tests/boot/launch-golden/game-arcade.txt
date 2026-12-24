@@ -8,7 +8,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg]
     [-L]
     [/usr/lib/libretro/fbalpha2012_cps1_libretro.so]
     [/share/roms/mame/sf2.zip]
@@ -29,6 +29,9 @@ files:
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
     | # the fixed settings
     | savefile_directory = "/share/saves"
     | stdin_cmd_enable = "true"
@@ -37,6 +40,10 @@ files:
     | input_player1_a_btn = "7"
     | savefile_directory = "/elsewhere"
     | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
   new file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps1: /share/roms/mame/sf2.zip
     | (the date)
@@ -54,7 +61,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg]
     [-L]
     [/usr/lib/libretro/fbalpha2012_cps2_libretro.so]
     [/share/roms/mame/xmvsf.zip]
@@ -73,6 +80,7 @@ files:
   changed file /run/x7-emu.core (644)
     | fbalpha2012_cps2
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  written again, as it was: file /run/x7-scale.cfg (644)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps2: /share/roms/mame/xmvsf.zip
     | (the date)
@@ -108,7 +116,16 @@ files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
   changed file /run/x7-emu.core (644)
     | fbalpha2012_neogeo
-  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  removed file /run/x7-scale.cfg
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_neogeo: /share/roms/fbneo/mslug.v2.zip
     | (the date)
@@ -126,7 +143,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg]
     [-L]
     [/usr/lib/libretro/fbalpha2012_cps1_libretro.so]
     [/share/roms/mame/sf2.zip]
@@ -144,7 +161,22 @@ files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
   changed file /run/x7-emu.core (644)
     | fbalpha2012_cps1
-  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps1: /share/roms/mame/sf2.zip
     | (the date)
@@ -162,7 +194,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg]
     [-L]
     [/usr/lib/libretro/fbalpha2012_cps1_libretro.so]
     [/share/roms/mame/unknown.zip]
@@ -180,6 +212,7 @@ files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
   written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  written again, as it was: file /run/x7-scale.cfg (644)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps1: /share/roms/mame/unknown.zip
     | (the date)

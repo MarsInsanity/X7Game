@@ -90,7 +90,7 @@ lm_env() {
 
 	for p in retroarch pcsx4all x7-files x7-sandbox; do lm_recorder $p; done
 	for p in snes9x2005 gpsp gambatte picodrive bluemsx mednafen_pce_fast pcsx_remipsed \
-		fceumm quicknes nestopia snes9x2010 mgba mame2000 \
+		fceumm quicknes nestopia snes9x2010 mgba mame2000 geolith \
 		fbalpha2012_cps1 fbalpha2012_cps2 fbalpha2012_neogeo; do
 		: > "$T/usrlib/libretro/${p}_libretro.so"
 	done
@@ -114,6 +114,8 @@ lm_env() {
 	echo 'core_option = "auto"' > "$T/usrshare/x7game/retroarch-core-options.cfg"
 	echo 2 > "$T/usrshare/x7game/retroarch-defaults.version"
 	echo 'video_scale_integer = "false"' > "$T/usrshare/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg"
+	mkdir -p "$T/usrshare/x7game/retroarch-remaps"
+	echo 'input_player1_btn_select = "14"' > "$T/usrshare/x7game/retroarch-remaps/DOSBox-pure.rmp"
 	cat > "$T/usrshare/x7game/ports.txt" <<'EOF'
 # a comment, a blank line and another port's lines
 
@@ -167,7 +169,7 @@ EOF
 	# the card of a console in use: its folders, RetroArch's files as an
 	# earlier start left them, a setting changed in its menu
 	mkdir -p "$T/share"/{saves,screenshots,bios,cheats,apps} "$T/share/system/logs" \
-		"$T/share/system/retroarch"/{cache,logs,remaps,playlists,PCSX-ReMIPSed}
+		"$T/share/system/retroarch"/{cache,logs,remaps/DOSBox-pure,playlists,PCSX-ReMIPSed}
 	{
 		echo 'audio_latency = "99"'
 		echo 'input_exit_emulator_btn = "9"'
@@ -334,6 +336,17 @@ lm_games() {
 	chmod -x "$T/bin/x7-arcadeset"
 	lm_run fbalpha2012_cps2,fbalpha2012_cps1 /share/roms/mame/sf2.zip
 	chmod +x "$T/bin/x7-arcadeset"
+
+	lm_case game-neo "a .neo file of a list is Geolith's, a zip is not; the BIOS from beside the games when bios/ has none"
+	s=fbalpha2012_neogeo,geolith
+	lm_run $s /share/roms/neogeo/homebrew.neo
+	mkdir -p "$SH_/roms/neogeo"
+	echo bios > "$SH_/roms/neogeo/neogeo.zip"
+	lm_run $s /share/roms/neogeo/Sub/mslug.v2.NEO
+	echo bios > "$SH_/bios/neogeo.zip"
+	lm_run $s /share/roms/neogeo/homebrew.neo
+	lm_run $s /share/roms/neogeo/mslug.v2.zip
+	lm_run fbalpha2012_neogeo /share/roms/neogeo/homebrew.neo
 
 	lm_case game-no-core "an emulator this image lacks: exit 3"
 	lm_run no_such_core /share/roms/snes/game.smc
@@ -526,6 +539,19 @@ lm_config() {
 	echo 1 > "$RA_/defaults.version"
 	echo 'video_scale_integer = "false"' >> "$RA_/retroarch.cfg"
 	lm_run snes9x2005 /share/roms/snes/game.smc
+
+	lm_case config-new-options "a newer system's core options: added once, what the file has stays"
+	cp "$T/usrshare/x7game/retroarch-core-options.cfg" "$T/away"
+	{
+		echo '# a comment = of the shipped file'
+		echo 'new_option = "auto"'
+		echo 'with-a-dash="1"'
+	} >> "$T/usrshare/x7game/retroarch-core-options.cfg"
+	printf '# mine\nmy_option = "a = b"\ncore_option="mine"' > "$RA_/retroarch-core-options.cfg"
+	lm_run snes9x2005 /share/roms/snes/game.smc
+	sed -i 's/new_option = "auto"/new_option = "changed"/' "$RA_/retroarch-core-options.cfg"
+	lm_run snes9x2005 /share/roms/snes/game.smc
+	mv "$T/away" "$T/usrshare/x7game/retroarch-core-options.cfg"
 
 	lm_case config-v1-none "version 1 without a config: the defaults"
 	echo 1 > "$RA_/defaults.version"

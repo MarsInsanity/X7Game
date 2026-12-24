@@ -5,9 +5,9 @@
 #               systems.txt): for arcade cores the one that runs the set
 #               (the file's name: sf2.zip is the set "sf2") is picked, for
 #               others the first
-# An arcade set (FB Alpha 2012: CPS-1, CPS-2, Neo Geo) that the core given,
-# or none of the cores listed, runs is refused before anything starts:
-# exit 5, the reason on stderr and in last-game.log.
+# An arcade set that the core given, or none of the cores listed, runs is
+# refused before anything starts: exit 5, the reason on stderr and in
+# last-game.log. (The FB Alpha 2012 cores and MAME 2000.)
 # An app takes the same way out of the frontend, but starts at its own menu
 # instead of a game:  x7-launch --app retroarch
 #                     x7-launch --app pcsx4all
@@ -168,14 +168,18 @@ refuse() {
 	exit "$1"
 }
 
-# Arcade sets. An FB Alpha core knows a set only by the zip's name and runs
+# Arcade sets. An arcade core knows a set only by the zip's name and runs
 # only the sets of its driver list, so the core is not tried in turn: the
 # arcade table built into x7-arcadeset (the frontend's) says which core runs
 # the set. A list of cores (a system's line in systems.txt) becomes that
 # core; a set that the core given, or none of the listed ones, runs stops
 # here with a clear reason instead of a failure inside RetroArch. Anything
 # that is not an arcade core goes on as before (a list: its first core).
+# A .neo file is no set: of the cores listed it is Geolith's.
 ARCADESET=/usr/bin/x7-arcadeset
+case ",$emu,$rom" in
+*,geolith,*.[nN][eE][oO]) emu=geolith ;;
+esac
 if test -n "$rom" && test -n "$emu"; then
 	pick=
 	pick_rc=2

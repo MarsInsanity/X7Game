@@ -8,7 +8,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg]
     [-L]
     [/usr/lib/libretro/fbalpha2012_cps2_libretro.so]
     [/share/roms/mame/sf2.zip]
@@ -29,6 +29,9 @@ files:
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
     | # the fixed settings
     | savefile_directory = "/share/saves"
     | stdin_cmd_enable = "true"
@@ -37,6 +40,10 @@ files:
     | input_player1_a_btn = "7"
     | savefile_directory = "/elsewhere"
     | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
   new file /share/system/logs/last-game.log (644)
     | X7 Game: fbalpha2012_cps2: /share/roms/mame/sf2.zip
     | (the date)
