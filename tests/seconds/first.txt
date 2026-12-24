@@ -46,6 +46,8 @@ channelf freechaf
 zx81 81
 c64 vice_x64
 vic20 vice_xvic
+amiga600 uae
+atarist castaway
 dos dosbox_pure
 scummvm scummvm
 lowresnx lowresnx

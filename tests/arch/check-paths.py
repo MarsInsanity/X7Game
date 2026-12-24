@@ -303,6 +303,7 @@ SH_WRITES = {
     "x7-lock.sh:x7_lock_take": "first", "x7-lock.sh:x7_lock_drop": "first",
     "x7-update:copy_checked": "second", "x7-update:put": "second",
     "x7-launch:ra_restart_config": "first", "x7-launch:ra_srm_copy": "second",
+    "x7-launch:ra_core_options": "second", "x7-launch:ra_core_file": "last",
     "S99x7done:scrub_report": "first",
 }
 # functions of our scripts that only look at the file, or say its name

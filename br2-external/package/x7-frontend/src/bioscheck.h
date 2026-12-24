@@ -154,6 +154,10 @@ int bios_system_status(const struct bios *b, int s);
  * of its names (of the regions one is enough). A wrong file counts as there:
  * bios_scan() alone answers this, no hash is worked out */
 int bios_system_lacks(const struct bios *b, int s);
+/* the same for the system with this roms folder, with a list of its own: a
+ * game of it did not start. 0 when the system needs none, or it cannot be
+ * told */
+int bios_folder_lacks(const char *folder);
 /* missing optional BIOS files a working system can do without: only the
  * roles shown as Optional on the detail page (optional and option-only),
  * never a required or provided row, a satisfied "one of" group or a region

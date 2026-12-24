@@ -60,7 +60,6 @@ static const struct emu_info {
 	{ "pcsx4all", "PCSX4All", NULL },
 	{ "pcsx_rearmed", "PCSX ReARMed", NULL },
 	{ "pcsx_remipsed", "PCSX-ReMIPSed", NULL },
-	{ "pico286", "Pico-286", NULL },
 	{ "picante8", "Picante8", NULL },
 	{ "picodrive", "PicoDrive", NULL },
 	{ "pokemini", "PokeMini", NULL },
@@ -78,7 +77,6 @@ static const struct emu_info {
 	{ "snes9x2010", "Snes9x 2010", NULL },
 	{ "stella2014", "Stella 2014", NULL },
 	{ "tgbdual", "TGB Dual", NULL },
-	{ "theodore", "Theodore", NULL },
 	{ "tic80", "TIC-80", NULL },
 	{ "uae", "UAE", NULL },
 	{ "vaporspec", "VaporSpec", NULL },
@@ -108,7 +106,7 @@ const char *emus_name(const char *core)
 
 int emus_libretro(const char *core)
 {
-	return strcmp(core, "pcsx4all") && strcmp(core, "pico286");
+	return strcmp(core, "pcsx4all") != 0;
 }
 
 int emus_can_run(const char *core, const char *file)

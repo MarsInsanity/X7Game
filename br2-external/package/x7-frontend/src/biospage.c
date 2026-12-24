@@ -152,18 +152,6 @@ static int load_list(void)
 	return 0;
 }
 
-int biospage_lacks(const char *folder)
-{
-	int s;
-
-	if (load_list())
-		return 0;
-	s = bios_system_detail(&gb, folder);
-	if (s < 0)
-		return 0;	/* a system without BIOS files */
-	bios_scan(&gb);
-	return bios_system_lacks(&gb, s);
-}
 
 static void checklist_build(struct page *p)
 {

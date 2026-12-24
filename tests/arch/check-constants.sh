@@ -389,6 +389,8 @@ while IFS=: read -r f line text; do
 	[ -n "$f" ] || continue
 	case $text in
 	*'WEXITSTATUS(status) >= '*) ;;
+	# the missing BIOS message: not for a start that x7-launch refused
+	*'WEXITSTATUS(status) != 3'|*'WEXITSTATUS(status) != 4') ;;
 	*) fail "exit codes: $f:$line compares with $text, which this check does not know"
 		bad=1 ;;
 	esac
