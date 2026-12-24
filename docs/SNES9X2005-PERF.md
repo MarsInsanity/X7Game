@@ -23,24 +23,24 @@ a busy part.
 
 | Game | Original, measured | Fork, measured | | Original, simulated | Fork now, simulated | |
 |---|---|---|---|---|---|---|
-| Doom | 49 | 169 | 3.4x | 50 | 210 | 4.2x |
-| Star Fox | 53 | 139 | 2.6x | 50 | 185 | 3.7x |
-| Star Fox 2 |  | 171 |  | 52 | 219 | 4.2x |
-| Stunt Race FX | 46 | 106 | 2.3x | 47 | 159 | 3.4x |
-| Vortex | 35 | 137 | 4.0x | 34 | 166 | 4.9x |
-| Winter Gold |  | 114 |  | 42 | 134 | 3.2x |
-| Yoshi's Island | 58 | 152 | 2.6x | 57 | 195 | 3.4x |
-| Kirby Super Star | 70 | 94 | 1.3x | 72 | 126 | 1.8x |
-| Kirby's Dream Land 3 | 72 | 100 | 1.4x | 70 | 135 | 1.9x |
-| Super Mario RPG | 84 | 131 | 1.6x | 85 | 164 | 1.9x |
-| Air Strike Patrol |  | 131 |  | 48 | 227 | 4.7x |
-| Chrono Trigger | 115 | 258 | 2.2x | 108 | 353 | 3.3x |
-| Final Fantasy VI | 76 | 177 | 2.3x | 70 | 247 | 3.5x |
-| Rock n' Roll Racing | 73 | 185 | 2.5x | 73 | 274 | 3.7x |
-| Super Mario Kart | 90 | 135 | 1.5x | 89 | 210 | 2.4x |
-| Super Mario World | 162 | 307 | 1.9x | 181 | 434 | 2.4x |
-| Trials of Mana | 94 | 160 | 1.7x | 95 | 230 | 2.4x |
-| **Average** | | | **2.1x** | | | **3.1x** |
+| Doom | 49 | 169 | 3.4x | 50 | 223 | 4.4x |
+| Star Fox | 53 | 139 | 2.6x | 50 | 201 | 4.0x |
+| Star Fox 2 |  | 171 |  | 52 | 238 | 4.6x |
+| Stunt Race FX | 46 | 106 | 2.3x | 47 | 169 | 3.6x |
+| Vortex | 35 | 137 | 4.0x | 34 | 179 | 5.2x |
+| Winter Gold |  | 114 |  | 42 | 159 | 3.8x |
+| Yoshi's Island | 58 | 152 | 2.6x | 57 | 215 | 3.8x |
+| Kirby Super Star | 70 | 94 | 1.3x | 72 | 149 | 2.1x |
+| Kirby's Dream Land 3 | 72 | 100 | 1.4x | 70 | 171 | 2.4x |
+| Super Mario RPG | 84 | 131 | 1.6x | 85 | 183 | 2.2x |
+| Air Strike Patrol |  | 131 |  | 48 | 233 | 4.8x |
+| Chrono Trigger | 115 | 258 | 2.2x | 108 | 369 | 3.4x |
+| Final Fantasy VI | 76 | 177 | 2.3x | 70 | 258 | 3.7x |
+| Rock n' Roll Racing | 73 | 185 | 2.5x | 73 | 293 | 4.0x |
+| Super Mario Kart | 90 | 135 | 1.5x | 89 | 229 | 2.6x |
+| Super Mario World | 162 | 307 | 1.9x | 181 | 459 | 2.5x |
+| Trials of Mana | 94 | 160 | 1.7x | 95 | 232 | 2.4x |
+| **Average** | | | **2.1x** | | | **3.4x** |
 
 - **Measured** is the console itself, with the last version that has run on it
   (`cdaa0e9`, "Draw sprites up to 8 lines at a time").
@@ -84,6 +84,10 @@ What else helped:
 - **Big tables that begin on a cache line:** 1-5% fewer data cache misses.
 - **The picture's own line size:** `retro_video_refresh` gets the pitch the
   picture was drawn with, so nothing is copied to close the gaps.
+- **Few pages of memory:** 3% on average, 9-16% in the Kirby games. See
+  section 7.
+- **An order for the functions:** 4% on average, 7-11% in the Kirby games. See
+  section 7.
 
 ## 3. How every change was judged
 
@@ -96,15 +100,17 @@ the games couldn't tell the difference:
   checksums.
 - **Both again with frames skipped at random**, as RetroArch's automatic
   frame skip does it, and **with the state saved and loaded** every 100
-  frames. One picture differs: the first one after a state is loaded in
-  Stunt Race FX while frames are skipped, which the original draws wrong
-  too.
+  frames. With skipped frames 11 of 99,648 pictures differ, because the
+  original gets them wrong (section 4).
 - **Saves from either core:** both cores made states and `.srm` files in the
   44 games (three states each) and the 17 scenes. Loaded in both cores and
   played on, they gave the same memory, sound and pictures whichever core had
   saved, also with the two cores taking turns. A state's layout is the same,
   member for member. Games with SA-1, Super FX, DSP-1, DSP-4, Cx4 and S-DD1
   chips were among them; none with S-RTC, SPC7110, OBC1 or SETA chips.
+- **The address sanitizer** (a build for the PC) in the 44 games, two minutes
+  each, with frames skipped and with states loaded: one read outside a table,
+  in the DSP-1 code in Pilotwings, which the original has too.
 - **Random tests against the original core** (`tests/` in the fork): random
   65816, SA-1, SPC700 and Super FX programs, random pictures and random
   sounds run on both, and everything they can change is compared. They found
@@ -128,10 +134,14 @@ On purpose, and too small to see or hear:
   green than the SNES. When the original added or subtracted colours, it
   copied green's highest bit there, even with only black to add. The fork
   leaves it at 0. That's 1/63 of green.
-- **Fixed:** a word pushed by the sound CPU with its stack pointer at 0 went
-  to the wrong page; tile maps at the end of the video memory were read past
-  its end; garbage in the lower half of an interlaced picture after a DMA
-  that crossed a frame (Air Strike Patrol).
+- **Fixed:** a few wrong pixels at the top of the picture where a line has 32
+  sprites, because the original looks at a 33rd (A Link to the Past, Contra
+  III, Wolfenstein 3D); a word pushed by the sound CPU with its stack pointer
+  at 0 went to the wrong page; tile maps at the end of the video memory were
+  read past its end; garbage in the lower half of an interlaced picture after
+  a DMA that crossed a frame (Air Strike Patrol); after skipped frames, one
+  frame of an old picture where the game had just blanked the screen (Donkey
+  Kong Country 2 and 3, Pilotwings, Wolfenstein 3D).
 
 Found and left alone: Top Gear 3000's demo shows garbled tiles in both
 versions (seen on the PC, not checked in RetroArch).
@@ -150,8 +160,8 @@ versions (seen on the PC, not checked in RetroArch).
 - **Overclock options** other than the default use the old main CPU loop.
 - The compiled Super FX code needs memory that is writable and executable.
   Where the system refuses that, the interpreter runs instead.
-- **Memory:** 0.55 MB more in use than with the original on average (44 games,
-  16 KB pages), and up to 3.1 MB more in Super FX games, for the compiled code
+- **Memory:** 0.66 MB more in use than with the original on average (44 games,
+  16 KB pages), and up to 3.2 MB more in Super FX games, for the compiled code
   and its tables.
 
 ## 6. What things cost on the 74Kc
@@ -182,19 +192,52 @@ emulator on this CPU:
   change moves it around, and single games get up to 5% faster or slower from
   that alone. Look at many scenes before you believe a small change.
 
-## 7. Tried and not worth it
+## 7. Where things lie in memory
+
+Emulators have much more code and data in use than fits into the caches of a
+small CPU, so it matters where it lies.
+
+**Pages.** The 74K remembers where 32 pieces of memory are. With X7 Game's
+16 KB pages a piece is 32 KB; with 4 KB pages it's only 8 KB. Each time it
+needs another one, it loses 240 to 330 cycles. In the Kirby games the core used
+about 40 pieces all the time, and many of them only for a few bytes. What
+helped:
+
+- The variables that are used all the time lie together in one section, and the
+  small tables in another next to it (`HOT` and `HOT_TABLE` in `port.h`).
+- What the main CPU's loop needs to know about the memory map is in one table
+  instead of five (`S9xBlocks` in `cpuloop.h`).
+- The console's memories and the ROM begin at a multiple of 32 KB.
+
+The misses went from 980 per frame to 320. Functions with a buffer on the
+stack also pay for the compiler's stack check. Where only a rare case needs
+the buffer, that case is now a function of its own.
+
+**The order of the functions.** The instruction cache has 256 lines in each of
+its 4 ways. Functions that take turns should not need the same ones. A program
+tried out orders on recordings of what 39 scenes fetch, and the linker gets the
+best one as a file (`functions.ld`, `--section-ordering-file`, GNU ld 2.43 or
+later). That leaves out 19% of the cache's misses. Three things to know:
+
+- Count the misses of the pages too. Two orders with even fewer misses in the
+  cache weren't faster, because their hot code lay in more pages.
+- The linker makes a call direct if the function is within 128 KB. Farther
+  calls cost 11 cycles more.
+- Sorting the functions by how much they are used doesn't help. The CPU
+  fetches the next line on its own, so code should stay in its natural order.
+
+## 8. Tried and not worth it
 
 | Change | Result |
 |---|---|
 | Letting the sound CPU run in larger batches | nothing: it already runs until the main CPU looks |
-| Ordering the functions by hand | within noise |
+| Ordering the functions by hand, or by use | within noise |
+| Taking every buffer off the stack, for fewer stack checks | nothing, or a little slower |
 
-## 8. Still open
+## 9. Still open
 
-- **The slowest games** are now the two Kirby games and Winter Gold, at 125 to
-  135 frames per second in the simulator. They lose the most to code and data
-  spread over many memory pages. Ordering both by use gave 3-4% on average in
-  a first try, which isn't in the fork yet.
+- **The slowest games** are now Kirby Super Star, Winter Gold and Kirby's
+  Dream Land 3, at 150 to 170 frames per second in the simulator.
 - **The CPU fetches one more line on an instruction cache miss, and could
   fetch two** (`Config7`, field `PREF`, public 74K manual): about 2% more for
   every emulator in the simulator. It would take a kernel change, and hasn't
