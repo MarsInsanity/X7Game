@@ -846,9 +846,9 @@ static void __attribute__((noreturn)) exec_game(const char *emu,
 #define PORT_FILE	"/run/x7-emu.port"	/* x7-launch: a port runs */
 
 /* The emulator a game of system <s> (games_get(sys)) is started with: the
- * game's own choice, else for an arcade system the core that runs the set,
- * else the system's default, else the first installed one; one that cannot
- * run the game's file is left out (emus_pick(), emus.h). The system default
+ * game's own choice, else the system's default, else the first installed
+ * one; one that cannot run the game's file, or does not know the arcade
+ * set, is left out (emus_pick(), emus.h). The system default
  * is looked up even when the entry cannot be read: the game's own choice
  * then simply does not exist. *have_entry and entry: the game's key (n
  * bytes). NULL: the system has no emulator. */

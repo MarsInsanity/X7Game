@@ -170,16 +170,19 @@ int emus_pick(const struct gsystem *s, const char *file, const char *own,
 		return i;
 	if (own && i < 0)	/* not installed any more */
 		return n ? can[0] : 0;
-	/* an arcade set: the core that runs it, before the system's default */
+	/* an arcade set: a core that runs it, the system's default first */
 	if (s->nemu > 1 && n) {
-		const char *cores[G_MAX_EMU];
+		const char *cores[G_MAX_EMU + 1];
 		struct arcade_info a;
 		char set[32];
+		int k = 0;
 
+		if (def >= 0 && emus_can_run(s->emu[def], file))
+			cores[k++] = s->emu[def];
 		for (i = 0; i < n; i++)
-			cores[i] = s->emu[can[i]];
+			cores[k++] = s->emu[can[i]];
 		if (!arcadedb_set_of(file, set, sizeof(set)) &&
-		    !arcadedb_find_any(cores, n, set, &a) &&
+		    !arcadedb_find_any(cores, k, set, &a) &&
 		    (i = place(s, a.core)) >= 0)
 			return i;
 		/* no arcade core knows it: of a system that has some, one

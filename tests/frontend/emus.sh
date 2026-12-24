@@ -135,12 +135,14 @@ gb     gambatte,gearboy   Game Boy
 snes   snes9x2005,snes9x2005_plus,snes9x2002,snes9x2010,mgba,gpsp,nestopia,newcore,gambatte   Super Nintendo
 neogeo fbalpha2012_neogeo,geolith   Neo Geo
 c64    frodo,vice_x64   Commodore 64
+mame   fbalpha2012_cps1,mame2000   Arcade
 EOF
 em_files nes one.nes
 em_files gb two.gb
 em_files snes eight.smc
 em_files neogeo mslug.zip metal.neo
 em_files c64 a.d64 b.crt
+em_files mame captcommu.zip ffight.zip
 # what was started, as core|file, one space between
 em_args() {
 	sed -n 's,^x7fe: t=[0-9]* ms: launching .*/\(.*\) on \(.*\) (headless)$,\2|\1,p' \
@@ -241,6 +243,24 @@ em_choice c64 a.d64 gone_core
 em_run em_gone "$(em_open 5),A,w3000,w3000,q"
 em_eq "a saved choice that is not installed: the first that runs the file" \
 	"$(em_args em_gone)" "frodo|a.d64"
+
+# an arcade set both cores know (Final Fight, the second of the list): the
+# first listed one, or the system's default. MAME 2000 does not know the
+# other (Captain Commando, USA)
+em_fresh
+em_run em_arc "$(em_open 6),R,w300,A,w3000,w3000,q"
+em_eq "an arcade set two emulators know: the first listed" \
+	"$(em_args em_arc)" "fbalpha2012_cps1|ffight.zip"
+em_fresh
+em_choice mame '*' mame2000
+em_run em_arcd "$(em_open 6),R,w300,A,w3000,w3000,q"
+em_eq "or the system's default, when it knows the set" \
+	"$(em_args em_arcd)" "mame2000|ffight.zip"
+em_fresh
+em_choice mame '*' mame2000
+em_run em_arcn "$(em_open 6),A,w3000,w3000,q"
+em_eq "and not when it does not" \
+	"$(em_args em_arcn)" "fbalpha2012_cps1|captcommu.zip"
 
 echo "== EM4: what is a game =="
 em_tree <<'EOF'
