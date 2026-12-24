@@ -39,3 +39,15 @@ psx pcsx_remipsed
 neogeo fbalpha2012
 mame fbalpha2012
 fbneo fbalpha2012
+gw gw
+supergrafx mednafen_supergrafx
+supervision potator
+channelf freechaf
+zx81 81
+c64 vice_x64
+vic20 vice_xvic
+dos dosbox_pure
+scummvm scummvm
+lowresnx lowresnx
+chip8 jaxe
+vaporspec vaporspec
