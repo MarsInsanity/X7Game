@@ -1,0 +1,22 @@
+Armor Attack crashed when its optional overlay artwork was not installed
+
+cinemat_select_artwork() asks for an overlay for Armor Attack, so
+cinemat_init_colors() tries to load armorao.png. When that file is not
+present, overlay_load() leaves artwork_overlay NULL, but the code still calls
+overlay_set_palette(), which dereferences artwork_overlay->start_pen and
+dies with a NULL pointer read. The backdrop path right above it already
+checks whether artwork_backdrop was loaded; do the same for the overlay and
+skip its palette when there is no overlay.
+
+--- a/src/vidhrdw/cinemat.c
++++ b/src/vidhrdw/cinemat.c
+@@ -158,7 +158,8 @@
+ 					overlay_load(filename, nextcol, Machine->drv->total_colors-nextcol);
+ 				}
+ 
+-				if ((Machine->scrbitmap->depth == 8) || (artwork_backdrop == 0))
++				if (artwork_overlay != NULL &&
++					((Machine->scrbitmap->depth == 8) || (artwork_backdrop == 0)))
+ 					overlay_set_palette (palette, (Machine->drv->total_colors > 256 ? 256 : Machine->drv->total_colors) - nextcol);
+ 			}
+ 			break;

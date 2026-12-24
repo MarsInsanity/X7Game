@@ -1,0 +1,23 @@
+Aurail set 2 ran encrypted opcodes on the C 68000 core
+
+init_auraila() writes decrypted opcodes into a hole in the ROM and calls
+memory_set_opcode_base(0, rom+0x40000), which moves OP_ROM away from OP_RAM.
+On x86 the assembler 68000 core fetches instructions through OP_ROM, but
+m68kmame.h maps m68k_read_immediate_16/32 to cpu_readop_arg16 (OP_RAM), so
+the C core used on MIPS kept fetching the encrypted bytes. It hit illegal
+instructions over and over until the exception frames ran off the end of
+the 68000 RAM. Read immediates from OP_ROM, as the assembler core does.
+
+--- a/src/cpu/m68000/m68kmame.h
++++ b/src/cpu/m68000/m68kmame.h
+@@ -44,8 +44,8 @@
+ #define m68k_read_memory_16(address)         cpu_readmem32_word(address)
+ #define m68k_read_memory_32(address)         cpu_readmem32_dword(address)
+ 
+-#define m68k_read_immediate_16(address)      cpu_readop_arg16(address)
+-#define m68k_read_immediate_32(address)      ((cpu_readop_arg16(address)<<16) | cpu_readop_arg16((address)+2))
++#define m68k_read_immediate_16(address)      cpu_readop16(address)
++#define m68k_read_immediate_32(address)      ((cpu_readop16(address)<<16) | cpu_readop16((address)+2))
+ 
+ #define m68k_read_disassembler_8(address)    cpu_readmem32(address)
+ #define m68k_read_disassembler_16(address)   cpu_readmem32_word(address)

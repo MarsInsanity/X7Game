@@ -1,0 +1,140 @@
+Two devices with a YM3812, YM3526 or Y8950 in one machine
+
+3812intf.c has one list of chips, and each device filled it from the start.
+Chopper I has a YM3812 and a Y8950: the second took the first one's place, so
+the music chip was gone, and at the end the same chip was freed twice, which
+ended the emulator with an abort. The comment above ym3526_y8950_interface in
+snk.c has it that "the soundchip implementation misbehaves if we declare both
+a YM3526 and Y8950", and the other games there declare two Y8950 instead. That
+will not do for a YM3812: a Y8950 has no waveform select.
+
+The second device's chips come after the first one's now, and the ports of
+Chopper I's Y8950 are those of chip 1.
+
+--- a/src/drivers/snk.c
++++ b/src/drivers/snk.c
+@@ -326,7 +326,7 @@
+ 	{ 0xc000, 0xcfff, MRA_RAM },
+ 	{ 0xe000, 0xe000, soundlatch_r },
+ 	{ 0xe800, 0xe800, YM3812_status_port_0_r },
+-	{ 0xf000, 0xf000, Y8950_status_port_0_r },
++	{ 0xf000, 0xf000, Y8950_status_port_1_r },
+ 	{ 0xf800, 0xf800, snk_sound_register_r },
+ 	{ -1 }
+ };
+@@ -336,8 +336,8 @@
+ 	{ 0xc000, 0xcfff, MWA_RAM },
+ 	{ 0xe800, 0xe800, YM3812_control_port_0_w },
+ 	{ 0xec00, 0xec00, YM3812_write_port_0_w },
+-	{ 0xf000, 0xf000, Y8950_control_port_0_w },
+-	{ 0xf400, 0xf400, Y8950_write_port_0_w },
++	{ 0xf000, 0xf000, Y8950_control_port_1_w },
++	{ 0xf400, 0xf400, Y8950_write_port_1_w },
+ 	{ 0xf800, 0xf800, snk_sound_register_w },
+ 	{ -1 }
+ };
+--- a/src/sound/3812intf.c
++++ b/src/sound/3812intf.c
+@@ -251,11 +251,16 @@
+ 
+ static int chiptype;
+ static FM_OPL *F3812[MAX_3812];
++/* The chips of all the devices: a second device's come after the first one's */
++static int chips;
++static const struct Y8950interface *chip_intf[MAX_3812];	/* its device, ... */
++static int chip_no[MAX_3812];					/* ... and its number there */
+ 
+ /* IRQ Handler */
+ static void IRQHandler(int n,int irq)
+ {
+-	if (intf->handler[n]) (intf->handler[n])(irq ? ASSERT_LINE : CLEAR_LINE);
++	void (*handler)(int) = chip_intf[n]->handler[chip_no[n]];
++	if (handler) (*handler)(irq ? ASSERT_LINE : CLEAR_LINE);
+ }
+ 
+ /* update handler */
+@@ -267,16 +272,16 @@
+ {	Y8950UpdateOne(F3812[n],buf,length); }
+ 
+ static unsigned char Y8950PortHandler_r(int chip)
+-{	return intf->portread[chip](chip); }
++{	return chip_intf[chip]->portread[chip_no[chip]](chip_no[chip]); }
+ 
+ static void Y8950PortHandler_w(int chip,unsigned char data)
+-{	intf->portwrite[chip](chip,data); }
++{	chip_intf[chip]->portwrite[chip_no[chip]](chip_no[chip],data); }
+ 
+ static unsigned char Y8950KeyboardHandler_r(int chip)
+-{	return intf->keyboardread[chip](chip); }
++{	return chip_intf[chip]->keyboardread[chip_no[chip]](chip_no[chip]); }
+ 
+ static void Y8950KeyboardHandler_w(int chip,unsigned char data)
+-{	intf->keyboardwrite[chip](chip,data); }
++{	chip_intf[chip]->keyboardwrite[chip_no[chip]](chip_no[chip],data); }
+ #endif
+ 
+ /* Timer overflow callback from timer.c */
+@@ -310,32 +315,37 @@
+ /************************************************/
+ static int emu_YM3812_sh_start(const struct MachineSound *msound)
+ {
+-	int i;
++	int i, n;
+ 	int rate = Machine->sample_rate;
+ 
+ 	intf = (const struct Y8950interface *)msound->sound_interface;
+-	if( intf->num > MAX_3812 ) return 1;
++	if( chips + intf->num > MAX_3812 ) return 1;
+ 
+ 	/* Timer state clear */
+-	memset(Timer,0,sizeof(Timer));
++	if( !chips ) memset(Timer,0,sizeof(Timer));
+ 
+ 	/* stream system initialize */
+-	for (i = 0;i < intf->num;i++)
++	for (n = 0;n < intf->num;n++)
+ 	{
+ 		/* stream setup */
+ 		char name[40];
+-		int vol = intf->mixing_level[i];
++		int vol = intf->mixing_level[n];
++
++		i = chips;
++		chip_intf[i] = intf;
++		chip_no[i] = n;
+ 		/* emulator create */
+ 		F3812[i] = OPLCreate(chiptype,intf->baseclock,rate);
+ 		if(F3812[i] == NULL) return 1;
++		chips++;
+ 		/* stream setup */
+-		sprintf(name,"%s #%d",sound_name(msound),i);
++		sprintf(name,"%s #%d",sound_name(msound),n);
+ #if (HAS_Y8950)
+ 		/* ADPCM ROM DATA */
+ 		if(chiptype == OPL_TYPE_Y8950)
+ 		{
+-			F3812[i]->deltat->memory = (unsigned char *)(memory_region(intf->rom_region[i]));
+-			F3812[i]->deltat->memory_size = memory_region_length(intf->rom_region[i]);
++			F3812[i]->deltat->memory = (unsigned char *)(memory_region(intf->rom_region[n]));
++			F3812[i]->deltat->memory_size = memory_region_length(intf->rom_region[n]);
+ 			stream[i] = stream_init(name,vol,rate,i,Y8950UpdateHandler);
+ 			/* port and keyboard handler */
+ 			OPLSetPortHandler(F3812[i],Y8950PortHandler_w,Y8950PortHandler_r,i);
+@@ -355,14 +365,11 @@
+ /************************************************/
+ /* Sound Hardware Stop							*/
+ /************************************************/
++/* (called for each device: the first call ends the chips of all of them) */
+ static void emu_YM3812_sh_stop(void)
+ {
+-	int i;
+-
+-	for (i = 0;i < intf->num;i++)
+-	{
+-		OPLDestroy(F3812[i]);
+-	}
++	while (chips > 0)
++		OPLDestroy(F3812[--chips]);
+ }
+ 
+ /* reset */
