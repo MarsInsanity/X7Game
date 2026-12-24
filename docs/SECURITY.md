@@ -63,7 +63,9 @@ the other side: whoever can delete a file on a PC can always get back in
 Two smaller, real holes worth knowing:
 
 - The emulators have their own menus. RetroArch's menu can browse the card
-  and load any content it finds, and PCSX4All can load a disc image. Child
+  and load any content it finds, PCSX4All can load a disc image, and
+  ScummVM's menu can go back to its own list, which has every ScummVM game
+  that was started on the console before, a blocked one too. Child
   mode can hide an app (Apps > the app's switch), and the Apps tab goes
   when no app is left; hiding RetroArch also takes away the only way to
   browse the card, and the page says so. A game that *is* allowed still
