@@ -488,7 +488,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | Folder | What's in it |
 |---|---|
 | `bios/` | BIOS files some systems need (table above) |
-| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`; the emulators that are not the system's first: `saves/.cores/<emulator>/`) |
 | `screenshots/` | Screenshots you take in a game |
 | `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |
@@ -496,6 +496,10 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 
 Missing folders are created again at every start, and nothing in X7DATA is
 ever deleted by the console.
+
+ScummVM and MAME 2000 name their save files themselves. **Storage** counts
+these files but can't tell which game they are of, so deleting a game with its
+saves leaves them on the card.
 
 Re-flashing a newer X7 Game image keeps your games and saves: only the
 system part of the card is rewritten. Back up anyway before re-flashing.
