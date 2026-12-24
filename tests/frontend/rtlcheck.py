@@ -289,7 +289,7 @@ for _k in ('settings-set-display', 'widgets-bright', 'widgets-autodim'):
 PIN_WHEEL = (0, 136, 640, 254, 'the PIN wheel: a number, left to right')
 TIME_FIELDS = (0, 136, 640, 314, 'the time picker: hh : mm [AM/PM] left to '
                'right, as a clock reads (Android\'s TimePicker)')
-LICENCE = (18, 70, 626, 456, 'the licence texts: English, left-aligned by '
+LICENCE = (18, 70, 626, 466, 'the licence texts: English, left-aligned by '
            'their own direction (the foot\'s line cut at 450 included)')
 # the Colors page's R36S pictures (viewcards.c, B3's): placed, not flipped
 HANDHELDS = (24, 206, 616, 438, 'the R36S in its shells: 3D pictures, '

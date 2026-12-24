@@ -163,6 +163,16 @@ build_asan() {
 	build_fe "$BIN" || fail=1
 }
 
+# short_systems <file>: systems.txt with one emulator for a system, but where
+# the scenarios were written for more (psx, the arcade folders): each second
+# one is a row in the options panel. emus.sh and systems12.sh have the real
+# lists
+short_systems() {
+	awk '!/^#/ && $1 !~ /^(psx|mame|fbneo)$/ { sub(/,[^ \t]*/, "") } 1' \
+		"$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
+		>"$1"
+}
+
 # mktree <dir>: games, models and the fake system files
 mktree() {
 	local R=$1
@@ -174,12 +184,7 @@ mktree() {
 		 "$R/sys/class/power_supply/charger" \
 		 "$R/sys/block/mmcblk0/device" \
 		 "$R/usr/share/x7game/frontend/models"
-	# one emulator for a system, but where the scenarios were written for
-	# more (psx, the arcade folders): each second one is a row in the
-	# options panel. emus.sh and systems12.sh have the real lists
-	awk '!/^#/ && $1 !~ /^(psx|mame|fbneo)$/ { sub(/,[^ \t]*/, "") } 1' \
-		"$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
-		>"$R/usr/share/x7game/systems.txt"
+	short_systems "$R/usr/share/x7game/systems.txt"
 	python3 -B "$REPO/tools/frontend/mkmodels.py" "$REPO/assets/models" \
 		"$R/usr/share/x7game/frontend/models" >"$LOG/mkmodels.log" 2>&1 \
 		|| { echo "FAIL: mkmodels"; cat "$LOG/mkmodels.log"; fail=1; }
