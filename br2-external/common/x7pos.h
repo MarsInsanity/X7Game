@@ -11,11 +11,15 @@
  *   <key>.x7th   its picture (x7-position makes it, this only removes it)
  *   <key>.stale  the mark: the place is older than what was played since. The
  *                switcher offers it; a plain start and the boot resume do not
+ *   <key>.emu    the emulator the place was saved in (x7pos_emu_save()): its
+ *                state is that one's, in that one's folder
  *   boot-resume  the note: the key the next start resumes
  *
  * These files stay on the card through an update and through a rollback to
  * the system before it. THE FORMAT DOES NOT CHANGE: x7pos_record_read()
- * refuses a record with any line more, and so does the older system's.
+ * refuses a record with any line more, and so does the older system's. What
+ * is new goes into a file of its own, as <key>.emu did: the older system
+ * leaves it where it is.
  *
  * A bad or missing record is skipped, never repaired. Nothing here touches
  * the emulator's own state file or a game's own save.
@@ -67,6 +71,8 @@ int x7pos_path(char *dst, size_t n, const char *dir, const char *key,
 #define X7POS_RECORD	".pos"
 #define X7POS_PICTURE	".x7th"
 #define X7POS_MARK	".stale"
+#define X7POS_EMU	".emu"
+#define X7POS_EMU_LEN	32	/* an emulator's name and its NUL */
 
 /* Write a file through <path>.tmp, made new and never through a link, and a
  * rename: a reader or a power cut finds the old file or the whole new one.
@@ -94,6 +100,23 @@ void x7pos_record_id(const char *dir, const char *key,
  * read is not "no record" */
 int x7pos_no_record(const char *dir, const char *key);
 
+/* ------------------------------------------------------- the emulator */
+
+int x7pos_emu_ok(const char *emu);	/* 1: letters, digits, _ and - */
+
+/* Save which emulator the place is of that x7pos_record_save() is about to
+ * record with the same saved. BEFORE the record and through to the card: a
+ * record on the card always finds its own file. The file also says when the
+ * record it replaces was saved: cut off here, that record goes with the state
+ * that has just been written, as it does with one emulator */
+int x7pos_emu_save(const char *dir, const char *profile, const char *folder,
+		   const char *entry, long long saved, const char *emu);
+/* The emulator of the record p, strictly: 1 emu filled (X7POS_EMU_LEN); 0
+ * there is no file, or it belongs to another record (saved by the system
+ * before this file was made, which knows a game's first emulator only); -1
+ * something is there that says nothing */
+int x7pos_emu_read(const char *dir, const struct position *p, char *emu);
+
 /* ----------------------------------------------------------- the mark */
 
 /* When the card cannot say whether there is a mark, each asker gets the
@@ -119,6 +142,11 @@ int x7pos_drop_unmarked(const char *dir, const char *key,
 			const struct position_rec_id *note);
 /* a fresh save takes the mark off; -1: it is still there (errno) */
 int x7pos_mark_clear(const char *dir, const char *key);
+/* ... or, for a place in an emulator with a folder of its own, puts one there
+ * that this system reads as no mark. The system before it takes any file for
+ * the mark: it knows nothing of that emulator, and would load the game's
+ * first emulator's old state instead at a plain start */
+int x7pos_mark_second(const char *dir, const char *key);
 
 /* ------------------------------------------- the note for the next start */
 
@@ -134,8 +162,9 @@ int x7pos_note_drop(const char *dir, const char *key);
 
 /* ----------------------------------------------------------- clearing */
 
-/* The record first, and through to the card, then its mark and its picture:
- * a record that cannot be removed keeps both, so it is not resumed. A note
+/* The record first, and through to the card, then its mark, its picture and
+ * its emulator: a record that cannot be removed keeps them, so it is not
+ * resumed (and not in another emulator). A note
  * naming it goes in any case. -1: something of it is still there */
 int x7pos_clear(const char *dir, const char *key);
 
