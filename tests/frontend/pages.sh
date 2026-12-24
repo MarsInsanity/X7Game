@@ -154,6 +154,11 @@ fi
 if [ -f "$PGDIR/ports.sh" ]; then
 	. "$PGDIR/ports.sh"
 fi
+# more emulators and systems: the limits, the choice between emulators and
+# what is a game in the new systems' folders (also runs alone)
+if [ -f "$PGDIR/emus.sh" ]; then
+	. "$PGDIR/emus.sh"
+fi
 # every system of systems.txt (also runs alone)
 if [ -f "$PGDIR/systems12.sh" ]; then
 	. "$PGDIR/systems12.sh"
