@@ -115,8 +115,9 @@ The models of both are ready, so nothing else is needed if that changes.
 - **`freechaf`, `theodore`, `81`, `potator`, `lowresnx`, `quasi88`,
   `atari800`, both `mednafen` cores:** no patches; plain libretro makefiles.
 - **`-mdspr2`:** TreeFrogUI turns it on for every core except FB Alpha, which
-  it crashed. X7 Game's RetroArch cores are built without it (only two files
-  of PCSX4All use it). Keep it that way until measured.
+  it crashed. X7 Game uses it for Snes9x 2005 (+2% on average, up to 9%),
+  PCSX-ReMIPSed and a few files of PCSX4All. Keep the other cores without it
+  until measured.
 
 **The bigger ones**
 - **`scummvm`:** each game sits in its own folder with a file
