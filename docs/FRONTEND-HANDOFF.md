@@ -44,7 +44,7 @@ Follow these; they come from the owner.
 A Buildroot Linux for the R36SX / R36S V2.6 / V2.7 handhelds (HiChip E3100).
 It starts from the SD card, and never touches the console's flash.
 
-- **Root file system:** a read-only squashfs. `/tmp` (16 MB) and `/run`
+- **Root file system:** a read-only squashfs. `/tmp` (24 MB: a 15-disk Amiga game is unpacked there) and `/run`
   (4 MB) are RAM.
 - **Data partition:** X7DATA (exFAT) is mounted at `/share`. It holds ROMs,
   BIOS files, saves, music, videos and photos.
