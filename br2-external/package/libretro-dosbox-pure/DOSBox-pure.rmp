@@ -1,5 +1,6 @@
-# X7 Game: DOSBox Pure opens its start menu and on-screen keyboard with L3,
-# which this console does not have. Give that to Select (physical button 8 in
-# retroarch.cfg) and drop the core's Select (ESC in the keyboard presets).
-input_player1_l3_btn = "8"
-input_player1_select_btn = "-1"
+# X7 Game: DOSBox Pure opens its menu and on-screen keyboard with L3, which
+# this console does not have. Select does that here, and R2 (else the "4"
+# key) is the core's Select, which most games get as Esc. (The key is the
+# button, the number the RetroPad button it stands for: 14 L3, 2 Select.)
+input_player1_btn_select = "14"
+input_player1_btn_r2 = "2"
