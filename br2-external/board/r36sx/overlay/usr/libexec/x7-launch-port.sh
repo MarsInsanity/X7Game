@@ -140,7 +140,8 @@ EOF
 		# collection's cores look for them), nothing in the user's
 		# RetroArch folder, which the box does not show, and nothing
 		# saved on quit (the box holds a copy of the config)
-		if ! {
+		# (one write, as in x7-launch-retroarch.sh: all of it or an error)
+		ra_lines=$(
 			echo "# X7 Game: port $port${profile:+, save profile $profile}, made by x7-launch"
 			echo 'config_save_on_exit = "false"'
 			echo 'menu_show_restart_retroarch = "false"'
@@ -161,7 +162,8 @@ EOF
 			if child_mode; then
 				ra_lock_lines
 			fi
-		} > /run/x7-port.cfg 2>> "$LOG"; then
+		)
+		if ! printf '%s\n' "$ra_lines" > /run/x7-port.cfg 2>/dev/null; then
 			echo "X7 Game: cannot write /run/x7-port.cfg: not starting" >> "$LOG"
 			exit 3
 		fi
