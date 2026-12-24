@@ -371,7 +371,7 @@ is planned for it (the refactor that brought this page is over).
 | `/run/x7-emu.app` | x7-launch becomes the app, so only the frontend is there to remove it at the end | open: the emulator's one client (x7emu.c) did not take it |
 | `/run/x7-emu.port` | x7-launch becomes the port, so only the frontend is there to remove it at the end | open: as x7-emu.app |
 | `/run/x7-app.pid` | x7-sandbox corrects the pid when its child leads the session; the frontend removes the file after a forced stop | open: x7-apppid.sh is the rule for reading it, not for who writes it |
-| `/share/system/positions/<key>.x7th` | x7-position makes the picture (and removes it when the record cannot be written), the library removes it with the place | open: the picture is x7-position's alone, its name and its removal are the library's |
+| `/share/system/positions/<key>.x7th` | x7-position makes the picture (and removes it when the record cannot be written and there is no older one), the library removes it with the place | open: the picture is x7-position's alone, its name and its removal are the library's |
 | `/share/system/logs/switcher.log` | Both sides of the switcher log into one file, so that the lines are in order | open: the positions library did not take the log |
 | `/share/system/logs` | Each program that logs there makes the folder when it is missing | stays |
 | `/run/x7-boot.state` | S07x7kexec unmounts /boot, and must say so when it cannot mount it again | stays |

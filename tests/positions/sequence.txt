@@ -606,10 +606,10 @@ no <key>.x7th.tmp can be made: x7-position save --boot
   -> 1
   remove 4730bebcfd7b6066.x7th.tmp FAILED
   make 4730bebcfd7b6066.x7th.tmp 0644 new no-link FAILED
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum 169f5f4bd869a8a7
     4730bebcfd7b6066.x7th.tmp: a folder
 
 no <key>.pos.tmp can be made: x7-position save --boot
@@ -620,11 +620,11 @@ no <key>.pos.tmp can be made: x7-position save --boot
   rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
   remove 4730bebcfd7b6066.pos.tmp FAILED
   make 4730bebcfd7b6066.pos.tmp 0644 new no-link FAILED
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
     4730bebcfd7b6066.pos.tmp: a folder
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
 
 no <key>.emu.tmp can be made: x7-position save --boot
   -> 1
@@ -634,11 +634,11 @@ no <key>.emu.tmp can be made: x7-position save --boot
   rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
   remove 4730bebcfd7b6066.emu.tmp FAILED
   make 4730bebcfd7b6066.emu.tmp 0644 new no-link FAILED
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.emu.tmp: a folder
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000900\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum d58bd273055588a7
 
 no boot-resume.tmp can be made: x7-position save --boot
   -> 1
@@ -659,6 +659,51 @@ no boot-resume.tmp can be made: x7-position save --boot
     4730bebcfd7b6066.x7th 0644 153608 bytes, sum 1fafd730a5e828a7
     boot-resume.tmp: a folder
 
+=== saves that fail, and there is no older place
+
+no <key>.pos.tmp can be made: x7-position save
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp (was not there)
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link
+  write 4730bebcfd7b6066.emu.tmp 32
+  sync 4730bebcfd7b6066.emu.tmp
+  rename 4730bebcfd7b6066.emu.tmp 4730bebcfd7b6066.emu
+  sync .
+  remove 4730bebcfd7b6066.pos.tmp FAILED
+  make 4730bebcfd7b6066.pos.tmp 0644 new no-link FAILED
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700001210\n"
+    4730bebcfd7b6066.pos.tmp: a folder
+
+the frontend reads (main):
+  the switcher lists nothing
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: -1 
+
+no <key>.emu.tmp can be made: x7-position save
+  -> 1
+  remove 4730bebcfd7b6066.x7th.tmp (was not there)
+  make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
+  write 4730bebcfd7b6066.x7th.tmp 153608
+  rename 4730bebcfd7b6066.x7th.tmp 4730bebcfd7b6066.x7th
+  remove 4730bebcfd7b6066.emu.tmp FAILED
+  make 4730bebcfd7b6066.emu.tmp 0644 new no-link FAILED
+  remove 4730bebcfd7b6066.x7th
+  on the card:
+    4730bebcfd7b6066.emu.tmp: a folder
+
+the frontend reads (main):
+  the switcher lists nothing
+  a plain start of snes mario.smc resumes: 0
+  a safe start has it to mark: 0
+  its record's entry: -1 
+
 === the card fails a write or a sync
 
 the picture, no space: x7-position save --boot
@@ -667,10 +712,10 @@ the picture, no space: x7-position save --boot
   make 4730bebcfd7b6066.x7th.tmp 0644 new no-link
   write 4730bebcfd7b6066.x7th.tmp 153608 FAILED
   remove 4730bebcfd7b6066.x7th.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
 
 the picture, half of it fits: x7-position save --boot
   -> 1
@@ -679,10 +724,10 @@ the picture, half of it fits: x7-position save --boot
   write 4730bebcfd7b6066.x7th.tmp 153608, only 76804 of them
   write 4730bebcfd7b6066.x7th.tmp 76804 FAILED
   remove 4730bebcfd7b6066.x7th.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 "X7TH"
 
 the picture, in two writes: x7-position save --boot
   -> 0
@@ -718,10 +763,10 @@ the record, no space: x7-position save --boot
   make 4730bebcfd7b6066.pos.tmp 0644 new no-link
   write 4730bebcfd7b6066.pos.tmp 58 FAILED
   remove 4730bebcfd7b6066.pos.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 the record, half of it fits: x7-position save --boot
   -> 1
@@ -734,10 +779,10 @@ the record, half of it fits: x7-position save --boot
   write 4730bebcfd7b6066.pos.tmp 58, only 29 of them
   write 4730bebcfd7b6066.pos.tmp 29 FAILED
   remove 4730bebcfd7b6066.pos.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 the record, in two writes: x7-position save --boot
   -> 0
@@ -774,10 +819,10 @@ the record, its sync fails: x7-position save --boot
   write 4730bebcfd7b6066.pos.tmp 58
   sync 4730bebcfd7b6066.pos.tmp FAILED
   remove 4730bebcfd7b6066.pos.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 the note, no space: x7-position save --boot
   -> 1
@@ -898,11 +943,11 @@ the emulator, no space: x7-position save --boot
   make 4730bebcfd7b6066.emu.tmp 0644 new no-link
   write 4730bebcfd7b6066.emu.tmp 50 FAILED
   remove 4730bebcfd7b6066.emu.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700000000\n"
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 the emulator, its sync fails: x7-position save --boot
   -> 1
@@ -915,11 +960,11 @@ the emulator, its sync fails: x7-position save --boot
   write 4730bebcfd7b6066.emu.tmp 50
   sync 4730bebcfd7b6066.emu.tmp FAILED
   remove 4730bebcfd7b6066.emu.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.emu 0644 "emu=snes9x2005\nsaved=1700000000\n"
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 the emulator, the folder's sync fails: x7-position save --boot
   -> 0
@@ -973,11 +1018,11 @@ the record after the emulator, no space: x7-position save --boot
   make 4730bebcfd7b6066.pos.tmp 0644 new no-link
   write 4730bebcfd7b6066.pos.tmp 58 FAILED
   remove 4730bebcfd7b6066.pos.tmp
-  remove 4730bebcfd7b6066.x7th
   on the card:
     4730bebcfd7b6066.emu 0644 "emu=snes9x2010\nsaved=1700001250\nbefore=1700000000\n"
     4730bebcfd7b6066.pos 0644 "profile=main\nfolder=snes\nentry=mario.smc\nsaved=1700000000\n"
     4730bebcfd7b6066.stale 0644 "1\n"
+    4730bebcfd7b6066.x7th 0644 153608 bytes, sum a8474a34ee6348a7
 
 a second emulator's mark, no space: x7-position save --boot
   -> 0
