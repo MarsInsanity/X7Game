@@ -1,0 +1,52 @@
+An MBC2 save as the other emulators write it
+
+The MBC2's memory has 512 places of four bits. Gambatte, Gearboy and TGB Dual
+keep each in a byte of its own; mGBA packed two into one. x7-launch copies a
+game's battery save from the first emulator (Gambatte) once, and here it was
+read as something else. One byte for each now, 512 bytes in the file.
+
+diff --git a/src/gb/mbc.c b/src/gb/mbc.c
+--- a/src/gb/mbc.c
++++ b/src/gb/mbc.c
+@@ -433,7 +433,7 @@
+ 		gb->memory.mbcWrite = _GBMBC2;
+ 		gb->memory.mbcRead = _GBMBC2Read;
+ 		gb->memory.directSramAccess = false;
+-		sramSize = 0x100;
++		sramSize = 0x200;
+ 		break;
+ 	case GB_MBC3:
+ 		gb->memory.mbcWrite = _GBMBC3;
+diff --git a/src/gb/mbc/mbc.c b/src/gb/mbc/mbc.c
+--- a/src/gb/mbc/mbc.c
++++ b/src/gb/mbc/mbc.c
+@@ -122,7 +122,6 @@
+ 
+ void _GBMBC2(struct GB* gb, uint16_t address, uint8_t value) {
+ 	struct GBMemory* memory = &gb->memory;
+-	int shift = (address & 1) * 4;
+ 	int bank = value & 0xF;
+ 	switch ((address & 0xC100) >> 8) {
+ 	case 0x0:
+@@ -152,9 +151,7 @@
+ 		if (!memory->sramAccess) {
+ 			return;
+ 		}
+-		address &= 0x1FF;
+-		memory->sramBank[(address >> 1)] &= 0xF0 >> shift;
+-		memory->sramBank[(address >> 1)] |= (value & 0xF) << shift;
++		memory->sramBank[address & 0x1FF] = value & 0xF;
+ 		gb->sramDirty |= mSAVEDATA_DIRT_NEW;
+ 		break;
+ 	default:
+@@ -168,9 +165,7 @@
+ 	if (!memory->sramAccess) {
+ 		return 0xFF;
+ 	}
+-	address &= 0x1FF;
+-	int shift = (address & 1) * 4;
+-	return (memory->sramBank[(address >> 1)] >> shift) | 0xF0;
++	return memory->sramBank[address & 0x1FF] | 0xF0;
+ }
+ 
+ void _GBMBC3(struct GB* gb, uint16_t address, uint8_t value) {
