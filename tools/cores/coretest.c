@@ -429,10 +429,15 @@ static bool environment(unsigned cmd, void *data)
 		audio_cb = *(const struct retro_audio_callback *)data;
 		return true;
 	case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
-		memcpy(&disks, data, sizeof(struct retro_disk_control_callback));
+		/* NULL takes it back (Genesis Plus GX with a cartridge) */
+		memset(&disks, 0, sizeof(disks));
+		if (data)
+			memcpy(&disks, data, sizeof(struct retro_disk_control_callback));
 		return true;
 	case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE:
-		disks = *(const struct retro_disk_control_ext_callback *)data;
+		memset(&disks, 0, sizeof(disks));
+		if (data)
+			disks = *(const struct retro_disk_control_ext_callback *)data;
 		return true;
 	case RETRO_ENVIRONMENT_SET_MESSAGE:
 		printf("core message: %s\n",
