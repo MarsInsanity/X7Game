@@ -1,6 +1,6 @@
 diff -ruN a/src/absim.hpp b/src/absim.hpp
---- a/src/absim.hpp	2026-12-23 19:41:23.809842431 -0800
-+++ b/src/absim.hpp	2026-12-23 19:42:00.996488346 -0800
+--- a/src/absim.hpp	2026-12-23 20:23:12.133867416 -0800
++++ b/src/absim.hpp	2026-12-23 20:23:12.152367259 -0800
 @@ -75,6 +75,8 @@
      bool sda;
  };
@@ -11,8 +11,8 @@ diff -ruN a/src/absim.hpp b/src/absim.hpp
  struct atmega32u4_t;
  
 diff -ruN a/src/absim_snapshot.cpp b/src/absim_snapshot.cpp
---- a/src/absim_snapshot.cpp	2026-12-23 19:41:23.809915129 -0800
-+++ b/src/absim_snapshot.cpp	2026-12-23 19:41:23.828032497 -0800
+--- a/src/absim_snapshot.cpp	2026-12-23 20:23:12.133957694 -0800
++++ b/src/absim_snapshot.cpp	2026-12-23 20:23:12.152595476 -0800
 @@ -452,7 +452,8 @@
  
      ar(a.core_state.cpu.serial_bytes);
@@ -47,96 +47,186 @@ diff -ruN a/src/absim_snapshot.cpp b/src/absim_snapshot.cpp
          return "Snapshot: invalid data";
      }
 +    if(g_no_fx_savestate)
-+        peripherals.fx.erase_all_data();
++        reload_fx();
      return r;
  }
  
 diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_impl.cpp
---- a/src/libretro_core/libretro_impl.cpp	2026-12-23 19:41:23.813157043 -0800
-+++ b/src/libretro_core/libretro_impl.cpp	2026-12-23 19:41:23.828182462 -0800
-@@ -61,6 +61,27 @@
- constexpr size_t SAVE_RAM_BYTES =
-     sizeof(arduboy->core_state.cpu.eeprom) + absim::w25q128_t::DATA_BYTES;
- static std::vector<uint8_t> save_buf;
-+static bool no_fx_game = false;
-+static std::vector<uint8_t> last_srm;
-+
-+static void refresh_srm()
-+{
-+    if(no_fx_game) return;
-+    std::ostringstream ss;
-+    arduboy->save_savedata(ss);
-+    std::string data = ss.str();
-+    save_buf.assign(data.begin(), data.end());
-+}
-+
-+static void apply_srm()
-+{
-+    if(no_fx_game || save_buf.empty()) return;
-+    if(save_buf == last_srm) return;
-+    std::string data(save_buf.begin(), save_buf.end());
-+    std::istringstream ss(data);
-+    arduboy->load_savedata(ss);
-+    last_srm = save_buf;
-+}
+--- a/src/libretro_core/libretro_impl.cpp	2026-12-23 20:23:12.137782231 -0800
++++ b/src/libretro_core/libretro_impl.cpp	2026-12-23 20:23:12.152758023 -0800
+@@ -4,6 +4,7 @@
+ #include "../absim_strstream.hpp"
  
- static std::string savedata_filename()
- {
-@@ -73,6 +94,7 @@
+ #include <algorithm>
++#include <cstdio>
+ #include <fstream>
+ #include <memory>
+ #include <sstream>
+@@ -58,39 +59,42 @@
+ 
+ static std::vector<int16_t> audio_buf;
+ 
+-constexpr size_t SAVE_RAM_BYTES =
+-    sizeof(arduboy->core_state.cpu.eeprom) + absim::w25q128_t::DATA_BYTES;
+-static std::vector<uint8_t> save_buf;
+-
+-static std::string savedata_filename()
+-{
+-    char buf[128];
+-    uint32_t hash_hi = uint32_t(arduboy->program_state.game_hash >> 32);
+-    uint32_t hash_lo = uint32_t(arduboy->program_state.game_hash);
+-    snprintf(buf, sizeof(buf), "/ardens_%08x%08x.save", hash_hi, hash_lo);
+-    return std::string(save_path) + buf;
++static bool no_fx_game = false;
++static std::string srm_path;
++
++static std::string srm_stem(const char* path)
++{
++    // RetroArch may name an archive's content "game.zip#inner.arduboy":
++    // use the archive's own name as the save file's stem.
++    const char* hash = strchr(path, '#');
++    std::string name = hash ? std::string(path, hash - path) : std::string(path);
++    size_t slash = name.find_last_of("/\\");
++    if(slash != std::string::npos) name.erase(0, slash + 1);
++    size_t dot = name.find_last_of('.');
++    if(dot != std::string::npos) name.erase(dot);
++    return name;
+ }
  
  static void load_savedata()
  {
-+    return;
-     if(!save_path) return;
+-    if(!save_path) return;
++    if(no_fx_game || srm_path.empty()) return;
  
-     auto fname = savedata_filename();
-@@ -90,6 +112,7 @@
+-    auto fname = savedata_filename();
+-    std::ifstream f(fname, std::ios::in | std::ios::binary);
++    std::ifstream f(srm_path, std::ios::in | std::ios::binary);
+     if(!f.fail())
+     {
+-        func_log(RETRO_LOG_INFO, "Loaded from %s\n", fname.c_str());
++        func_log(RETRO_LOG_INFO, "Loaded from %s\n", srm_path.c_str());
+         arduboy->load_savedata(f);
+     }
+     else
+     {
+-        func_log(RETRO_LOG_INFO, "No save file found at %s\n", fname.c_str());
++        func_log(RETRO_LOG_INFO, "No save file found at %s\n", srm_path.c_str());
+     }
+ }
  
  static void flush_savedata()
  {
-+    return;
-     if(!arduboy || !save_path || (!need_save && !arduboy->save_data_state.dirty))
+-    if(!arduboy || !save_path || (!need_save && !arduboy->save_data_state.dirty))
++    if(!arduboy || no_fx_game || srm_path.empty() ||
++        (!need_save && !arduboy->save_data_state.dirty))
      {
          return;
-@@ -185,8 +208,24 @@
+     }
+@@ -98,18 +102,28 @@
+     need_save = false;
+     arduboy->save_data_state.dirty = false;
+ 
+-    std::string fname = savedata_filename();
+-    std::ofstream f(fname, std::ios::out | std::ios::binary);
+-    if(!f.fail())
++    std::ostringstream ss;
++    arduboy->save_savedata(ss);
++    std::string data = ss.str();
++    std::string tmp = srm_path + ".tmp";
+     {
+-        arduboy->save_savedata(f);
++        std::ofstream f(tmp, std::ios::out | std::ios::binary | std::ios::trunc);
++        if(f.fail() || !f.write(data.data(), std::streamsize(data.size())) || !f.good())
++        {
++            func_log(RETRO_LOG_ERROR, "Could not save to %s\n", tmp.c_str());
++            std::remove(tmp.c_str());
++            return;
++        }
+         f.close();
+-        func_log(RETRO_LOG_INFO, "Saved to %s\n", fname.c_str());
++        if(f.fail()) { std::remove(tmp.c_str()); return; }
+     }
+-    else
++    if(std::rename(tmp.c_str(), srm_path.c_str()) != 0)
+     {
+-        func_log(RETRO_LOG_ERROR, "Could not save to %s\n", fname.c_str());
++        func_log(RETRO_LOG_ERROR, "Could not rename %s\n", tmp.c_str());
++        std::remove(tmp.c_str());
++        return;
+     }
++    func_log(RETRO_LOG_INFO, "Saved to %s\n", srm_path.c_str());
+ }
+ 
+ //
+@@ -133,17 +147,12 @@
+         func_log(RETRO_LOG_INFO, "Save path: %s\n", save_path);
+ 
+     arduboy = std::make_unique<absim::arduboy_t>();
+-    save_buf.resize(SAVE_RAM_BYTES);
+ }
+ 
+ void retro_deinit()
+ {
+     flush_savedata();
+     arduboy.reset();
+-    {
+-        std::vector<uint8_t> empty;
+-        save_buf.swap(empty);
+-    }
+ }
+ 
+ unsigned retro_api_version()
+@@ -185,8 +194,20 @@
  
  void retro_reset()
  {
-+    std::array<uint8_t, 1024> eeprom;
-+    memcpy(eeprom.data(), arduboy->core_state.cpu.eeprom.data(), eeprom.size());
-+    std::vector<uint8_t> saved;
-+    if(!no_fx_game)
-+    {
-+        std::ostringstream ss;
-+        arduboy->save_savedata(ss);
-+        std::string data = ss.str();
-+        saved.assign(data.begin(), data.end());
-+    }
-     arduboy->reset();
+-    arduboy->reset();
 -    load_savedata();
-+    memcpy(arduboy->core_state.cpu.eeprom.data(), eeprom.data(), eeprom.size());
-+    if(!no_fx_game && !saved.empty())
++    if(no_fx_game)
 +    {
-+        std::string data(saved.begin(), saved.end());
-+        std::istringstream ss(data);
-+        arduboy->load_savedata(ss);
++        std::array<uint8_t, 1024> eeprom;
++        memcpy(eeprom.data(), arduboy->core_state.cpu.eeprom.data(), eeprom.size());
++        arduboy->reset();
++        memcpy(arduboy->core_state.cpu.eeprom.data(), eeprom.data(), eeprom.size());
++    }
++    else
++    {
++        flush_savedata();
++        arduboy->reset();
++        arduboy->reload_fx();
++        load_savedata();
 +    }
  }
  
  void retro_run()
-@@ -322,7 +361,10 @@
+@@ -267,13 +288,7 @@
+ 
+ size_t retro_serialize_size()
+ {
+-    static size_t size = size_t(-1);
+-    if(size == size_t(-1))
+-    {
+-        size = arduboy->max_savestate_size();
+-        func_log(RETRO_LOG_INFO, "Calculated serialize size: %u\n", (unsigned)size);
+-    }
+-    return size;
++    return arduboy->max_savestate_size();
+ }
+ 
+ bool retro_serialize(void* data, size_t size)
+@@ -322,6 +337,11 @@
          func_log(RETRO_LOG_ERROR, "%s\n", err.c_str());
          return false;
      }
--    load_savedata();
 +    no_fx_game = !arduboy->program_state.flashcart_loaded &&
 +        arduboy->program_state.fxdata.empty();
-+    absim::g_no_fx_savestate = no_fx_game;
-+    refresh_srm();
++    absim::g_no_fx_savestate = true;
++    if(!no_fx_game && save_path)
++        srm_path = std::string(save_path) + "/" + srm_stem(game->path) + ".srm";
+     load_savedata();
      return true;
  }
- 
-@@ -350,24 +392,9 @@
+@@ -350,25 +370,7 @@
      case RETRO_MEMORY_SYSTEM_RAM:
          return arduboy->core_state.cpu.data.data();
      case RETRO_MEMORY_SAVE_RAM:
@@ -158,20 +248,17 @@ diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_imp
 -                    arduboy->peripherals.fx.SECTOR_BYTES);
 -            }
 -        }
-+        if(no_fx_game) return arduboy->core_state.cpu.eeprom.data();
-+        refresh_srm();
-+        apply_srm();
-         return save_buf.data();
+-        return save_buf.data();
++        return no_fx_game ? arduboy->core_state.cpu.eeprom.data() : nullptr;
      case RETRO_MEMORY_VIDEO_RAM:
          return arduboy->peripherals.display.ram.data();
-@@ -383,7 +410,9 @@
+     default:
+@@ -383,7 +385,7 @@
      case RETRO_MEMORY_SYSTEM_RAM:
          return sizeof(arduboy->core_state.cpu.data);
      case RETRO_MEMORY_SAVE_RAM:
 -        return SAVE_RAM_BYTES;
-+        if(no_fx_game) return sizeof(arduboy->core_state.cpu.eeprom);
-+        refresh_srm();
-+        return save_buf.size();
++        return no_fx_game ? sizeof(arduboy->core_state.cpu.eeprom) : 0;
      case RETRO_MEMORY_VIDEO_RAM:
          return sizeof(arduboy->peripherals.display.ram);
      default:
