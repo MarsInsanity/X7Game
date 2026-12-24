@@ -1,8 +1,0 @@
-config BR2_PACKAGE_LIBRETRO_J2ME
-	bool "libretro-j2me"
-	depends on BR2_PACKAGE_RETROARCH
-	depends on BR2_INSTALL_LIBSTDCPP
-	help
-	  FroggyKVM libretro core: Java ME.
-
-	  https://github.com/Synaps33/FroggyKVM
