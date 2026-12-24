@@ -261,6 +261,18 @@ em_choice mame '*' mame2000
 em_run em_arcn "$(em_open 6),A,w3000,w3000,q"
 em_eq "and not when it does not" \
 	"$(em_args em_arcn)" "fbalpha2012_cps1|captcommu.zip"
+# a set of another MAME version: MAME 2000 ends with an error, and the
+# message says what it needs. Another emulator's error stays the plain one
+em_toast() { sed -n 's/^x7fe: toast //p' "$LOG/$1.err" | head -1; }
+em_fresh
+em_choice mame '*' mame2000
+em_run em_arcf "$(em_open 6),R,w300,A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "MAME 2000 cannot use the files" "$(em_toast em_arcf)" \
+	"MAME 2000 could not start this game. It needs the romset of MAME 0.37b5."
+em_fresh
+em_run em_arcg "$(em_open 6),R,w300,A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "FB Alpha cannot" "$(em_toast em_arcg)" \
+	"The emulator stopped with error 1. Log: /share/system/logs/last-game.log"
 
 echo "== EM4: what is a game =="
 em_tree <<'EOF'

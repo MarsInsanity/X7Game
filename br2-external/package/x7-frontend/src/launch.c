@@ -988,6 +988,21 @@ static int rom_cache_game(const struct gsystem *s, const char *file,
 	return a.rom_cache_secs;
 }
 
+/* the emulator <emu> ran and gave up on a game of <folder>: what it most
+ * likely lacks, or NULL */
+static const char *emu_lacks(const char *folder, const char *emu)
+{
+	if (bios_folder_lacks(folder))
+		return T("This system needs a BIOS file; see Settings > "
+			 "System > BIOS Checklist.");
+	/* it goes by the set's name, but wants the files of its own time: a
+	 * newer MAME's or FB Neo's set has others for about one game in three */
+	if (!strcmp(emu, "mame2000"))
+		return T("MAME 2000 could not start this game. It needs the "
+			 "romset of MAME 0.37b5.");
+	return NULL;
+}
+
 /* the game runs now (the black frame is up): free the memory the
  * emulators need, hand over the screen, wait for the game, and come
  * back */
@@ -998,7 +1013,7 @@ void run_game(void)
 	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
 	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
 	char folder[32];	/* gsystem.folder's size */
-	const char *emu, *arg1;
+	const char *emu, *arg1, *lacks;
 	pid_t pid;
 	int status = 0, have_entry = 0, port = 0, native = 0;
 	int position = position_pending;
@@ -1177,11 +1192,9 @@ void run_game(void)
 			   "last-game.log."));
 	else if (WIFEXITED(status) && WEXITSTATUS(status) &&
 		 WEXITSTATUS(status) != 3 && WEXITSTATUS(status) != 4 &&
-		 bios_folder_lacks(folder))
+		 (lacks = emu_lacks(folder, emu_name)) != NULL)
 		/* (3 and 4 are x7-launch's own: no emulator ran) */
-		snprintf(msg, sizeof(msg), "%s",
-			 T("This system needs a BIOS file; see Settings > "
-			   "System > BIOS Checklist."));
+		snprintf(msg, sizeof(msg), "%s", lacks);
 	else if (WIFEXITED(status) && WEXITSTATUS(status))
 		snprintf(msg, sizeof(msg),
 			 T("The emulator stopped with error %d. Log: "

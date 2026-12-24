@@ -913,4 +913,5 @@ Connect the USB cable to a computer.	เชื่อมต่อสาย USB �
 X7DATA will appear there as a USB drive.	X7DATA จะแสดงที่นั่นเป็นไดรฟ์ USB
 Safe start: settings and game positions are not saved	เริ่มแบบปลอดภัย: จะไม่บันทึกการตั้งค่าและตำแหน่งในเกม
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	ต้องใช้ไฟล์ BIOS ดูที่ การตั้งค่า > ระบบ > รายการตรวจสอบ BIOS
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 เริ่มเกมนี้ไม่ได้ ต้องใช้ชุด ROM ของ MAME 0.37b5
 Used if True Drive Emulation is turned on	ใช้ก็ต่อเมื่อเปิด True Drive Emulation

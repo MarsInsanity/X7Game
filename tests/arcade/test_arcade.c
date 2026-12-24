@@ -437,13 +437,14 @@ static void test_systems_txt(const char *path)
 	CHECK(!strcmp(file_sys[mame].emu[1], "fbalpha2012_cps2"));
 	CHECK(!strcmp(file_sys[mame].emu[2], "fbalpha2012_neogeo"));
 	CHECK(!strcmp(file_sys[mame].emu[3], "mame2000"));
-	/* FB Alpha's alone, an honest and different name */
-	CHECK(file_sys[fbneo].nemu == 3);
+	/* the folder for FB Alpha's sets, an honest and different name; what
+	 * those cores don't know goes to MAME 2000 here too */
+	CHECK(file_sys[fbneo].nemu == 4);
 	CHECK(strstr(file_sys[fbneo].name, "FB Alpha") != NULL);
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < 4; i++) {
 		CHECK(arcadedb_is_core(file_sys[mame].emu[i]));
-	for (i = 0; i < 3; i++)
 		CHECK(!strcmp(file_sys[fbneo].emu[i], file_sys[mame].emu[i]));
+	}
 }
 
 /* the mame folder: names from the table, each set on the core that runs

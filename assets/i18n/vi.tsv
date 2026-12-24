@@ -913,4 +913,5 @@ Connect the USB cable to a computer.	Kết nối cáp USB với máy tính.
 X7DATA will appear there as a USB drive.	X7DATA sẽ xuất hiện ở đó dưới dạng ổ USB.
 Safe start: settings and game positions are not saved	Khởi động an toàn: cài đặt và vị trí chơi không được lưu
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Hệ máy này cần tệp BIOS; xem Cài đặt > Hệ thống > Danh sách kiểm tra BIOS.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 không khởi chạy được trò chơi này. Cần bộ ROM của MAME 0.37b5.
 Used if True Drive Emulation is turned on	Chỉ dùng nếu bật True Drive Emulation
