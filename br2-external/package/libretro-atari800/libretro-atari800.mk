@@ -21,8 +21,13 @@ define LIBRETRO_ATARI800_BUILD_CMDS
 	$(call X7_LIBRETRO_MAKE,$(@D),Makefile,$(LIBRETRO_ATARI800_MAKE_OPTS))
 endef
 
+# Atari800.rmp: physical SELECT stands for L3 (the core's virtual keyboard),
+# and the Atari's SELECT console key moves to L2. x7-launch copies the remaps
+# folder to /share/system/retroarch/remaps/<library_name>/ at first start.
 define LIBRETRO_ATARI800_INSTALL_TARGET_CMDS
 	$(call X7_LIBRETRO_INSTALL,$(@D)/atari800_libretro.so,atari800)
+	$(INSTALL) -D -m 0644 $(LIBRETRO_ATARI800_PKGDIR)/Atari800.rmp \
+		$(TARGET_DIR)/usr/share/x7game/retroarch-remaps/Atari800.rmp
 endef
 
 $(eval $(generic-package))
