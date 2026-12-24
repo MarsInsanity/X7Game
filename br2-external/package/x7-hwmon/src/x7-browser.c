@@ -45,8 +45,8 @@
 #define LAUNCH		"/usr/bin/x7-launch"
 #define EVENT_LOG	"/run/x7-events.log"
 #define PAD_NAME	"X7 Game Gamepad"
-#define MAX_SYSTEMS	64
-#define MAX_EMUS	4
+#define MAX_SYSTEMS	96
+#define MAX_EMUS	8
 #define MAX_IN		8
 /* the depth the screen console boots in (hc16xx-gma-fb starts in ARGB8888);
  * RetroArch's x7fb switches /dev/fb0 to 16 bits while a game runs */
@@ -410,15 +410,59 @@ static int move(int k, int n, int *sel, int *top)
 /* What a system folder lists that others hide (games.c's the same):
  * ROMS_MD its .md files are roms (picodrive runs them), everywhere else
  * .md is Markdown, a read-me and never a game; ROMS_P8 its .p8.png files
- * are PICO-8 carts, everywhere else a .png is a picture */
+ * are PICO-8 carts, everywhere else a .png is a picture. And where only
+ * some files are games (ROMS_SCUMMVM, ROMS_PAK, ROMS_DOS), or a .jad goes
+ * with the .jar of its name (ROMS_J2ME) */
 #define ROMS_MD		1
 #define ROMS_P8		2
+#define ROMS_SCUMMVM	8
+#define ROMS_PAK	16
+#define ROMS_DOS	32
+#define ROMS_J2ME	64
 
 static int md_roms(const char *folder)
 {
 	if (!strcmp(folder, "megadrive") || !strcmp(folder, "pico"))
 		return ROMS_MD;
+	if (!strcmp(folder, "scummvm"))
+		return ROMS_SCUMMVM;
+	if (!strcmp(folder, "openbor"))
+		return ROMS_PAK;
+	if (!strcmp(folder, "dos"))
+		return ROMS_DOS;
+	if (!strcmp(folder, "j2me"))
+		return ROMS_J2ME;
 	return !strcmp(folder, "pico8") ? ROMS_P8 : 0;
+}
+
+/* is the file <name> of the folder <dir> (not a folder) left out there? */
+static int data_file(const char *dir, const char *name, int md)
+{
+	const char *only = md & ROMS_SCUMMVM ? " scummvm " :
+		md & ROMS_PAK ? " pak " :
+		md & ROMS_DOS ? " zip dosz exe com bat iso chd cue ins img "
+				"ima vhd jrc tc m3u m3u8 conf " :
+		NULL;
+	const char *dot = strrchr(name, '.');
+	char ext[16], jar[1280];
+
+	if (only) {
+		size_t i;
+
+		if (!dot || strlen(dot + 1) > 12)
+			return 1;
+		ext[0] = ' ';
+		for (i = 0; dot[1 + i]; i++)
+			ext[1 + i] = dot[1 + i] >= 'A' && dot[1 + i] <= 'Z' ?
+				dot[1 + i] + 32 : dot[1 + i];
+		ext[1 + i] = ' ';
+		ext[2 + i] = 0;
+		return !strstr(only, ext);
+	}
+	if (!(md & ROMS_J2ME) || !dot || strcasecmp(dot + 1, "jad"))
+		return 0;
+	snprintf(jar, sizeof(jar), "%s/%.*s.jar", dir, (int)(dot - name), name);
+	return access(jar, F_OK) == 0;
 }
 
 /* md: what the folder lists that others hide (md_roms()) */
@@ -493,6 +537,8 @@ static void load_list(struct list *l, const char *path, int md)
 		} else {
 			continue;
 		}
+		if (!dir && data_file(path, e->d_name, md))
+			continue;
 		if (l->n == l->cap) {
 			int cap = l->cap ? l->cap * 2 : 64;
 			struct entry *ne = realloc(l->e, cap * sizeof(*ne));
@@ -524,7 +570,9 @@ static int count_games(const char *folder)
 		return 0;
 	while ((e = readdir(d)))
 		if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") &&
-		    !hidden(e->d_name, md_roms(folder)))
+		    !hidden(e->d_name, md_roms(folder)) &&
+		    (e->d_type == DT_DIR ||
+		     !data_file(path, e->d_name, md_roms(folder))))
 			n++;
 	closedir(d);
 	return n;
@@ -557,18 +605,24 @@ static const char *emu_label(const char *emu, char *buf, size_t len)
 static void load_systems(void)
 {
 	FILE *f = fopen(SYSTEMS_FILE, "re");
-	char line[256];
+	char line[512];
 
 	nsys = 0;
 	if (!f)
 		return;
-	while (fgets(line, sizeof(line), f) && nsys < MAX_SYSTEMS) {
-		char folder[32], emus[160], *name, *tok, *save;
-		struct system *s = &sys[nsys];
+	while (fgets(line, sizeof(line), f)) {
+		char folder[32], emus[MAX_EMUS * 32], *name, *tok, *save;
+		struct system *s;
 		int used;
 
-		if (line[0] == '#' || sscanf(line, "%31s %159s %n", folder, emus, &used) < 2)
+		if (line[0] == '#' || sscanf(line, "%31s %255s %n", folder, emus, &used) < 2)
 			continue;
+		if (nsys >= MAX_SYSTEMS) {
+			fprintf(stderr, "x7-browser: %s: left out, more than %d "
+				"systems\n", folder, MAX_SYSTEMS);
+			continue;
+		}
+		s = &sys[nsys];
 		name = line + used;
 		name[strcspn(name, "\r\n")] = 0;
 		memset(s, 0, sizeof(*s));

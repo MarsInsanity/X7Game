@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_FREECHAF
+	bool "libretro-freechaf"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  FreeChaF libretro core: Fairchild Channel F.
+	  Its BIOS files are optional: without them it runs in experimental HLE mode.
+
+	  https://github.com/libretro/FreeChaF

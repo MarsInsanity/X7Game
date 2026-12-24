@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_VICE_XVIC
+	bool "libretro-vice-xvic"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  VICE xvic libretro core: Commodore VIC-20. Needs the VIC-20 ROMs in
+	  /share/bios/vice/VIC20 (KERNAL, BASIC, character generator) and the
+	  drive ROMs in /share/bios/vice/DRIVES (for true drive emulation).
+
+	  https://github.com/libretro/vice-libretro

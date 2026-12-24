@@ -1,0 +1,11 @@
+config BR2_PACKAGE_LIBRETRO_VICE_X64
+	bool "libretro-vice-x64"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  VICE x64 libretro core: Commodore 64, more accurate and slower than
+	  Frodo. Needs the C64 ROMs in /share/bios/vice/C64 (KERNAL, BASIC,
+	  character generator) and the drive ROMs in /share/bios/vice/DRIVES
+	  (for true drive emulation).
+
+	  https://github.com/libretro/vice-libretro

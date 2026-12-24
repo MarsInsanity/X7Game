@@ -1,0 +1,7 @@
+# X7 Game: Atari800 puts its on-screen virtual keyboard on L3 (R3 for the
+# 5200), which this console does not have. Physical SELECT stands for L3, so
+# it opens the keyboard as on our other computers; the Atari's own SELECT
+# console key moves to physical L2. The numbers are RetroPad button IDs:
+# 2 Select, 8 A, 14 L3.
+input_player1_btn_select = "14"
+input_player1_btn_l2 = "2"

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_TIC80
+	bool "libretro-tic80"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  TIC-80 libretro core: the TIC-80 fantasy console.
+
+	  https://github.com/nesbox/TIC-80

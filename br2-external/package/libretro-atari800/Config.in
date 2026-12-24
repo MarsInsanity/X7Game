@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_ATARI800
+	bool "libretro-atari800"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Atari800 libretro core: Atari 400, 800, XL and XE.
+
+	  https://github.com/libretro/libretro-atari800
