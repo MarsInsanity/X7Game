@@ -21,9 +21,8 @@ Their emulators, files and buttons are in the Owner's Guide, their BIOS files
 in `assets/bios/bios.tsv`. What is special about building one is in the
 comments of its package, `br2-external/package/libretro-<name>/`.
 
-**Not tried with a real game**, because the computer's own ROMs are needed and
-nobody may pass them on: `amiga600` (Kickstart 1.3), `pc88` (NEC's ROMs) and
-`pocketstation` (Sony's BIOS). They build, and end cleanly without the files.
+**Not tried with a real program**, because Sony's BIOS is needed and nobody may
+pass it on: `pocketstation`. It builds, and ends cleanly without the file.
 
 Two things differ from TreeFrogUI:
 
