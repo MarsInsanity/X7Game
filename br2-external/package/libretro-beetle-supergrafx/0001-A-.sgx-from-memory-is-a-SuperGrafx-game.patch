@@ -1,0 +1,25 @@
+A .sgx from memory is a SuperGrafx game
+
+RetroArch hands over the contents of a HuCard, and with them the core threw
+away the file's type. It then knew only the six games of its checksum table:
+every other .sgx started as a PC Engine game and stayed black.
+
+diff --git a/libretro.cpp b/libretro.cpp
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -1358,12 +1358,11 @@
+       /* Content path information is only required
+        * if we do not have a valid data buffer */
+       if (!content_data)
+-      {
+          content_path = info_ext->full_path;
+ 
+-         strncpy(content_ext, info_ext->ext, sizeof(content_ext));
+-         content_ext[sizeof(content_ext) - 1] = '\0';
+-      }
++      /* The type is: Load() takes a .sgx for a SuperGrafx game */
++      strncpy(content_ext, info_ext->ext, sizeof(content_ext));
++      content_ext[sizeof(content_ext) - 1] = '\0';
+    }
+    else
+    {
