@@ -123,15 +123,21 @@ static const struct para licenses[] = {
 	{ P_BULLET, "EightyOne: GPL-3.0; the ZX81 ROM it builds in is (C) Nine "
 		    "Tiles Networks, which allows its distribution under "
 		    "GPL-2.0-or-later" },
-	{ P_BULLET, "Caprice32: GPL-2.0-or-later; the Amstrad CPC ROMs it "
-		    "builds in are (C) Amstrad, which allows their "
-		    "distribution with emulators" },
+	{ P_BULLET, "Caprice32: GPL-2.0-or-later; CrocoDS: MIT; the Amstrad "
+		    "CPC ROMs they build in are (C) Amstrad, which allows "
+		    "their distribution with emulators" },
 	{ P_BULLET, "VICE (Commodore 64 and VIC-20) and Frodo: "
 		    "GPL-2.0-or-later; X7 Game takes the Commodore ROMs out" },
 	{ P_BULLET, "UAE (UAE4ALL): GPL-2.0; CaSTaway: GPL-2.0-or-later; both "
 		    "with the FAME 68000 core by Oscar Orallo Pel\xC3\xA1""ez; "
 		    "EmuTOS, the Atari ST system that comes with X7 Game: "
 		    "GPL-2.0-or-later" },
+	{ P_BULLET, "Atari800: GPL-2.0-or-later; the AltirraOS and Altirra "
+		    "BASIC ROMs it builds in are (C) Avery Lee, who allows "
+		    "their distribution" },
+	{ P_BULLET, "QUASI88: BSD-3-Clause; its sound code from MAME, MAME "
+		    "licence (n-c), and fmgen by cisc (n-c)" },
+	{ P_BULLET, "X Millennium: BSD-3-Clause" },
 	{ P_BULLET, "DOSBox Pure: GPL-2.0-or-later" },
 	{ P_BULLET, "ScummVM: GPL-3.0-or-later; parts BSD-3-Clause, "
 		    "LGPL-2.1-or-later and MIT" },
@@ -139,7 +145,11 @@ static const struct para licenses[] = {
 		    "Eris MIT" },
 	{ P_BULLET, "FAKE-08: MIT; z8lua WTFPL-2; PicoLove code Zlib; LodePNG "
 		    "Zlib" },
+	{ P_BULLET, "TIC-80: MIT; Lua, MoonScript, Fennel, QuickJS, Wren, "
+		    "Squirrel and GIFLIB MIT; blip_buf LGPL-2.1-or-later; "
+		    "libpng libpng licence; zlib Zlib" },
 	{ P_BULLET, "LowRes NX: Zlib" },
+	{ P_BULLET, "Ardens: MIT; bitsery, miniz and yyjson MIT" },
 	{ P_BULLET, "JAXE: MIT; its letters Bitstream Vera licence" },
 	{ P_BULLET, "VaporSpec: MIT" },
 	{ P_BULLET, "FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 "
@@ -168,6 +178,8 @@ static const struct para licenses[] = {
 		    "LGPL-3.0-or-later; libchdr BSD-3-Clause; miniz MIT; LZMA "
 		    "SDK public domain; zstd BSD-3-Clause or GPL-2.0: the "
 		    "other PlayStation core for RetroArch." },
+	{ P_BULLET, "Pokket, the PocketStation emulator: MIT, its libretro "
+		    "part GPL-3.0" },
 	{ P_BULLET, "SDL 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, "
 		    "SDL2_image and SDL_ttf, Zlib: for the ports." },
 	{ P_BULLET, "FreeType, FTL or GPL-2.0-or-later: portions of this "

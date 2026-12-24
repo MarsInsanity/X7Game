@@ -23,7 +23,7 @@ static const struct emu_info {
 	{ "bluemsx", "blueMSX", NULL },
 	{ "cap32", "Caprice32", NULL },
 	{ "castaway", "CaSTaway", NULL },
-	{ "crocods", "CrocoDS", NULL },
+	{ "crocods", "CrocoDS", "dsk sna kcr zip" },
 	{ "dosbox_pure", "DOSBox Pure", NULL },
 	{ "fake08", "FAKE-08", NULL },
 	{ "fbalpha2012_cps1", "FB Alpha 2012 CPS-1", NULL },
