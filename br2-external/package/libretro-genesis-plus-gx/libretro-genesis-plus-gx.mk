@@ -15,6 +15,7 @@ LIBRETRO_GENESIS_PLUS_GX_LICENSE_FILES = LICENSE.txt core/cd_hw/libchdr/LICENSE.
 #    which this CPU does not have (a trap to the kernel for each one)
 #  - HAVE_CDROM=0: the makefile asks uname of the build machine and would add
 #    reading from a real CD drive
+# ALIGN_LONG avoids unaligned 32-bit VDP writes that trap on MIPS.
 # GIT_VERSION: git would report the X7 Game checkout around output/.
 LIBRETRO_GENESIS_PLUS_GX_MAKE_OPTS = \
 	ENDIANNESS_DEFINES="-DLSB_FIRST -DBYTE_ORDER=LITTLE_ENDIAN -DALIGN_LONG" \
