@@ -10,6 +10,7 @@
 
 struct game;		/* ingame.h */
 struct position_id;	/* positions.h */
+struct gsystem;		/* games.h */
 
 #define LAUNCH		"/usr/bin/x7-launch"
 
@@ -55,6 +56,17 @@ int quitting_after_game(void);
 void back_to_menu(void);
 extern int app_launch;
 extern char app_exec[96], app_name[32];
+
+/* launch_emu.c: which emulator a state is loaded in. file: the game's; chosen:
+ * the emulator the game would start in now */
+int launch_emu_second(const char *folder, const char *emu);
+/* the saved place of this entry. NULL: its emulator is not in this system any
+ * more, or cannot be told: it is not to be loaded */
+const char *launch_emu_place(const struct gsystem *s, const char *entry,
+			     const char *file, const char *chosen);
+/* the state the play time ended on (sec_resume_pending()); never NULL */
+const char *launch_emu_limit(const struct gsystem *s, const char *file,
+			     const char *chosen);
 
 /* launch_play.c */
 extern int time_up;
