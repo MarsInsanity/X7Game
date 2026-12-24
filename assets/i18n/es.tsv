@@ -913,4 +913,5 @@ Connect the USB cable to a computer.	Conecta el cable USB a un ordenador.
 X7DATA will appear there as a USB drive.	X7DATA aparecerá allí como una unidad USB.
 Safe start: settings and game positions are not saved	Inicio seguro: no se guardan los ajustes ni las posiciones de juego
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Este sistema necesita un archivo BIOS; consulta Ajustes > Sistema > Lista de comprobación de BIOS.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 no ha podido iniciar este juego. Necesita el romset de MAME 0.37b5.
 Used if True Drive Emulation is turned on	Se usa si True Drive Emulation está activado

@@ -913,4 +913,5 @@ Connect the USB cable to a computer.	Sambungkan kabel USB ke komputer.
 X7DATA will appear there as a USB drive.	X7DATA akan muncul di sana sebagai drive USB.
 Safe start: settings and game positions are not saved	Mulai aman: setelan dan posisi game tidak disimpan
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Sistem ini butuh file BIOS; lihat Setelan > Sistem > Daftar periksa BIOS.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 tidak bisa memulai game ini. Butuh romset dari MAME 0.37b5.
 Used if True Drive Emulation is turned on	Dipakai hanya jika True Drive Emulation dinyalakan

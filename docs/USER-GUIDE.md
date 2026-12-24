@@ -176,7 +176,7 @@ folder names are the same as RecalBox's:
 | `pocketstation` | PocketStation | Pokket | `pocketstation.bin` |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo; Geolith | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2 or FB Alpha 2012 Neo Geo: the one that runs the game is picked by its zip's name; MAME 2000 for the games those don't know | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the first three of `mame`: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo | the same as `mame` (`roms/fbneo/neogeo.zip`) |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same four as `mame`, picked the same way: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo; MAME 2000 | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
 **PICO-8** (`pico8`): carts are `.p8` files or `.p8.png` pictures, as
 the PICO-8 website gives them; the picture is the cart, so keep its name
@@ -188,8 +188,9 @@ on PICO-8 itself: most carts work, a few may not. A cart's own saves go in
 (`sf2.zip`, `mslug.zip`), so don't rename the files. FB Alpha 2012 runs the
 CPS-1, CPS-2 and Neo Geo games of its time. MAME 2000 runs games of many
 other makers; it needs the romsets of **MAME 0.37b5**, which are often named
-"MAME 2000". A game that none of them knows can't start, and the console says
-so.
+"MAME 2000". Many sets for FB Neo or a newer MAME run in it as well, because it
+also finds a file by its checksum: of 365 we tried, 149 did. The console says
+so when a game's files are of another version, or when no emulator knows it.
 
 **Neo Geo** (`neogeo`): FB Alpha 2012 runs the usual `.zip` sets, Geolith runs
 `.neo` files. Both need `neogeo.zip`; Geolith also finds it in `bios/`. A

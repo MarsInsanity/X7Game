@@ -913,4 +913,5 @@ Connect the USB cable to a computer.	Подключите USB-кабель к к
 X7DATA will appear there as a USB drive.	X7DATA появится там как USB-накопитель.
 Safe start: settings and game positions are not saved	Безопасный запуск: настройки и позиции в играх не сохраняются
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Этой системе нужен файл BIOS; см. Настройки > Система > Проверка BIOS.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 не смог запустить эту игру. Ему нужен ромсет MAME 0.37b5.
 Used if True Drive Emulation is turned on	Используется, если включена опция True Drive Emulation
