@@ -9,8 +9,9 @@ LIBRETRO_BEETLE_LYNX_SITE = $(call github,libretro,beetle-lynx-libretro,$(LIBRET
 LIBRETRO_BEETLE_LYNX_LICENSE = GPL-2.0-or-later, Zlib (lynx, from Handy)
 LIBRETRO_BEETLE_LYNX_LICENSE_FILES = COPYING mednafen/lynx/license.txt
 
-# C++, no arch detection. GIT_VERSION: git would report the X7 Game checkout
-# around output/.
+# C++, no arch detection. The core reads lynxboot.img from the system
+# folder; it has no battery save interface (Handy's .eeprom is not loaded).
+# GIT_VERSION: git would report the X7 Game checkout around output/.
 LIBRETRO_BEETLE_LYNX_MAKE_OPTS = \
 	GIT_VERSION='" $(shell echo $(LIBRETRO_BEETLE_LYNX_VERSION) | cut -c1-7)"'
 
