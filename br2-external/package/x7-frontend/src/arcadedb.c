@@ -17,7 +17,7 @@
 #include "games.h"
 #include "gmeta.h"
 #endif
-/* the table itself, with struct arcade_db_row (16 bytes a row) */
+/* the table itself, with struct arcade_db_row (28 bytes a row) */
 #include "arcade_db.h"
 
 #define NCORES	((int)(sizeof(arcade_db_cores) / sizeof(arcade_db_cores[0])))
@@ -172,7 +172,7 @@ int arcadedb_apply(const char *const *cores, int ncores, struct ggame *g,
 		if (arcadedb_set_of(g[i].file, set, sizeof(set)) ||
 		    arcadedb_find_any(cores, ncores, set, &a)) {
 #ifdef GMETA_UNSUPPORTED
-			/* no core of this console runs it (a MAME-only set):
+			/* no core of the system runs it (a newer MAME's set):
 			 * listed, but marked, gamelist or not */
 			g[i].meta.flags = flags | GMETA_UNSUPPORTED;
 #endif

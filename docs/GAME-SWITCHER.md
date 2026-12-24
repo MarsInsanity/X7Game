@@ -100,6 +100,24 @@ list's repair mode. Child mode: the switcher shows only games child mode
 allows; a blocked game's position is skipped, not deleted; the play-time
 limit applies as for any launch (an over-limit game is not resumed).
 
+- **A position goes on in the emulator it was saved in**, whatever is chosen
+  for the game now: a state is one emulator's own. `start_game_at()` asks
+  `launch_emu_place()` (`launch_emu.c`) for it before the launch, from
+  `<key>.emu` (below), and the emulator of a waiting time's-up state from the
+  folder that state is in (`launch_emu_limit()`; that one wins, as ever). The
+  choice for the game stays as it was set, so the start after Exit Game is in
+  the chosen one again.
+  When that emulator is not in the system any more, or it cannot be told
+  which it was, nothing is loaded and nothing is removed: a pick in the
+  switcher and the boot resume say "Could not go back into the game", and a
+  plain start begins the game fresh in the chosen emulator (the position is
+  marked `.stale`, as for every start that does not load it). A time's-up
+  state of an emulator that is gone stays where it is too.
+- **An emulator without save states** (no `state=` in `x7-emu.info`) has no
+  positions: the FN menu has no Save and no Load, an FN hold says "Could not
+  save the position: the game goes on", and POWER ends the game as it does
+  with the switch off - `x7-position` gives up at once.
+
 ## Files
 
 All under X7DATA (`/share` on the console; the frontend through
@@ -131,12 +149,32 @@ All under X7DATA (`/share` on the console; the frontend through
   Arcade and FB Alpha folders): their frame is 4:3, the shape the game was
   shown at, and the whole raw picture is stretched into it (other pictures
   are centre-cropped to their frame, as before).
+- `<key>.emu` - the emulator the position was saved in, text:
+  `emu=<its name in systems.txt>`, `saved=<epoch seconds>` and, when the save
+  replaces a record, `before=<that record's saved>`. It belongs to the record
+  whose `saved=` is one of the two. It is written after the state and
+  **before** the record, and forced to the card with its folder: a power cut
+  between the two leaves the old record with the new state, and `before=`
+  keeps them in the right emulator. When it cannot be written the save
+  fails. The name comes from the state's folder (`saves/.cores/<emulator>/`,
+  below) or from `/run/x7-emu.core`.
+  No such file, or one of another record: the record is from a system without
+  it (v0.5.0-rc2 and before), which knows a system's first emulator only, so
+  it is that one's. PlayStation had two first ones: with a second one chosen
+  now, nothing is loaded for such a record. A file that is damaged, too big or
+  has a path for a name says nothing: only a system with one emulator loads
+  the position then.
 - `<key>.stale` - one line, `1`. The position was loaded once, or a start
   went on without loading it: it stays in the switcher with its picture and
   state, but until a fresh position replaces it a plain start and the boot
   resume do not load it. Only an
   explicit switcher pick does; a fresh `x7-position save` removes the mark.
   Written to a temp name, fsynced, renamed.
+  With `second` in it, it is no mark here: a save in a second emulator writes
+  it before the record (an older mark stays until the record is there, and is
+  then replaced by it), for v0.5.0-rc2, should the system go back to that. rc2 takes any file of
+  this name for the mark; it knows nothing of `.emu`, and would load the first
+  emulator's own slot 99 at a plain start.
 - `boot-resume` - the boot marker: one line, the key. Written only by
   `x7-position save --boot`.
 - `<key>` = 16 lower-case hex digits: FNV-1a 64 of
@@ -152,6 +190,20 @@ The state itself is the emulator's own slot **99** (`SAVE_STATE_SLOT 99` /
 `LOAD_STATE_SLOT 99` on the command channel, both RetroArch and PCSX4All),
 in the game's usual save folder. Slot 99 is never listed by the FN menu's
 Save/Load pages.
+
+**The save folder is each emulator's own.** The emulator a system had before
+there was a choice keeps `saves/<system>/`. Every other one (a "second"
+emulator) has `saves/.cores/<emulator>/`, laid out as `saves/` is
+(`<system>/`, `.folders/<system>/<folder>/`), and in child mode
+`saves-child/.cores/<emulator>/`. Which those are is a list, `ra_second()` in
+`x7-launch-retroarch.sh` and `seconds[]` in `launch_emu.c`: an emulator is put
+there before an image has it and never leaves. `tests/seconds/` holds the two
+together and against `systems.txt`. When a second emulator's folder cannot be
+made (a card that is read-only) the game does not start: RetroArch would use
+the first one's. For the pairs in `ra_srm_alike()` the game's battery save
+(`.srm`) is copied over once, at the first start there; `.x7-copied.<game>`
+beside it says so. States are never copied. Storage counts and deletes a
+game's files in all of these folders.
 
 ## Who does what
 
@@ -216,7 +268,7 @@ Save/Load pages.
   does; the critical-battery one never does. A missing or damaged file (empty line, control
   character, over 255 bytes) means no save. Without the file, POWER is
   exactly as before.
-- Frontend `launch.c` (`launch_fnhold.c`): writes `/run/x7-power-resume` (folder, entry,
+- Frontend `launch.c` (`launch_fnhold.c`, `launch_emu.c`): writes `/run/x7-power-resume` (folder, entry,
   profile) when a game starts and `power_resume` is on - only once there is
   nothing left to load into it - removes it when the game ends, while the FN menu is open, at start-up and before an app;
   passes `--profile` to `x7-position save`;

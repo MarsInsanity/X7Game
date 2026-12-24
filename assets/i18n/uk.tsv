@@ -262,6 +262,7 @@ DONE	ГОТОВО
 Done	Готово
 Downloads	Завантаження
 Drop	Падіння
+Each emulator keeps its own saves	Кожен емулятор має свої збереження
 Eject X7DATA on the computer first, or files being copied may be damaged.	Спочатку вилучіть X7DATA на комп'ютері, інакше файли, що копіюються, можуть пошкодитися.
 Empty	Порожньо
 Emulator: %s	Емулятор: %s
@@ -911,3 +912,5 @@ When connected to a computer	При підключенні до комп'юте�
 Connect the USB cable to a computer.	Підключіть USB-кабель до комп'ютера.
 X7DATA will appear there as a USB drive.	X7DATA з'явиться там як USB-накопичувач.
 Safe start: settings and game positions are not saved	Безпечний запуск: налаштування та позиції в іграх не зберігаються
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	Цій системі потрібен файл BIOS; див. Налаштування > Система > Перевірка BIOS.
+Used if True Drive Emulation is turned on	Використовується, якщо опцію True Drive Emulation увімкнено

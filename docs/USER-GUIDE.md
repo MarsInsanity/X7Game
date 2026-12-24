@@ -119,56 +119,81 @@ folder names are the same as RecalBox's:
 
 | Folder | Systems | Emulator | BIOS file (goes in `X7DATA/bios/`) |
 |---|---|---|---|
-| `nes` | Nintendo NES / Famicom | FCEUmm | — |
-| `fds` | Famicom Disk System | FCEUmm | `disksys.rom`; optional `gamegenie.nes`, `nes.pal` |
-| `snes` | Super Nintendo / Super Famicom | Snes9x 2005 | — |
-| `gb` | Game Boy | Gambatte | `gb_bios.bin` (optional; built in otherwise) |
-| `gbc` | Game Boy Color | Gambatte | `gbc_bios.bin` (optional; built in otherwise) |
-| `gba` | Game Boy Advance | gpSP | `gba_bios.bin` (optional; a built-in one is used otherwise) |
+| `nes` | Nintendo NES / Famicom | FCEUmm; QuickNES, Nestopia | — |
+| `fds` | Famicom Disk System | FCEUmm; Nestopia | `disksys.rom`; optional `gamegenie.nes`, `nes.pal` |
+| `snes` | Super Nintendo / Super Famicom | Snes9x 2005; Snes9x 2002, Snes9x 2005 Plus, Snes9x 2010 | — |
+| `gb` | Game Boy | Gambatte; Gearboy, TGB Dual, mGBA | `gb_bios.bin` (optional; built in otherwise) |
+| `gbc` | Game Boy Color | Gambatte; Gearboy, TGB Dual, mGBA | `gbc_bios.bin` (optional; built in otherwise) |
+| `gba` | Game Boy Advance | gpSP; VBA-Next, mGBA | `gba_bios.bin` (optional; a built-in one is used otherwise) |
 | `pokemini` | Pokémon mini | PokeMini | `bios.min` (optional; a free one is built in) |
 | `virtualboy` | Virtual Boy | Beetle VB | — |
-| `mastersystem` | Sega Master System | PicoDrive | — |
-| `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
-| `gamegear` | Sega Game Gear | PicoDrive | — |
-| `sg1000` | Sega SG-1000 | PicoDrive | — |
-| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe), `bios_CD_J.bin` (Japan), or PicoDrive's longer names; one region is enough |
+| `gw` | Game & Watch | GW | — (games are `.mgw` files) |
+| `mastersystem` | Sega Master System | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `megadrive` | Sega Mega Drive / Genesis | PicoDrive; Genesis Plus GX | — |
+| `gamegear` | Sega Game Gear | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `sg1000` | Sega SG-1000 | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `segacd` | Sega CD / Mega CD | PicoDrive; Genesis Plus GX | `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe), `bios_CD_J.bin` (Japan), or PicoDrive's longer names; one region is enough |
 | `sega32x` | Sega 32X | PicoDrive | — |
 | `pico` | Sega Pico | PicoDrive | — |
-| `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
-| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `bios/syscard3.pce` required; the other system cards only if the BIOS option is changed |
+| `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast; Beetle SuperGrafx | — |
+| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast; Beetle SuperGrafx | `bios/syscard3.pce` required; the other system cards only if the BIOS option is changed |
+| `supergrafx` | PC Engine SuperGrafx | Beetle SuperGrafx | `syscard3.pce` (optional, only for CD games) |
 | `ngp` | Neo Geo Pocket | RACE | — |
 | `ngpc` | Neo Geo Pocket Color | RACE | — |
 | `wswan` | WonderSwan | Beetle WonderSwan | — |
 | `wswanc` | WonderSwan Color | Beetle WonderSwan | — |
+| `supervision` | Watara Supervision | Potator | — |
 | `atari2600` | Atari 2600 | Stella 2014 | — |
 | `atari5200` | Atari 5200 | a5200 | `5200.rom` (optional; a built-in one is used otherwise) |
 | `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional; `7800 BIOS (E).rom` is listed for reference) |
-| `lynx` | Atari Lynx | Handy | `lynxboot.img` (optional; Handy has an HLE fallback) |
+| `lynx` | Atari Lynx | Handy; Beetle Lynx | `lynxboot.img` (optional for Handy; Beetle Lynx needs it) |
 | `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom`, `coleco.rom` or `os7.u2` (also in `bios/gearcoleco/`); ADAM: `eos.rom`, `writer.rom`/`wp.rom`/`wp_r80.rom` |
 | `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
 | `vectrex` | Vectrex | vecx | — |
 | `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` required; `c52.bin`, `g7400.bin`, `jopac.bin` only when the BIOS option is changed |
+| `channelf` | Fairchild Channel F | FreeChaF | `sl31253.bin` or `sl90025.bin`, and `sl31254.bin` (optional; the emulator imitates them otherwise) |
 | `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/`, plus `bios/Databases/msxromdb.xml` (both copied in by X7 Game) |
 | `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
-| `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
-| `pico8` | PICO-8 | Picante8 | — (carts are `.p8` or `.p8.png`) |
-| `psx` | PlayStation | PCSX4All; PCSX-ReMIPSed in RetroArch (X picks it) | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
-| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
-| `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
+| `zx81` | Sinclair ZX81 | EightyOne | — (the ZX81's ROM is built in) |
+| `amstradcpc` | Amstrad CPC | Caprice32; CrocoDS | — (the CPC ROMs are built in) |
+| `c64` | Commodore 64 | VICE; Frodo | `vice/C64/basic-901226-01.bin`, `vice/C64/kernal-901227-03.bin` and `vice/C64/chargen-901225-01.bin`; `vice/DRIVES/dos1541-325302-01+901229-05.bin` and `vice/DRIVES/dos1541ii-251968-03.bin` only when True Drive Emulation is turned on |
+| `vic20` | Commodore VIC-20 | VICE | `vice/VIC20/basic-901486-01.bin`, `vice/VIC20/kernal.901486-07.bin` and `vice/VIC20/chargen-901460-03.bin`; the two `vice/DRIVES/` files as for the C64 (`dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`) |
+| `amiga600` | Amiga | UAE | `kick13.rom` (Kickstart 1.3) |
+| `atari800` | Atari 800 | Atari800 | `ATARIXL.ROM`, `ATARIBAS.ROM`, `ATARIOSB.ROM`, `ATARIOSA.ROM` (optional; a free replacement is built in) |
+| `atarist` | Atari ST | CaSTaway | `tos.rom` (optional; the free EmuTOS is built in) |
+| `pc88` | NEC PC-8800 | QUASI88 | `quasi88/n88.rom`, `quasi88/n88_0.rom` (or `quasi88/n88ext0.rom`) and `quasi88/disk.rom` (or `quasi88/n88sub.rom`); optional `quasi88/n88_1.rom`, `quasi88/n88_2.rom`, `quasi88/n88_3.rom` (or `quasi88/n88ext1.rom`, `quasi88/n88ext2.rom`, `quasi88/n88ext3.rom`), `quasi88/n88n.rom`, `quasi88/n88knj1.rom`, `quasi88/n88knj2.rom` |
+| `x1` | Sharp X1 | X Millennium | `xmil/IPLROM.X1` (optional) |
+| `dos` | DOS | DOSBox Pure | — |
+| `scummvm` | ScummVM | ScummVM | — |
+| `pico8` | PICO-8 | Picante8; FAKE-08 | — (carts are `.p8` or `.p8.png`) |
+| `tic80` | TIC-80 | TIC-80 | — |
+| `lowresnx` | LowRes NX | LowRes NX | — |
+| `arduboy` | Arduboy | Ardens | — |
+| `chip8` | CHIP-8 | JAXE | — |
+| `vaporspec` | VaporSpec | VaporSpec | — |
+| `psx` | PlayStation | PCSX4All; in RetroArch PCSX-ReMIPSed, PCSX ReARMed | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
+| `pocketstation` | PocketStation | Pokket | `pocketstation.bin` |
+| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo; Geolith | `neogeo.zip` next to the games, in `roms/neogeo/` |
+| `mame` | Arcade | FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2 or FB Alpha 2012 Neo Geo: the one that runs the game is picked by its zip's name; MAME 2000 for the games those don't know | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the first three of `mame`: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
 **PICO-8** (`pico8`): carts are `.p8` files or `.p8.png` pictures, as
 the PICO-8 website gives them; the picture is the cart, so keep its name
 ending in `.p8.png`. They run on Picante8, a free re-creation of PICO-8, not
 on PICO-8 itself: most carts work, a few may not. A cart's own saves go in
-`X7DATA/saves/`.
+`X7DATA/saves/`. FAKE-08, the other emulator, runs some carts better.
 
-**Arcade games** (`mame`, `fbneo`): the console has no MAME emulator. The
-games run on FB Alpha 2012, which knows the CPS-1, CPS-2 and Neo Geo games of
-its time, each by its zip's name (`sf2.zip`, `mslug.zip`: don't rename them).
-A game they don't know (most MAME-only sets) can't start: the console says
-so instead of starting it.
+**Arcade games** (`mame`, `fbneo`): the emulator is found by the zip's name
+(`sf2.zip`, `mslug.zip`), so don't rename the files. FB Alpha 2012 runs the
+CPS-1, CPS-2 and Neo Geo games of its time. MAME 2000 runs games of many
+other makers; it needs the romsets of **MAME 0.37b5**, which are often named
+"MAME 2000". A game that none of them knows can't start, and the console says
+so.
+
+**Neo Geo** (`neogeo`): FB Alpha 2012 runs the usual `.zip` sets, Geolith runs
+`.neo` files. Both need `neogeo.zip`; Geolith also finds it in `bios/`. A
+`.neo` file is held in memory as a whole: up to about 50 MB works.
 
 **The biggest Neo Geo games** (The King of Fighters '98 and later, Metal
 Slug 3 to 5, Garou, SNK vs. Capcom) don't fit in the console's memory as
@@ -185,6 +210,125 @@ start makes it again.
 **MSX** (`msx1`, `msx2`): the first MSX game you start copies blueMSX's
 `Machines` and `Databases` folders into `X7DATA/bios/`. They hold C-BIOS, a
 free MSX BIOS that runs most cartridge games.
+
+**Typing on a computer**: **SELECT** opens a keyboard on the screen on the
+Commodore 64 and VIC-20 (VICE), ZX81, Amiga, Atari 800, Atari ST and DOS. In
+Frodo it is **Y**. The D-pad moves over the keys, **A** or **B** presses one,
+and the same button closes it. The Amstrad CPC, PC-8800 and Sharp X1 have no
+such keyboard: a few keys are on buttons (see below).
+
+**Commodore 64 and VIC-20** (`c64`, `vic20`): these need the computer's own
+ROM files (see the table); VICE for the PC has them in its `C64`, `VIC20` and
+`DRIVES` folders. Copy these folders to `X7DATA/bios/vice/`. A disk, tape or
+program starts by itself.
+- Disks are read without the drive's own computer, which is much faster. If a
+  game stops while it loads, turn **True Drive Emulation** on: **FN + X**,
+  **Quick Menu** > **Core Options**.
+- A joystick game that doesn't react wants the other joystick port: SELECT,
+  then the **JOYP** key.
+- A game on several disks needs an `.m3u` file, as for CD games.
+
+**Amiga** (`amiga600`): games for the Amiga 500 and 600, as `.adf` or `.adz`
+files. The Kickstart 1.3 ROM goes in `X7DATA/bios/kick13.rom`. **START** opens
+the emulator's menu (disks, joystick or mouse, speed), **Y** puts in the next
+disk, **L + R** switches between joystick and mouse. Number the disks of one
+game (`Game1.adf`, `Game2.adf`), and they are all found.
+
+**Atari 800** (`atari800`): the 400, 800, XL and XE computers, as `.atr`,
+`.xex`, `.car` or `.cas` files. No ROM file is needed. **START** and **L** are
+the Atari's own START and OPTION keys, **L2** is its SELECT, which many games
+use to choose a level.
+
+**Atari ST** (`atarist`): `.st` and `.msa` disks. They run on EmuTOS, a free
+Atari system that is built in. If a game asks for another TOS version, copy
+your Atari's own TOS to `X7DATA/bios/tos.rom`. **START** opens the emulator's
+menu; holding **L + R** for 3 seconds switches between joystick and mouse.
+
+**NEC PC-8800** (`pc88`): `.d88` disks. The computer's own ROM files are
+needed (see the table). **Y** is the space bar, **START** is Return, and the
+D-pad is the number keys 2, 4, 6 and 8; **L** and **R** change the disk in
+drive 1 and 2.
+
+**Sharp X1** (`x1`): disks as `.d88`, `.2d`, `.88d` and others. They start by
+themselves, without a ROM file. **Y** is the space bar and **START** is
+Return: many games ask for one of them on their title screen.
+
+**DOS** (`dos`): a game is one `.zip` (or `.dosz`) file with all its files
+inside. At the first start a list shows the programs in it: pick the game's
+`.exe`, `.com` or `.bat`, and press Right on it to start it by itself from then
+on. What the game saves goes to `X7DATA/saves/`; the zip stays as it is.
+**START** is Enter, **SELECT** opens the keyboard and the menu. Games up to
+about 1993 suit this console; later ones are too slow.
+
+**ScummVM** (`scummvm`): adventure games of LucasArts, Sierra, Revolution and
+others. Each game is a folder of its own with the game's files, plus a text
+file whose name you choose, ending in `.scummvm`, with the game's short name
+on its only line:
+
+```
+scummvm/
+  Beneath a Steel Sky/
+    Beneath a Steel Sky.scummvm      (holds the word sky)
+    sky.dnr
+    sky.dsk
+```
+
+The short names are in ScummVM's list at
+[scummvm.org/compatibility](https://www.scummvm.org/compatibility). The D-pad
+moves the pointer (slower with **R2**), **L** is the left mouse button, **R**
+the right one, **START** opens ScummVM's menu. **Save there**: ScummVM has no
+save states. That menu also leads to ScummVM's list of the games started
+before, in child mode too: if one of them isn't for your child, switch off the
+whole system there.
+
+**Game & Watch** (`gw`): **SELECT** shows the buttons of the unit (Game A, Game
+B, Time), **START** shows what each button does.
+
+**PocketStation** (`pocketstation`): the programs of Sony's memory card with a
+screen, as `.mcs`, `.pss`, `.gme`, `.bin` or `.mcd` files. Its BIOS file is
+needed, and its own menu comes first.
+
+**TIC-80, Arduboy, LowRes NX, CHIP-8 and VaporSpec** are small game systems
+made for home-made games: `.tic`; `.hex` and `.arduboy`; `.nx`; `.ch8`, `.sc8`
+and `.xo8`; `.vaporbin`. VaporSpec has no sound. For a TIC-80 game that is
+played with a mouse, set **Pointer Device** to **D-Pad** (**FN + X**, **Quick
+Menu** > **Core Options**).
+
+### More than one emulator
+
+Where the table names several emulators, the first one starts by itself: it
+is the one that suits this console best. To try another, press **X** on the
+system (for all its games) or on a game (for that one only) and choose with
+Left/Right on **Emulator**. It is worth a try when a game looks or sounds
+wrong, runs slowly or doesn't start:
+
+| System | The others |
+|---|---|
+| NES, Famicom Disk System | Nestopia is the most exact. QuickNES is the lightest; it runs `.nes` files only |
+| Super Nintendo | Snes9x 2010 is the most exact. Snes9x 2005 Plus has more exact sound. Snes9x 2002 is another light one |
+| Game Boy, Game Boy Color | TGB Dual is light, Gearboy and mGBA are heavier; all run at full speed |
+| Game Boy Advance | mGBA and VBA-Next are more exact, but need nearly twice the power: heavy games may slow down |
+| Master System, Game Gear, SG-1000 | Gearsystem and Genesis Plus GX: more exact, heavier |
+| Mega Drive, Sega CD | Genesis Plus GX: more exact, heavier |
+| PC Engine | Beetle SuperGrafx: also runs SuperGrafx games from this folder |
+| Atari Lynx | Beetle Lynx needs `lynxboot.img`, and what a game saves is only in its save states |
+| Commodore 64 | Frodo needs far less power, but has no save states and takes one disk |
+| Amstrad CPC | CrocoDS needs less power, but takes no tapes (`.cdt`), cartridges (`.cpr`) or disk lists (`.m3u`) |
+| PICO-8 | FAKE-08 is faster and draws some carts better, but has no save states |
+| Neo Geo, Arcade | Chosen by the game's file; see above |
+| PlayStation | PCSX-ReMIPSed runs some games that PCSX4All doesn't, and has RetroArch's menus. PCSX ReARMed is the original it was made from, and slower |
+
+**Each emulator keeps its own saves and save states**, because one can't read
+the other's states. Changing the emulator never overwrites anything: change
+back, and the old saves are there again. For most systems the game's own save
+is copied to the new emulator the first time you start the game there. A game
+you left with the Game Switcher or **POWER** goes on in the emulator you left
+it in.
+
+**No save states** in these: MAME 2000, ScummVM, Frodo, GW, LowRes NX, TIC-80
+and FAKE-08. The FN menu then has no Save and Load, and the Game Switcher and
+Resume after power off can't keep your place. What the game saves by itself is
+kept as always. Leave such a game with **Exit Game**.
 
 ### The BIOS checklist
 
@@ -346,7 +490,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | Folder | What's in it |
 |---|---|
 | `bios/` | BIOS files some systems need (table above) |
-| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`; the emulators that are not the system's first: `saves/.cores/<emulator>/`) |
 | `screenshots/` | Screenshots you take in a game |
 | `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |
@@ -354,6 +498,10 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 
 Missing folders are created again at every start, and nothing in X7DATA is
 ever deleted by the console.
+
+ScummVM and MAME 2000 name their save files themselves. **Storage** counts
+these files but can't tell which game they are of, so deleting a game with its
+saves leaves them on the card.
 
 Re-flashing a newer X7 Game image keeps your games and saves: only the
 system part of the card is rewritten. Back up anyway before re-flashing.
@@ -569,8 +717,11 @@ shows only **Continue** and **Exit App**.
 - The **quick save** is slot 0, the emulator's own: RetroArch saves there
   with **FN + R1** (or the slot FN + left/right chose), and it can only be
   loaded, not overwritten from this menu.
-- Saves and save states go to `X7DATA/saves/<system>/`. RetroArch also
+- Saves and save states go to `X7DATA/saves/<system>/`; those of a system's
+  other emulators to `X7DATA/saves/.cores/<emulator>/`. RetroArch also
   writes in-game saves every 30 seconds when they change.
+- A few emulators have no save states; the menu then has no Save and Load
+  (see [More than one emulator](#more-than-one-emulator)).
 
 ### Cheats
 
@@ -695,14 +846,16 @@ back.
 
 Each system is drawn the way that suits its screen:
 
-- **Small, non-4:3 screens** — Game Boy Advance, Game Boy / Game Boy
-  Color, Game Gear, Neo Geo Pocket, WonderSwan, Atari Lynx and PICO-8 —
-  fill the screen sharp-bilinear: the game's pixels are first enlarged by
-  the largest whole number that fits (sharp, even pixels), then smoothed
-  just enough to reach the full height or width in the right shape (3:2
-  on GBA, for example). Not blurred, not stretched.
+- **Screens that would stay small** — Game Boy Advance, Game Boy / Game Boy
+  Color, Game Gear, Neo Geo Pocket, WonderSwan, Atari Lynx, PICO-8 and
+  LowRes NX, and the ones a little too wide to fit twice: Virtual Boy,
+  Intellivision, Videopac, Amstrad CPC, VIC-20, and arcade games in the CPS-1,
+  CPS-2 and MAME 2000 emulators — fill the screen sharp-bilinear: the game's
+  pixels are first enlarged by the largest whole number that fits (sharp,
+  even pixels), then smoothed just enough to reach the full height or width
+  in the right shape (3:2 on GBA, for example). Not blurred, not stretched.
 - **Other systems** — NES, SNES, Mega Drive, Master System, Neo Geo,
-  PC Engine, arcade and the rest — are drawn in whole-number steps
+  PC Engine and the rest — are drawn in whole-number steps
   (usually 2x) with black borders, pixel-exact.
 
 To change it for a game: **FN + X** opens RetroArch's menu; under
@@ -756,7 +909,7 @@ A game in a 512-wide picture that still falls short of full speed
 text and 2D art stay as sharp, 3D surfaces get a little softer. It is
 off unless you turn it on.
 
-In PCSX-ReMIPSed (X on a PlayStation game picks it), a game that cannot
+In PCSX-ReMIPSed (**X** on a PlayStation game picks it), a game that cannot
 keep full speed skips pictures so that it keeps its speed and its sound:
 Bloody Roar II's fights draw about 25 pictures a second this way, against
 53 at reduced speed with crackling sound without it. To turn it off: FN +
@@ -1099,7 +1252,10 @@ game, or when X7DATA is not ready. Copy games into the folders from
   drive).
 - Check the game is in the right folder (table in section 2), that the
   file format is supported, and — for the systems that need one — that the
-  BIOS file is in `X7DATA/bios/`.
+  BIOS file is in `X7DATA/bios/`. When one is missing, the console says
+  "This system needs a BIOS file"; the
+  [BIOS checklist](#the-bios-checklist) names it.
+- Try the system's other emulator, if it has one: **X** on the game.
 - Zipped games work; a multi-file game goes in its own sub-folder (a
   multi-disc one with an `.m3u`, see "How to copy games"). Several games in
   one sub-folder show as a folder on the Games page, not as one game.
@@ -1165,8 +1321,11 @@ X on the game → Delete. The game file and its picture are removed; saves
 and save states are kept.
 
 **Can one system use two emulators?**
-Yes, when both are installed (for example the Arcade systems). X on the
-system picks the default; X on a single game picks it just for that game.
+Yes; see [More than one emulator](#more-than-one-emulator). X on the system
+picks the default; X on a single game picks it just for that game.
+
+**I changed the emulator and my save is gone.**
+It isn't: each emulator has its own saves. Change back and it is there.
 
 **How do I get nicer names and box art?**
 The X7 Game scraper app on your PC — **coming soon**.

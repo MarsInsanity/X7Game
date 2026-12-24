@@ -262,6 +262,7 @@ DONE	SELESAI
 Done	Selesai
 Downloads	Unduhan
 Drop	Jatuh
+Each emulator keeps its own saves	Setiap emulator punya save sendiri
 Eject X7DATA on the computer first, or files being copied may be damaged.	Keluarkan X7DATA di PC dulu, atau file yang sedang disalin bisa rusak.
 Empty	Kosong
 Emulator: %s	Emulator: %s
@@ -911,3 +912,5 @@ When connected to a computer	Saat terhubung ke komputer
 Connect the USB cable to a computer.	Sambungkan kabel USB ke komputer.
 X7DATA will appear there as a USB drive.	X7DATA akan muncul di sana sebagai drive USB.
 Safe start: settings and game positions are not saved	Mulai aman: setelan dan posisi game tidak disimpan
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	Sistem ini butuh file BIOS; lihat Setelan > Sistem > Daftar periksa BIOS.
+Used if True Drive Emulation is turned on	Dipakai hanya jika True Drive Emulation dinyalakan

@@ -67,27 +67,51 @@ static const struct para licenses[] = {
 		  "never sold, and anyone selling a product based on it must "
 		  "leave those cores out:" },
 	{ P_BULLET, "FCEUmm: GPL-2.0-or-later" },
-	{ P_BULLET, "Snes9x 2005: Snes9x licence (n-c)" },
+	{ P_BULLET, "QuickNES: GPL-2.0; its nes_emu LGPL-2.1-or-later" },
+	{ P_BULLET, "Nestopia: GPL-2.0-or-later; its picture filter "
+		    "LGPL-2.1-or-later" },
+	{ P_BULLET, "Snes9x 2005 (X7 Game's fork), Snes9x 2002, Snes9x 2010: "
+		    "Snes9x licence (n-c)" },
+	{ P_BULLET, "Snes9x 2005 Plus: Snes9x licence (n-c); parts MIT and "
+		    "GPL-2.0-or-later" },
 	{ P_BULLET, "Gambatte: GPL-2.0" },
+	{ P_BULLET, "Gearboy: GPL-3.0-or-later; its sound code "
+		    "LGPL-2.1-or-later; miniz MIT" },
+	{ P_BULLET, "TGB Dual: GPL-2.0-or-later" },
 	{ P_BULLET, "gpSP: GPL-2.0-or-later" },
+	{ P_BULLET, "VBA-Next: GPL-2.0" },
+	{ P_BULLET, "mGBA: MPL-2.0; inih BSD-3-Clause" },
+	{ P_BULLET, "PokeMini: GPL-3.0-or-later (its free Pok\xC3\xA9mon mini "
+		    "BIOS included)" },
+	{ P_BULLET, "Beetle VB, Beetle PCE Fast, Beetle SuperGrafx, Beetle "
+		    "WonderSwan, Beetle Lynx (Mednafen): GPL-2.0-or-later; "
+		    "Beetle Lynx's Handy code zlib licence" },
+	{ P_BULLET, "GW (Game & Watch, by Andre Leiradella): Zlib; Lua MIT; "
+		    "bzip2 bzip2 licence; stb_image public domain" },
 	{ P_BULLET, "PicoDrive: PicoDrive licence (n-c); its SH2 code MAME "
 		    "licence (n-c); libchdr BSD-3-Clause; emu2413 MIT; zlib "
 		    "Zlib; Tremor BSD-3-Clause; dr_libs Unlicense or MIT-0; "
 		    "LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0" },
-	{ P_BULLET, "Beetle PCE Fast, Beetle WonderSwan (Mednafen): "
-		    "GPL-2.0-or-later" },
+	{ P_BULLET, "Genesis Plus GX: Genesis Plus GX licence (n-c), parts "
+		    "MAME licence (n-c); sound chips and picture filter "
+		    "LGPL-2.1-or-later; libchdr, Tremor and libFLAC "
+		    "BSD-3-Clause; minimp3 CC0-1.0; zlib Zlib; LZMA SDK "
+		    "public domain" },
+	{ P_BULLET, "Gearsystem: GPL-3.0-or-later; its YM2413 code Genesis "
+		    "Plus GX licence (n-c); other sound code "
+		    "LGPL-2.1-or-later; miniz MIT" },
 	{ P_BULLET, "RACE: GPL-2.0-or-later" },
+	{ P_BULLET, "Potator: Unlicense; its M65C02 code non-commercial "
+		    "(n-c)" },
 	{ P_BULLET, "Stella 2014: GPL-2.0" },
+	{ P_BULLET, "a5200: GPL-2.0" },
 	{ P_BULLET, "ProSystem: GPL-2.0-or-later; bupboop Zlib" },
 	{ P_BULLET, "Handy: zlib licence (Blip_Buffer LGPL-2.1-or-later)" },
-	{ P_BULLET, "Beetle VB (Mednafen): GPL-2.0-or-later" },
-	{ P_BULLET, "PokeMini: GPL-3.0-or-later (its free Pok\xC3\xA9mon mini "
-		    "BIOS included)" },
-	{ P_BULLET, "a5200: GPL-2.0" },
 	{ P_BULLET, "Gearcoleco: GPL-3.0" },
 	{ P_BULLET, "FreeIntv: GPL-2.0-or-later" },
 	{ P_BULLET, "vecx: GPL-3.0" },
 	{ P_BULLET, "O2EM: Artistic-2.0" },
+	{ P_BULLET, "FreeChaF: GPL-3.0-or-later" },
 	{ P_BULLET, "blueMSX: blueMSX licence (zlib-style); its openMSX-derived "
 		    "parts GPL-2.0-or-later; the C-BIOS MSX, MSX2 and MSX2+ "
 		    "BIOS ROMs installed with it BSD-2-Clause (only these; "
@@ -96,14 +120,46 @@ static const struct para licenses[] = {
 		    "libspectrum GPL-2.0-or-later, zlib Zlib, bzip2 bzip2 "
 		    "licence; the ZX Spectrum ROMs it builds in are (C) "
 		    "Amstrad, which allows their distribution with emulators" },
-	{ P_BULLET, "Caprice32: GPL-2.0-or-later; the Amstrad CPC ROMs it "
-		    "builds in are (C) Amstrad, which allows their "
-		    "distribution with emulators" },
+	{ P_BULLET, "EightyOne: GPL-3.0; the ZX81 ROM it builds in is (C) Nine "
+		    "Tiles Networks, which allows its distribution under "
+		    "GPL-2.0-or-later" },
+	{ P_BULLET, "Caprice32: GPL-2.0-or-later; CrocoDS: MIT; the Amstrad "
+		    "CPC ROMs they build in are (C) Amstrad, which allows "
+		    "their distribution with emulators" },
+	{ P_BULLET, "VICE (Commodore 64 and VIC-20) and Frodo: "
+		    "GPL-2.0-or-later; X7 Game takes the Commodore ROMs out" },
+	{ P_BULLET, "UAE (UAE4ALL): GPL-2.0; CaSTaway: GPL-2.0-or-later; both "
+		    "with the FAME 68000 core by Oscar Orallo Pel\xC3\xA1""ez; "
+		    "EmuTOS, the Atari ST system that comes with X7 Game: "
+		    "GPL-2.0-or-later" },
+	{ P_BULLET, "Atari800: GPL-2.0-or-later; the AltirraOS and Altirra "
+		    "BASIC ROMs it builds in are (C) Avery Lee, who allows "
+		    "their distribution" },
+	{ P_BULLET, "QUASI88: BSD-3-Clause; its sound code from MAME, MAME "
+		    "licence (n-c), and fmgen by cisc (n-c)" },
+	{ P_BULLET, "X Millennium: BSD-3-Clause" },
+	{ P_BULLET, "DOSBox Pure: GPL-2.0-or-later" },
+	{ P_BULLET, "ScummVM: GPL-3.0-or-later; parts BSD-3-Clause, "
+		    "LGPL-2.1-or-later and MIT" },
 	{ P_BULLET, "Picante8 (a fork of Retro8 by Jack): GPL-3.0; Lua MIT; "
 		    "Eris MIT" },
-	{ P_BULLET, "FB Alpha 2012 CPS-1, CPS-2, Neo Geo: FB Alpha licence "
-		    "(n-c), MAME licence (n-c); zlib and minizip Zlib; Neo "
-		    "Geo also LZMA SDK public domain, un7z BSD-3-Clause" },
+	{ P_BULLET, "FAKE-08: MIT; z8lua WTFPL-2; PicoLove code Zlib; LodePNG "
+		    "Zlib" },
+	{ P_BULLET, "TIC-80: MIT; Lua, MoonScript, Fennel, QuickJS, Wren, "
+		    "Squirrel and GIFLIB MIT; blip_buf LGPL-2.1-or-later; "
+		    "libpng libpng licence; zlib Zlib" },
+	{ P_BULLET, "LowRes NX: Zlib" },
+	{ P_BULLET, "Ardens: MIT; bitsery, miniz and yyjson MIT" },
+	{ P_BULLET, "JAXE: MIT; its letters Bitstream Vera licence" },
+	{ P_BULLET, "VaporSpec: MIT" },
+	{ P_BULLET, "FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 "
+		    "Neo Geo (X7 Game's fork): FB Alpha licence (n-c), MAME "
+		    "licence (n-c); zlib and minizip Zlib; Neo Geo also LZMA "
+		    "SDK public domain, un7z BSD-3-Clause" },
+	{ P_BULLET, "Geolith: BSD-3-Clause; Musashi, miniz and the Z80 code "
+		    "MIT; LZMA SDK public domain; zstd BSD-3-Clause or "
+		    "GPL-2.0" },
+	{ P_BULLET, "MAME 2000 (MAME 0.37b5): MAME licence (n-c); zlib Zlib" },
 	{ P_BULLET, "PCSX4All, gameblabla's RG350 fork (from PCSX / "
 		    "PCSX-df / PCSX-R, with work by Franxis & Chui, Unai, "
 		    "Ulrich Hecht, notaz (PCSX ReARMed), Dmitry Smagin, "
@@ -117,6 +173,13 @@ static const struct para licenses[] = {
 		    "GPL-2.0-or-later; libchdr BSD-3-Clause; LZMA SDK public "
 		    "domain; zstd BSD-3-Clause or GPL-2.0; miniz MIT; "
 		    "libretro-common MIT: the PlayStation core for RetroArch." },
+	{ P_BULLET, "PCSX ReARMed by notaz and the libretro team: "
+		    "GPL-2.0-or-later; lightrec LGPL-2.1; GNU lightning "
+		    "LGPL-3.0-or-later; libchdr BSD-3-Clause; miniz MIT; LZMA "
+		    "SDK public domain; zstd BSD-3-Clause or GPL-2.0: the "
+		    "other PlayStation core for RetroArch." },
+	{ P_BULLET, "Pokket, the PocketStation emulator: MIT, its libretro "
+		    "part GPL-3.0" },
 	{ P_BULLET, "SDL 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, "
 		    "SDL2_image and SDL_ttf, Zlib: for the ports." },
 	{ P_BULLET, "FreeType, FTL or GPL-2.0-or-later: portions of this "
@@ -314,7 +377,7 @@ static int add_ofl(struct para *ps, int n, int k)
 
 /* ------------------------------------------------------- the wrapping */
 
-#define LINES_MAX	600	/* the summary and the five licence texts */
+#define LINES_MAX	900	/* the summary and the five licence texts */
 #define TEXT_X		20
 #define BULLET_X	34	/* the text of a bullet */
 #define TEXT_W		590	/* the room for a line of body text */

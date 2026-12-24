@@ -33,9 +33,9 @@
 
 #include "biosmd5.h"
 
-#define BIOS_MAX_SYS		24
-#define BIOS_MAX_FILES		160
-#define BIOS_MAX_DUMPS		200
+#define BIOS_MAX_SYS		48
+#define BIOS_MAX_FILES		224
+#define BIOS_MAX_DUMPS		280
 #define BIOS_MAX_DUMPS_FILE	10
 #define BIOS_PATH_MAX		168
 #define BIOS_LABEL_MAX		96
@@ -43,7 +43,7 @@
 #define BIOS_NAME_MAX		72
 #define BIOS_GROUP_MAX		32
 #define BIOS_NOTE_MAX		160
-#define BIOS_CACHE_MAX		128
+#define BIOS_CACHE_MAX		160
 #define BIOS_CHUNK		32768	/* bytes per slice of a hash */
 
 /* a file's state, and the system's summary */
@@ -150,6 +150,14 @@ unsigned bios_take_dirty(struct bios *b);
 /* the summary of one system (BIOS_SUM_*), whether its rom folder has
  * games on the card, and the "region:<name>" groups not covered */
 int bios_system_status(const struct bios *b, int s);
+/* 1 when a file that the system needs is not on the card at all, under none
+ * of its names (of the regions one is enough). A wrong file counts as there:
+ * bios_scan() alone answers this, no hash is worked out */
+int bios_system_lacks(const struct bios *b, int s);
+/* the same for the system with this roms folder, with a list of its own: a
+ * game of it did not start. 0 when the system needs none, or it cannot be
+ * told */
+int bios_folder_lacks(const char *folder);
 /* missing optional BIOS files a working system can do without: only the
  * roles shown as Optional on the detail page (optional and option-only),
  * never a required or provided row, a satisfied "one of" group or a region
@@ -159,7 +167,7 @@ int bios_system_optional_missing(const struct bios *b, int s);
 int bios_has_games(const struct bios *b, int s);
 int bios_system_uncovered(const struct bios *b, int s, char *dst, size_t n);
 int bios_group_is_region(const char *group, char *region, size_t n);
-/* the first file index of a system, or -1 */
+/* a system's index by its roms folder, or -1 */
 int bios_system_detail(const struct bios *b, const char *sysid);
 const char *bios_system_name(const struct bios *b, int s);
 

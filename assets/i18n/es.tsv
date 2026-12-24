@@ -257,6 +257,7 @@ DONE	LISTO
 Done	Listo
 Downloads	Descargas
 Drop	Caída
+Each emulator keeps its own saves	Cada emulador guarda sus propias partidas
 Eject X7DATA on the computer first, or files being copied may be damaged.	Expulsa X7DATA en el PC primero, o los archivos que se copian pueden dañarse.
 Empty	Vacío
 Emulator: %s	Emulador: %s
@@ -911,3 +912,5 @@ When connected to a computer	Al conectar a un ordenador
 Connect the USB cable to a computer.	Conecta el cable USB a un ordenador.
 X7DATA will appear there as a USB drive.	X7DATA aparecerá allí como una unidad USB.
 Safe start: settings and game positions are not saved	Inicio seguro: no se guardan los ajustes ni las posiciones de juego
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	Este sistema necesita un archivo BIOS; consulta Ajustes > Sistema > Lista de comprobación de BIOS.
+Used if True Drive Emulation is turned on	Se usa si True Drive Emulation está activado

@@ -22,15 +22,130 @@ cfg_ok() {
 # whole-number steps: x7fb prescales the core's frame by the largest whole
 # factor that fits (nearest pixels) and the GMA's hardware filter does the
 # small remaining step up to the aspect-correct window in 640x480. These are
-# the systems where whole-number scaling leaves a small picture and the
-# aspect is not 4:3 (GBA 240x160, GB/GBC and Game Gear 160x144, NGP 160x152,
-# WonderSwan 224x144, Lynx 160x102, PICO-8 128x128). <system> is the game's
+# the ones that whole-number scaling leaves small. <system> is the game's
 # folder under roms/; 0: sharp-bilinear, 1: the integer default.
-ra_sharp_system() {
+ra_sharp_system() {	# <system> <emulator>
 	case "$1" in
+	# a small screen that is not 4:3: GBA 240x160, GB/GBC and Game Gear
+	# 160x144, NGP 160x152, WonderSwan 224x144, Lynx 160x102, PICO-8
+	# 128x128, TIC-80 240x136, LowRes NX 160x128
 	gba|gb|gbc|gamegear|ngp|ngpc|wswan|wswanc|lynx|pico8) return 0 ;;
+	tic80|lowresnx) return 0 ;;
+	# too wide to fit twice: Virtual Boy 384x224, Intellivision 352x224,
+	# Videopac 340x250, Amstrad CPC 384x272, VIC-20 352x184. (No CPU work
+	# in these: the factor is 1, the GMA does it all)
+	virtualboy|intellivision|o2em|amstradcpc|vic20) return 0 ;;
+	esac
+	# arcade goes by the emulator: CPS-1 and CPS-2 are 384x224 and many of
+	# MAME's games upright, 224x288; the Neo Geo's 320x224 fits twice
+	case "$2" in
+	fbalpha2012_cps1|fbalpha2012_cps2|mame2000) return 0 ;;
 	esac
 	return 1
+}
+
+# The emulators that are a system's second choice: they keep their saves and
+# states in saves/.cores/<emulator>/ (a child's: saves-<profile>/.cores/...),
+# today's layout inside. One emulator cannot load another's states, and most
+# cannot tell; so an emulator that is not a system's only one or its oldest
+# must be here BEFORE an image has it, and must never leave the list (its
+# saves would no longer be found). An emulator that is not here keeps
+# saves/<system>/, as before there was a choice: at most one RetroArch core of
+# a system may do that (the FB Alpha 2012 ones count as one: no set runs in
+# two of them). The frontend has the same list (launch_emu.c), tests/seconds
+# holds both together and against systems.txt.
+ra_second() {	# <system> <emulator>
+	case "$1:$2" in
+	nes:quicknes|nes:nestopia) return 0 ;;
+	fds:quicknes|fds:nestopia) return 0 ;;
+	snes:snes9x2002|snes:snes9x2005_plus|snes:snes9x2010) return 0 ;;
+	gb:gearboy|gb:tgbdual|gb:mgba) return 0 ;;
+	gbc:gearboy|gbc:tgbdual|gbc:mgba) return 0 ;;
+	gba:mgba|gba:vba_next) return 0 ;;
+	mastersystem:gearsystem|mastersystem:genesis_plus_gx) return 0 ;;
+	gamegear:gearsystem|gamegear:genesis_plus_gx) return 0 ;;
+	sg1000:gearsystem|sg1000:genesis_plus_gx) return 0 ;;
+	megadrive:genesis_plus_gx|segacd:genesis_plus_gx) return 0 ;;
+	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) return 0 ;;
+	lynx:mednafen_lynx) return 0 ;;
+	psx:pcsx_rearmed) return 0 ;;
+	neogeo:geolith) return 0 ;;
+	pico8:fake08) return 0 ;;
+	mame:mame2000|fbneo:mame2000) return 0 ;;
+	amstradcpc:crocods) return 0 ;;
+	c64:frodo) return 0 ;;
+	esac
+	return 1
+}
+
+# The second emulators that read the first one's battery save (.srm) as it
+# is: the game's is copied to them once, at its first start there. A pair is
+# listed only after a save of the first was loaded in the second.
+ra_srm_alike() {	# <system> <emulator>
+	case "$1:$2" in
+	nes:quicknes|nes:nestopia) return 0 ;;
+	snes:snes9x2002|snes:snes9x2005_plus|snes:snes9x2010) return 0 ;;
+	gb:gearboy|gb:tgbdual|gb:mgba) return 0 ;;
+	gbc:gearboy|gbc:tgbdual|gbc:mgba) return 0 ;;
+	# (VBA-Next looks for an EEPROM's data elsewhere in the file: such a
+	# game starts without its save there, the others have theirs)
+	gba:mgba|gba:vba_next) return 0 ;;
+	mastersystem:gearsystem|mastersystem:genesis_plus_gx) return 0 ;;
+	gamegear:gearsystem|gamegear:genesis_plus_gx) return 0 ;;
+	megadrive:genesis_plus_gx) return 0 ;;
+	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) return 0 ;;
+	# (memory card 1; PCSX4All's cards are files of its own)
+	psx:pcsx_rearmed) return 0 ;;
+	esac
+	return 1
+}
+
+# Are saves/<folder>/<game>.* the ones of a game in roms/<system>/<folder>/?
+# Before each such folder had saves of its own, they were there. A folder can
+# have the name of a system (roms/gb/gbc): what is there is then the save of
+# that system's own game, if it has one of this name.
+ra_old_saves() {	# <folder> <the game's name>
+	local f
+	for f in "/share/roms/$1/$2".*; do
+		test -e "$f" && return 1
+	done
+	return 0
+}
+
+# Copy a game's battery save from the first emulator: only the .srm (states
+# are the emulator's own, a clock file has its own format), never over a file
+# that is there. The marker says that it was done, so that a save deleted
+# since does not come back. Without a save to copy there is no marker: the
+# first emulator may still make one before this one has its own. A copy that
+# fails is tried again at the next start; the game starts all the same.
+ra_srm_copy() {	# <the game's name> <to: folder> <from: folder>...
+	local b=$1 to=$2 from= d t
+	shift 2
+
+	test -n "$b" || return 0
+	test -e "$to/.x7-copied.$b" && return 0
+	if ! test -e "$to/$b.srm"; then
+		for d; do
+			test -s "$d/$b.srm" && from=$d/$b.srm && break
+		done
+		test -n "$from" || return 0
+		# (one name for all: what a power cut leaves, the next copy
+		# replaces)
+		t=$to/.x7-copy
+		if mkdir -p "$to" 2>> "$LOG" &&
+		   cp "$from" "$t" 2>> "$LOG" &&
+		   sync &&
+		   mv "$t" "$to/$b.srm" 2>> "$LOG" &&
+		   sync; then
+			echo "X7 Game: copied $from to $to" >> "$LOG"
+		else
+			rm -f "$t" 2>/dev/null
+			echo "X7 Game: could not copy $from to $to: trying again at the next start" >> "$LOG"
+			return 0
+		fi
+	fi
+	# (true, not ":": a card that refuses would end the shell with that one)
+	true 2>/dev/null > "$to/.x7-copied.$b"
 }
 
 # Write the appended config that gives a sharp-bilinear system its picture
@@ -41,10 +156,10 @@ ra_sharp_system() {
 # override saved in RetroArch's menu still wins. 0: done (also when it cannot
 # be written: the game then starts with the integer default, logged), the
 # caller appends the file only when it exists.
-ra_scale_config() {	# <system>
+ra_scale_config() {	# <system> <emulator>
 	local f=/run/x7-scale.cfg
 
-	if ! ra_sharp_system "$1"; then
+	if ! ra_sharp_system "$1" "$2"; then
 		rm -f "$f" 2>/dev/null
 		return 0
 	fi
@@ -113,6 +228,49 @@ ra_migrate_v1_v2() {
 	return 0
 }
 
+# X7 Game's starting core options: the whole file where the user has none.
+# Later only the lines that are missing there, at its end: those of the
+# emulators a new system brought. What the file says of an option stays, and
+# once a core has run, RetroArch keeps all of that core's options in it.
+ra_core_options() {	# <the image's file> <the user's>
+	local new
+
+	if ! test -s "$2"; then
+		cp "$1" "$2" 2>> "$LOG"
+		return 0
+	fi
+	new=$(LC_ALL=C awk '
+		{ k = $0; sub(/[ \t]*=.*/, "", k) }
+		k !~ /^[a-z0-9]/ { next }
+		FNR == NR { have[k] = 1; next }
+		!(k in have)' "$2" "$1" 2>/dev/null)
+	test -n "$new" || return 0
+	# (whole and on the card before it takes the old one's place)
+	if { cat "$2" && printf '\n%s\n' "$new"; } 2>> "$LOG" > "$2.new" &&
+	   sync &&
+	   mv -f "$2.new" "$2" 2>> "$LOG"; then
+		echo "X7 Game: the starting options of new emulators are in $2" >> "$LOG"
+	else
+		rm -f "$2.new" 2>/dev/null
+	fi
+	return 0
+}
+
+# A core's own file of X7 Game's (a RetroArch override, the buttons of one),
+# copied once, when the core's folder is made: RetroArch's menu can change or
+# remove it, and a removed one is not copied back. A copy that fails (a full
+# card) takes the folder with it, so the next start tries again.
+ra_core_file() {	# <the image's file, named as the core> <where the folder is>
+	local n=${1##*/} d
+	d=$2/${n%.*}
+
+	test -f "$1" && ! test -d "$d" && mkdir "$d" 2>> "$LOG" || return 0
+	cp "$1" "$d/$n" 2>> "$LOG" && return 0
+	rm -f "$d/$n"
+	rmdir "$d" 2>/dev/null
+	return 0
+}
+
 # The user's copy of the defaults (RetroArch saves menu changes into it),
 # checked before every start; sets CFG. A bad copy is replaced through a
 # temporary file, so a full card can't leave a half-written one in its
@@ -124,23 +282,18 @@ ra_user_config() {
 	mkdir -p "$RA/cache" "$RA/logs" "$RA/remaps" "$RA/playlists" 2>/dev/null
 	DEF=/usr/share/x7game/retroarch.cfg
 	CFG=$RA/retroarch.cfg
-	# X7 Game's starting core options (automatic frameskip for the heavier
-	# systems), copied once; RetroArch keeps each core's own after that
-	test -s "$RA/retroarch-core-options.cfg" ||
-		cp /usr/share/x7game/retroarch-core-options.cfg "$RA/retroarch-core-options.cfg" 2>> "$LOG"
-	# PCSX-ReMIPSed's picture at the PlayStation's 4:3 instead of in
+	ra_core_options /usr/share/x7game/retroarch-core-options.cfg \
+		"$RA/retroarch-core-options.cfg"
+	# PCSX-ReMIPSed: the picture at the PlayStation's 4:3 instead of in
 	# whole-number steps (a PlayStation game's pixel shape changes with its
-	# screen mode): RetroArch's core override for that core, copied once,
-	# when its folder is made; RetroArch's Quick Menu > Overrides can change
-	# or remove it, and a removed one is not copied back. A copy that fails
-	# (a full card) takes the folder with it, so the next start tries again.
-	if ! test -d "$RA/PCSX-ReMIPSed" && mkdir "$RA/PCSX-ReMIPSed" 2>> "$LOG"; then
-		cp /usr/share/x7game/retroarch-overrides/PCSX-ReMIPSed.cfg \
-			"$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg" 2>> "$LOG" || {
-			rm -f "$RA/PCSX-ReMIPSed/PCSX-ReMIPSed.cfg"
-			rmdir "$RA/PCSX-ReMIPSed"
-		} 2>/dev/null
-	fi
+	# screen mode). DOSBox Pure: its menu and keyboard on a button this
+	# console has
+	for f in /usr/share/x7game/retroarch-overrides/*.cfg; do
+		ra_core_file "$f" "$RA"
+	done
+	for f in /usr/share/x7game/retroarch-remaps/*.rmp; do
+		ra_core_file "$f" "$RA/remaps"
+	done
 	# X7 Game's defaults have a version number (RetroArch drops comments
 	# when it saves, so the version lives in its own file). Most changes
 	# still need a full reset: the user's copy is kept as retroarch.cfg.old
@@ -282,7 +435,7 @@ ra_configure() {
 		esac
 		;;
 	esac
-	ra_scale_config "$ra_sys"
+	ra_scale_config "$ra_sys" "$emu"
 
 	# A child profile keeps its saves and states away from the parent's:
 	# same layout, another root. The profile config comes after the fixed
@@ -329,6 +482,39 @@ ra_configure() {
 		fi
 		APPEND=$APPEND"|/run/x7-profile.cfg"
 	fi
+	# A second emulator (ra_second) saves under .cores/<emulator>/ of the
+	# same root, parent's or child's. After the profile's config, so it
+	# wins over it. Without that folder nothing starts: RetroArch leaves a
+	# savefile_directory that is no folder out, and would take the first
+	# emulator's saves.
+	saves_root=/share/saves
+	test -n "$profile" && saves_root=$PROFILE_SAVES
+	first_root=$saves_root
+	second=
+	rm -f /run/x7-cores.cfg
+	if test -z "$app" && ra_second "$ra_sys" "$emu"; then
+		second=1
+		saves_root=$first_root/.cores/$emu
+		if ! mkdir -p "$saves_root" 2>> "$LOG"; then
+			echo "X7 Game: cannot create $saves_root: not starting with another emulator's saves" >> "$LOG"
+			exit 3
+		fi
+		if ! {
+			echo "# X7 Game: the saves of $emu, made by x7-launch"
+			echo "savefile_directory = \"$saves_root\""
+			echo "savestate_directory = \"$saves_root\""
+			# Geolith asks the bios folder for the Neo Geo's BIOS,
+			# FB Alpha the games' own: one neogeo.zip does for both
+			if test "$emu" = geolith && ! test -e /share/bios/neogeo.zip &&
+			   test -e /share/roms/neogeo/neogeo.zip; then
+				echo 'system_directory = "/share/roms/neogeo"'
+			fi
+		} > /run/x7-cores.cfg 2>> "$LOG"; then
+			echo "X7 Game: cannot write /run/x7-cores.cfg: not starting with another emulator's saves" >> "$LOG"
+			exit 3
+		fi
+		APPEND=$APPEND"|/run/x7-cores.cfg"
+	fi
 	# A game in a sub-folder of its system's folder (a category of the
 	# Games page) keeps its saves and states in a folder of its own:
 	# RetroArch sorts them by the name of the content's folder, and two
@@ -357,8 +543,7 @@ ra_configure() {
 		;;
 	esac
 	if test -n "$nest_dir"; then
-		nest_root=/share/saves
-		test -n "$profile" && nest_root=$PROFILE_SAVES
+		nest_root=$saves_root
 		nest_new=$nest_root/.folders/$nest_sys/$nest_dir
 		if ! mkdir -p "$nest_new" 2>> "$LOG"; then
 			# a card that is read-only or full: the game starts as
@@ -369,6 +554,35 @@ ra_configure() {
 			nest_dir=
 		fi
 	fi
+	if test -n "$second" && ra_srm_alike "$ra_sys" "$emu"; then
+		srm_base=${rom##*/}
+		srm_base=${srm_base%.*}
+		if test -z "$nest_dir"; then
+			# (the folder RetroArch sorts by: the content's)
+			srm_dir=${rom%/*}
+			srm_dir=${srm_dir##*/}
+			case "$srm_dir" in
+			''|.|..) ;;
+			*) ra_srm_copy "$srm_base" "$saves_root/$srm_dir" "$first_root/$srm_dir" ;;
+			esac
+		else
+			# the first emulator's folder for it, or the one it had
+			# before (its own copy, below, comes at its next start)
+			srm_dir=$first_root/.folders/$nest_sys/$nest_dir
+			set -- "$srm_dir"
+			case "$nest_dir" in
+			*/*) ;;
+			*)
+				# (not once the first one has made that copy: a
+				# save deleted since stays deleted)
+				test -e "$srm_dir/.x7-copied.$srm_base" ||
+					! ra_old_saves "$nest_dir" "$srm_base" ||
+					set -- "$srm_dir" "$first_root/$nest_dir"
+				;;
+			esac
+			ra_srm_copy "$srm_base" "$nest_new" "$@"
+		fi
+	fi
 	if test -n "$nest_dir"; then
 		# the saves a game's folder had when it sat at the top of its
 		# system's folder (saves/<folder's name>/<game>.*, also the
@@ -377,13 +591,15 @@ ra_configure() {
 		# back), only for a folder that was at the top (no unrelated
 		# folder's saves are borrowed), each file under a temporary
 		# name first, the ones already here kept
-		case "$nest_dir" in
+		# (a second emulator had none there)
+		case "${second:+/}$nest_dir" in
 		*/*) ;;
 		*)
 			nest_base=${rom##*/}
 			nest_base=${nest_base%.*}
 			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
-			   test -d "$nest_root/$nest_dir"; then
+			   test -d "$nest_root/$nest_dir" &&
+			   ra_old_saves "$nest_dir" "$nest_base"; then
 				nest_ok=1
 				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
 					test -f "$nest_f" || continue
@@ -406,9 +622,9 @@ ra_configure() {
 				# after a power cut the marker must not be there
 				# without them
 				test -n "$nest_ok" && sync &&
-					: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+					true 2>> "$LOG" > "$nest_new/.x7-copied.$nest_base"
 			else
-				: > "$nest_new/.x7-copied.$nest_base" 2>> "$LOG"
+				true 2>> "$LOG" > "$nest_new/.x7-copied.$nest_base"
 			fi
 			;;
 		esac

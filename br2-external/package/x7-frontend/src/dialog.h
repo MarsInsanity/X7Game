@@ -53,6 +53,9 @@
 /* dlg_begin()'s flags */
 #define DLG_DESTRUCTIVE	1	/* opens on the negative button (the first) */
 #define DLG_NOANIM	2	/* no fade and scale (a refill of what is up) */
+#define DLG_COMPACT	4	/* rows without a note get lower, 40 px down to
+				   34, when the card would else cut the
+				   message */
 
 struct dlg_row {
 	const char *text;	/* translated */
