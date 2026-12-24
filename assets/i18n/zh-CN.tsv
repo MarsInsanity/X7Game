@@ -912,3 +912,5 @@ When connected to a computer	连接到电脑时
 Connect the USB cable to a computer.	将 USB 线连接到电脑。
 X7DATA will appear there as a USB drive.	X7DATA 会显示为 USB 驱动器。
 Safe start: settings and game positions are not saved	安全启动：设置和游戏位置不会保存
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	此系统需要 BIOS 文件，请查看设置 > 系统 > BIOS 检查清单。
+Used if True Drive Emulation is turned on	仅当 True Drive Emulation 打开时使用
