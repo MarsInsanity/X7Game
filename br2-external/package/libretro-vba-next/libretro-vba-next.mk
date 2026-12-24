@@ -10,8 +10,8 @@ LIBRETRO_VBA_NEXT_LICENSE = GPL-2.0
 LIBRETRO_VBA_NEXT_LICENSE_FILES = LICENSE
 
 # C and C++. USE_THREADED_RENDERER=0: the console has one CPU core, a drawing
-# thread would only add work. GIT_VERSION: git would report the X7 Game
-# checkout around output/.
+# thread would only add work (and pulls rthreads in, breaking the link).
+# GIT_VERSION: git would report the X7 Game checkout around output/.
 LIBRETRO_VBA_NEXT_MAKE_OPTS = \
 	USE_THREADED_RENDERER=0 \
 	GIT_VERSION='" $(shell echo $(LIBRETRO_VBA_NEXT_VERSION) | cut -c1-7)"'
