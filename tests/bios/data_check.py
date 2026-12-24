@@ -117,6 +117,24 @@ for sid, e in sorted(data.items()):
 shown = dict(re.findall(r'\{ "([a-z0-9_]+)", "([^"]+)"', open(os.path.join(
     root, 'br2-external/package/x7-frontend/src/emus.c'),
     encoding='utf-8').read()))
+used = {e for line in txt.splitlines() if line.strip() and
+        not line.startswith('#') for e in line.split()[1].split(',')}
+# (the longest name first: "Snes9x 2005 Plus" does not name Snes9x 2005)
+names_re = re.compile(r'(?<!\w)(?:%s)(?!\w)' % '|'.join(
+    re.escape(n) for n in sorted({shown.get(e, e) for e in used} |
+                                 set(shown.values()), key=len, reverse=True)))
+
+
+def places(text):
+    """Where each emulator's name first is in a text."""
+    at = {}
+    for m in names_re.finditer(text):
+        at.setdefault(m.group(0), m.start())
+    return at
+
+
+assert places('Snes9x 2005 Plus; Snes9x 2002') == {
+    'Snes9x 2005 Plus': 0, 'Snes9x 2002': 18}
 for line in txt.splitlines():
     if line.startswith('#') or not line.strip():
         continue
@@ -126,7 +144,7 @@ for line in txt.splitlines():
         errors.append('%s: no row in the USER-GUIDE systems table' % sid)
         continue
     cell = row.group(1).split('|')[1]
-    at = [cell.find(shown.get(e, e)) for e in emus.split(',')]
+    at = [places(cell).get(shown.get(e, e), -1) for e in emus.split(',')]
     if -1 in at:
         errors.append('%s: the guide does not name %s' %
                       (sid, shown.get(emus.split(',')[at.index(-1)])))
@@ -138,10 +156,8 @@ for line in txt.splitlines():
 credits = re.sub(r'"\s*"', '', open(os.path.join(
     root, 'br2-external/package/x7-frontend/src/legal.c'),
     encoding='utf-8').read())
-used = {e for line in txt.splitlines() if line.strip() and
-        not line.startswith('#') for e in line.split()[1].split(',')}
 for e in sorted(used):
-    if shown.get(e, e) not in credits:
+    if shown.get(e, e) not in places(credits):
         errors.append('legal.c does not name %s' % shown.get(e, e))
 
 # A guide row that names a BIOS file must be in the data, too.

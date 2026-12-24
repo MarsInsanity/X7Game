@@ -90,7 +90,7 @@ lm_env() {
 
 	for p in retroarch pcsx4all x7-files x7-sandbox; do lm_recorder $p; done
 	for p in snes9x2005 gpsp gambatte picodrive bluemsx mednafen_pce_fast pcsx_remipsed \
-		fceumm quicknes nestopia snes9x2010 mgba mame2000 geolith \
+		fceumm quicknes nestopia snes9x2010 mgba mame2000 geolith gearboy \
 		handy mednafen_lynx \
 		fbalpha2012_cps1 fbalpha2012_cps2 fbalpha2012_neogeo; do
 		: > "$T/usrlib/libretro/${p}_libretro.so"
