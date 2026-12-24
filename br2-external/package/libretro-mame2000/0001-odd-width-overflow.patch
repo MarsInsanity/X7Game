@@ -1,0 +1,19 @@
+A picture whose width is no multiple of 4 wrote past the end of its buffer
+
+osd_set_visible_area() rounds the number of columns up to a multiple of 4.
+Mortal Kombat is 395 pixels wide, so every line was copied one pixel too
+long: the next line covered that pixel again, but the last line's went past
+the end of the buffer, over the size glibc keeps there, and leaving the game
+ended in "free(): invalid size". The copy loops in blit.c take any width.
+
+--- a/src/libretro/video.c
++++ b/src/libretro/video.c
+@@ -474,6 +474,8 @@
+ 
+ 	/* round to a multiple of 4 to avoid missing pixels on the right side */
+ 	gfx_display_columns  = (gfx_display_columns + 3) & ~3;
++	if (gfx_display_columns > gfx_width - gfx_xoffset)
++		gfx_display_columns = gfx_width - gfx_xoffset;
+ }
+ 
+ 
