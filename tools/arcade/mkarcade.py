@@ -663,7 +663,9 @@ def title_case(base):
     out, start = [], True
     for w in base.split(" "):
         letters = [c for c in w if c.isalpha()]
-        if letters and w == w.lower() and not (not start and w in SMALL):
+        # (not the letters of "3rd", "64th." and "1930's")
+        if letters and w == w.lower() and not (not start and w in SMALL) \
+                and not re.match(r"\d+(st|nd|rd|th|'?s)\b", w):
             i = next(k for k, c in enumerate(w) if c.isalpha())
             w = w[:i] + w[i].upper() + w[i + 1:]
         out.append(w)
