@@ -25,12 +25,11 @@ endef
 LIBRETRO_81_POST_PATCH_HOOKS += LIBRETRO_81_NO_DKTRONICS_ROM
 
 # The makefile writes src/version.c from etc/version.c.templ with
-# "git rev-parse HEAD", which is empty in a Buildroot source tree; put the
-# pinned hash after HASH so sed leaves it in eo_githash and the version
-# string does not read past the end of an empty string.
+# "git rev-parse HEAD": nothing in a Buildroot source tree (and the version
+# string would read past the end of it), or the hash of the X7 Game checkout
+# around it. The pinned hash goes in instead.
 define LIBRETRO_81_GIT_HASH
-	$(SED) 's/eo_githash = "HASH"/eo_githash = "HASH$(shell echo $(LIBRETRO_81_VERSION) | cut -c1-7)"/' \
-		$(@D)/etc/version.c.templ
+	$(SED) 's/HASH/$(LIBRETRO_81_VERSION)/' $(@D)/etc/version.c.templ
 endef
 LIBRETRO_81_POST_PATCH_HOOKS += LIBRETRO_81_GIT_HASH
 

@@ -7,7 +7,7 @@
 LIBRETRO_NESTOPIA_VERSION = d071ee07c39b5501bb7de5122beae05e11649fc6
 LIBRETRO_NESTOPIA_SITE = $(call github,libretro,nestopia,$(LIBRETRO_NESTOPIA_VERSION))
 LIBRETRO_NESTOPIA_LICENSE = GPL-2.0-or-later, LGPL-2.1-or-later (nes_ntsc)
-LIBRETRO_NESTOPIA_LICENSE_FILES = COPYING README.md
+LIBRETRO_NESTOPIA_LICENSE_FILES = COPYING README
 
 # C++, the makefile is in libretro/. Its unix target needs nothing for this
 # CPU. The game database (NstDatabase.xml) is compiled into the core.
