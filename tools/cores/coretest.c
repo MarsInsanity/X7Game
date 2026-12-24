@@ -26,6 +26,10 @@
  *                   picture 60 frames later: the start of a resumed game
  *   -m FILE         load the battery save (the .srm) before the first frame
  *   -M FILE         write it at the end
+ *   -z ARCHIVE      GAME came out of this archive: a core that takes the
+ *                   file's contents is told "ARCHIVE#GAME", as RetroArch
+ *                   does (try-core.sh unpacks a zip and says so)
+ *   -I              only say what the core is and which files it takes
  *   -v              the core's own log too
  *
  * One line per fact, "name: value". Exit: 0 it ran, 1 it did not (the last
@@ -934,15 +938,15 @@ int main(int argc, char **argv)
 	struct retro_system_info info = { 0 };
 	struct retro_system_av_info av = { 0 };
 	struct retro_game_info game = { 0 };
-	const char *srm_in = NULL, *srm_out = NULL;
+	const char *srm_in = NULL, *srm_out = NULL, *archive = NULL;
 	long nframes = 600, state_at = -1, tell_at = -1;
 	struct mallinfo2 mi;
 	size_t n;
 	void *p;
-	int c, i;
+	int c, i, only_info = 0;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	while ((c = getopt(argc, argv, "+n:i:o:ls:w:p:t:S:L:m:M:v")) != -1)
+	while ((c = getopt(argc, argv, "+n:i:o:ls:w:p:t:S:L:m:M:z:Iv")) != -1)
 		switch (c) {
 		case 'n': nframes = atol(optarg); break;
 		case 'i': parse_input(optarg); break;
@@ -969,6 +973,8 @@ int main(int argc, char **argv)
 		case 'L': state_in = parse_at(optarg); break;
 		case 'm': srm_in = optarg; break;
 		case 'M': srm_out = optarg; break;
+		case 'z': archive = optarg; break;
+		case 'I': only_info = 1; break;
 		case 'v': verbose = 1; break;
 		default:
 			fprintf(stderr, "usage: coretest [options] CORE.so [GAME]\n");
@@ -986,6 +992,8 @@ int main(int argc, char **argv)
 	       info.library_name, info.library_version,
 	       info.valid_extensions ? info.valid_extensions : "-",
 	       info.need_fullpath, info.block_extract);
+	if (only_info)
+		return 0;
 	/* the order RetroArch uses */
 	core.set_environment(environment);
 	core.set_video_refresh(video_cb);
@@ -996,10 +1004,20 @@ int main(int argc, char **argv)
 	core.init();
 	if (optind + 1 < argc) {
 		game.path = argv[optind + 1];
-		if (!info.need_fullpath)
+		if (!info.need_fullpath) {
 			game.data = read_file(game.path, &game.size);
-		else if (access(game.path, R_OK))
+			if (archive) {
+				const char *base = strrchr(game.path, '/');
+				char *name;
+
+				if (asprintf(&name, "%s#%s", archive,
+					     base ? base + 1 : game.path) < 0)
+					die("no memory");
+				game.path = name;
+			}
+		} else if (access(game.path, R_OK)) {
 			die("%s: %s", game.path, strerror(errno));
+		}
 	} else if (!no_game_ok) {
 		die("this core needs a game file");
 	}

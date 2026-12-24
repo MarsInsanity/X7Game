@@ -51,7 +51,8 @@ folders `openbor` and `j2me`.
 1. **The core's package:** `br2-external/package/libretro-<name>/` with
    `Config.in` and `libretro-<name>.mk`. Copy `libretro-potator` (makefile at
    the top) or `libretro-ardens` (cmake). `tools/cores/try-core.sh` builds it
-   and runs a game on a PC; its first lines say how.
+   and runs a game on a PC; its first lines say how. Try a zipped game too: a
+   core that keeps zips for itself but can't read them starts none.
 2. **Its line** in `br2-external/package/libretro-cores.in`, and
    `BR2_PACKAGE_LIBRETRO_<NAME>=y` in `br2-external/configs/x7game_r36sx_defconfig`.
 3. **`systems.txt`** and **`data-folders.txt`**
