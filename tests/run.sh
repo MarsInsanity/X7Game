@@ -242,6 +242,8 @@ else
 fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
+# x7disks: a tiny .ipf and zip files made by the test itself
+suite_bg disks bash "$HERE/disks/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
 suite_bg parsers bash "$HERE/parsers/run-tests.sh"
 suite_bg files bash "$HERE/files/run-tests.sh"
