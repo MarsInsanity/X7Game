@@ -22,7 +22,8 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot X7EMU_POS_SLOT) */
-	int pos_given_up;		/* ...the emulator took no load: the
+	int pos_given_up;		/* ...the emulator took no load, or is
+					   not the one that saved it: the
 					   place was never played on from */
 	long long info_at;		/* the emulator's info was first seen
 					   then; 0 not there */
@@ -52,6 +53,7 @@ int game_running(void);
 extern int switcher_after_game;
 extern char switcher_folder[256], switcher_entry[256];
 extern int from_switcher;
+extern int place_left_out;
 int quitting_after_game(void);
 void back_to_menu(void);
 extern int app_launch;

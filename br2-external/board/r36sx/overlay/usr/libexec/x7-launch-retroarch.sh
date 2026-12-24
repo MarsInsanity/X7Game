@@ -94,6 +94,18 @@ ra_srm_alike() {	# <system> <emulator>
 	return 1
 }
 
+# Are saves/<folder>/<game>.* the ones of a game in roms/<system>/<folder>/?
+# Before each such folder had saves of its own, they were there. A folder can
+# have the name of a system (roms/gb/gbc): what is there is then the save of
+# that system's own game, if it has one of this name.
+ra_old_saves() {	# <folder> <the game's name>
+	local f
+	for f in "/share/roms/$1/$2".*; do
+		test -e "$f" && return 1
+	done
+	return 0
+}
+
 # Copy a game's battery save from the first emulator: only the .srm (states
 # are the emulator's own, a clock file has its own format), never over a file
 # that is there. The marker says that it was done, so that a save deleted
@@ -550,11 +562,19 @@ ra_configure() {
 		else
 			# the first emulator's folder for it, or the one it had
 			# before (its own copy, below, comes at its next start)
+			srm_dir=$first_root/.folders/$nest_sys/$nest_dir
+			set -- "$srm_dir"
 			case "$nest_dir" in
-			*/*) ra_srm_copy "$srm_base" "$nest_new" "$first_root/.folders/$nest_sys/$nest_dir" ;;
-			*) ra_srm_copy "$srm_base" "$nest_new" "$first_root/.folders/$nest_sys/$nest_dir" \
-				"$first_root/$nest_dir" ;;
+			*/*) ;;
+			*)
+				# (not once the first one has made that copy: a
+				# save deleted since stays deleted)
+				test -e "$srm_dir/.x7-copied.$srm_base" ||
+					! ra_old_saves "$nest_dir" "$srm_base" ||
+					set -- "$srm_dir" "$first_root/$nest_dir"
+				;;
 			esac
+			ra_srm_copy "$srm_base" "$nest_new" "$@"
 		fi
 	fi
 	if test -n "$nest_dir"; then
@@ -572,7 +592,8 @@ ra_configure() {
 			nest_base=${rom##*/}
 			nest_base=${nest_base%.*}
 			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
-			   test -d "$nest_root/$nest_dir"; then
+			   test -d "$nest_root/$nest_dir" &&
+			   ra_old_saves "$nest_dir" "$nest_base"; then
 				nest_ok=1
 				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
 					test -f "$nest_f" || continue

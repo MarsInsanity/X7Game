@@ -588,6 +588,9 @@ static int return_home;
 /* the launch under way is a position picked in the Game Switcher: the stage
  * starts from the one cartridge it slid in (scenes.c) */
 int from_switcher;
+/* the launch under way leaves the game's place out: the emulator that saved
+ * it is gone, or not known. Exit Game keeps the place then (wait_game()) */
+int place_left_out;
 /* the direct launch is due: main's loop runs it before any frame */
 static int direct_launch;
 
@@ -622,6 +625,7 @@ static int start_game_at(int sys, int game, int mode)
 	const char *emu, *state_emu = NULL;
 	char entry[G_ENTRY_MAX];
 	int have_entry, limit, n = 0, position = mode != START_NORMAL;
+	int left_out = 0;
 
 	/* the page the launch comes from (what run_game() reads) is changed
 	 * only once the checks have passed: a position that cannot be
@@ -702,6 +706,7 @@ static int start_game_at(int sys, int game, int mode)
 				return -1;
 			}
 			position = 0;
+			left_out = 1;
 		}
 	}
 	if (limit || (mode == START_NORMAL && position))
@@ -720,6 +725,7 @@ static int start_game_at(int sys, int game, int mode)
 					   state_emu ? state_emu : emu);
 	launch_msg[0] = 0;
 	position_pending = position && have_entry;
+	place_left_out = left_out;
 	return_home = mode == START_DIRECT;
 	from_switcher = mode == START_POSITION;
 	state = ST_LAUNCH;

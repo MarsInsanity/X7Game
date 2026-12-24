@@ -595,6 +595,8 @@ static int last_result(const char *last)
 
 static char state_emu[X7POS_EMU_LEN];	/* the emulator the state is of */
 static int state_second;		/* it has a folder of its own */
+static char state_first[PATH_MAX_LEN];	/* then: the first emulator's slot 99
+					   of this game, which it replaces */
 
 /* Whose state it is, from the state= pattern: an emulator with a folder of
  * its own has its name there; for a game's first one x7-launch says it. ""
@@ -618,6 +620,23 @@ static void state_owner(const char *pattern)
 	}
 	if (x7pos_emu_ok(buf))
 		strcpy(state_emu, buf);
+}
+
+/* The slot's file without .cores/<emulator>/: where the first emulator has
+ * its own. Only for a path below a folder saves or saves-<profile> */
+static void first_state(const char *slot)
+{
+	const char *p = strstr(slot, CORES_DIR), *root, *rest;
+
+	state_first[0] = 0;
+	if (!p)
+		return;
+	for (root = p; root > slot && root[-1] != '/'; root--)
+		;
+	rest = strchr(p + strlen(CORES_DIR), '/');
+	if (rest && !strncmp(root, "saves", 5))
+		snprintf(state_first, sizeof(state_first), "%.*s%s",
+			 (int)(p - slot), slot, rest);
 }
 
 /* why save_state() failed, for the log */
@@ -664,6 +683,7 @@ static int save_state(void)
 				     before.state, X7EMU_POS_SLOT))
 		return why("the state= pattern does not fit: %.100s", before.state);
 	state_owner(before.state);
+	first_state(watch.path);
 	watch_take(&watch);
 	/* (watch_take() ends with the stat()) an old state that cannot be seen
 	 * now would pass for a new one later */
@@ -1000,6 +1020,12 @@ static int save_inner(const char *profile, const char *folder,
 			unlink(path);
 		return 1;
 	}
+	/* A game has one automatic state, in whichever emulator it was left
+	 * last. The system before (v0.5.0-rc2) knows only the first one: from
+	 * its Game Switcher it would load that one's old state here, and an
+	 * old battery save with it */
+	if (state_first[0] && !unlink(state_first))
+		plog("removed the older %s", state_first);
 	/* a fresh save is newer than anything the game did after its last
 	 * position: clear the older mark a self-exit or a crash left */
 	if ((!state_second || (x7pos_may_be_marked(dir, key) &&
