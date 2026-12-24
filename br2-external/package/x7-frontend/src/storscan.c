@@ -71,8 +71,9 @@
  * to STORS_KEY_MAX (a cache of 4 has keys cut at 63 bytes); 6: a list
  * item says when its path was cut (such an item is never deleted); 7: a
  * game's child-mode saves and states; 8: the saves of a game in a folder
- * of its system's (saves/.folders/) are its folder's */
-#define CACHE_VERSION	8u
+ * of its system's (saves/.folders/) are its folder's; 9: those a system's
+ * second emulators keep (saves/.cores/) are the game's */
+#define CACHE_VERSION	9u
 /* a file name and its NUL: a name is at most 255 bytes, so a key made
  * from one in a buffer of this size is never cut */
 #define NAME_BUF	256
@@ -1114,6 +1115,23 @@ static void key_index_build(struct storscan *s)
 	}
 }
 
+/* A system's second emulators keep their saves in saves/.cores/<emulator>/
+ * (saves-child/ likewise), laid out as saves/ is (x7-launch-retroarch.sh,
+ * ra_second()). p is what follows saves/ or saves-child/: what follows
+ * ".cores/<emulator>/" when it is in there, else p itself. The rules of whose
+ * file it is are the same from there on. */
+#define CORES_NAME	".cores"
+static const char *past_cores(const char *p)
+{
+	size_t l = sizeof(CORES_NAME) - 1;
+	const char *q;
+
+	if (strncmp(p, CORES_NAME, l) || p[l] != '/')
+		return p;
+	q = strchr(p + l + 1, '/');
+	return q && q != p + l + 1 && q[1] ? q + 1 : p;
+}
+
 /* ".folders/<system>/<folder>/<more>" (what follows saves/ or
  * saves-child/): x7-launch keeps the saves of a game that is in a folder
  * of its system's folder there, one folder of its own for each, so two of
@@ -1320,7 +1338,7 @@ static void save_match(struct storscan *s, const char *rel, const char *name,
 	 * RetroArch sorted by, or "psx" for PCSX4All. A name longer than the
 	 * buffers is cut: it then matches no game, so nothing of it is ever
 	 * deleted as a game's */
-	p = rel + (child ? 12 : 6);	/* past "saves/" or "saves-child/" */
+	p = past_cores(rel + (child ? 12 : 6));	/* "saves/", "saves-child/" */
 	slash = strchr(p, '/');
 	if (!slash || (size_t)(slash - p) >= sizeof(dir)) {
 		/* a file directly in saves/, or a folder name too long:
@@ -3228,7 +3246,7 @@ static int game_file_kind(const struct storscan *del, const char *child,
 {
 	char dir[NAME_BUF], key[NAME_BUF], low[NAME_BUF], lowkey[NAME_BUF];
 	char start[NAME_BUF];
-	const char *p = child + plen, *slash = strchr(p, '/');
+	const char *p = past_cores(child + plen), *slash = strchr(p, '/');
 	int state, kind;
 
 	if (!slash || (size_t)(slash - p) >= sizeof(dir))
@@ -3408,12 +3426,13 @@ static int sub_by_lower(struct storscan *s, const char *rel, const char *low,
 	return found;
 }
 
-/* g's files under <base>/.folders/<system>/<folder>/ (nested_parse()) */
-static int nested_walk(struct storscan *s, const char *base,
+/* g's files under <base>/.folders/<system>/<folder>/ (nested_parse());
+ * plen as game_walk()'s */
+static int nested_walk(struct storscan *s, const char *base, size_t plen,
 		       const struct stors_game *g, int what, int dry,
 		       struct stors_free *out)
 {
-	char rel[300], a[300], b[300], lsys[sizeof(g->sys)];
+	char rel[600], a[600], b[600], lsys[sizeof(g->sys)];
 	int rc;
 
 	lower_str(lsys, sizeof(lsys), g->sys);
@@ -3423,7 +3442,101 @@ static int nested_walk(struct storscan *s, const char *base,
 	    (rc = sub_by_lower(s, b, g->savedir, rel, sizeof(rel))))
 		/* none of its saves there: nothing to do */
 		return rc == -1 ? 0 : -1;
-	return game_walk(s, rel, 1, g, what, dry, out, strlen(base) + 1);
+	return game_walk(s, rel, 1, g, what, dry, out, plen);
+}
+
+/* g's files under one folder laid out as saves/ is: saves/ itself,
+ * saves-child/ or a .cores/<emulator>/ in one. Only <base>/<its folder>/
+ * (the folder's name as on the card: the scan keeps it lowercased) */
+static int root_walk(struct storscan *s, const char *base, size_t plen,
+		     const struct stors_game *g, int what, int dry,
+		     struct stors_free *out)
+{
+	char abs[600];
+	struct dirent *de;
+	struct stat st;
+	DIR *d;
+	int rc = 0;
+
+	if (abs_of(s, base, abs, sizeof(abs)))
+		return -1;
+	d = opendir(abs);
+	if (!d)
+		return errno == ENOENT ? 0 : -1;
+	while ((errno = 0, de = readdir(d))) {
+		char low[NAME_BUF], rel[600];
+
+		if (de->d_name[0] == '.')
+			continue;
+		lower_str(low, sizeof(low), de->d_name);
+		if (strcmp(low, g->savedir))
+			continue;
+		/* a real folder on the card, as the walk below wants it */
+		if (rel_join(rel, sizeof(rel), base, de->d_name) ||
+		    abs_of(s, rel, abs, sizeof(abs))) {
+			rc = -1;
+			continue;
+		}
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
+			continue;
+		if (game_walk(s, rel, 1, g, what, dry, out, plen))
+			rc = -1;
+	}
+	if (errno)
+		rc = -1;
+	closedir(d);
+	/* a game in a folder of its system's folder: <base>/.folders/
+	 * <system>/<its folder>/, whatever the files in it are called */
+	if (is_folder_game(g) &&
+	    nested_walk(s, base, plen, g, what, dry, out))
+		rc = -1;
+	return rc;
+}
+
+/* ... and under each emulator's of <base>/.cores/ */
+static int cores_walk(struct storscan *s, const char *base, size_t plen,
+		      const struct stors_game *g, int what, int dry,
+		      struct stors_free *out)
+{
+	char abs[600], cores[600], rel[600];
+	struct dirent *de;
+	struct stat st;
+	DIR *d;
+	int rc = sub_by_lower(s, base, CORES_NAME, cores, sizeof(cores));
+
+	if (rc)
+		return rc == -1 ? 0 : -1;
+	if (abs_of(s, cores, abs, sizeof(abs)))
+		return -1;
+	d = opendir(abs);
+	if (!d)
+		return errno == ENOENT ? 0 : -1;
+	while ((errno = 0, de = readdir(d))) {
+		if (de->d_name[0] == '.')
+			continue;
+		if (rel_join(rel, sizeof(rel), cores, de->d_name) ||
+		    abs_of(s, rel, abs, sizeof(abs))) {
+			rc = -1;
+			continue;
+		}
+		if (lstat(abs, &st)) {
+			if (errno != ENOENT)
+				rc = -1;
+			continue;
+		}
+		if (S_ISDIR(st.st_mode) && st.st_dev == s->root_dev &&
+		    root_walk(s, rel, plen, g, what, dry, out))
+			rc = -1;
+	}
+	if (errno)
+		rc = -1;
+	closedir(d);
+	return rc;
 }
 
 int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
@@ -3431,9 +3544,7 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 {
 	struct stors_free f = { 0 };
 	char dir[600];
-	struct dirent *de;
 	struct stat st;
-	DIR *d;
 	int rc;
 	/* the parent's saves/ or, asked for, the child's saves-child/:
 	 * never both, so the parent's actions never touch the child's */
@@ -3447,8 +3558,6 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 		*freed = f;
 	if (!s || !s->have_root || !g || !g->key[0] || !g->savedir[0])
 		return -1;
-	/* only <base>/<its folder>/ (the folder's name as on the card: the
-	 * scan keeps it lowercased) */
 	if (abs_of(s, base, dir, sizeof(dir)))
 		return -1;
 	/* the tree itself a real folder of the card, not a link to one */
@@ -3456,15 +3565,10 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 		return errno == ENOENT ? 0 : -1;
 	if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
 		return 0;	/* not ours: nothing */
-	d = opendir(dir);
-	if (!d)
-		return errno == ENOENT ? 0 : -1;
 	/* g's own files: the one that starts it and what that names */
 	own = calloc(1, sizeof(*own));
-	if (!own) {
-		closedir(d);
+	if (!own)
 		return -1;
-	}
 	t.g = g;
 	t.own = own;
 	snprintf(t.own_dir, sizeof(t.own_dir), "%s", g->file);
@@ -3506,39 +3610,8 @@ int storscan_delete_game_saves(struct storscan *s, const struct stors_game *g,
 	t.whole = is_folder_game(g) && (what & STORS_DEL_GONE);
 	twins_find(s, &t);
 	s->twins = &t;
-	rc = 0;
-	while ((errno = 0, de = readdir(d))) {
-		char low[NAME_BUF], rel[300];
-
-		if (de->d_name[0] == '.')
-			continue;
-		lower_str(low, sizeof(low), de->d_name);
-		if (strcmp(low, g->savedir))
-			continue;
-		/* a real folder on the card, as the walk below wants it */
-		if (rel_join(rel, sizeof(rel), base, de->d_name) ||
-		    abs_of(s, rel, dir, sizeof(dir))) {
-			rc = -1;
-			continue;
-		}
-		if (lstat(dir, &st)) {
-			if (errno != ENOENT)
-				rc = -1;
-			continue;
-		}
-		if (!S_ISDIR(st.st_mode) || st.st_dev != s->root_dev)
-			continue;
-		if (game_walk(s, rel, 1, g, what, dry_run, &f,
-			      strlen(base) + 1))
-			rc = -1;
-	}
-	if (errno)
-		rc = -1;
-	closedir(d);
-	/* a game in a folder of its system's folder: <base>/.folders/
-	 * <system>/<its folder>/, whatever the files in it are called */
-	if (is_folder_game(g) &&
-	    nested_walk(s, base, g, what, dry_run, &f))
+	rc = root_walk(s, base, strlen(base) + 1, g, what, dry_run, &f);
+	if (cores_walk(s, base, strlen(base) + 1, g, what, dry_run, &f))
 		rc = -1;
 	s->twins = NULL;
 	free(own->names);
