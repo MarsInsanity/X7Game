@@ -1015,8 +1015,11 @@ static int save_inner(const char *profile, const char *folder,
 					X7POS_SYNC);
 	if (ret) {
 		plog("FAILED: could not write the position: %s", strerror(errno));
-		/* a picture with no record helps nobody */
-		if (!x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
+		/* A picture with no record helps nobody. With an older one
+		 * the place is still there, and the game switcher shows none
+		 * without its picture */
+		if (x7pos_no_record(dir, key) &&
+		    !x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 			unlink(path);
 		return 1;
 	}

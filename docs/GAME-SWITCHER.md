@@ -219,7 +219,9 @@ game's files in all of these folders.
     most 10 s),
     then writes the picture and the record (record last: a record is never
     without its state). `--boot` also writes `boot-resume`. Exit 0 saved;
-    1 no game running / the save failed (nothing written); 2 usage.
+    1 no game running / the save failed (nothing written; when the card
+    fails after the state, an older record stays, with a picture, and no
+    picture stays without one); 2 usage.
     `--wait-ms N` (100..10000) shortens the wait for the state (x7-hwmon
     gives it 3000). A game whose emulator cannot save states - no `state=`
     line in `x7-emu.info`, whichever emulator - fails at once (exit 1),

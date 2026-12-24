@@ -1904,7 +1904,8 @@ static void seq_record_stays(void)
 	}
 }
 
-/* a save that fails at each of its files */
+/* a save that fails at each of its files: an older place keeps its picture,
+ * with none the picture goes too */
 static void seq_save_fails(void)
 {
 	static const char *const ext[] = { ".x7th.tmp", ".pos.tmp",
@@ -1935,6 +1936,19 @@ static void seq_save_fails(void)
 	seq_save("no boot-resume.tmp can be made: x7-position save --boot", f, e,
 		 1, "1700001200", ANS_RA_OK);
 	rmdir(card("boot-resume.tmp"));
+
+	seq_part("saves that fail, and there is no older place");
+	for (i = 1; i < sizeof(ext) / sizeof(ext[0]); i++) {
+		card_folder();
+		snprintf(tmp, sizeof(tmp), "%s%s", key, ext[i]);
+		mkdir(card(tmp), 0755);
+		snprintf(what, sizeof(what), "no <key>%s can be made: "
+			 "x7-position save", ext[i]);
+		seq_save_emu(what, "snes9x2005", 0, 0, "1700001210");
+		rmdir(card(tmp));
+		seq_ask(f, e);
+		clean();
+	}
 }
 
 /* position_wrap.c's: its count of writes and syncs from 0 */
