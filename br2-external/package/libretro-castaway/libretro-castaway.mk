@@ -6,17 +6,22 @@
 
 LIBRETRO_CASTAWAY_VERSION = 69047525e0dc5a7c3d7e18319d473e32f33d3bd0
 LIBRETRO_CASTAWAY_SITE = $(call github,angree,sf2000-atarist-emulator,$(LIBRETRO_CASTAWAY_VERSION))
-LIBRETRO_CASTAWAY_LICENSE = GPL-2.0-or-later (Castaway/DCaSTaway), GPL-2.0 (EmuTOS 1.4 image)
+LIBRETRO_CASTAWAY_LICENSE = GPL-2.0-or-later (Castaway/DCaSTaway), GPL-2.0-or-later (EmuTOS)
 LIBRETRO_CASTAWAY_LICENSE_FILES = LICENSE emutos-192k-1.4/doc/license.txt
 
-# EmuTOS 1.4 (GPL-2.0), the 192 KB UK image for 68000 STs: the core boots it
-# when the player has no /share/bios/tos.rom. EmuTOS's release archives are
-# on SourceForge only (https://github.com/emutos/emutos has the source, no
-# release asset of the archive): emutos-192k-1.4.zip, SHA-256
-# 59abac06a2d29b0864c5a7cfb2af65f022c337aed34188e174a9a08cc737e4bc.
-LIBRETRO_CASTAWAY_EXTRA_DOWNLOADS = https://downloads.sourceforge.net/project/emutos/emutos/1.4/emutos-192k-1.4.zip
+# EmuTOS 1.4, the 192 KB UK image for 68000 STs: the core boots it when the
+# player has no /share/bios/tos.rom. Its releases are on SourceForge only. The
+# image is a finished file, so its source comes along for `make legal-info`.
+LIBRETRO_CASTAWAY_EMUTOS_SITE = https://downloads.sourceforge.net/project/emutos/emutos/1.4
+LIBRETRO_CASTAWAY_EXTRA_DOWNLOADS = \
+	$(LIBRETRO_CASTAWAY_EMUTOS_SITE)/emutos-192k-1.4.zip \
+	$(LIBRETRO_CASTAWAY_EMUTOS_SITE)/emutos-src-1.4.tar.gz
 
 define LIBRETRO_CASTAWAY_EXTRACT_EMUTOS
+	cd $(LIBRETRO_CASTAWAY_DL_DIR) && printf '%s  %s\n' \
+		59abac06a2d29b0864c5a7cfb2af65f022c337aed34188e174a9a08cc737e4bc emutos-192k-1.4.zip \
+		98977ab2593d9ab81d6fcf9629f6781369912e3fe05c224a35147d5665749702 emutos-src-1.4.tar.gz | \
+		sha256sum -c -
 	$(UNZIP) -d $(@D) $(LIBRETRO_CASTAWAY_DL_DIR)/emutos-192k-1.4.zip
 endef
 LIBRETRO_CASTAWAY_POST_EXTRACT_HOOKS += LIBRETRO_CASTAWAY_EXTRACT_EMUTOS

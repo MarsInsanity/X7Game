@@ -6,7 +6,7 @@
 
 LIBRETRO_UAE_VERSION = 49c7d1bf88fb75ed13da598d835ebf90e3e4f116
 LIBRETRO_UAE_SITE = $(call github,angree,sf2000-uae-amiga-emulator,$(LIBRETRO_UAE_VERSION))
-LIBRETRO_UAE_LICENSE = GPL-2.0-or-later
+LIBRETRO_UAE_LICENSE = GPL-2.0
 LIBRETRO_UAE_LICENSE_FILES = LICENSE
 
 # libretro/core/core-mapper.cpp is CRLF in the repository while the patches
