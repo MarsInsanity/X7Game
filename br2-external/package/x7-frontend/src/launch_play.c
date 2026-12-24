@@ -520,6 +520,7 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 	p.entry = entry;
 	p.resumed = !folder || !entry;
 	p.pos_pending = position && folder && entry;
+	p.pos_given_up = place_left_out && folder && entry;
 	/* remember the record we picked: a POWER save during this game
 	 * replaces it (and writes boot-resume), and must not be marked older */
 	have_pos_id = p.pos_pending &&

@@ -2258,6 +2258,54 @@ static void test_power_cuts(void)
 	unsetenv("X7P_TIME");
 }
 
+/* A place in a second emulator replaces the first one's slot 99, which
+ * v0.5.0-rc2 would load for it: once the record is there, and no other file */
+static void test_first_state(void)
+{
+	static const char *const others[] = {
+		"snes/Game.state9", "snes/Game.srm", "snes/Gamer.state99",
+		"nes/Game.state99",
+	};
+	char first[600], own[600], path[600], cmd[900];
+	size_t i;
+
+	clean();
+	game_on(1);
+	snprintf(cmd, sizeof(cmd), "mkdir -p '%s/snes' '%s/nes'", saves_dir,
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+		snprintf(path, sizeof(path), "%s/%s", saves_dir, others[i]);
+		write_text(path, "stays");
+	}
+	snprintf(first, sizeof(first), "%s/snes/Game.state99", saves_dir);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Game.state99",
+		 saves_dir);
+	write_text(first, "the first emulator's");
+
+	game_of("snes9x2010", 1);
+	CHECK(save_with(ANS_RA_FAIL, "snes", "mario.smc", NULL) == 1);
+	CHECK(file_eq(first, "the first emulator's"));
+	game_of("snes9x2010", 1);
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(!file_there(first));
+	CHECK(file_there(own));
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+		snprintf(path, sizeof(path), "%s/%s", saves_dir, others[i]);
+		CHECK(file_eq(path, "stays"));
+	}
+
+	/* the first emulator again: its own state is the place's, and the
+	 * second one's stays */
+	game_of("snes9x2005", 0);
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(state_file));
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "rm -r '%s/snes' '%s/nes'", saves_dir,
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+}
+
 static void test_sequences(void)
 {
 	mode_t old = umask(022);
@@ -2346,6 +2394,7 @@ int main(int argc, char **argv)
 	test_golden_notes();
 	test_emu_files();
 	test_power_cuts();
+	test_first_state();
 	test_sequences();
 
 	if (fails) {

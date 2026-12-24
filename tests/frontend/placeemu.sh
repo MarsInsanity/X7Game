@@ -42,12 +42,13 @@ pe_choose() {
 pe_place() { PEK=$(fl_pos "$1" snes mario.smc 1772600000 ${2:+boot}); }
 pe_emu() { printf "$1" >"$PEPOS/$PEK.emu"; }	# its .emu file
 # pe_run <tag> <how> [ENV=VALUE...]: start (A on the Game page), pick (the
-# switcher), boot (the start after POWER)
+# switcher), boot (the start after POWER), exit (start, then Exit Game)
 pe_run() {
 	local tag=$1 toks
 
 	case $2 in
 	start) toks="w300,A,w800,A,w2500,w2000,q" ;;
+	exit) toks="w300,A,w800,A,w2500,w2000,FN,w500,D,D,D,D,D,D,D,A,w800,q" ;;
 	pick) toks="$PE_HOLD,w200,A,w6000,q" ;;
 	boot) toks="w300,w3000,q" ;;
 	esac
@@ -121,6 +122,24 @@ for _h in start pick boot; do
 	fl_ck "$_h, ... the place, its picture and its emulator stay" \
 		sh -c "cd '$PEPOS' && test -s $PEK.pos -a -s $PEK.x7th -a -s $PEK.emu"
 done
+
+# Exit Game: nothing was played from the place, so it stays (and one that was
+# loaded goes)
+pe_fresh snes9x2005,snes9x2002
+pe_place main
+pe_emu "$PERIGHT"
+pe_run pe-gone-exit exit
+fl_ck "exit, its emulator gone: Exit Game ended the game and kept the place" \
+	sh -c "grep -q 'SIGTERM #1' '$PGROOT/run/game.log' &&
+	       ! grep -q 'position cleared' '$LOG/pe-gone-exit.err' &&
+	       cd '$PEPOS' && test -s $PEK.pos -a -s $PEK.x7th -a -s $PEK.emu"
+pe_fresh $PEALL
+pe_place main
+pe_emu "$PERIGHT"
+pe_run pe-here-exit exit
+fl_ck "exit, its emulator there: loaded, so Exit Game clears it" \
+	sh -c "grep -q 'position cleared snes mario.smc' '$LOG/pe-here-exit.err' &&
+	       test ! -e '$PEPOS/$PEK.pos'"
 
 # --- nothing says which: a place from before, and one that v0.5.0-rc2 saved
 # over a newer system's (it leaves the .emu file of the old record there)

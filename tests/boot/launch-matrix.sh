@@ -504,6 +504,23 @@ lm_seconds() {
 	lm_run fceumm /share/roms/nes/Favorites/Game.nes
 	chmod u+w "$SH_/saves/.folders/nes/Favorites"
 
+	lm_case second-nested-deleted "a save deleted since the first emulator took the old ones over stays deleted"
+	mkdir -p "$SH_/saves/Favorites"
+	echo old-save > "$SH_/saves/Favorites/Game.srm"
+	lm_run fceumm /share/roms/nes/Favorites/Game.nes
+	rm "$SH_/saves/.folders/nes/Favorites/Game.srm"
+	lm_run quicknes /share/roms/nes/Favorites/Game.nes
+
+	lm_case second-nested-system "a sub-folder named like a system: not the save of that system's own game"
+	mkdir -p "$SH_/saves/gbc" "$SH_/roms/gbc"
+	echo game > "$SH_/roms/gbc/Own.gbc"
+	echo own-games-save > "$SH_/saves/gbc/Own.srm"
+	echo old-save > "$SH_/saves/gbc/Game.srm"
+	lm_run gearboy /share/roms/gb/gbc/Own.gbc
+	lm_run gearboy /share/roms/gb/gbc/Game.gbc
+	lm_run gambatte /share/roms/gb/gbc/Own.gbc
+	lm_run gambatte /share/roms/gb/gbc/Game.gbc
+
 	lm_case second-child "a child's second emulator: the child's saves, copied from the child's"
 	mkdir -p "$SH_/saves/nes" "$SH_/saves-child/nes" "$SH_/saves-child/.folders/nes/Favorites"
 	echo parent-save > "$SH_/saves/nes/Game.srm"
