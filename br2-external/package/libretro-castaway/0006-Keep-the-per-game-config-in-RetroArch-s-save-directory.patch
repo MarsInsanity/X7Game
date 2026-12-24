@@ -9,17 +9,17 @@ An empty or missing save folder just skips saving.
 diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
 --- a/libretro/libretro-castaway.cpp
 +++ b/libretro/libretro-castaway.cpp
-@@ -145,9 +145,6 @@
- static int sf2000_menu_active = 0;
+@@ -147,9 +147,6 @@
  static int sf2000_menu_item = 0;
  #define SF2000_MENU_ITEMS 8  /* Disk Swap, Frameskip, CPU Boost, Input Mode, 2 Player, Show FPS, About, Exit */
--
+ 
 -/* v022: Per-game config directory */
 -#define CASTAWAY_CONFIG_DIR "/mnt/sda1/cores/config/castaway"
- 
+-
  /*===========================================================================*/
  /* MULTI-DISK SUPPORT - v018 (like UAE4ALL)                                  */
-@@ -798,6 +795,9 @@
+ /*===========================================================================*/
+@@ -799,6 +796,9 @@
  
  /* Get config file path for current game */
  static void get_config_path(char* path, int size) {
@@ -29,18 +29,22 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
      /* Extract game name from disk_path (last path component without extension) */
      const char* filename = strrchr(disk_path, '/');
      if (!filename) filename = strrchr(disk_path, '\\');
-@@ -807,8 +807,8 @@
+@@ -808,8 +808,12 @@
          filename = disk_path;  /* No path separator, use whole string */
      }
  
 -    /* Build path: /mnt/sda1/cores/config/castaway/GameName.cfg */
 -    snprintf(path, size, "%s/%s", CASTAWAY_CONFIG_DIR, filename);
-+    /* Build path: <RetroArch save dir>/GameName.cfg */
-+    snprintf(path, size, "%s/%s", save_directory, filename);
++    /* Build path: <RetroArch save dir>/GameName.cfg; no file when it does
++     * not fit (".cfg" is up to 4 characters more) */
++    if (snprintf(path, size, "%s/%s", save_directory, filename) > size - 5) {
++        path[0] = '\0';
++        return;
++    }
  
      /* Replace extension with .cfg */
      char* dot = strrchr(path, '.');
-@@ -860,8 +860,7 @@
+@@ -861,8 +865,7 @@
      char path[256];
      get_config_path(path, sizeof(path));
  
@@ -50,7 +54,7 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
  
      /* Open file for writing */
      int fd = fs_open(path, FS_O_WRONLY | FS_O_CREAT | FS_O_TRUNC, 0666);
-@@ -933,9 +932,55 @@
+@@ -934,9 +937,55 @@
      return 1;
  }
  #else
