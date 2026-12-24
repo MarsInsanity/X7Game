@@ -8,7 +8,8 @@
 #                                     Buildroot with X7 Game's compiler
 #   try-core.sh run <core> [coretest options] <game>
 #                                     e.g. quicknes -n 600 game.nes
-#                                     (coretest.c says what the options are)
+#                                     (coretest.c says what the options are);
+#                                     a .zip is handed over as RetroArch does it
 #   try-core.sh check <core> [coretest options] <game>
 #                                     run, and the save state checks: replay
 #                                     in one run, and saved in one run and
@@ -136,6 +137,30 @@ so_of() {
 	echo "$so"
 }
 
+# A zipped game as RetroArch hands it over (content_file_get_path() and
+# content_file_load() in its tasks/task_content.c): a core that keeps zips
+# (block_extract) gets the archive's path, the others the first file, by name,
+# of a type they read. A core that no zipped game starts in ends here: on the
+# console it would end with an error too. Sets game; may add to opts.
+unzipped() {	# <core> <archive> <empty folder>
+	local line types path f
+	line=$(qemu-mipsel-static -cpu 74Kf -L "$OUT/target" "$OUT/coretest" \
+		-I "$(so_of "$1")" | grep '^core:') || die "$1 does not load"
+	types=${line#*; files: }; types=${types%%;*}
+	path=${line#*; needs the path: }; path=${path%%;*}
+	game=$2
+	if [ "${line##*zip kept: }" = 1 ]; then
+		[ "$path" = 1 ] ||
+			die "$1 keeps zips (block_extract) but wants the file's contents (no need_fullpath): RetroArch starts no zipped game in it"
+		return 0
+	fi
+	f=$(unzip -Z1 "$2" | grep -iE "\.($types)\$" | LC_ALL=C sort -f | head -n 1) ||
+		die "$2 holds none of: $types"
+	unzip -qo "$2" -d "$3"
+	game=$3/$f
+	[ "$path" = 1 ] || opts+=(-z "$2")
+}
+
 # <core> [options] <game>
 run() {
 	local so
@@ -166,11 +191,14 @@ run|check)
 	# the options go before the core, the game after it
 	opts=()
 	while [ $# -gt 1 ]; do opts+=("$1"); shift; done
+	st=$(mktemp -d "${TMPDIR:-/tmp}/try-core.XXXXXX")
+	trap 'rm -rf "$st"' EXIT
+	case ${1:-} in
+	*.[zZ][iI][pP]) mkdir "$st/zip"; unzipped "$core" "$1" "$st/zip"; set -- "$game" ;;
+	esac
 	run "$core" "$@"
 	[ "$what" = check ] || exit 0
 	base=("${opts[@]}")
-	st=$(mktemp -d "${TMPDIR:-/tmp}/try-core.XXXXXX")
-	trap 'rm -rf "$st"' EXIT
 	at=${X7_STATE_AT:-300}
 	echo "== a state saved at frame $at and played on in the same run"
 	opts=("${base[@]}" -n $((at + 70)) -t "$at")
