@@ -172,11 +172,12 @@ zxspectrum	ZX Spectrum	bios/256s-3.rom	optional	-	-	Scorpion 256K ROM 3 (no chec
 supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	38179df8f4ac870017db21ebcbf53114	Super CD-ROM System card v3.0 (Japan)	core:mednafen_supergrafx; sysdat; bato43; recalbox10	-
 supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	ff1a674273fe3540ccef576376407d1d	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
 supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	1e47a1780aaa7e277a3896c1ba00e317	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
-# --- Fairchild Channel F (FreeChaF): without them it imitates the BIOS. The
-# Channel F II's first chip is used instead of the first one's. ---
-channelf	Fairchild Channel F	bios/sl31253.bin	optional	channelf-1	ac9804d4c0e9d07e33472e3726ed15c3	Channel F BIOS 1	core:freechaf	-
-channelf	Fairchild Channel F	bios/sl90025.bin	optional	channelf-1	95d339631d867c8f1d15a5f2ec26069d	Channel F II BIOS 1	core:freechaf	-
-channelf	Fairchild Channel F	bios/sl31254.bin	optional	-	da98f4bb3242ab80d76629021bb27585	Channel F BIOS 2	core:freechaf	-
+# --- Fairchild Channel F (FreeChaF): without them it imitates a few of the
+# BIOS's routines, which does for 7 of the 26 cartridges; the others end at
+# once. The Channel F II's first chip is used instead of the first one's. ---
+channelf	Fairchild Channel F	bios/sl31253.bin	required	channelf-1	ac9804d4c0e9d07e33472e3726ed15c3	Channel F BIOS 1	core:freechaf	-
+channelf	Fairchild Channel F	bios/sl90025.bin	required	channelf-1	95d339631d867c8f1d15a5f2ec26069d	Channel F II BIOS 1	core:freechaf	-
+channelf	Fairchild Channel F	bios/sl31254.bin	required	-	da98f4bb3242ab80d76629021bb27585	Channel F BIOS 2	core:freechaf	-
 # --- Commodore 64 and VIC-20, VICE's names in VICE's folders (Frodo reads the
 # same ones). VICE has them built in; X7 Game takes them out (patches 0001): no
 # permission to pass them on could be found. The drives' ROMs are only read

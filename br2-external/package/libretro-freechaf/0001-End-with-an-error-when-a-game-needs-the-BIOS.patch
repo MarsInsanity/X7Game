@@ -1,0 +1,34 @@
+End with an error when a game needs the BIOS
+
+Without the BIOS files FreeChaF imitates a few of the BIOS's routines. 19 of
+26 cartridges call another one within two seconds, and the core then asks
+the frontend to shut down: RetroArch opens its own menu, or ends as after a
+game, and X7 Game cannot tell the player why. End the program with an error
+status instead; X7 Game answers that with "This system needs a BIOS file".
+
+(The file is CRLF in the repository; libretro-freechaf.mk makes it LF first.)
+
+--- a/src/channelf_hle.c
++++ b/src/channelf_hle.c
+@@ -18,6 +18,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <unistd.h>
+ #include "libretro.h"
+ #include "channelf.h"
+ #include "memory.h"
+@@ -47,7 +48,12 @@
+ 	msg.msg    = formatted;
+ 	msg.frames = 600;
+ 	Environ(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+-	Environ(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++	/* X7 Game: this game needs the BIOS. Asked to shut down, RetroArch ends
++	 * without an error or opens its own menu, and nobody tells the player;
++	 * an error status makes X7 Game say which files are missing. A Channel F
++	 * has no saves that could be lost. */
++	fflush(NULL);
++	_exit(1);
+ }
+ 
+ static void hle_clear_row(int row)

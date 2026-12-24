@@ -151,7 +151,7 @@ folder names are the same as RecalBox's:
 | `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
 | `vectrex` | Vectrex | vecx | — |
 | `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` required; `c52.bin`, `g7400.bin`, `jopac.bin` only when the BIOS option is changed |
-| `channelf` | Fairchild Channel F | FreeChaF | `sl31253.bin` or `sl90025.bin`, and `sl31254.bin` (optional; the emulator imitates them otherwise) |
+| `channelf` | Fairchild Channel F | FreeChaF | `sl31253.bin` or `sl90025.bin`, and `sl31254.bin` (most games need them; a few start without) |
 | `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/`, plus `bios/Databases/msxromdb.xml` (both copied in by X7 Game) |
 | `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |

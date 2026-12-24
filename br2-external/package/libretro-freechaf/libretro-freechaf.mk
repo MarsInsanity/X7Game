@@ -12,6 +12,13 @@ LIBRETRO_FREECHAF_GIT_SUBMODULES = YES
 LIBRETRO_FREECHAF_LICENSE = GPL-3.0+, MIT (libretro-common)
 LIBRETRO_FREECHAF_LICENSE_FILES = LICENSE
 
+# channelf_hle.c is CRLF in the repository while the patch is LF: strip the
+# CRs before the patch is applied.
+define LIBRETRO_FREECHAF_LF
+	$(SED) 's/\r$$//' $(@D)/src/channelf_hle.c
+endef
+LIBRETRO_FREECHAF_PRE_PATCH_HOOKS += LIBRETRO_FREECHAF_LF
+
 # GIT_VERSION: git would report the X7 Game checkout around output/.
 LIBRETRO_FREECHAF_MAKE_OPTS = GIT_VERSION='" $(shell echo $(LIBRETRO_FREECHAF_VERSION) | cut -c1-7)"'
 
