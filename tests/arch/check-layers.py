@@ -48,7 +48,7 @@ ALLOW_MAX = 16
 # The files layers.map places in each layer. A move changes which includes
 # are legal, without any line of layers.allow: change these with a new, a
 # removed or a moved file, and give a move its reason in layers.map.
-LAYER_FILES = {"store": 7, "draw": 45, "widgets": 36, "services": 64, "pages": 71,
+LAYER_FILES = {"store": 7, "draw": 45, "widgets": 36, "services": 65, "pages": 71,
                "shell": 18}
 # The files of draw and widgets that write the stored settings today. The
 # others only read them. An entry that writes nothing any more goes.
