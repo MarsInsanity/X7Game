@@ -31,8 +31,7 @@ mkdir -p "$R/share/roms/snes/media/x7" "$R/share/roms/psx/Chrono Cross" \
 	 "$R/share/roms/psx/media/x7" "$R/share/roms/fbneo" \
 	 "$R/share/saves" "$R/share/system" "$R/run" \
 	 "$R/usr/share/x7game/frontend/models" "$OUT"
-cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
-   "$R/usr/share/x7game/systems.txt"
+short_systems "$R/usr/share/x7game/systems.txt"
 python3 -B "$REPO/tools/frontend/mkmodels.py" "$REPO/assets/models" \
 	"$R/usr/share/x7game/frontend/models" >"$LOG/mkmodels.log" 2>&1 \
 	&& echo "ok: models packed" \
