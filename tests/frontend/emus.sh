@@ -270,9 +270,34 @@ em_run em_arcf "$(em_open 6),R,w300,A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
 em_eq "MAME 2000 cannot use the files" "$(em_toast em_arcf)" \
 	"MAME 2000 could not start this game. It needs the romset of MAME 0.37b5."
 em_fresh
-em_run em_arcg "$(em_open 6),R,w300,A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
-em_eq "FB Alpha cannot" "$(em_toast em_arcg)" \
-	"The emulator stopped with error 1. Log: /share/system/logs/last-game.log"
+em_run em_arcg "$(em_open 6),A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "FB Alpha cannot, and MAME 2000 does not know the set" \
+	"$(em_args em_arcg): $(em_toast em_arcg)" \
+	"fbalpha2012_cps1|captcommu.zip: The emulator stopped with error 1. Log: /share/system/logs/last-game.log"
+# FB Alpha gives the set up, MAME 2000 knows it: it starts at once, and by
+# itself from then on. ($1 is x7-launch's emulator)
+em_mame='case "$1" in fbalpha*) exit 1;; esac'
+em_fresh
+em_run em_arch "$(em_open 6),R,w300,A,w3000,w3000,w3000,A,w3000,w3000,q" \
+	X7FE_FAKE_GAME="$em_mame"
+em_eq "FB Alpha cannot: MAME 2000, at once and from then on" \
+	"$(em_args em_arch)" \
+	"fbalpha2012_cps1|ffight.zip mame2000|ffight.zip mame2000|ffight.zip"
+em_eq "without a message" "$(em_toast em_arch)" ""
+em_fresh
+em_run em_arci "$(em_open 6),R,w300,A,w3000,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "neither can: one try each, and MAME's message" \
+	"$(em_args em_arci): $(em_toast em_arci)" \
+	"fbalpha2012_cps1|ffight.zip mame2000|ffight.zip: MAME 2000 could not start this game. It needs the romset of MAME 0.37b5."
+em_eq "nothing is remembered then" \
+	"$(grep mame2000 "$PGROOT/$EMGCFG" 2>/dev/null)" ""
+# a crash, and a start that x7-launch refused, are no reason for another one
+for em_end in 'kill -SEGV $$' 'exit 3' 'exit 5'; do
+	em_fresh
+	em_run em_arcj "$(em_open 6),R,w300,A,w3000,w3000,q" X7FE_FAKE_GAME="$em_end"
+	em_eq "no second emulator after: $em_end" "$(em_args em_arcj)" \
+		"fbalpha2012_cps1|ffight.zip"
+done
 
 echo "== EM4: what is a game =="
 em_tree <<'EOF'

@@ -191,8 +191,10 @@ CPS-1, CPS-2 and Neo Geo games of its time. The romsets of **FB Alpha
 those of 0.2.97.35 and 795 with 0.2.97.44. MAME 2000 runs games of many
 other makers; it needs the romsets of **MAME 0.37b5**, which are often named
 "MAME 2000". Many sets for FB Neo or a newer MAME run in it as well, because it
-also finds a file by its checksum: of 365 we tried, 149 did. The console says
-so when a game's files are of another version, or when no emulator knows it.
+also finds a file by its checksum: of 365 we tried, 149 did. A CPS-1, CPS-2 or
+Neo Geo game with MAME's files starts in MAME 2000 by itself, and stays with it
+(**X** in the game list changes that). The console says so when a game's files
+are of another version, or when no emulator knows it.
 
 **Neo Geo** (`neogeo`): FB Alpha 2012 runs the usual `.zip` sets, Geolith runs
 `.neo` files. Both need `neogeo.zip`; Geolith also finds it in `bios/`. A
