@@ -61,6 +61,8 @@ roms/zx81
 roms/amstradcpc
 roms/c64
 roms/vic20
+roms/amiga600
+roms/atarist
 roms/dos
 roms/scummvm
 roms/pico8

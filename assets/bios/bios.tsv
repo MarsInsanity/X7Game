@@ -33,6 +33,8 @@
 #   bluemsx@75de53a   libretro/blueMSX-libretro, the exact files the X7 package
 #                     installs from Machines/* - C-BIOS (checksums computed
 #                     while researching; no ROM data is stored here)
+#   vice-libretro@cd72607  libretro/vice-libretro, the files of vice/data at the
+#                     commit the X7 packages build (checksums computed)
 #   x7-launch         the X7 Game overlay script that copies blueMSX's
 #                     Machines/ (the C-BIOS ROMs) and Databases/ on a first
 #                     MSX launch
@@ -165,6 +167,37 @@ zxspectrum	ZX Spectrum	bios/256s-0.rom	optional	-	-	Scorpion 256K ROM 0 (no chec
 zxspectrum	ZX Spectrum	bios/256s-1.rom	optional	-	-	Scorpion 256K ROM 1 (no checksum published)	core:fuse	-
 zxspectrum	ZX Spectrum	bios/256s-2.rom	optional	-	-	Scorpion 256K ROM 2 (no checksum published)	core:fuse	-
 zxspectrum	ZX Spectrum	bios/256s-3.rom	optional	-	-	Scorpion 256K ROM 3 (no checksum published)	core:fuse	-
+# --- PC Engine SuperGrafx (Beetle SuperGrafx): a card only for CD games,
+# the same dumps as pcenginecd above. ---
+supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	38179df8f4ac870017db21ebcbf53114	Super CD-ROM System card v3.0 (Japan)	core:mednafen_supergrafx; sysdat; bato43; recalbox10	-
+supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	ff1a674273fe3540ccef576376407d1d	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
+supergrafx	PC Engine SuperGrafx	bios/syscard3.pce	optional	-	1e47a1780aaa7e277a3896c1ba00e317	Super CD-ROM System card v3.0, alternate dump	recalbox10	-
+# --- Fairchild Channel F (FreeChaF): without them it imitates the BIOS. The
+# Channel F II's first chip is used instead of the first one's. ---
+channelf	Fairchild Channel F	bios/sl31253.bin	optional	channelf-1	ac9804d4c0e9d07e33472e3726ed15c3	Channel F BIOS 1	core:freechaf	-
+channelf	Fairchild Channel F	bios/sl90025.bin	optional	channelf-1	95d339631d867c8f1d15a5f2ec26069d	Channel F II BIOS 1	core:freechaf	-
+channelf	Fairchild Channel F	bios/sl31254.bin	optional	-	da98f4bb3242ab80d76629021bb27585	Channel F BIOS 2	core:freechaf	-
+# --- Commodore 64 and VIC-20, VICE's names in VICE's folders (Frodo reads the
+# same ones). VICE has them built in; X7 Game takes them out (patches 0001): no
+# permission to pass them on could be found. The drives' ROMs are only read
+# with True Drive Emulation, which X7 Game turns off. ---
+c64	Commodore 64	bios/vice/C64/basic-901226-01.bin	required	-	57af4ae21d4b705c2991d98ed5c1f7b8	Commodore 64 BASIC V2	vice-libretro@cd72607 vice/data	-
+c64	Commodore 64	bios/vice/C64/kernal-901227-03.bin	required	-	39065497630802346bce17963f13c092	Commodore 64 KERNAL, revision 3	vice-libretro@cd72607 vice/data	-
+c64	Commodore 64	bios/vice/C64/chargen-901225-01.bin	required	-	12a4202f5331d45af846af6c58fba946	Commodore 64 character set	vice-libretro@cd72607 vice/data	-
+c64	Commodore 64	bios/vice/DRIVES/dos1541-325302-01+901229-05.bin	option-only	-	a0ce8439d1b8dcf2e1430461f7233a72	Commodore 1541 disk drive	vice-libretro@cd72607 vice/data	Used if True Drive Emulation is turned on
+c64	Commodore 64	bios/vice/DRIVES/dos1541ii-251968-03.bin	option-only	-	ada295382a1f2df772a7e5c5c6f34215	Commodore 1541-II disk drive	vice-libretro@cd72607 vice/data	Used if True Drive Emulation is turned on
+vic20	Commodore VIC-20	bios/vice/VIC20/basic-901486-01.bin	required	-	8b9237706f47a9b3498d8f881ef0244d	VIC-20 BASIC V2	vice-libretro@cd72607 vice/data	-
+vic20	Commodore VIC-20	bios/vice/VIC20/kernal.901486-07.bin	required	-	f0587624dcd7685710a8fdb35939617f	VIC-20 KERNAL (Europe, PAL)	vice-libretro@cd72607 vice/data	-
+vic20	Commodore VIC-20	bios/vice/VIC20/chargen-901460-03.bin	required	-	d390e340e94e1bef0f2fdfe9fa850993	VIC-20 character set	vice-libretro@cd72607 vice/data	-
+vic20	Commodore VIC-20	bios/vice/DRIVES/dos1541-325302-01+901229-05.bin	option-only	-	a0ce8439d1b8dcf2e1430461f7233a72	Commodore 1541 disk drive	vice-libretro@cd72607 vice/data	Used if True Drive Emulation is turned on
+vic20	Commodore VIC-20	bios/vice/DRIVES/dos1541ii-251968-03.bin	option-only	-	ada295382a1f2df772a7e5c5c6f34215	Commodore 1541-II disk drive	vice-libretro@cd72607 vice/data	Used if True Drive Emulation is turned on
+# --- Amiga (UAE4ALL). Its menu can take kick20.rom instead; not listed, as
+# nothing is chosen there for the player. The checksum is the one that PUAE's
+# info file gives for kick34005.A500, the same dump. ---
+amiga600	Amiga	bios/kick13.rom	required	-	82a21c1890cae844b3df741f2762d48d	Kickstart 1.3 (A500, rev 34.5)	core:puae kick34005.A500	-
+# --- Atari ST (CaSTaway): the free EmuTOS is in the image and is used when
+# there is no tos.rom. Many versions run; no list of good dumps. ---
+atarist	Atari ST	bios/tos.rom	optional	-	-	TOS of an Atari ST (no checksum published)	libretro-castaway	-
 # --- Neo Geo BIOS: the zip must sit next to the games of each system. ---
 neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
 neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games

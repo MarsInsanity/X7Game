@@ -44,6 +44,8 @@ zx81           81                                              Sinclair ZX81
 amstradcpc     cap32                                           Amstrad CPC
 c64            vice_x64,frodo                                  Commodore 64
 vic20          vice_xvic                                       Commodore VIC-20
+amiga600       uae                                             Amiga
+atarist        castaway                                        Atari ST
 dos            dosbox_pure                                     DOS
 scummvm        scummvm                                         ScummVM
 pico8          picante8,fake08                                 PICO-8

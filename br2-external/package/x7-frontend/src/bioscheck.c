@@ -750,6 +750,25 @@ int bios_system_lacks(const struct bios *b, int s)
 	return 0;
 }
 
+int bios_folder_lacks(const char *folder)
+{
+	struct bios *b = malloc(sizeof(*b));	/* 300 KB: not on the stack */
+	int s, lacks = 0;
+
+	if (!b)
+		return 0;
+	bios_init(b);
+	if (!bios_load(b, NULL)) {
+		s = bios_system_detail(b, folder);
+		if (s >= 0) {
+			bios_scan(b);
+			lacks = bios_system_lacks(b, s);
+		}
+	}
+	free(b);
+	return lacks;
+}
+
 /* Missing optional BIOS files a working system can do without. Only the
  * roles shown as Optional on the detail page count (optional and
  * option-only); required and X7-provided rows never do. Region files are

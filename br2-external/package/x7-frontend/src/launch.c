@@ -25,7 +25,7 @@
 
 #include "app.h"
 #include "arcadedb.h"
-#include "biospage.h"
+#include "bioscheck.h"
 #include "emus.h"
 #include "fb.h"
 #include "frame.h"
@@ -1177,7 +1177,7 @@ void run_game(void)
 			   "last-game.log."));
 	else if (WIFEXITED(status) && WEXITSTATUS(status) &&
 		 WEXITSTATUS(status) != 3 && WEXITSTATUS(status) != 4 &&
-		 biospage_lacks(folder))
+		 bios_folder_lacks(folder))
 		/* (3 and 4 are x7-launch's own: no emulator ran) */
 		snprintf(msg, sizeof(msg), "%s",
 			 T("This system needs a BIOS file; see Settings > "

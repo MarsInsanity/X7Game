@@ -119,44 +119,58 @@ folder names are the same as RecalBox's:
 
 | Folder | Systems | Emulator | BIOS file (goes in `X7DATA/bios/`) |
 |---|---|---|---|
-| `nes` | Nintendo NES / Famicom | FCEUmm | — |
-| `fds` | Famicom Disk System | FCEUmm | `disksys.rom`; optional `gamegenie.nes`, `nes.pal` |
-| `snes` | Super Nintendo / Super Famicom | Snes9x 2005 | — |
-| `gb` | Game Boy | Gambatte | `gb_bios.bin` (optional; built in otherwise) |
-| `gbc` | Game Boy Color | Gambatte | `gbc_bios.bin` (optional; built in otherwise) |
-| `gba` | Game Boy Advance | gpSP | `gba_bios.bin` (optional; a built-in one is used otherwise) |
+| `nes` | Nintendo NES / Famicom | FCEUmm; QuickNES, Nestopia | — |
+| `fds` | Famicom Disk System | FCEUmm; Nestopia | `disksys.rom`; optional `gamegenie.nes`, `nes.pal` |
+| `snes` | Super Nintendo / Super Famicom | Snes9x 2005; Snes9x 2002, Snes9x 2005 Plus, Snes9x 2010 | — |
+| `gb` | Game Boy | Gambatte; Gearboy, TGB Dual, mGBA | `gb_bios.bin` (optional; built in otherwise) |
+| `gbc` | Game Boy Color | Gambatte; Gearboy, TGB Dual, mGBA | `gbc_bios.bin` (optional; built in otherwise) |
+| `gba` | Game Boy Advance | gpSP; VBA-Next, mGBA | `gba_bios.bin` (optional; a built-in one is used otherwise) |
 | `pokemini` | Pokémon mini | PokeMini | `bios.min` (optional; a free one is built in) |
 | `virtualboy` | Virtual Boy | Beetle VB | — |
-| `mastersystem` | Sega Master System | PicoDrive | — |
-| `megadrive` | Sega Mega Drive / Genesis | PicoDrive | — |
-| `gamegear` | Sega Game Gear | PicoDrive | — |
-| `sg1000` | Sega SG-1000 | PicoDrive | — |
-| `segacd` | Sega CD / Mega CD | PicoDrive | `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe), `bios_CD_J.bin` (Japan), or PicoDrive's longer names; one region is enough |
+| `gw` | Game & Watch | GW | — (games are `.mgw` files) |
+| `mastersystem` | Sega Master System | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `megadrive` | Sega Mega Drive / Genesis | PicoDrive; Genesis Plus GX | — |
+| `gamegear` | Sega Game Gear | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `sg1000` | Sega SG-1000 | PicoDrive; Gearsystem, Genesis Plus GX | — |
+| `segacd` | Sega CD / Mega CD | PicoDrive; Genesis Plus GX | `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe), `bios_CD_J.bin` (Japan), or PicoDrive's longer names; one region is enough |
 | `sega32x` | Sega 32X | PicoDrive | — |
 | `pico` | Sega Pico | PicoDrive | — |
-| `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast | — |
-| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast | `bios/syscard3.pce` required; the other system cards only if the BIOS option is changed |
+| `pcengine` | PC Engine / TurboGrafx-16 | Beetle PCE Fast; Beetle SuperGrafx | — |
+| `pcenginecd` | PC Engine CD / TurboGrafx-CD | Beetle PCE Fast; Beetle SuperGrafx | `bios/syscard3.pce` required; the other system cards only if the BIOS option is changed |
+| `supergrafx` | PC Engine SuperGrafx | Beetle SuperGrafx | `syscard3.pce` (optional, only for CD games) |
 | `ngp` | Neo Geo Pocket | RACE | — |
 | `ngpc` | Neo Geo Pocket Color | RACE | — |
 | `wswan` | WonderSwan | Beetle WonderSwan | — |
 | `wswanc` | WonderSwan Color | Beetle WonderSwan | — |
+| `supervision` | Watara Supervision | Potator | — |
 | `atari2600` | Atari 2600 | Stella 2014 | — |
 | `atari5200` | Atari 5200 | a5200 | `5200.rom` (optional; a built-in one is used otherwise) |
 | `atari7800` | Atari 7800 | ProSystem | `7800 BIOS (U).rom` (optional; `7800 BIOS (E).rom` is listed for reference) |
-| `lynx` | Atari Lynx | Handy | `lynxboot.img` (optional; Handy has an HLE fallback) |
+| `lynx` | Atari Lynx | Handy; Beetle Lynx | `lynxboot.img` (optional for Handy; Beetle Lynx needs it) |
 | `colecovision` | ColecoVision | Gearcoleco | `colecovision.rom`, `coleco.rom` or `os7.u2` (also in `bios/gearcoleco/`); ADAM: `eos.rom`, `writer.rom`/`wp.rom`/`wp_r80.rom` |
 | `intellivision` | Intellivision | FreeIntv | `exec.bin` and `grom.bin` |
 | `vectrex` | Vectrex | vecx | — |
 | `o2em` | Odyssey² / Videopac | O2EM | `o2rom.bin` required; `c52.bin`, `g7400.bin`, `jopac.bin` only when the BIOS option is changed |
+| `channelf` | Fairchild Channel F | FreeChaF | `sl31253.bin` or `sl90025.bin`, and `sl31254.bin` (optional; the emulator imitates them otherwise) |
 | `msx1` | MSX | blueMSX | C-BIOS in `bios/Machines/`, plus `bios/Databases/msxromdb.xml` (both copied in by X7 Game) |
 | `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
+| `zx81` | Sinclair ZX81 | EightyOne | — (the ZX81's ROM is built in) |
 | `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
-| `pico8` | PICO-8 | Picante8 | — (carts are `.p8` or `.p8.png`) |
-| `psx` | PlayStation | PCSX4All; PCSX-ReMIPSed in RetroArch (X picks it) | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
-| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
-| `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
+| `c64` | Commodore 64 | VICE; Frodo | `vice/C64/basic-901226-01.bin`, `vice/C64/kernal-901227-03.bin` and `vice/C64/chargen-901225-01.bin`; `vice/DRIVES/dos1541-325302-01+901229-05.bin` and `vice/DRIVES/dos1541ii-251968-03.bin` only when True Drive Emulation is turned on |
+| `vic20` | Commodore VIC-20 | VICE | `vice/VIC20/basic-901486-01.bin`, `vice/VIC20/kernal.901486-07.bin` and `vice/VIC20/chargen-901460-03.bin`; the two `vice/DRIVES/` files as for the C64 (`dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`) |
+| `amiga600` | Amiga | UAE | `kick13.rom` (Kickstart 1.3) |
+| `atarist` | Atari ST | CaSTaway | `tos.rom` (optional; the free EmuTOS is built in) |
+| `dos` | DOS | DOSBox Pure | — |
+| `scummvm` | ScummVM | ScummVM | — |
+| `pico8` | PICO-8 | Picante8; FAKE-08 | — (carts are `.p8` or `.p8.png`) |
+| `lowresnx` | LowRes NX | LowRes NX | — |
+| `chip8` | CHIP-8 | JAXE | — |
+| `vaporspec` | VaporSpec | VaporSpec | — |
+| `psx` | PlayStation | PCSX4All; in RetroArch PCSX-ReMIPSed, PCSX ReARMed | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
+| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo; Geolith | `neogeo.zip` next to the games, in `roms/neogeo/` |
+| `mame` | Arcade | FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2 or FB Alpha 2012 Neo Geo: the one that runs the game is picked by its zip's name; MAME 2000 for the games those don't know | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the first three of `mame`: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
 **PICO-8** (`pico8`): carts are `.p8` files or `.p8.png` pictures, as
 the PICO-8 website gives them; the picture is the cart, so keep its name
