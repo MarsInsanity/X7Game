@@ -12,7 +12,9 @@ under WORKDIR:
           other one of a pair the same program was linked against)
   good/   a rootfs that must pass the audit: lib/ld.so.1, a libc with a
           versioned puts and _IO_stdin_used, a versioned libfoo, a
-          program and a libretro core that use them, one weak undefined
+          program and a libretro core that use them (the core also a
+          symbol libfoo defines as "unique", as libstdc++ does its
+          templates' static members), one weak undefined
           reference nothing provides (weak ones are allowed), systems.txt
           and ports.txt naming exactly what is shipped, executable
           scripts with shebangs, and usr/libexec/x7-bootpage, which the
@@ -65,6 +67,8 @@ C['libfoo.c'] = """\
    version node; foo3 only in the full one app-sym was linked against */
 int foo = 1;
 int foo2 = 2;
+__asm__(".data; .globl foou; .type foou, %gnu_unique_object; "
+	".size foou, 4; foou: .long 5; .text");
 #if WITH_FOO3
 int foo3 = 3;
 #endif
@@ -74,8 +78,9 @@ C['core.c'] = """\
 /* the fake libretro core: a DSO (no interpreter), NEEDED libfoo and
    libc, both by --no-as-needed so the closure is the tests' own */
 __asm__(".symver foo, foo@FOO_1");
-extern int foo;
-int retro_init(void) { return foo; }
+__asm__(".symver foou, foou@FOO_1");
+extern int foo, foou;
+int retro_init(void) { return foo + foou; }
 """
 
 C['app.c'] = """\
@@ -185,13 +190,16 @@ def build(work):
 	libs = {}
 	for name, d3 in (('libfoo_min.so', '0'), ('libfoo_full.so', '1')):
 		libs[name] = os.path.join(BUILD, name)
-		globals_line = 'global: foo; foo2;' + (' foo3;' if d3 == '1' else '')
+		globals_line = 'global: foo; foo2; foou;' + (' foo3;' if d3 == '1' else '')
 		cc(libs[name], 'libfoo.c', '-shared', '-fPIC', '-nostdlib',
 		   f'-DWITH_FOO3={d3}', '-Wl,-soname,libfoo.so',
 		   '-Wl,--version-script=' + build_file(f'{name}.map',
 		                   f'FOO_1 {{\n\t{globals_line}\n}};\n'))
 	check(libs['libfoo_min.so'], has=('foo@@FOO_1', 'foo2@@FOO_1'),
 	      has_not=('foo3',))
+	if not re.search(r' UNIQUE .* foou@@FOO_1',
+	                 readelf('--dyn-syms', '-W', libs['libfoo_min.so']).stdout):
+		raise SystemExit('fixture error: foou is not a unique symbol')
 	check(libs['libfoo_full.so'], has=('foo3@@FOO_1',))
 	# the rootfs ships the one without foo3; both have SONAME libfoo.so
 	ship(libs['libfoo_min.so'], good, 'lib/libfoo.so')
@@ -216,7 +224,7 @@ def build(work):
 	core = os.path.join(BUILD, 'core')
 	cc(core, 'core.c', '-shared', '-fPIC', '-nostdlib',
 	   '-Wl,--no-as-needed', libs['libfoo_min.so'], libc)
-	check(core, has=('foo@FOO_1',), has_not=('wsym',))
+	check(core, has=('foo@FOO_1', 'foou@FOO_1'), has_not=('wsym',))
 	ship(core, good, 'usr/lib/libretro/test_libretro.so')
 
 	# --- the bad ones: each one defect, on its own
