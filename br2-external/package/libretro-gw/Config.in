@@ -3,5 +3,7 @@ config BR2_PACKAGE_LIBRETRO_GW
 	depends on BR2_PACKAGE_RETROARCH
 	help
 	  Game & Watch libretro core: simulated LCD handhelds.
+	  This core has no save states; Multi Screen games show both screens
+	  without zoom (no pointer input on this console).
 
 	  https://github.com/libretro/gw-libretro
