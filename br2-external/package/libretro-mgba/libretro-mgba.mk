@@ -11,7 +11,9 @@ LIBRETRO_MGBA_LICENSE_FILES = LICENSE src/third-party/inih/LICENSE.txt
 
 # This source has no libretro makefile any more, only cmake. Only the core is
 # built: no library, no frontends, and none of the libraries they would use.
-# BUILD_LTO=OFF: link-time optimisation objects do not link here. The GIT_*
+# BUILD_LTO=OFF: link-time optimisation objects do not link here. The patch
+# fixes a Bus error on save states from packed, odd-offset state fields.
+# The GIT_*
 # values: version.cmake would ask git about the X7 Game checkout around
 # output/.
 LIBRETRO_MGBA_CONF_OPTS = \
