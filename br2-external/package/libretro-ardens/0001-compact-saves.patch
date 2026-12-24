@@ -1,0 +1,177 @@
+diff -ruN a/src/absim.hpp b/src/absim.hpp
+--- a/src/absim.hpp	2026-12-23 19:41:23.809842431 -0800
++++ b/src/absim.hpp	2026-12-23 19:42:00.996488346 -0800
+@@ -75,6 +75,8 @@
+     bool sda;
+ };
+ 
++extern bool g_no_fx_savestate;
++
+ struct arduboy_t;
+ struct atmega32u4_t;
+ 
+diff -ruN a/src/absim_snapshot.cpp b/src/absim_snapshot.cpp
+--- a/src/absim_snapshot.cpp	2026-12-23 19:41:23.809915129 -0800
++++ b/src/absim_snapshot.cpp	2026-12-23 19:41:23.828032497 -0800
+@@ -452,7 +452,8 @@
+ 
+     ar(a.core_state.cpu.serial_bytes);
+     ar(a.core_state.cpu.sound_buffer);
+-    ar(a.peripherals.fx.sectors);
++    if(!g_no_fx_savestate)
++        ar(a.peripherals.fx.sectors);
+ 
+     ar(a.profiler_state.hotspots_symbol);
+     ar(a.profiler_state.total);
+@@ -499,6 +500,8 @@
+     return "";
+ }
+ 
++bool g_no_fx_savestate = false;
++
+ std::string arduboy_t::save_savestate(std::ostream& f)
+ {
+     bitsery::Serializer<bitsery::OutputStreamAdapter> ar(f);
+@@ -513,6 +516,9 @@
+     const_cast<arduboy_t*>(this)->save_savestate(ss);
+     size_t size = ss.str().size();
+ 
++    if(g_no_fx_savestate)
++        return size;
++
+     // Calculate the theoretical maximum serialize size:
+     // if all FX sectors are present (each sector is 4097 bytes serialized).
+     size_t num_sectors = 0;
+@@ -564,6 +570,8 @@
+         serdes_savestate(bak, *this);
+         return "Snapshot: invalid data";
+     }
++    if(g_no_fx_savestate)
++        peripherals.fx.erase_all_data();
+     return r;
+ }
+ 
+diff -ruN a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_impl.cpp
+--- a/src/libretro_core/libretro_impl.cpp	2026-12-23 19:41:23.813157043 -0800
++++ b/src/libretro_core/libretro_impl.cpp	2026-12-23 19:41:23.828182462 -0800
+@@ -61,6 +61,27 @@
+ constexpr size_t SAVE_RAM_BYTES =
+     sizeof(arduboy->core_state.cpu.eeprom) + absim::w25q128_t::DATA_BYTES;
+ static std::vector<uint8_t> save_buf;
++static bool no_fx_game = false;
++static std::vector<uint8_t> last_srm;
++
++static void refresh_srm()
++{
++    if(no_fx_game) return;
++    std::ostringstream ss;
++    arduboy->save_savedata(ss);
++    std::string data = ss.str();
++    save_buf.assign(data.begin(), data.end());
++}
++
++static void apply_srm()
++{
++    if(no_fx_game || save_buf.empty()) return;
++    if(save_buf == last_srm) return;
++    std::string data(save_buf.begin(), save_buf.end());
++    std::istringstream ss(data);
++    arduboy->load_savedata(ss);
++    last_srm = save_buf;
++}
+ 
+ static std::string savedata_filename()
+ {
+@@ -73,6 +94,7 @@
+ 
+ static void load_savedata()
+ {
++    return;
+     if(!save_path) return;
+ 
+     auto fname = savedata_filename();
+@@ -90,6 +112,7 @@
+ 
+ static void flush_savedata()
+ {
++    return;
+     if(!arduboy || !save_path || (!need_save && !arduboy->save_data_state.dirty))
+     {
+         return;
+@@ -185,8 +208,24 @@
+ 
+ void retro_reset()
+ {
++    std::array<uint8_t, 1024> eeprom;
++    memcpy(eeprom.data(), arduboy->core_state.cpu.eeprom.data(), eeprom.size());
++    std::vector<uint8_t> saved;
++    if(!no_fx_game)
++    {
++        std::ostringstream ss;
++        arduboy->save_savedata(ss);
++        std::string data = ss.str();
++        saved.assign(data.begin(), data.end());
++    }
+     arduboy->reset();
+-    load_savedata();
++    memcpy(arduboy->core_state.cpu.eeprom.data(), eeprom.data(), eeprom.size());
++    if(!no_fx_game && !saved.empty())
++    {
++        std::string data(saved.begin(), saved.end());
++        std::istringstream ss(data);
++        arduboy->load_savedata(ss);
++    }
+ }
+ 
+ void retro_run()
+@@ -322,7 +361,10 @@
+         func_log(RETRO_LOG_ERROR, "%s\n", err.c_str());
+         return false;
+     }
+-    load_savedata();
++    no_fx_game = !arduboy->program_state.flashcart_loaded &&
++        arduboy->program_state.fxdata.empty();
++    absim::g_no_fx_savestate = no_fx_game;
++    refresh_srm();
+     return true;
+ }
+ 
+@@ -350,24 +392,9 @@
+     case RETRO_MEMORY_SYSTEM_RAM:
+         return arduboy->core_state.cpu.data.data();
+     case RETRO_MEMORY_SAVE_RAM:
+-        memcpy(save_buf.data() + 0, arduboy->core_state.cpu.eeprom.data(), 1024);
+-        for(size_t i = 0; i < arduboy->peripherals.fx.NUM_SECTORS; ++i)
+-        {
+-            if(arduboy->peripherals.fx.sectors[i])
+-            {
+-                memcpy(
+-                    save_buf.data() + 1024 + i * arduboy->peripherals.fx.SECTOR_BYTES,
+-                    arduboy->peripherals.fx.sectors[i]->data(),
+-                    arduboy->peripherals.fx.SECTOR_BYTES);
+-            }
+-            else
+-            {
+-                memset(
+-                    save_buf.data() + 1024 + i * arduboy->peripherals.fx.SECTOR_BYTES,
+-                    0,
+-                    arduboy->peripherals.fx.SECTOR_BYTES);
+-            }
+-        }
++        if(no_fx_game) return arduboy->core_state.cpu.eeprom.data();
++        refresh_srm();
++        apply_srm();
+         return save_buf.data();
+     case RETRO_MEMORY_VIDEO_RAM:
+         return arduboy->peripherals.display.ram.data();
+@@ -383,7 +410,9 @@
+     case RETRO_MEMORY_SYSTEM_RAM:
+         return sizeof(arduboy->core_state.cpu.data);
+     case RETRO_MEMORY_SAVE_RAM:
+-        return SAVE_RAM_BYTES;
++        if(no_fx_game) return sizeof(arduboy->core_state.cpu.eeprom);
++        refresh_srm();
++        return save_buf.size();
+     case RETRO_MEMORY_VIDEO_RAM:
+         return sizeof(arduboy->peripherals.display.ram);
+     default:

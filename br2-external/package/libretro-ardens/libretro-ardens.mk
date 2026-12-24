@@ -13,6 +13,10 @@ LIBRETRO_ARDENS_GIT_SUBMODULES = YES
 LIBRETRO_ARDENS_LICENSE = MIT
 LIBRETRO_ARDENS_LICENSE_FILES = LICENSE.txt
 
+# 0001-compact-saves.patch: EEPROM-only .srm for non-FX games, compact
+# savedata for FX games, no core-written .save file, and savestates without
+# the empty FX flash (loading such a state sets the flash back to empty).
+
 # ARDENS_LIBRETRO=ON: only the libretro target; no SDL3, desktop player,
 # flashcart player, debugger or tests.
 # ARDENS_SDL=OFF: no desktop SDL backend.
