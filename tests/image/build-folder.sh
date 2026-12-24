@@ -68,6 +68,7 @@ $(1)-dirclean:
 	rm -Rf $$(DIR_$(1))
 endef
 generic-package = $(call inner,$(pkgname),$(call UPPERCASE,$(pkgname)))
+cmake-package = $(generic-package)
 include $(BR2_EXTERNAL_X7GAME_PATH)/external.mk
 ifeq ($(filter show-%,$(MAKECMDGOALS)),)
 $(shell echo '$(or $(MAKECMDGOALS),all)' >> calls)
