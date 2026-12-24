@@ -1,0 +1,65 @@
+mGBA's serialized state is packed, so its fields can sit at odd byte
+offsets (e.g. GBAUnlCartDeserialize reads unlCartFlags at offset 706).
+On MIPS32r2 the raw uint32_t/uint64_t casts in LOAD_*/STORE_* emit plain
+lw/sw, which trap on unaligned addresses (qemu stops with Bus error in
+retro_unserialize). Assemble little-endian loads and stores byte by byte
+on MIPS instead.
+
+diff --git a/include/mgba-util/common.h b/include/mgba-util/common.h
+--- a/include/mgba-util/common.h
++++ b/include/mgba-util/common.h
+@@ -234,12 +234,54 @@
+ #error Big endian build not supported on this platform.
+ #endif
+ #else
++#if defined(__mips__)
++/* mGBA's serialized state is packed, so its fields can sit at odd addresses.
++ * MIPS32r2 has no unaligned 32-bit loads or stores: assemble them byte by byte. */
++#define LOAD_16LE(DEST, ADDR, ARR) do { \
++	const uint8_t* _p = (const uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	(DEST) = (uint16_t) _p[0] | ((uint16_t) _p[1] << 8); \
++} while (0)
++#define LOAD_32LE(DEST, ADDR, ARR) do { \
++	const uint8_t* _p = (const uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	(DEST) = (uint32_t) _p[0] | ((uint32_t) _p[1] << 8) | \
++		 ((uint32_t) _p[2] << 16) | ((uint32_t) _p[3] << 24); \
++} while (0)
++#define LOAD_64LE(DEST, ADDR, ARR) do { \
++	const uint8_t* _p = (const uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	uint64_t _lo, _hi; \
++	_lo = (uint32_t) _p[0] | ((uint32_t) _p[1] << 8) | \
++	      ((uint32_t) _p[2] << 16) | ((uint32_t) _p[3] << 24); \
++	_hi = (uint32_t) _p[4] | ((uint32_t) _p[5] << 8) | \
++	      ((uint32_t) _p[6] << 16) | ((uint32_t) _p[7] << 24); \
++	(DEST) = _lo | (_hi << 32); \
++} while (0)
++#define STORE_16LE(SRC, ADDR, ARR) do { \
++	uint8_t* _p = (uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	uint16_t _v = (uint16_t) (SRC); \
++	_p[0] = (uint8_t) _v; _p[1] = (uint8_t) (_v >> 8); \
++} while (0)
++#define STORE_32LE(SRC, ADDR, ARR) do { \
++	uint8_t* _p = (uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	uint32_t _v = (uint32_t) (SRC); \
++	_p[0] = (uint8_t) _v; _p[1] = (uint8_t) (_v >> 8); \
++	_p[2] = (uint8_t) (_v >> 16); _p[3] = (uint8_t) (_v >> 24); \
++} while (0)
++#define STORE_64LE(SRC, ADDR, ARR) do { \
++	uint8_t* _p = (uint8_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)); \
++	uint64_t _v = (uint64_t) (SRC); \
++	_p[0] = (uint8_t) _v; _p[1] = (uint8_t) (_v >> 8); \
++	_p[2] = (uint8_t) (_v >> 16); _p[3] = (uint8_t) (_v >> 24); \
++	_p[4] = (uint8_t) (_v >> 32); _p[5] = (uint8_t) (_v >> 40); \
++	_p[6] = (uint8_t) (_v >> 48); _p[7] = (uint8_t) (_v >> 56); \
++} while (0)
++#else
+ #define LOAD_64LE(DEST, ADDR, ARR) DEST = *(uint64_t*) ((uintptr_t) (ARR) + (size_t) (ADDR))
+ #define LOAD_32LE(DEST, ADDR, ARR) DEST = *(uint32_t*) ((uintptr_t) (ARR) + (size_t) (ADDR))
+ #define LOAD_16LE(DEST, ADDR, ARR) DEST = *(uint16_t*) ((uintptr_t) (ARR) + (size_t) (ADDR))
+ #define STORE_64LE(SRC, ADDR, ARR) *(uint64_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)) = SRC
+ #define STORE_32LE(SRC, ADDR, ARR) *(uint32_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)) = SRC
+ #define STORE_16LE(SRC, ADDR, ARR) *(uint16_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)) = SRC
++#endif
+ #ifdef _MSC_VER
+ #define LOAD_64BE(DEST, ADDR, ARR) DEST = _byteswap_uint64(*(uint64_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)))
+ #define LOAD_32BE(DEST, ADDR, ARR) DEST = _byteswap_ulong(*(uint32_t*) ((uintptr_t) (ARR) + (size_t) (ADDR)))
