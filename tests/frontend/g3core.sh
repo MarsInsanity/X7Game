@@ -736,6 +736,31 @@ g3_ck "an unknown emulator reports no Reset: seven rows, reset=0" \
 	grep -q 'x7fe: ingame menu rows=7 app=0 port=0 reset=0' \
 		"$LOG/g3secResetEmuother.err"
 
+echo "-- the in-game menu: no Save and no Load for an emulator without states"
+for v in states none; do
+	g3_fresh
+	g3_cfg reduce_motion=2
+	mkdir -p "$PGROOT/dev"
+	truncate -s $((640 * 960 * 2)) "$PGROOT/dev/fb0"
+	g3_nosec
+	rm -f "$PGROOT/run/game.log"
+	no=
+	[ "$v" = none ] && no=1
+	# the second row, then its first: Save and slot 1 (the quick save), or
+	# Reset and No
+	g3_srun g3secStates$v "$PGROOT" \
+		"w300,A,w800,A,w2500,FN,w800,D,A,w400,A,w800,q" \
+		X7FE_FAKE_GAME="$G3EMU" X7FE_NO_STATES=$no
+	cp "$PGROOT/run/game.log" "$LOG/g3secStates$v.game.log" 2>/dev/null
+done
+g3_ck "with states: eight rows, the second one saves (the control)" \
+	sh -c "grep -q 'ingame menu rows=8 ' '$LOG/g3secStatesstates.err' &&
+	       grep -q 'command: SAVE_STATE' '$LOG/g3secStatesstates.game.log'"
+g3_ck "without: six rows, and nothing asks it for a state" \
+	sh -c "grep -q 'ingame menu rows=6 ' '$LOG/g3secStatesnone.err' &&
+	       grep -q '^start' '$LOG/g3secStatesnone.game.log' &&
+	       ! grep -q '_STATE' '$LOG/g3secStatesnone.game.log'"
+
 # A FN tap just after launch can beat the emulator's first write of
 # /run/x7-emu.info. The player's own emulator name is then the only clue:
 # pcsx4all is unambiguous (it takes RESET) and must still show the row,

@@ -112,6 +112,8 @@ struct menu {
 				   file browser, docs/SECURITY.md 9.1) */
 	int can_reset;		/* the emulator takes a RESET line: RetroArch
 				   (any core) or PCSX4All; not an app or port */
+	int no_states;		/* this emulator saves no states: no Save, no
+				   Load */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
@@ -813,11 +815,24 @@ static int scroll_to(struct menu *m, int n)
  * cheat on, and its own menu is what is up anyway */
 static const int app_items[] = { IT_CONTINUE, IT_EXIT };
 
+/* The emulator has described itself and names no state files: it cannot save
+ * states for this game (patch 0002 of RetroArch). Before that nothing is
+ * known, and the pages say "Not available yet" */
+static int saves_no_states(void)
+{
+	char val[X7EMU_LINE_MAX];
+
+	return !x7_info_get("emu=", val, sizeof(val)) &&
+	       x7_info_get("state=", val, sizeof(val));
+}
+
 /* Rows hidden from the first page: Native Menu in child mode, Reset when
- * the emulator cannot take a RESET command. */
+ * the emulator cannot take a RESET command, Save and Load when it has no
+ * states. */
 static int top_hidden(const struct menu *m, int it)
 {
 	return (it == IT_NATIVE && m->no_native) ||
+	       ((it == IT_SAVE || it == IT_LOAD) && m->no_states) ||
 	       (it == IT_RESET && !m->can_reset);
 }
 
@@ -1459,6 +1474,7 @@ void ingame_menu(struct game *g)
 	 * it for every core (pcsx_remipsed included), PCSX4All takes it too.
 	 * A port or an app has the short menu and no reset command. */
 	m.can_reset = !m.app && !m.port && emu_has_reset(g->emu);
+	m.no_states = !m.app && !m.port && saves_no_states();
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an
