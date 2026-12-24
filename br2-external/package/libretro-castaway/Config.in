@@ -3,7 +3,8 @@ config BR2_PACKAGE_LIBRETRO_CASTAWAY
 	depends on BR2_PACKAGE_RETROARCH
 	depends on BR2_INSTALL_LIBSTDCPP
 	help
-	  Castaway libretro core: Atari ST. Needs a TOS ROM in
-	  /share/bios/tos.rom (TOS 1.04, or the free EmuTOS).
+	  Castaway libretro core: Atari ST. A TOS image in
+	  /share/bios/tos.rom is used when present; EmuTOS 1.4 (192 KB)
+	  is installed as the default.
 
 	  https://github.com/angree/sf2000-atarist-emulator

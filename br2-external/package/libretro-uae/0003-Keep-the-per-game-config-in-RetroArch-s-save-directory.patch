@@ -1,0 +1,58 @@
+Keep the per-game config in RetroArch's save directory
+
+The menu settings were written to /mnt/sda1/cores/config/uae4all, which
+this image does not have. Write <game file name without extension>.cfg
+into the folder RetroArch gives as save directory instead. An empty or
+missing save folder just skips saving (no mkdir, no crash).
+
+diff --git a/libretro/core/core-mapper.cpp b/libretro/core/core-mapper.cpp
+--- a/libretro/core/core-mapper.cpp
++++ b/libretro/core/core-mapper.cpp
+@@ -212,11 +212,13 @@
+     romfile[63] = '\0';
+ }
+ 
+-// v140: Per-game config in dedicated folder
+-// Example: /mnt/sda1/ROMS/amiga/Lotus2.adf -> /mnt/sda1/cores/config/uae4all/Lotus2.cfg
+-#define UAE_CONFIG_DIR "/mnt/sda1/cores/config/uae4all"
+-
++// Per-game config in RetroArch's save folder:
++// <save dir>/<game file name without extension>.cfg
+ static void get_config_path(char* path, int size) {
++    if (size > 0) path[0] = '\0';
++    if (!retro_save_directory || !*retro_save_directory)
++        return;
++
+     // Extract game name from RPATH (last path component without extension)
+     const char* filename = strrchr(RPATH, '/');
+     if (filename) {
+@@ -225,8 +227,8 @@
+         filename = RPATH;  // No path separator, use whole string
+     }
+ 
+-    // Build path: /mnt/sda1/cores/config/uae4all/GameName.cfg
+-    snprintf(path, size, "%s/%s", UAE_CONFIG_DIR, filename);
++    // Build path: <RetroArch save dir>/GameName.cfg
++    snprintf(path, size, "%s/%s", retro_save_directory, filename);
+ 
+     // Replace extension with .cfg
+     char* dot = strrchr(path, '.');
+@@ -241,9 +243,7 @@
+ static int sf2000_save_config(void) {
+     char path[256];
+     get_config_path(path, sizeof(path));
+-
+-    // v140: Ensure config directory exists
+-    fs_mkdir(UAE_CONFIG_DIR, 0755);
++    if (!path[0]) return 0;
+ 
+     // v061: Use firmware fs_open directly - this is what xlog uses internally
+     int fd = fs_open(path, FS_O_WRONLY | FS_O_CREAT | FS_O_TRUNC, 0666);
+@@ -296,6 +296,7 @@
+ static int sf2000_load_config(void) {
+     char path[256];
+     get_config_path(path, sizeof(path));
++    if (!path[0]) return 0;
+ 
+     // v061: Use firmware fs_open directly
+     int fd = fs_open(path, FS_O_RDONLY, 0);
