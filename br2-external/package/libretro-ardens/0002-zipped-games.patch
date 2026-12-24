@@ -9,6 +9,7 @@ fxsave.bin, when they lie beside the .hex in the zip, are loaded as well.
 A '#' only ends a file's name behind ".zip" or ".7z": "Game #1.hex" did not
 start, and "Game #1.arduboy" and "Game #2.arduboy" would have shared one
 save file.
+diff --git a/src/absim.hpp b/src/absim.hpp
 --- a/src/absim.hpp
 +++ b/src/absim.hpp
 @@ -1670,6 +1670,10 @@
@@ -22,6 +23,7 @@ save file.
      // snapshots contain full debugger and device state and are compressed
      bool save_snapshot(std::ostream& f);
      std::string load_snapshot(std::istream& f);
+diff --git a/src/absim_load_file.cpp b/src/absim_load_file.cpp
 --- a/src/absim_load_file.cpp
 +++ b/src/absim_load_file.cpp
 @@ -1098,6 +1098,44 @@
@@ -69,6 +71,7 @@ save file.
  std::string arduboy_t::load_file(char const* filename, std::istream& f, bool save)
  {
      auto& cpu = core_state.cpu;
+diff --git a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_impl.cpp
 --- a/src/libretro_core/libretro_impl.cpp
 +++ b/src/libretro_core/libretro_impl.cpp
 @@ -6,6 +6,7 @@
@@ -116,7 +119,7 @@ save file.
  }
  
  void retro_get_system_av_info(struct retro_system_av_info* info)
-@@ -353,7 +367,19 @@
+@@ -355,7 +369,19 @@
          return false;
      }
      absim::istrstream f((char const*)game->data, game->size);
