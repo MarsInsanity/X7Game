@@ -44,6 +44,7 @@ roms/ngp
 roms/ngpc
 roms/wswan
 roms/wswanc
+roms/supervision
 roms/psx
 roms/neogeo
 roms/mame
@@ -54,12 +55,18 @@ roms/msx1
 roms/msx2
 roms/vectrex
 roms/o2em
+roms/channelf
 roms/zxspectrum
+roms/zx81
 roms/amstradcpc
 roms/c64
+roms/vic20
 roms/dos
 roms/scummvm
 roms/pico8
+roms/lowresnx
+roms/chip8
+roms/vaporspec
 # ports (docs/PORTS-PLAN.md): one folder each, extracted from the
 # collection's archives; their saves go to saves/ports/<id>
 roms/ports
