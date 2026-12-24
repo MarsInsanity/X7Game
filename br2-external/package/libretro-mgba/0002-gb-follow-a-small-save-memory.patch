@@ -1,0 +1,21 @@
+A small save memory moves with the save that is loaded
+
+GBMBCSwitchSramBank() returned without a change when the cartridge has less
+save memory than one bank of 8 KB: MBC2 (Final Fantasy Adventure and Legend,
+Ultima, Kid Icarus) and MBC7. The libretro core gives the game its save after
+the reset, in new memory, and frees the old: the bank still pointed there, and
+the first access ended the emulator with a segmentation fault.
+
+diff --git a/src/gb/mbc.c b/src/gb/mbc.c
+--- a/src/gb/mbc.c
++++ b/src/gb/mbc.c
+@@ -272,7 +272,8 @@
+ 			return;
+ 		}
+ 		bankStart &= toPow2(gb->sramSize) - 1;
+-		if (bankStart + GB_SIZE_EXTERNAL_RAM > gb->sramSize) {
++		// (a chip with less than one bank, MBC2 or MBC7, has it at 0)
++		if (bankStart && bankStart + GB_SIZE_EXTERNAL_RAM > gb->sramSize) {
+ 			return;
+ 		}
+ 		bank = bankStart / GB_SIZE_EXTERNAL_RAM;
