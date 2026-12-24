@@ -986,6 +986,10 @@ static int save_inner(const char *profile, const char *folder,
 	if (!ret && state_emu[0])
 		ret = x7pos_emu_save(dir, profile, folder, entry, saved,
 				     state_emu);
+	/* (when it cannot be written the place is still a good one: only the
+	 * system before would miss it) */
+	if (!ret && state_second && !x7pos_may_be_marked(dir, key))
+		x7pos_mark_second(dir, key);
 	if (!ret)
 		ret = x7pos_record_save(dir, profile, folder, entry, saved,
 					X7POS_SYNC);
@@ -998,8 +1002,9 @@ static int save_inner(const char *profile, const char *folder,
 	}
 	/* a fresh save is newer than anything the game did after its last
 	 * position: clear the older mark a self-exit or a crash left */
-	if (state_second ? x7pos_mark_second(dir, key) :
-			   x7pos_mark_clear(dir, key))
+	if ((!state_second || (x7pos_may_be_marked(dir, key) &&
+			       x7pos_mark_second(dir, key))) &&
+	    x7pos_mark_clear(dir, key))
 		plog("the older mark was left: %s", strerror(errno));
 	/* the marker's folder too: it must outlive the power cut */
 	if (boot && x7pos_note_save(dir, key, X7POS_SYNC | X7POS_SYNC_DIR)) {
