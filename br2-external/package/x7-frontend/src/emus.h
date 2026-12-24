@@ -23,7 +23,7 @@ int emus_for_file(const struct gsystem *s, const char *file, int *idx);
  * own: the game's own choice (NULL: none), it stays unless it cannot run the
  * file; one that is not installed any more gives the first that can, no
  * step between. Else: for an arcade set the first listed core that runs it,
- * else sysdef (the system's saved default, NULL: none), else the first
+ * for one no arcade core knows a system's other emulator, else sysdef (the system's saved default, NULL: none), else the first
  * that can run the file. When none can, the files play no part: sysdef,
  * else the first. s has at least one emulator. */
 int emus_pick(const struct gsystem *s, const char *file, const char *own,

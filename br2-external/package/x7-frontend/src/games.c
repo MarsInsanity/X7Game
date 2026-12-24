@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "arcadedb.h"
+#include "emus.h"
 #include "colors.h"
 #include "foldermodel.h"
 #include "games.h"
@@ -194,15 +195,73 @@ static int save_like(const char *name);
  * .md too), everywhere else .md is Markdown, a read-me and never a game;
  * ROMS_P8 its .p8.png files are PICO-8 carts (the cart is a picture with
  * the game in it), everywhere else a .png is a picture. (.bin and .gen are
- * no skipped extension: listed as is) */
+ * no skipped extension: listed as is)
+ * ROMS_MCD its .mcd files are games (PocketStation), everywhere else a
+ * memory card;
+ * ROMS_SCUMMVM, ROMS_PAK, ROMS_DOS only some files are games, the rest is a
+ * game's data (only_roms()); ROMS_DOS also leaves out a game's helper
+ * programs and counts a folder of floppy disks as one game;
+ * ROMS_J2ME a .jad beside the .jar of its name is that game. */
 #define ROMS_MD		1
 #define ROMS_P8		2
+#define ROMS_MCD	4
+#define ROMS_SCUMMVM	8
+#define ROMS_PAK	16
+#define ROMS_DOS	32
+#define ROMS_J2ME	64
 
 static int md_roms(const char *folder)
 {
-	if (!strcmp(folder, "megadrive") || !strcmp(folder, "pico"))
-		return ROMS_MD;
-	return !strcmp(folder, "pico8") ? ROMS_P8 : 0;
+	static const struct {
+		const char *folder;
+		int md;
+	} rules[] = {
+		/* i18n: no */	/* folder names */
+		{ "megadrive", ROMS_MD }, { "pico", ROMS_MD },
+		/* i18n: no */
+		{ "pico8", ROMS_P8 }, { "pocketstation", ROMS_MCD },
+		/* i18n: no */
+		{ "scummvm", ROMS_SCUMMVM }, { "openbor", ROMS_PAK },
+		/* i18n: no */
+		{ "dos", ROMS_DOS }, { "j2me", ROMS_J2ME },
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(rules) / sizeof(rules[0]); i++)
+		if (!strcmp(folder, rules[i].folder))
+			return rules[i].md;
+	return 0;
+}
+
+/* the only files that are games there, by extension (separated by spaces);
+ * NULL: every file that is not hidden */
+static const char *only_roms(int md)
+{
+	if (md & ROMS_SCUMMVM)
+		return "scummvm";	/* i18n: no */
+	if (md & ROMS_PAK)
+		return "pak";		/* i18n: no */
+	if (md & ROMS_DOS)
+		/* i18n: no */
+		return "zip dosz exe com bat iso cue img m3u";
+	return NULL;
+}
+
+/* the extension of name is one of list's (separated by spaces) */
+static int ext_in_list(const char *name, const char *list)
+{
+	const char *dot = strrchr(name, '.');
+	size_t n, k;
+
+	if (!dot)
+		return 0;
+	n = strlen(++dot);
+	for (; *list; list += k + (list[k] == ' ')) {
+		k = strcspn(list, " ");
+		if (k == n && !strncasecmp(list, dot, n))
+			return 1;
+	}
+	return 0;
 }
 
 /* a PICO-8 cart stored as a picture: name.p8.png */
@@ -232,6 +291,8 @@ static int hidden(const char *name, int md)
 	if (!dot)
 		return 0;
 	if ((md & ROMS_P8) && p8_png(name))
+		return 0;
+	if ((md & ROMS_MCD) && !strcasecmp(dot + 1, "mcd"))
 		return 0;
 	for (i = 0; skip[i]; i++)
 		if (!strcasecmp(dot + 1, skip[i]))
@@ -333,6 +394,62 @@ static int by_game(const void *a, const void *b)
 	return games_cmp(a, b);
 }
 
+/* J2ME: a .jad beside the .jar of its name is that game: marked (dir -1)
+ * in the sorted list e */
+static void jad_mark(struct ent *e, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		struct ent jar;
+
+		if (e[i].dir || !ext_in_list(e[i].name, "jad"))
+			continue;
+		memcpy(jar.name, e[i].name, sizeof(jar.name));
+		jar.name[strlen(jar.name) - 1] = 'r';
+		if (bsearch(&jar, e, n, sizeof(*e), by_ent))
+			e[i].dir = -1;
+	}
+}
+
+/* DOS: what comes with a game to set it up or to run it under */
+static int dos_helper(const char *name)
+{
+	static const char *const helper[] = {
+		/* i18n: no */	/* file names, not text */
+		"setup", "install", "uninstall", "uninst", "config",
+		/* i18n: no */
+		"setsound", "sndsetup", "dos4gw", "dos32a", "cwsdpmi",
+		/* i18n: no */
+		"univbe", NULL,
+	};
+	size_t n;
+	int i;
+
+	if (!ext_in_list(name, "exe com bat"))
+		return 0;
+	n = (size_t)(strrchr(name, '.') - name);
+	for (i = 0; helper[i]; i++)
+		if (strlen(helper[i]) == n && !strncasecmp(name, helper[i], n))
+			return 1;
+	return 0;
+}
+
+/* the helpers of e are marked when there is something else to start */
+static void dos_mark(struct ent *e, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		if (!e[i].dir && !dos_helper(e[i].name))
+			break;
+	if (i == n)
+		return;
+	for (i = 0; i < n; i++)
+		if (!e[i].dir && dos_helper(e[i].name))
+			e[i].dir = -1;
+}
+
 /* read a rom folder (or a game's sub-folder): the entries x7-browser
  * would show, sorted by name; md: the system is the Mega Drive one
  * (hidden()); *cd: an image extension is present.
@@ -349,6 +466,7 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	struct dirent *de;
 	struct ent *e = NULL;
 	size_t n = 0, cap = 0;
+	const char *only = only_roms(md);
 
 	*cd = 0;
 	*oom = 0;
@@ -393,6 +511,8 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 		/* the label pictures live in media/: never a game */
 		if (dir && !strcmp(de->d_name, "media"))
 			continue;
+		if (!dir && only && !ext_in_list(de->d_name, only))
+			continue;	/* a game's data */
 		/* a name that would not fit would start the wrong path:
 		 * drop it, but say how many were dropped (silently hiding
 		 * a game is worse than the truncated path we avoid) */
@@ -426,6 +546,18 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 	closedir(d);
 	if (n > 1)
 		qsort(e, n, sizeof(*e), by_ent);
+	if (md & (ROMS_J2ME | ROMS_DOS)) {
+		size_t i, w = 0;
+
+		if (md & ROMS_J2ME)
+			jad_mark(e, n);
+		else
+			dos_mark(e, n);
+		for (i = 0; i < n; i++)
+			if (e[i].dir >= 0)
+				e[w++] = e[i];
+		n = w;
+	}
 	*out = e;
 	return (int)n;
 }
@@ -2116,6 +2248,28 @@ static void mark_legacy(struct sctx *c, int mark, const struct ent *in, int m,
 	}
 }
 
+/* Where all but some files are a game's data (only_roms()): can the folder
+ * <dir>/<name>, below the depth the lists go, hold a game? Data may lie that
+ * deep, and must not stop the game's folder from being deleted. 1 it can, or
+ * that cannot be said */
+static int may_hold_game(const char *dir, const char *name, int md, int level)
+{
+	char path[1400];
+	struct ent *in = NULL;
+	int m, cd, oom = 0, skips = 0, i, r;
+
+	if (level > 16 || snprintf(path, sizeof(path), "%s/%s", dir, name) >=
+	    (int)sizeof(path))
+		return 1;
+	m = read_dir(path, md, &in, &cd, &oom, &skips);
+	r = oom || skips;
+	for (i = 0; i < m && !r; i++)
+		r = !in[i].dir || (!in[i].lnk &&
+		     may_hold_game(path, in[i].name, md, level + 1));
+	free(in);
+	return r;
+}
+
 /* the folder <path> (<rel> below the system's folder, <depth> folders
  * deep, 1 at the top level's sub-folders): F_GAME, F_CAT or F_EMPTY; the
  * games of it and below are made on the way. nodescend: it is a link, no
@@ -2132,6 +2286,7 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 	int icd, m, oom = 0, skips = 0, i, nidx = 0, has_m3u = 0, unsure = 0;
 	int nfile = 0, ndir = 0, longn = 0, mark = c->n, kind = F_EMPTY;
 	int total0 = c->total, nested0 = c->nested;
+	int disks = (c->md & ROMS_DOS) != 0;
 
 	m = read_dir(path, c->md, &in, &icd, &oom, &skips);
 	c->skips += skips;
@@ -2194,12 +2349,18 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 		}
 	}
 	refs_sort(&refs);
+	/* DOS: a folder of floppy disks is one game, its first disk */
+	for (i = 0; i < m && disks; i++)
+		if (!in[i].dir && !(hide && hide[i]) &&
+		    !refs_has(&refs, in[i].name) &&
+		    !ext_in_list(in[i].name, "img"))
+			disks = 0;
 	for (i = 0; i < m; i++) {
 		int r;
 
 		if (in[i].dir || sidecar(in[i].name) || (hide && hide[i]) ||
 		    refs_has(&refs, in[i].name) ||
-		    (unsure && ext_is_track(in[i].name)))
+		    (unsure && ext_is_track(in[i].name)) || (disks && nfile))
 			continue;
 		r = emit(c, path, rel, in[i].name, depth);
 		if (r < 0)
@@ -2219,7 +2380,9 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 		if (nodescend)
 			continue;
 		if (depth >= G_MAX_DEPTH) {
-			c->cut++;
+			if (!only_roms(c->md) ||
+			    may_hold_game(path, in[i].name, c->md, depth))
+				c->cut++;
 			continue;
 		}
 		l = snprintf(sub, sizeof(sub), "%s/%s", path, in[i].name);
@@ -2294,11 +2457,28 @@ out:
 	return kind;
 }
 
+/* DOS: an .img at the top level is a floppy disk, a game, unless it is a
+ * track of one of the CD images there (refs: what those name) */
+static int dos_disk(const struct ent *e, int n, const struct tracks *refs,
+		    const char *name)
+{
+	int i;
+
+	if (!ext_in_list(name, "img") || refs_has(refs, name))
+		return 0;
+	for (i = 0; i < n; i++)
+		if (!e[i].dir && ext_is_image(e[i].name) &&
+		    same_stem(e[i].name, name))
+			return 0;
+	return 1;
+}
+
 /* the top level: every file is a game (the tracks are left out when an
  * index is there), every folder is judged */
 static void scan_top(struct sctx *c)
 {
 	struct ent *e = NULL;
+	struct tracks refs = { .loose = 1 };
 	int cd, oom = 0, skips = 0, n, i;
 
 	n = read_dir(c->base, c->md, &e, &cd, &oom, &skips);
@@ -2307,6 +2487,13 @@ static void scan_top(struct sctx *c)
 		c->oom = 1;
 		free(e);
 		return;
+	}
+	if (cd && (c->md & ROMS_DOS)) {
+		for (i = 0; i < n && !c->oom; i++)
+			if (!e[i].dir && ext_is_image(e[i].name) &&
+			    sheet_tracks(c->base, e[i].name, &refs) == -1)
+				c->oom = 1;
+		refs_sort(&refs);
 	}
 	for (i = 0; i < n && !c->oom; i++) {
 		char path[1400];
@@ -2322,10 +2509,12 @@ static void scan_top(struct sctx *c)
 			analyze_folder(c, path, e[i].name, 1, e[i].lnk, NULL);
 			continue;
 		}
-		if (cd && ext_is_track(e[i].name))
+		if (cd && ext_is_track(e[i].name) &&
+		    !((c->md & ROMS_DOS) && dos_disk(e, n, &refs, e[i].name)))
 			continue;		/* a track of the CD game */
 		emit(c, c->base, NULL, e[i].name, 0);
 	}
+	free(refs.v);
 	free(e);
 }
 
@@ -2456,6 +2645,26 @@ static struct ggame *add_dirs(const char *base, struct ggame *g, int *ng,
 	return g;
 }
 
+/* arcadedb_apply_folder() marks what no arcade core of the system knows.
+ * The system may have another emulator that runs the file (Geolith its
+ * .neo): no mark then */
+static void other_cores_run(const char *folder, struct ggame *g, int ng)
+{
+	const struct gsystem *s = games_sys_folder(folder);
+	int i, k;
+
+	for (i = 0; s && i < ng; i++) {
+		if (!(g[i].meta.flags & GMETA_UNSUPPORTED))
+			continue;
+		for (k = 0; k < s->nemu; k++)
+			if (!arcadedb_is_core(s->emu[k]) &&
+			    emus_can_run(s->emu[k], g[i].file)) {
+				g[i].meta.flags &= (uint8_t)~GMETA_UNSUPPORTED;
+				break;
+			}
+	}
+}
+
 /* the games of the folder <base>, the rom folder of the system <folder>
  * (a systems.txt folder name), and of the folders below it (the scan
  * above): the entries of read_dir() turned into games. Names are the
@@ -2548,6 +2757,7 @@ static int scan_games(const char *base, const char *folder,
 		apply_gamelist(base, g, ng);
 		/* arcade sets no gamelist entry covers: the built-in names */
 		arcadedb_apply_folder(folder, g, ng);
+		other_cores_run(folder, g, ng);
 	}
 	/* what is hidden goes before the count and the sort (but for a scan that
 	 * wants every game: games_scan_all()) */
@@ -2715,8 +2925,9 @@ static size_t dir_part(const char *p)
  * stay. What the index names goes first and the index last, so a game that
  * could not go whole is still there to see; the folders below that this
  * leaves empty go with it. root_dev: the device the game lives on
- * (rm_dir()). 0 done, -1 nothing was removed, -2 only partly */
-static int rm_unit(const char *path, dev_t root_dev)
+ * (rm_dir()). beside: a second file of the game in its folder (a J2ME
+ * game's .jad), "" none. 0 done, -1 nothing was removed, -2 only partly */
+static int rm_unit(const char *path, dev_t root_dev, const char *beside)
 {
 	struct tracks set = { .loose = 1 }, refs = { .loose = 1 };
 	struct tracks others = { .loose = 1 }, dirs = { .loose = 1 };
@@ -2733,7 +2944,8 @@ static int rm_unit(const char *path, dev_t root_dev)
 	memcpy(dir, path, dl);
 	dir[dl] = 0;
 	snprintf(name, sizeof(name), "%s", slash + 1);
-	if (tracks_put(&set, name, strlen(name))) {
+	if (tracks_put(&set, name, strlen(name)) ||
+	    (beside[0] && tracks_put(&set, beside, strlen(beside)))) {
 		rc = -1;
 		goto out;
 	}
@@ -2850,7 +3062,10 @@ static int rm_unit(const char *path, dev_t root_dev)
 		/* the index itself (the first) is the last to go */
 		struct stat st;
 
-		if (ref_has_raw(&others, set.v[i]) || save_like(set.v[i]))
+		/* (not the game itself, the first: a PocketStation game
+		 * may be a .mcd) */
+		if (ref_has_raw(&others, set.v[i]) ||
+		    (i && save_like(set.v[i])))
 			continue;
 		/* a file would not go: the sheets left, the index among
 		 * them, keep the game listed, to be deleted again */
@@ -2912,6 +3127,43 @@ out:
 	if (rc && !removed)
 		return -1;
 	return rc;
+}
+
+/* J2ME: the name of the .jad that goes with the .jar <path>, "" none */
+static void jad_beside(const char *path, char *name, size_t n)
+{
+	const char *slash = strrchr(path, '/');
+	char dir[1400];
+	struct dirent *de;
+	DIR *d;
+
+	name[0] = 0;
+	if (!slash || (size_t)(slash - path) >= sizeof(dir))
+		return;
+	memcpy(dir, path, (size_t)(slash - path));
+	dir[slash - path] = 0;
+	d = opendir(dir);
+	if (!d)
+		return;
+	while (!name[0] && (de = readdir(d)))
+		if (de->d_name[0] != '.' && ext_in_list(de->d_name, "jad") &&
+		    same_stem(de->d_name, slash + 1) &&
+		    strlen(de->d_name) < n)
+			memcpy(name, de->d_name, strlen(de->d_name) + 1);
+	closedir(d);
+}
+
+/* remove that .jad. It goes before the .jar, which lists the game: a delete
+ * cut short can be done again. 0 done */
+static int rm_jad(const char *path, int *removed, uint64_t *bytes)
+{
+	struct stat st;
+
+	if (lstat(path, &st) || unlink(path))
+		return -1;
+	(*removed)++;
+	*bytes += (uint64_t)st.st_size;
+	return 0;
 }
 
 /* what games_delete() will do with the game <g> of the i-th shown
@@ -3119,13 +3371,21 @@ int games_delete(int i, int g)
 		else
 			rc = -1;	/* cannot be said: nothing goes */
 	} else if (S_ISREG(st.st_mode)) {
+		char jad[256] = "", other[1400];
+
+		if ((md_roms(s->folder) & ROMS_J2ME) &&
+		    ext_in_list(entry, "jar"))
+			jad_beside(full, jad, sizeof(jad));
+		snprintf(other, sizeof(other), "%s/%s", base, jad);
 		if (strchr(entry, '/')) {
 			/* a game in a folder that sorts games: its own files
 			 * (rm_unit()), nothing of the folder's other games */
-			rc = rm_unit(full, bst.st_dev);
+			rc = rm_unit(full, bst.st_dev, jad);
 		} else if (ext_is_image(entry) &&
 			   rm_cd_refs(base, entry, &tracks, &del_bytes)) {
 			rc = -1;	/* tracks stay: keep the game */
+		} else if (jad[0] && rm_jad(other, &tracks, &del_bytes)) {
+			rc = -1;
 		} else if (unlink(full)) {
 			rc = -1;
 		} else {
