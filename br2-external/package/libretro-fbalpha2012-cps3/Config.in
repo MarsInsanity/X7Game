@@ -1,8 +1,0 @@
-config BR2_PACKAGE_LIBRETRO_FBALPHA2012_CPS3
-	bool "libretro-fbalpha2012-cps3"
-	depends on BR2_PACKAGE_RETROARCH
-	depends on BR2_INSTALL_LIBSTDCPP
-	help
-	  FB Alpha 2012 CPS-3 libretro core: Capcom CPS-3 arcade games.
-
-	  https://github.com/libretro/fbalpha2012_cps3

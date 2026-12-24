@@ -58,7 +58,7 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	printf("the arcade set \"%s\" is not one this console's arcade cores "
-	       "run (FB Alpha 2012: CPS-1, CPS-2, CPS-3, Neo Geo; MAME 2000)\n",
+	       "run (FB Alpha 2012: CPS-1, CPS-2, Neo Geo; MAME 2000)\n",
 	       argv[1]);
 	return 1;
 }

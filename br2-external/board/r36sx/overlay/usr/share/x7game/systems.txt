@@ -43,5 +43,5 @@ neogeo         fbalpha2012_neogeo                              Neo Geo
 # Arcade: the folder other handheld firmwares use. x7-launch picks the first
 # emulator of the line that runs the set: the FB Alpha 2012 ones what they
 # know, MAME 2000 (the sets of MAME 0.37b5) the rest
-mame           fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo,fbalpha2012_cps3,mame2000 Arcade
-fbneo          fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo,fbalpha2012_cps3 FB Alpha (CPS-1 to CPS-3, Neo Geo)
+mame           fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo,mame2000 Arcade
+fbneo          fbalpha2012_cps1,fbalpha2012_cps2,fbalpha2012_neogeo FB Alpha (CPS-1, CPS-2, Neo Geo)

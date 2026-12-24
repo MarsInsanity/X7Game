@@ -156,7 +156,7 @@ folder names are the same as RecalBox's:
 | `psx` | PlayStation | PCSX4All; PCSX-ReMIPSed in RetroArch (X picks it) | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, CPS-2 or Neo Geo: the one that runs the game is picked by its zip's name (X picks another) | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
-| `fbneo` | FB Alpha (CPS-1 to CPS-3, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
+| `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same as `mame` | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
 **PICO-8** (`pico8`): carts are `.p8` files or `.p8.png` pictures, as
 the PICO-8 website gives them; the picture is the cart, so keep its name
