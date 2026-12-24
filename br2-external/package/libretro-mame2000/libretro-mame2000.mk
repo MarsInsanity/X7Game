@@ -9,6 +9,15 @@ LIBRETRO_MAME2000_SITE = $(call github,libretro,mame2000-libretro,$(LIBRETRO_MAM
 LIBRETRO_MAME2000_LICENSE = MAME non-commercial, Zlib (zlib)
 LIBRETRO_MAME2000_LICENSE_FILES = readme.txt
 
+# The MAME sources are CRLF while our patches are LF: strip the CRs from the
+# files they touch before the patches are applied.
+define LIBRETRO_MAME2000_LF
+	$(SED) 's/\r$$//' $(@D)/src/vidhrdw/cinemat.c \
+		$(@D)/src/cpu/m68000/m68kmame.h $(@D)/src/drivers/snk.c \
+		$(@D)/src/drivers/jackal.c $(@D)/src/sound/3812intf.c
+endef
+LIBRETRO_MAME2000_PRE_PATCH_HOOKS += LIBRETRO_MAME2000_LF
+
 # C. platform=unix takes every CPU but ARM for x86 (IS_X86, which only
 # redefines "asm"); none of the assembler cores is built. USE_CYCLONE and
 # USE_DRZ80 are ARM assembly only (readme.md): on MIPS the C 68000 and Z80
