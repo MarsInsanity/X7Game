@@ -3,5 +3,6 @@ config BR2_PACKAGE_LIBRETRO_LOWRESNX
 	depends on BR2_PACKAGE_RETROARCH
 	help
 	  LowRes NX libretro core: the LowRes NX fantasy console.
+	  This core has no save states; it has 4 KB of persistent RAM (.srm).
 
 	  https://github.com/timoinutilis/lowres-nx
