@@ -182,6 +182,19 @@ int emus_pick(const struct gsystem *s, const char *file, const char *own,
 		    !arcadedb_find_any(cores, n, set, &a) &&
 		    (i = place(s, a.core)) >= 0)
 			return i;
+		/* no arcade core knows it: of a system that has some, one
+		 * that is none (Geolith, MAME 2000) */
+		for (i = 0; i < s->nemu; i++)
+			if (arcadedb_is_core(s->emu[i]))
+				break;
+		if (i < s->nemu) {
+			if (def >= 0 && !arcadedb_is_core(s->emu[def]) &&
+			    emus_can_run(s->emu[def], file))
+				return def;
+			for (i = 0; i < n; i++)
+				if (!arcadedb_is_core(s->emu[can[i]]))
+					return can[i];
+		}
 	}
 	if (def >= 0 && (!n || emus_can_run(s->emu[def], file)))
 		return def;
