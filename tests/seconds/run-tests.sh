@@ -25,8 +25,8 @@ mkdir -p "$W"
 fail=0
 
 # "<system> <emulator>", sorted
-sh_list() {
-	sed -n '/^ra_second()/,/^}/p' "$1" | sed 's/#.*//' |
+sh_list() {	# <the script> [the function]
+	sed -n "/^${2:-ra_second}()/,/^}/p" "$1" | sed 's/#.*//' |
 		grep -oE '[a-z0-9]+:[a-z0-9_]+' | tr ':' ' ' | sort
 }
 c_list() {
@@ -46,6 +46,10 @@ check() {
 	uniq -d "$W/c" | sed 's/^/twice in launch_emu.c: /'
 	comm -23 "$W/sh" "$W/c" | sed 's/^/only in the script: /'
 	comm -13 "$W/sh" "$W/c" | sed 's/^/only in launch_emu.c: /'
+	# who gets a copy of the first one's battery save has saves of its own
+	sh_list "$1" ra_srm_alike >"$W/alike"
+	[ -s "$W/alike" ] || echo "no ra_srm_alike list found in the script"
+	comm -23 "$W/alike" "$W/sh" | sed 's/^/copied to, but not in the list: /'
 	# what the shell makes of the list: the function itself is asked
 	sed -n '/^ra_second()/,/^}/p' "$1" >"$W/fn.sh"
 	while read -r s e; do
@@ -127,6 +131,8 @@ wrong "nes: other would get the saves of fceumm" txt \
 	's/^nes  *fceumm /nes other /'
 wrong "nes: fceumm has its saves in saves/nes/" sh \
 	's/nes:quicknes|/nes:fceumm|&/'
+wrong "copied to, but not in the list: nes other" sh \
+	'/^ra_srm_alike()/,/^}/s/nes:nestopia/nes:other/'
 # what may come: second ones as the default, a fourth FB Alpha core
 wrong "" txt 's/^nes  *fceumm /nes fceumm,quicknes,nestopia /'
 wrong "" txt 's/^nes  *fceumm /nes quicknes,fceumm /'

@@ -85,6 +85,11 @@ ra_srm_alike() {	# <system> <emulator>
 	case "$1:$2" in
 	nes:quicknes|nes:nestopia) return 0 ;;
 	snes:snes9x2002|snes:snes9x2005_plus|snes:snes9x2010) return 0 ;;
+	gb:gearboy|gb:tgbdual|gb:mgba) return 0 ;;
+	gbc:gearboy|gbc:tgbdual|gbc:mgba) return 0 ;;
+	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) return 0 ;;
+	# (memory card 1; PCSX4All's cards are files of its own)
+	psx:pcsx_rearmed) return 0 ;;
 	esac
 	return 1
 }
