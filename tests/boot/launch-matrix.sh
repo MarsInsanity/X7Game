@@ -91,6 +91,7 @@ lm_env() {
 	for p in retroarch pcsx4all x7-files x7-sandbox; do lm_recorder $p; done
 	for p in snes9x2005 gpsp gambatte picodrive bluemsx mednafen_pce_fast pcsx_remipsed \
 		fceumm quicknes nestopia snes9x2010 mgba mame2000 geolith \
+		handy mednafen_lynx \
 		fbalpha2012_cps1 fbalpha2012_cps2 fbalpha2012_neogeo; do
 		: > "$T/usrlib/libretro/${p}_libretro.so"
 	done
@@ -418,12 +419,12 @@ lm_nested() {
 
 # --- a system's second emulators (ra_second) ------------------------------------
 lm_seconds() {
-	lm_case second-new "a second emulator's saves are apart; the first one's stay where they are"
-	mkdir -p "$SH_/saves/gba"
-	echo first-save > "$SH_/saves/gba/Game.srm"
-	echo first-state > "$SH_/saves/gba/Game.state99"
-	lm_run mgba /share/roms/gba/Game.gba
-	lm_run gpsp /share/roms/gba/Game.gba
+	lm_case second-new "a second emulator's saves are apart; the first one's stay where they are (a pair that ra_srm_alike() has not)"
+	mkdir -p "$SH_/saves/lynx"
+	echo first-save > "$SH_/saves/lynx/Game.srm"
+	echo first-state > "$SH_/saves/lynx/Game.state99"
+	lm_run mednafen_lynx /share/roms/lynx/Game.lnx
+	lm_run handy /share/roms/lynx/Game.lnx
 
 	lm_case second-copy "the battery save is copied once, and only that: not the states, not the clock"
 	mkdir -p "$SH_/saves/nes"

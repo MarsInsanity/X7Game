@@ -87,6 +87,12 @@ ra_srm_alike() {	# <system> <emulator>
 	snes:snes9x2002|snes:snes9x2005_plus|snes:snes9x2010) return 0 ;;
 	gb:gearboy|gb:tgbdual|gb:mgba) return 0 ;;
 	gbc:gearboy|gbc:tgbdual|gbc:mgba) return 0 ;;
+	# (VBA-Next looks for an EEPROM's data elsewhere in the file: such a
+	# game starts without its save there, the others have theirs)
+	gba:mgba|gba:vba_next) return 0 ;;
+	mastersystem:gearsystem|mastersystem:genesis_plus_gx) return 0 ;;
+	gamegear:gearsystem|gamegear:genesis_plus_gx) return 0 ;;
+	megadrive:genesis_plus_gx) return 0 ;;
 	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) return 0 ;;
 	# (memory card 1; PCSX4All's cards are files of its own)
 	psx:pcsx_rearmed) return 0 ;;
