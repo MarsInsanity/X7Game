@@ -1,0 +1,204 @@
+diff -ruN a/cap32/crtc.c b/cap32/crtc.c
+--- a/cap32/crtc.c	2026-12-23 20:00:54.332920577 -0800
++++ b/cap32/crtc.c	2026-12-23 20:00:54.357245660 -0800
+@@ -83,6 +83,19 @@
+ int HadP;
+ uint8_t PosShift, HorzChar, HorzMax;
+ 
++/* RendPos can point at any byte in RendBuff (fine horizontal scroll), so
++ * 32-bit accesses through it are often unaligned on MIPS. */
++static INLINE uint32_t cap32_ld32(const void* p)
++{
++   uint32_t v;
++   memcpy(&v, p, sizeof(v));
++   return v;
++}
++static INLINE void cap32_st32(void* p, uint32_t v)
++{
++   memcpy(p, &v, sizeof(v));
++}
++
+ uint32_t *ModeMaps[4];
+ uint32_t *ModeMap;
+ uint8_t HorzPix[49];
+@@ -809,10 +822,10 @@
+ void prerender_sync(void)
+ {
+    register uint32_t dwVal = 0x11111111;
+-   *RendPos = dwVal;
+-   *(RendPos + 1) = dwVal;
+-   *(RendPos + 2) = dwVal;
+-   *(RendPos + 3) = dwVal;
++   cap32_st32(RendPos, dwVal);
++   cap32_st32(RendPos + 1, dwVal);
++   cap32_st32(RendPos + 2, dwVal);
++   cap32_st32(RendPos + 3, dwVal);
+    RendPos += 4;
+ }
+ 
+@@ -821,8 +834,8 @@
+ void prerender_sync_half(void)
+ {
+    register uint32_t dwVal = 0x11111111;
+-   *RendPos = dwVal;
+-   *(RendPos + 1) = dwVal;
++   cap32_st32(RendPos, dwVal);
++   cap32_st32(RendPos + 1, dwVal);
+    RendPos += 2;
+ }
+ 
+@@ -875,11 +888,11 @@
+ void prerender_normal(void)
+ {
+    uint8_t bVidMem = *(pbRAM + CRTC.next_address);
+-   *RendPos = *(ModeMap + (bVidMem * 2));
+-   *(RendPos + 1) = *(ModeMap + (bVidMem * 2) + 1);
++   cap32_st32(RendPos, *(ModeMap + (bVidMem * 2)));
++   cap32_st32(RendPos + 1, *(ModeMap + (bVidMem * 2) + 1));
+    bVidMem = *(pbRAM + CRTC.next_address + 1);
+-   *(RendPos + 2) = *(ModeMap + (bVidMem * 2));
+-   *(RendPos + 3) = *(ModeMap + (bVidMem * 2) + 1);
++   cap32_st32(RendPos + 2, *(ModeMap + (bVidMem * 2)));
++   cap32_st32(RendPos + 3, *(ModeMap + (bVidMem * 2) + 1));
+    RendPos += 4;
+ }
+ 
+@@ -898,7 +911,7 @@
+  */
+ static INLINE uint32_t shift_scroll_pixel(int value, int byteShift){
+    uint8_t* p =  (((uint8_t*) &PrData[value]) - byteShift);
+-   return (*((uint32_t*) p));
++   return cap32_ld32(p);
+ }
+ /**
+  * added asic functions to PreRender
+@@ -923,16 +936,16 @@
+       PrData[3] = *(ModeMap + ((*bVidMem) * 2) + 1);
+       PrData[4] = *(ModeMap + ((*(bVidMem + 1)) * 2));
+       PrData[5] = *(ModeMap + ((*(bVidMem + 1)) * 2) + 1);
+-      *RendPos = shift_scroll_pixel(2, byteShift);
+-      *(RendPos + 1) = shift_scroll_pixel(3, byteShift);
+-      *(RendPos + 2) = shift_scroll_pixel(4, byteShift);
+-      *(RendPos + 3) = shift_scroll_pixel(5, byteShift);
++      cap32_st32(RendPos, shift_scroll_pixel(2, byteShift));
++      cap32_st32(RendPos + 1, shift_scroll_pixel(3, byteShift));
++      cap32_st32(RendPos + 2, shift_scroll_pixel(4, byteShift));
++      cap32_st32(RendPos + 3, shift_scroll_pixel(5, byteShift));
+    }
+    else {
+-      *RendPos = *(ModeMap + ((*bVidMem) * 2));
+-      *(RendPos + 1) = *(ModeMap + ((*bVidMem) * 2) + 1);
+-      *(RendPos + 2) = *(ModeMap + ((*(bVidMem + 1)) * 2));
+-      *(RendPos + 3) = *(ModeMap + ((*(bVidMem + 1)) * 2) + 1);
++      cap32_st32(RendPos, *(ModeMap + ((*bVidMem) * 2)));
++      cap32_st32(RendPos + 1, *(ModeMap + ((*bVidMem) * 2) + 1));
++      cap32_st32(RendPos + 2, *(ModeMap + ((*(bVidMem + 1)) * 2)));
++      cap32_st32(RendPos + 3, *(ModeMap + ((*(bVidMem + 1)) * 2) + 1));
+    }
+ 
+    // TODO: optimize
+@@ -944,29 +957,29 @@
+       uint8_t c4 = get_sprite_asic(offset++);
+ #if RETRO_IS_BIG_ENDIAN
+       if (c1) {
+-         *RendPos = ((*RendPos) & 0x00FFFFFF) | (c1 << 24);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0x00FFFFFF) | (c1 << 24));
+       }
+       if (c2) {
+-         *RendPos = ((*RendPos) & 0xFF00FFFF) | (c2 << 16);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFF00FFFF) | (c2 << 16));
+       }
+       if (c3) {
+-         *RendPos = ((*RendPos) & 0xFFFF00FF) | (c3 << 8);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFF00FF) | (c3 << 8));
+       }
+       if (c4) {
+-         *RendPos = ((*RendPos) & 0xFFFFFF00) | c4;
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFFFF00) | c4);
+       }
+ #else
+       if (c4) {
+-         *RendPos = ((*RendPos) & 0x00FFFFFF) | (c4 << 24);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0x00FFFFFF) | (c4 << 24));
+       }
+       if (c3) {
+-         *RendPos = ((*RendPos) & 0xFF00FFFF) | (c3 << 16);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFF00FFFF) | (c3 << 16));
+       }
+       if (c2) {
+-         *RendPos = ((*RendPos) & 0xFFFF00FF) | (c2 << 8);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFF00FF) | (c2 << 8));
+       }
+       if (c1) {
+-         *RendPos = ((*RendPos) & 0xFFFFFF00) | c1;
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFFFF00) | c1);
+       }
+ #endif
+       RendPos++;
+@@ -989,12 +1002,12 @@
+       PrData[1] = *(ModeMap + *(bVidMem - 1) );
+       PrData[4] = PrData[2] = *(ModeMap + *bVidMem );
+       PrData[5] = *(ModeMap + *(bVidMem + 1) );
+-      *(RendPos) = shift_scroll_pixel(2, byteShift);
+-      *(RendPos + 1) = shift_scroll_pixel(5, byteShift);
++      cap32_st32(RendPos, shift_scroll_pixel(2, byteShift));
++      cap32_st32(RendPos + 1, shift_scroll_pixel(5, byteShift));
+    }
+    else {
+-      *RendPos = *(ModeMap + (*bVidMem));
+-      *(RendPos + 1) = *(ModeMap + (*(bVidMem + 1)) );
++      cap32_st32(RendPos, *(ModeMap + (*bVidMem)));
++      cap32_st32(RendPos + 1, *(ModeMap + (*(bVidMem + 1)) ));
+    }
+ 
+    uint16_t i, offset = 0;
+@@ -1005,29 +1018,29 @@
+       uint8_t c4 = get_sprite_asic(offset++);
+ #if RETRO_IS_BIG_ENDIAN
+       if (c1) {
+-         *RendPos = ((*RendPos) & 0x00FFFFFF) | (c1 << 24);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0x00FFFFFF) | (c1 << 24));
+       }
+       if (c2) {
+-         *RendPos = ((*RendPos) & 0xFF00FFFF) | (c2 << 16);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFF00FFFF) | (c2 << 16));
+       }
+       if (c3) {
+-         *RendPos = ((*RendPos) & 0xFFFF00FF) | (c3 << 8);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFF00FF) | (c3 << 8));
+       }
+       if (c4) {
+-         *RendPos = ((*RendPos) & 0xFFFFFF00) | c4;
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFFFF00) | c4);
+       }
+ #else
+       if (c4) {
+-         *RendPos = ((*RendPos) & 0x00FFFFFF) | (c4 << 24);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0x00FFFFFF) | (c4 << 24));
+       }
+       if (c3) {
+-         *RendPos = ((*RendPos) & 0xFF00FFFF) | (c3 << 16);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFF00FFFF) | (c3 << 16));
+       }
+       if (c2) {
+-         *RendPos = ((*RendPos) & 0xFFFF00FF) | (c2 << 8);
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFF00FF) | (c2 << 8));
+       }
+       if (c1) {
+-         *RendPos = ((*RendPos) & 0xFFFFFF00) | c1;
++         cap32_st32(RendPos, (cap32_ld32(RendPos) & 0xFFFFFF00) | c1);
+       }
+ #endif
+       RendPos++;
+@@ -1037,9 +1050,9 @@
+ void prerender_normal_half(void)
+ {
+    uint8_t bVidMem = *(pbRAM + CRTC.next_address);
+-   *RendPos = *(ModeMap + bVidMem);
++   cap32_st32(RendPos, *(ModeMap + bVidMem));
+    bVidMem = *(pbRAM + CRTC.next_address+1);
+-   *(RendPos + 1) = *(ModeMap + bVidMem);
++   cap32_st32(RendPos + 1, *(ModeMap + bVidMem));
+    RendPos += 2;
+ }
+ 
