@@ -218,19 +218,26 @@ static int opt_rows(const struct gsystem *s, int sys,
 	return n;
 }
 
+static void emu_row_text(char *dst, size_t n, int deflt, const char *name)
+{
+	if (deflt)
+		snprintf(dst, n, T("Emulator: < System default (%s) >"), name);
+	else
+		snprintf(dst, n, T("Emulator: < %s >"), name);
+}
+
 /* the Emulator row's label: "< name >" around the choice so Left/
  * Right is self-explanatory (no extra hint for it). A name the row has no
  * room for is cut, never the brackets */
 static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 {
 	char elabel[80], fit[80];
-	const char *fmt = T("Emulator: < %s >");
 	int idx[G_MAX_EMU], k = choices(s, idx), room;
+	/* the choice in brackets is what "System default" launches for
+	 * this game now */
+	int deflt = !panel_home && emu_choice == 0;
 
-	if (!panel_home && emu_choice == 0) {
-		/* the choice in brackets is what "System default"
-		 * launches for this game now */
-		fmt = T("Emulator: < System default (%s) >");
+	if (deflt) {
 		emu_label(emu_started(s), elabel, sizeof(elabel));
 	} else {
 		/* (the list of a game that changed under the panel) */
@@ -239,10 +246,10 @@ static void opt_emu_row(char *dst, size_t n, const struct gsystem *s)
 		emu_label(s->emu[idx[c > 0 ? c - 1 : 0]], elabel,
 			  sizeof(elabel));
 	}
-	snprintf(dst, n, fmt, "");
+	emu_row_text(dst, n, deflt, "");
 	room = DLG_W - 2 * DLG_PAD - gfx_text_width(16, dst);
 	gfx_text_fit(fit, sizeof(fit), 16, room > 40 ? room : 40, elabel);
-	snprintf(dst, n, fmt, fit);
+	emu_row_text(dst, n, deflt, fit);
 }
 
 /* the emulator as an info line: there is no choice (a port has no
