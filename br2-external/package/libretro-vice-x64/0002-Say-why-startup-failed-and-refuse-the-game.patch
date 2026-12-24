@@ -1,0 +1,58 @@
+Say why startup failed and refuse the game
+
+When a system ROM file is missing, sysfile_load() now adds a line to
+archdep_startup_error. pre_main() shows that message (SET_MESSAGE) on
+the final startup failure as well, and retro_load_game() returns false
+instead of going on with an uninitialised machine.
+
+
+diff --git a/vice/src/sysfile.c b/vice/src/sysfile.c
+--- a/vice/src/sysfile.c
++++ b/vice/src/sysfile.c
+@@ -336,6 +336,13 @@
+     return (int)rsize;  /* return ok */
+ 
+ fail:
++    if (subpath != NULL && *subpath != '\0') {
++        archdep_startup_log_error("Missing VICE ROM file %s/%s in the system folder (searched %s).\n",
++                                  subpath, name, get_system_path());
++    } else {
++        archdep_startup_log_error("Missing VICE ROM file %s in the system folder (searched %s).\n",
++                                  name, get_system_path());
++    }
+     lib_free(complete_path);
+     return -1;
+ }
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -1970,7 +1970,16 @@
+       {
+          log_cb(RETRO_LOG_ERROR, "Core startup without parameters failed with error:\n");
+          archdep_startup_error_log_lines();
++         /* a missing system ROM and the like: say why, and refuse to load */
++         if (!string_is_empty(archdep_startup_error))
++         {
++            struct retro_message rmsg;
++            rmsg.msg = archdep_startup_error;
++            rmsg.frames = 500;
++            environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &rmsg);
++         }
+          environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++         return -1;
+       }
+    }
+ 
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8638,7 +8638,8 @@
+ 
+    if (runstate == RUNSTATE_FIRST_START)
+    {
+-      pre_main();
++      if (pre_main() < 0)
++         return false;
+ 
+ #if defined(__XVIC__)
+       /* CMD launch sets model to UNKNOWN, and XVIC requires full resource reset only then,
