@@ -186,7 +186,9 @@ on PICO-8 itself: most carts work, a few may not. A cart's own saves go in
 
 **Arcade games** (`mame`, `fbneo`): the emulator is found by the zip's name
 (`sf2.zip`, `mslug.zip`), so don't rename the files. FB Alpha 2012 runs the
-CPS-1, CPS-2 and Neo Geo games of its time. MAME 2000 runs games of many
+CPS-1, CPS-2 and Neo Geo games of its time. The romsets of **FB Alpha
+0.2.97.29** fit best: 834 of the 845 games it knows start with them, 814 with
+those of 0.2.97.35 and 795 with 0.2.97.44. MAME 2000 runs games of many
 other makers; it needs the romsets of **MAME 0.37b5**, which are often named
 "MAME 2000". Many sets for FB Neo or a newer MAME run in it as well, because it
 also finds a file by its checksum: of 365 we tried, 149 did. The console says
@@ -291,7 +293,8 @@ needed, and its own menu comes first.
 
 **TIC-80, Arduboy, LowRes NX, CHIP-8 and VaporSpec** are small game systems
 made for home-made games: `.tic`; `.hex` and `.arduboy`; `.nx`; `.ch8`, `.sc8`
-and `.xo8`; `.vaporbin`. VaporSpec has no sound. For a TIC-80 game that is
+and `.xo8`; `.vaporbin`. An Arduboy FX game that comes as a `.hex` with an
+`fxdata.bin` needs both in one `.zip`. VaporSpec has no sound. For a TIC-80 game that is
 played with a mouse, set **Pointer Device** to **D-Pad** (**FN + X**, **Quick
 Menu** > **Core Options**).
 
