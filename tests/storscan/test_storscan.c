@@ -1660,6 +1660,156 @@ static void test_nested(void)
 	storscan_close(s);
 }
 
+/* a system's second emulators (saves/.cores/<emulator>/, and saves-child/
+ * likewise, laid out as saves/ is): their files are the game's by the same
+ * rules, counted and deleted with the first emulator's; "keep the newest"
+ * keeps those of each emulator */
+static void test_cores(void)
+{
+	static const char *const mario[] = {
+		"saves/snes/Mario.srm", "saves/snes/Mario.state",
+		"saves/.cores/snes9x2010/snes/Mario.srm",
+		"saves/.cores/snes9x2010/snes/Mario.state99",
+		"saves/.cores/snes9x2010/snes/Mario.state99.png",
+		"saves/.cores/snes9x2002/SNES/Mario.state1",
+	};
+	static const char *const others[] = {
+		"saves/.cores/snes9x2010/snes/Zelda.srm",
+		"saves/.cores/snes9x2010/snes/.x7-copied.Mario",
+		"saves/.cores/snes9x2010/snes/.x7-copy",
+		"saves/.cores/snes9x2010/gba/Mario.srm",
+		"saves/.cores/snes9x2010/.folders/snes/RPG/Mario.srm",
+		"saves/.cores/Mario.srm", "saves/.cores/snes9x2010/Mario.srm",
+		"saves-child/.cores/snes9x2010/snes/Mario.srm",
+	};
+	const struct stors_game *g, *rpg;
+	struct stors_game mg, rg;
+	struct storscan *s;
+	struct stors_free f;
+	size_t i;
+	int bad = 0;
+
+	use_root("cores");
+	file("roms/snes/Mario.smc", 100, 0);
+	file("roms/snes/Zelda.smc", 100, 0);
+	file("roms/snes/RPG/a.smc", 100, 0);
+	file("roms/snes/RPG/Mario.smc", 100, 0);
+	file("roms/snes/RPG/Sub/b.smc", 100, 0);
+	file("roms/gba/Mario.gba", 100, 0);
+	for (i = 0; i < sizeof(mario) / sizeof(mario[0]); i++)
+		file(mario[i], (size_t)1 << i, 10 + (time_t)i);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
+		file(others[i], 1000, 5);
+	file("saves/.cores/snes9x2010/.folders/snes/RPG/a.state", 200, 5);
+	file("saves/.cores/snes9x2010/.folders/snes/RPG/Sub/b.srm", 300, 5);
+	file("saves-child/.cores/snes9x2010/snes/Mario.state3", 7, 5);
+	file("saves-child/.cores/snes9x2010/.folders/snes/RPG/a.srm", 8, 5);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("cores: scan");
+		storscan_close(s);
+		return;
+	}
+	g = find_in(s, "snes", "Mario");
+	rpg = find_in(s, "snes", "RPG");
+	if (!g || !rpg) {
+		fail("cores: the games");
+		storscan_close(s);
+		return;
+	}
+	ck_ok("cores: a game has the saves and states of all its emulators",
+	      g->saves == 2 && g->save_bytes == 1 + 4 &&
+	      g->states == 3 && g->state_bytes == 2 + 8 + 16 + 32);
+	ck_ok("cores: ... in child mode too",
+	      g->child_saves == 1 && g->child_save_bytes == 1000 &&
+	      g->child_states == 1 && g->child_state_bytes == 7);
+	ck_ok("cores: ... and a sub-folder's games",
+	      rpg->saves == 2 && rpg->save_bytes == 1300 &&
+	      rpg->states == 1 && rpg->state_bytes == 200 &&
+	      rpg->child_saves == 1 && rpg->child_save_bytes == 8);
+	eq("cores: every file is counted once",
+	   storscan_saves_bytes(s) + storscan_states_bytes(s),
+	   63 + 7 * 1000 + 500);
+	ck_ok("cores: a child file's game is found",
+	      storscan_child_game_of(s, "saves-child/.cores/snes9x2010/snes/"
+				     "Mario.state3") ==
+	      (int)(g - storscan_game(s, 0)) &&
+	      storscan_child_game_of(s, "saves-child/.cores/snes9x2010/"
+				     ".folders/snes/RPG/a.srm") ==
+	      (int)(rpg - storscan_game(s, 0)) &&
+	      storscan_child_game_of(s, "saves-child/.cores/Mario.srm") == -1);
+
+	mg = *g;
+	rg = *rpg;
+	/* one state of each emulator stays, whichever is newer */
+	ck_ok("cores: keeping the newest state counts for each emulator",
+	      storscan_delete_old_states(s, 1, 0, &f) == 0 && f.files == 0 &&
+	      exists("saves/snes/Mario.state"));
+	ck_ok("cores: a dry run counts them all",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 1, &f) == 0 &&
+	      f.files == 6 && f.bytes == 63);
+	ck_ok("cores: the saves alone",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 2 && !exists(mario[0]) && exists(mario[1]) &&
+	      !exists(mario[2]) && exists(mario[3]) && exists(mario[5]));
+	ck_ok("cores: then the states",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 4);
+	for (i = 0; i < sizeof(mario) / sizeof(mario[0]); i++)
+		bad += exists(mario[i]);
+	ck_ok("cores: ... nothing of the game's is left", !bad);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
+		bad += !exists(others[i]);
+	ck_ok("cores: ... and nothing else went: other games, a folder's, the "
+	      "child's, x7-launch's marker", !bad);
+	ck_ok("cores: the child's, with the flag",
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_CHILD |
+					 STORS_DEL_SAVES | STORS_DEL_STATES, 0,
+					 &f) == 0 && f.files == 2 &&
+	      !exists(others[7]) && exists("saves-child/.cores/snes9x2010/"
+					   ".folders/snes/RPG/a.srm"));
+	/* a folder's: with the file that starts it known, that game's alone */
+	rg.start = "a.smc";
+	ck_ok("cores: a sub-folder's game: its own state, not the next game's "
+	      "save nor a deeper folder's",
+	      storscan_delete_game_saves(s, &rg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      !exists("saves/.cores/snes9x2010/.folders/snes/RPG/a.state") &&
+	      exists(others[4]) &&
+	      exists("saves/.cores/snes9x2010/.folders/snes/RPG/Sub/b.srm"));
+	storscan_close(s);
+
+	/* a link in the way is not followed; .cores as a file is no error */
+	use_root("coreslink");
+	file("roms/snes/Mario.smc", 10, 0);
+	file("outside/snes/Mario.srm", 9, 0);
+	file("saves-child/.cores", 3, 0);
+	{
+		char path[1200];
+
+		snprintf(path, sizeof(path), "%s/saves/.cores", root);
+		mkdirs(path);
+		snprintf(path, sizeof(path), "%s/saves/.cores/x", root);
+		if (symlink("../../outside", path))
+			perror("symlink");
+	}
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000) || !(g = find_game(s, "Mario"))) {
+		fail("cores link: scan");
+		storscan_close(s);
+		return;
+	}
+	mg = *g;
+	ck_ok("cores link: not followed",
+	      g->saves == 0 &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES, 0, &f) == 0 &&
+	      f.files == 0 && exists("outside/snes/Mario.srm") &&
+	      storscan_delete_game_saves(s, &mg, STORS_DEL_SAVES |
+					 STORS_DEL_CHILD, 0, &f) == 0);
+	storscan_close(s);
+}
+
 /* child mode's saves (saves-child/, docs/SECURITY.md 6.2): given to their
  * games apart from the parent's, listed per game, deleted one by one, per
  * game and all at once; never the parent's, never through a link */
@@ -2903,6 +3053,7 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_cores();
 	test_kept();
 	test_twins();
 	test_card_gone();
