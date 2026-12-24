@@ -24,6 +24,7 @@
 
 #include "app.h"
 #include "arcadedb.h"
+#include "emus.h"
 #include "fb.h"
 #include "frame.h"
 #include "games.h"
@@ -846,45 +847,24 @@ static void __attribute__((noreturn)) exec_game(const char *emu,
 
 /* The emulator a game of system <s> (games_get(sys)) is started with: the
  * game's own choice, else for an arcade system the core that runs the set,
- * else the system's default, else the first installed one. A name that is
- * not installed any more ends the search there: the first installed one is
- * used, the steps between are not tried again. The system default is
- * looked up even when the entry cannot be read: the game's own choice then
- * simply does not exist. *have_entry and entry: the game's key (n bytes).
- * NULL: the system has no emulator. */
+ * else the system's default, else the first installed one; one that cannot
+ * run the game's file is left out (emus_pick(), emus.h). The system default
+ * is looked up even when the entry cannot be read: the game's own choice
+ * then simply does not exist. *have_entry and entry: the game's key (n
+ * bytes). NULL: the system has no emulator. */
 static const char *launch_emu_of(const struct gsystem *s, int sys, int game,
 				 const struct ggame *list, char *entry,
 				 size_t n, int *have_entry)
 {
-	const char *emu = NULL, *saved;
-	int i;
+	const char *own;
 
 	*have_entry = 0;
 	if (!s || !s->nemu)
 		return NULL;
 	*have_entry = !games_entry(sys, game, entry, n);
-	saved = *have_entry ? games_setting_own(sys, game, "emulator") : NULL;
-	/* an arcade system: the core that runs the set, before the
-	 * system's default (the game's own choice still wins) */
-	if (!saved && s->nemu > 1) {
-		const char *cores[G_MAX_EMU];
-		struct arcade_info a;
-		char set[32];
-		int k;
-
-		for (k = 0; k < s->nemu; k++)
-			cores[k] = s->emu[k];
-		if (!arcadedb_set_of(list[game].file, set, sizeof(set)) &&
-		    !arcadedb_find_any(cores, s->nemu, set, &a))
-			saved = a.core;
-	}
-	if (!saved)
-		saved = settings_get(s->folder, "*", "emulator");
-	if (saved)
-		for (i = 0; i < s->nemu; i++)
-			if (!strcmp(saved, s->emu[i]))
-				emu = s->emu[i];
-	return emu ? emu : s->emu[0];
+	own = *have_entry ? games_setting_own(sys, game, "emulator") : NULL;
+	return s->emu[emus_pick(s, list[game].file, own,
+				settings_get(s->folder, "*", "emulator"))];
 }
 
 /* Is the Neo Geo core's cache file of set <set> for the game file <file>

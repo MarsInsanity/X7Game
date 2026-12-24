@@ -33,6 +33,7 @@
 #define MSG_LH		22
 #define PARA_GAP	6
 #define ROW_H		40
+#define ROW_MIN_H	34	/* the lowest DLG_COMPACT makes it */
 #define ROW_SUB_H	54
 #define ROW_SIZE	16
 #define SUB_SIZE	15
@@ -284,6 +285,7 @@ struct geo {
 	int title_y, title_n;
 	int msg_y, msg_view, msg_total;	/* the message's box and its text */
 	int rows_y;
+	int row_h;		/* a row without a note */
 	int btn_y;
 	int scroll_max;
 };
@@ -328,7 +330,7 @@ static int msg_height(const char *msg)
 
 static void layout(const struct dlg *d, struct geo *g)
 {
-	int h = DLG_PAD, i, rows_h = 0, fixed;
+	int h = DLG_PAD, i, rows_h = 0, fixed, plain = 0;
 
 	memset(g, 0, sizeof(*g));
 	g->w = DLG_W;
@@ -344,13 +346,26 @@ static void layout(const struct dlg *d, struct geo *g)
 		h += g->title_n * TITLE_LH;
 	}
 	g->msg_total = d->msg && d->msg[0] ? msg_height(d->msg) : 0;
-	for (i = 0; i < d->nrows; i++)
+	for (i = 0; i < d->nrows; i++) {
 		rows_h += d->rows[i].sub ? ROW_SUB_H : ROW_H;
+		plain += !d->rows[i].sub;
+	}
 	/* what is not the message */
 	fixed = h + (g->msg_total ? 16 : 0) + (rows_h ? rows_h + 8 : 0) +
 		(d->nbtn ? 16 + BTN_H + 12 : DLG_PAD);
 	if (g->title_n && !g->msg_total && rows_h)
 		fixed += 8;
+	g->row_h = ROW_H;
+	if ((d->flags & DLG_COMPACT) && plain &&
+	    fixed + g->msg_total > MAX_H) {
+		int less = (fixed + g->msg_total - MAX_H + plain - 1) / plain;
+
+		if (less > ROW_H - ROW_MIN_H)
+			less = ROW_H - ROW_MIN_H;
+		g->row_h -= less;
+		rows_h -= less * plain;
+		fixed -= less * plain;
+	}
 	g->msg_view = g->msg_total;
 	if (fixed + g->msg_view > MAX_H) {
 		g->msg_view = MAX_H - fixed;
@@ -688,7 +703,7 @@ static void draw_rows(const struct dlg *d, const struct geo *g)
 
 	for (i = 0; i < d->nrows; i++) {
 		const struct dlg_row *r = &d->rows[i];
-		int rh = r->sub ? ROW_SUB_H : ROW_H, on = d->focus == i;
+		int rh = r->sub ? ROW_SUB_H : g->row_h, on = d->focus == i;
 		uint16_t ink = r->off ? C_INK3 : on ? C_ACCENT : C_INK;
 		int tx = g->x + DLG_PAD;
 
@@ -731,8 +746,8 @@ static void draw_rows(const struct dlg *d, const struct geo *g)
 		}
 		gfx_text_fit(fit, sizeof(fit), ROW_SIZE, g->x + DLG_W -
 			     DLG_PAD - tx, r->text);
-		rtl_text_start(tx, y + (r->sub ? 8 : 11), ROW_SIZE,
-			       ink, fit);
+		rtl_text_start(tx, y + (r->sub ? 8 : 11 - (ROW_H - rh) / 2),
+			       ROW_SIZE, ink, fit);
 		if (r->sub) {
 			gfx_text_fit(fit, sizeof(fit), SUB_SIZE, IW, r->sub);
 			rtl_text_start(tx, y + 30, SUB_SIZE,
