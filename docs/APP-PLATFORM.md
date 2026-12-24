@@ -216,7 +216,7 @@ mount -t vfat  -o rw,noatime,utf8,umask=022,flush "$PART" /share
 * exFAT stores no owners and no permission bits: `chmod`/`chown` cannot change what a
   file looks like. **This is the single hardest constraint of the whole design.**
 
-From `/etc/fstab`: `/run` is tmpfs 4 MiB `nosuid,nodev`; `/tmp` tmpfs 16 MiB 1777;
+From `/etc/fstab`: `/run` is tmpfs 4 MiB `nosuid,nodev`; `/tmp` tmpfs 24 MiB 1777;
 `/dev/shm` 8 MiB 0777. From `S00x7boot:14`: `/boot` is vfat `umask=022`, mounted at boot
 and **unmounted only at shutdown** — so it is mounted while apps run, and an app that
 is not given `/boot` must not see it.
