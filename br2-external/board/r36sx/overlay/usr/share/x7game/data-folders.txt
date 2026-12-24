@@ -46,6 +46,7 @@ roms/wswan
 roms/wswanc
 roms/supervision
 roms/psx
+roms/pocketstation
 roms/neogeo
 roms/mame
 roms/fbneo
@@ -62,11 +63,16 @@ roms/amstradcpc
 roms/c64
 roms/vic20
 roms/amiga600
+roms/atari800
 roms/atarist
+roms/pc88
+roms/x1
 roms/dos
 roms/scummvm
 roms/pico8
+roms/tic80
 roms/lowresnx
+roms/arduboy
 roms/chip8
 roms/vaporspec
 # ports (docs/PORTS-PLAN.md): one folder each, extracted from the

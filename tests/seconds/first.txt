@@ -47,9 +47,15 @@ zx81 81
 c64 vice_x64
 vic20 vice_xvic
 amiga600 uae
+atari800 atari800
 atarist castaway
+pc88 quasi88
+x1 x1
 dos dosbox_pure
 scummvm scummvm
+tic80 tic80
 lowresnx lowresnx
+arduboy ardens
+pocketstation pokket
 chip8 jaxe
 vaporspec vaporspec

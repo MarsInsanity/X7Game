@@ -198,6 +198,36 @@ amiga600	Amiga	bios/kick13.rom	required	-	82a21c1890cae844b3df741f2762d48d	Kicks
 # --- Atari ST (CaSTaway): the free EmuTOS is in the image and is used when
 # there is no tos.rom. Many versions run; no list of good dumps. ---
 atarist	Atari ST	bios/tos.rom	optional	-	-	TOS of an Atari ST (no checksum published)	libretro-castaway	-
+# --- Atari 800 (Atari800): without them it runs on the free AltirraOS and
+# Altirra BASIC, which are built in. ---
+atari800	Atari 800	bios/ATARIXL.ROM	optional	-	06daac977823773a3eea3422fd26a703	Atari XL/XE OS	core:atari800; sysdat; bato43	-
+atari800	Atari 800	bios/ATARIBAS.ROM	optional	-	0bac0c6a50104045d902df4503a4c30b	Atari BASIC	core:atari800; sysdat; bato43	-
+atari800	Atari 800	bios/ATARIOSB.ROM	optional	-	4177f386a3bac989a981d3fe3388cb6c	Atari 400/800 OS B	core:atari800	-
+atari800	Atari 800	bios/ATARIOSB.ROM	optional	-	a3e8d617c95d08031fe1b20d541434b2	Atari 400/800 OS B, another dump	sysdat	-
+atari800	Atari 800	bios/ATARIOSA.ROM	optional	-	eb1f32f5d9f382db1bbfb8d7f9cb343a	Atari 400/800 OS A	core:atari800; sysdat; bato43	-
+# --- NEC PC-8800 (QUASI88): a missing ROM is filled with 0xFF; the first three
+# are the ones every disk game runs through. The emulator takes two names for
+# most of them: M88's (the ones in the core's info file) and QUASI88's own. ---
+pc88	NEC PC-8800	bios/quasi88/n88.rom	required	-	4f984e04a99d56c4cfe36115415d6eb8	N88-BASIC ROM	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88_0.rom	required	pc88-ext0	d675a2ca186c6efcd6277b835de4c7e5	N88 extension ROM 0	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88ext0.rom	required	pc88-ext0	d675a2ca186c6efcd6277b835de4c7e5	N88 extension ROM 0	bato43	-
+pc88	NEC PC-8800	bios/quasi88/disk.rom	required	pc88-disk	793f86784e5608352a5d7f03f03e0858	Disk drive ROM	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88sub.rom	required	pc88-disk	793f86784e5608352a5d7f03f03e0858	Disk drive ROM	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88_1.rom	optional	pc88-ext1	e844534dfe5744b381444dbe61ef1b66	N88 extension ROM 1	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88ext1.rom	optional	pc88-ext1	e844534dfe5744b381444dbe61ef1b66	N88 extension ROM 1	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88_2.rom	optional	pc88-ext2	6548fa45061274dee1ea8ae1e9e93910	N88 extension ROM 2	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88ext2.rom	optional	pc88-ext2	6548fa45061274dee1ea8ae1e9e93910	N88 extension ROM 2	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88_3.rom	optional	pc88-ext3	fc4b76a402ba501e6ba6de4b3e8b4273	N88 extension ROM 3	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88ext3.rom	optional	pc88-ext3	fc4b76a402ba501e6ba6de4b3e8b4273	N88 extension ROM 3	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88n.rom	optional	-	2ff07b8769367321128e03924af668a0	N-BASIC ROM	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88knj1.rom	optional	-	d81c6d5d7ad1a4bbbd6ae22a01257603	Kanji ROM 1	bato43	-
+pc88	NEC PC-8800	bios/quasi88/n88knj2.rom	optional	-	-	Kanji ROM 2 (no checksum published)	core:quasi88	-
+# --- Sharp X1 (X Millennium): it has a start program of its own that boots
+# disks. The X1turbo's IPLROM.X1T is not listed: only read when the core
+# option for that machine is chosen, and two sources give two checksums. ---
+x1	Sharp X1	bios/xmil/IPLROM.X1	optional	-	eeeea1cd29c6e0e8b094790ae969bfa7	Sharp X1 IPL ROM	core:x1; sysdat; bato43	-
+# --- PocketStation (Pokket): it does not start without. ---
+pocketstation	PocketStation	bios/pocketstation.bin	required	-	987d643809d84631677c7b897858c892	PocketStation BIOS	core:pokket	-
 # --- Neo Geo BIOS: the zip must sit next to the games of each system. ---
 neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	00dad01abdbf8ea9e79ad2fe11bdb182	Neo Geo BIOS set (older dump)	sysdat	Put it next to the games
 neogeo	Neo Geo	roms/neogeo/neogeo.zip	required	neogeo-bios	dffb72f116d36d025068b23970a4f6df	Neo Geo BIOS set (Batocera dump)	bato43	Put it next to the games

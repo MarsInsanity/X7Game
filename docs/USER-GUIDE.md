@@ -156,18 +156,24 @@ folder names are the same as RecalBox's:
 | `msx2` | MSX2 | blueMSX | the same C-BIOS and database |
 | `zxspectrum` | ZX Spectrum | Fuse | optional `bios/128p-0.rom`, `bios/256s-0.rom` etc for Pentagon/Scorpion; the default ROMs are built in |
 | `zx81` | Sinclair ZX81 | EightyOne | — (the ZX81's ROM is built in) |
-| `amstradcpc` | Amstrad CPC | Caprice32 | — (the CPC ROMs are built in) |
+| `amstradcpc` | Amstrad CPC | Caprice32; CrocoDS | — (the CPC ROMs are built in) |
 | `c64` | Commodore 64 | VICE; Frodo | `vice/C64/basic-901226-01.bin`, `vice/C64/kernal-901227-03.bin` and `vice/C64/chargen-901225-01.bin`; `vice/DRIVES/dos1541-325302-01+901229-05.bin` and `vice/DRIVES/dos1541ii-251968-03.bin` only when True Drive Emulation is turned on |
 | `vic20` | Commodore VIC-20 | VICE | `vice/VIC20/basic-901486-01.bin`, `vice/VIC20/kernal.901486-07.bin` and `vice/VIC20/chargen-901460-03.bin`; the two `vice/DRIVES/` files as for the C64 (`dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`) |
 | `amiga600` | Amiga | UAE | `kick13.rom` (Kickstart 1.3) |
+| `atari800` | Atari 800 | Atari800 | `ATARIXL.ROM`, `ATARIBAS.ROM`, `ATARIOSB.ROM`, `ATARIOSA.ROM` (optional; a free replacement is built in) |
 | `atarist` | Atari ST | CaSTaway | `tos.rom` (optional; the free EmuTOS is built in) |
+| `pc88` | NEC PC-8800 | QUASI88 | `quasi88/n88.rom`, `quasi88/n88_0.rom` (or `quasi88/n88ext0.rom`) and `quasi88/disk.rom` (or `quasi88/n88sub.rom`); optional `quasi88/n88_1.rom`, `quasi88/n88_2.rom`, `quasi88/n88_3.rom` (or `quasi88/n88ext1.rom`, `quasi88/n88ext2.rom`, `quasi88/n88ext3.rom`), `quasi88/n88n.rom`, `quasi88/n88knj1.rom`, `quasi88/n88knj2.rom` |
+| `x1` | Sharp X1 | X Millennium | `xmil/IPLROM.X1` (optional) |
 | `dos` | DOS | DOSBox Pure | — |
 | `scummvm` | ScummVM | ScummVM | — |
 | `pico8` | PICO-8 | Picante8; FAKE-08 | — (carts are `.p8` or `.p8.png`) |
+| `tic80` | TIC-80 | TIC-80 | — |
 | `lowresnx` | LowRes NX | LowRes NX | — |
+| `arduboy` | Arduboy | Ardens | — |
 | `chip8` | CHIP-8 | JAXE | — |
 | `vaporspec` | VaporSpec | VaporSpec | — |
 | `psx` | PlayStation | PCSX4All; in RetroArch PCSX-ReMIPSed, PCSX ReARMed | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
+| `pocketstation` | PocketStation | Pokket | `pocketstation.bin` |
 | `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo; Geolith | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2 or FB Alpha 2012 Neo Geo: the one that runs the game is picked by its zip's name; MAME 2000 for the games those don't know | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
 | `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the first three of `mame`: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo | the same as `mame` (`roms/fbneo/neogeo.zip`) |
