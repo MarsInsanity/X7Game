@@ -84,7 +84,7 @@ A file for a PC, in x7game/logs	syspage.c:487
 A folder and a file cannot replace each other	x7files.c:344
 A folder cannot go into itself	x7files.c:346
 A folder goes with everything in it.	x7files.c:1171
-A game is already running (started from the USB shell?)	launch.c:672; launch.c:842; launch.c:1105; launch_apps.c:89; launch_apps.c:218
+A game is already running (started from the USB shell?)	launch.c:672; launch.c:842; launch.c:1107; launch_apps.c:89; launch_apps.c:218
 A readout in the corner, in ms	syspage.c:476
 A root shell on the USB cable	syspage.c:480
 A wrong file	biospage.c:99
@@ -240,7 +240,7 @@ Could not delete every save state: %s freed	storage.c:1218; storage.c:1279
 Could not delete every save: %s freed	storage.c:1214
 Could not delete everything of %s	games.c:3434
 Could not delete the game.	games.c:3386
-Could not go back into the game	launch.c:657; launch.c:705; launch.c:1398
+Could not go back into the game	launch.c:657; launch.c:705; launch.c:1400
 Could not reset the cartridge colors	custpage.c:418
 Could not reset the RetroArch settings	apps.c:1126
 Could not reset the RetroArch settings (error %d)	apps.c:1130
@@ -254,7 +254,7 @@ Could not save the setting.	options.c:500; options.c:513; options.c:758; options
 Could not save to slot %d	ingame.c:563
 Could not set the clock	clockpick.c:223
 Could not start the app.	launch_apps.c:152
-Could not start the emulator.	launch.c:1237
+Could not start the emulator.	launch.c:1239
 Could not start the port.	launch_apps.c:200; launch_apps.c:221
 Could not uninstall the app	apps.c:1148; apps.c:1173; appspage.c:957
 Counting...	storage.c:932
@@ -449,7 +449,7 @@ load state	ingame.c:1090
 Loading games...	main.c:220; main.c:1205; search.c:396
 Lock at start-up	secpage.c:1565; secpage.c:1630
 Low-battery warning	batpage.c:1069
-MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	launch.c:1043
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	launch.c:1045
 MARK	x7files.c:915
 Mark all	x7files.c:1609
 Mark none	x7files.c:1610
@@ -781,8 +781,8 @@ The card could not be read.	storage.c:1898
 The colors picked for single games are forgotten: those games show what the Cartridge colors setting gives them.	custpage.c:447
 The computer still has X7DATA. Eject it there first.	usbxfer.c:734
 The data partition (X7DATA) is not ready.	emptyhome.c:694
-The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1240
-The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1252
+The emulator crashed (signal %d). Log: /share/system/logs/last-game.log	launch.c:1242
+The emulator stopped with error %d. Log: /share/system/logs/last-game.log	launch.c:1254
 The file is empty	x7files.c:1497
 The folder "%s" and everything in it are removed from X7DATA.	options.c:368; storage.c:747
 The folders are nested too deep	x7files.c:352
@@ -808,11 +808,11 @@ There is no space left	x7files.c:365
 These files start the console. If you change them, it might not start any more. Go on?	x7files.c:578
 Third party licenses	about.c:195
 This app may not open that folder	x7ui_main.c:487
-This arcade game needs another emulator; see last-game.log.	launch.c:1245
+This arcade game needs another emulator; see last-game.log.	launch.c:1247
 This file is too big to view	x7files.c:1468; x7files.c:1487
 This folder is read-only	x7files.c:358
 This game cannot be deleted here. Delete it on a PC.	options.c:359; storage.c:987
-This game is no longer on the card	launch.c:637; launch.c:1399; storage.c:1099; switcher.c:1465; switcher.c:1481
+This game is no longer on the card	launch.c:637; launch.c:1401; storage.c:1099; switcher.c:1465; switcher.c:1481
 This is not a text file	x7files.c:1447; x7files.c:1461; x7files.c:1492
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	x7files.c:354
 this menu	ingame.c:1086; ingame.c:1099
@@ -820,7 +820,7 @@ This name cannot be used	x7files.c:361
 This PC	emptyhome.c:525
 This port needs a newer X7 Game system.	launch_apps.c:228
 This puts these back to what they were when the console was new:	reset.c:130
-This system needs a BIOS file; see Settings > System > BIOS Checklist.	launch.c:1038
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	launch.c:1040
 Thump	sfx.c:95
 Time	syspage.c:306
 Time & date	syspage.c:152; syspage.c:349
@@ -900,7 +900,7 @@ X7DATA is almost full: games may not save.	games.c:3466
 X7DATA is in use: Transfer files could not start	usbxfer.c:794
 X7DATA is on the computer as a USB drive.	usbxfer.c:633
 X7DATA is read-only: games will not save. Check the card on a PC.	games.c:3463
-X7DATA still has problems: check the card on a PC.	launch.c:1377
+X7DATA still has problems: check the card on a PC.	launch.c:1379
 X7DATA total	about.c:172
 X7DATA used	about.c:170
 X7DATA will appear there as a USB drive.	usbxfer.c:639

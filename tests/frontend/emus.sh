@@ -298,6 +298,21 @@ for em_end in 'kill -SEGV $$' 'exit 3' 'exit 5'; do
 	em_eq "no second emulator after: $em_end" "$(em_args em_arcj)" \
 		"fbalpha2012_cps1|ffight.zip"
 done
+# Beetle Lynx needs the boot ROM that Handy, the first one, does without
+em_tree <<'EOF'
+lynx handy,mednafen_lynx Lynx
+EOF
+em_files lynx game.lnx
+em_fresh
+em_choice lynx '*' mednafen_lynx
+em_run em_lyb "$(em_open 1),A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "Beetle Lynx gave up: the BIOS message" \
+	"$(em_args em_lyb): $(em_toast em_lyb)" \
+	"mednafen_lynx|game.lnx: This system needs a BIOS file; see Settings > System > BIOS Checklist."
+em_fresh
+em_run em_lyh "$(em_open 1),A,w3000,w3000,q" X7FE_FAKE_GAME="exit 1"
+em_eq "Handy did: the plain one" "$(em_args em_lyh): $(em_toast em_lyh)" \
+	"handy|game.lnx: The emulator stopped with error 1. Log: /share/system/logs/last-game.log"
 
 echo "== EM4: what is a game =="
 em_tree <<'EOF'
