@@ -1,0 +1,182 @@
+Read every disk of a .zip archive in the Amiga core
+
+RetroArch unpacks only the first file of a zip, so a second disk could
+never be put in. The core keeps zips now (block_extract) and unpacks all
+their .ipf and .adf disks (up to 20) with x7disks into /tmp/x7-disks, under
+the disks' own names ("Boot Disk.ipf"), which the disk shuffler and the
+"Switch to" line show. The disk that an Amiga can start from comes first. DF0
+to DF3 hold the first four, the rest wait in the shuffler; Y goes to the next
+disk, for numbered files as well. The per-game settings file and RetroArch's
+save names still come from the zip's name; the folder is removed at unload.
+Loading a state puts all four disks back, not only those of DF0 and DF1, and
+the shuffler goes on from there.
+diff --git a/libretro/core/cmdline.cpp b/libretro/core/cmdline.cpp
+--- a/libretro/core/cmdline.cpp
++++ b/libretro/core/cmdline.cpp
+@@ -2,6 +2,28 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include "sf2000_diag.h"
++#include "x7disks.h"
++
++/* X7 Game: the disks of a .zip, unpacked into X7DISK_DIR until the game ends;
++ * the one the game starts from is the first */
++static char x7_paths[X7ZIP_MAX_DISKS][X7DISK_PATH_MAX];
++static int x7_count;
++
++void x7_game_cleanup(void)
++{
++	if (x7_count > 0)
++		x7zip_remove(X7DISK_DIR);
++	x7_count = 0;
++}
++
++/* After DISK_init(): DF0 to DF3 hold the first four, the list has them all */
++void x7_game_load(void)
++{
++	extern void disk_set_multidisk(char (*paths)[X7DISK_PATH_MAX], int n);
++
++	if (x7_count > 0)
++		disk_set_multidisk(x7_paths, x7_count);
++}
+ 
+ /* v022: Multi-disk detection helper for loading numbered disk sets */
+ /* Finds disk files like game1.adf, game2.adf and adds them to df1, df2, df3 */
+@@ -163,6 +185,22 @@
+ 				Add_Option(tmpstr);
+ 			}
+ 		}
++		else if(!strcasecmp(&RPATH[strlen(RPATH)-strlen("ipf")], "ipf"))
++		{
++			Add_Option("-df0");
++			Add_Option(RPATH);
++		}
++		else if(!strcasecmp(&RPATH[strlen(RPATH)-strlen("zip")], "zip"))
++		{
++			static const char *const drives[4] = {"-df0", "-df1", "-df2", "-df3"};
++
++			x7_count = x7zip_unpack(RPATH, "|.ipf|.adf|", X7DISK_DIR, 1,
++						x7_paths, X7ZIP_MAX_DISKS);
++			for (int d = 0; d < 4 && d < x7_count; d++) {
++				Add_Option(drives[d]);
++				Add_Option(x7_paths[d]);
++			}
++		}
+ 		else if(!strcasecmp(&RPATH[strlen(RPATH)-strlen("hdf")], "hdf"))
+ 		{
+ 			Add_Option("-s");
+diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
+--- a/libretro/core/libretro-core.cpp
++++ b/libretro/core/libretro-core.cpp
+@@ -627,14 +627,16 @@
+   }
+ }
+ 
++extern void x7_game_cleanup(void);	/* cmdline.cpp */
++
+ void retro_get_system_info(struct retro_system_info *info)
+ {
+    memset(info, 0, sizeof(*info));
+    info->library_name     = "uae4all";
+    info->library_version  = UAE_VERSION;
+-   info->valid_extensions = "adf|ipf";
++   info->valid_extensions = "adf|ipf|zip";
+    info->need_fullpath    = true;
+-   info->block_extract    = false;
++   info->block_extract    = true;
+ }
+ 
+ void retro_get_system_av_info(struct retro_system_av_info *info)
+@@ -865,6 +867,7 @@
+          char msg[512];
+          snprintf(msg, sizeof(msg), "Missing or bad Kickstart ROM: %s", romfile);
+          Retro_Msg(msg);
++         x7_game_cleanup();
+          return false;
+       }
+    }
+@@ -911,6 +914,7 @@
+ #endif
+    pauseg=0;
+    leave_program ();
++   x7_game_cleanup();
+ }
+ 
+ unsigned retro_get_region(void)
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -103,7 +103,7 @@
+ static uae_u8 selected = 15, disabled=0;
+ 
+ /* v055: Disk shuffler system - stores ALL detected disks (up to 10) for rotation */
+-#define MAX_MULTIDISK 10
++#define MAX_MULTIDISK X7ZIP_MAX_DISKS
+ char multidisk_paths[MAX_MULTIDISK][256];  // All detected disk paths
+ int multidisk_count = 0;                    // Total number of disks found
+ int multidisk_offset = 0;                   // Current rotation offset (which disk is in df0)
+@@ -1722,6 +1722,11 @@
+     	drv->mfmpos = mfmpos;
+     	strncpy(changed_df[num],(char *)src,127);
+     	changed_df[num][127] = 0;
++	/* X7 Game: the shuffler goes on from the disk in DF0 */
++	if (!num)
++	    for (int i = 0; i < multidisk_count; i++)
++		if (!strcmp (multidisk_paths[i], changed_df[0]))
++		    multidisk_offset = i;
+ 	{
+ 		FILE *f=fopen(changed_df[num],"rb");
+ 		extern char uae4all_image_file[];
+@@ -1744,6 +1749,10 @@
+ 					strcpy(uae4all_image_file2,changed_df[1]);
+ 					real_changed_df[num] = 1;
+ 				}
++				/* X7 Game: DF2 and DF3 as well; DISK_check_change()
++				 * leaves a disk alone that is in already */
++				if (num > 1)
++					real_changed_df[num] = 1;
+ 			}
+ 		}
+ 	}
+@@ -1848,7 +1857,10 @@
+     std::string constdisk="(Disk ";
+     std::string constdiskof=" of ";
+     std::size_t finiziodisk = fname.find(constdisk);
+-    if (finiziodisk==std::string::npos)return;
++    if (finiziodisk==std::string::npos) {
++	disk_shuffle ();
++	return;
++    }
+     std::size_t finiziodiskof = fname.find(constdiskof,finiziodisk);
+     if (finiziodiskof==std::string::npos)return;
+     std::size_t ffinedisk = fname.find_last_of(")")+1;
+@@ -2205,6 +2217,15 @@
+     write_log("Shuffle: disabled mask reset to 0x%02X\n", disabled);
+ }
+ 
++/* X7 Game: the disks of a .zip; DF0 to DF3 hold the first ones already */
++void disk_set_multidisk(char (*paths)[X7DISK_PATH_MAX], int n)
++{
++    multidisk_count = n < MAX_MULTIDISK ? n : MAX_MULTIDISK;
++    multidisk_offset = 0;
++    for (int i = 0; i < multidisk_count; i++)
++        strcpy(multidisk_paths[i], paths[i]);
++}
++
+ /* v055: Get disk info for display in menu
+  * Returns pointer to filename part of path, truncated to max_len
+  */
+diff --git a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -391,6 +391,10 @@
+     custom_init (); /* Must come after memory_init */
+     DIAG("DISK_init()");
+     DISK_init ();
++    {
++	extern void x7_game_load (void);
++	x7_game_load ();
++    }
+ 
+     DIAG("init_m68k()");
+     init_m68k();
