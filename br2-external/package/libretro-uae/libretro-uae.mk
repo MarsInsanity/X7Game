@@ -9,6 +9,13 @@ LIBRETRO_UAE_SITE = $(call github,angree,sf2000-uae-amiga-emulator,$(LIBRETRO_UA
 LIBRETRO_UAE_LICENSE = GPL-2.0-or-later
 LIBRETRO_UAE_LICENSE_FILES = LICENSE
 
+# libretro/core/core-mapper.cpp is CRLF in the repository while the patches
+# are LF: strip the CRs before the patches are applied.
+define LIBRETRO_UAE_LF
+	$(SED) 's/\r$$//' $(@D)/libretro/core/core-mapper.cpp
+endef
+LIBRETRO_UAE_PRE_PATCH_HOOKS += LIBRETRO_UAE_LF
+
 # C and C++ (the makefile links with $(CC); -lstdc++ is in the Makefile
 # patch). platform=unix builds uae4all_libretro.so, installed as uae.
 LIBRETRO_UAE_MAKE_OPTS = GIT_VERSION='" $(shell echo $(LIBRETRO_UAE_VERSION) | cut -c1-7)"'

@@ -1,0 +1,34 @@
+Boot EmuTOS when there is no tos.rom in the system folder
+
+Without a TOS file every game was refused. When <system>/tos.rom is
+missing, the core now loads the EmuTOS 1.4 UK 192 KB image the package
+installs at /usr/share/castaway/etos192uk.img. A tos.rom that is there
+is used as it is today.
+
+diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
+--- a/libretro/libretro-castaway.cpp
++++ b/libretro/libretro-castaway.cpp
+@@ -14,6 +14,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <stdint.h>
++#include <unistd.h>
+ 
+ /* Include Castaway headers for proper declarations */
+ #include "config.h"
+@@ -1124,6 +1125,15 @@
+     strncpy(rom, tos_rom_path, 79);
+     rom[79] = '\0';
+ 
++    /* X7 Game: without a tos.rom in the system folder, boot the EmuTOS 1.4
++     * image that the package installs at /usr/share/castaway/etos192uk.img
++     * (a tos.rom that is there is always used as before). */
++    if (access(tos_rom_path, R_OK) != 0 &&
++        access("/usr/share/castaway/etos192uk.img", R_OK) == 0) {
++        strncpy(rom, "/usr/share/castaway/etos192uk.img", 79);
++        rom[79] = '\0';
++    }
++
+     DIAG("retro_load_game() - MemInit");
+ 
+     /* Initialize ST memory (loads TOS ROM) */
