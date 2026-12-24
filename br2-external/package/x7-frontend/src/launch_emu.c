@@ -38,7 +38,7 @@ static const struct { const char *folder, *emu; } seconds[] = {
 	{ "pico8", "fake08" }, { "pico8", "retro8" },
 	{ "mame", "mame2000" }, { "fbneo", "mame2000" },
 	{ "amstradcpc", "crocods" },
-	{ "c64", "vice_x64" },
+	{ "c64", "frodo" },
 };
 
 int launch_emu_second(const char *folder, const char *emu)

@@ -8,7 +8,7 @@ exec: /usr/bin/retroarch
     [--config]
     [/share/system/retroarch/retroarch.cfg]
     [--appendconfig]
-    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-cores.cfg]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg|/run/x7-cores.cfg]
     [-L]
     [/usr/lib/libretro/mame2000_libretro.so]
     [/share/roms/mame/pacman.v1.zip]
@@ -36,6 +36,9 @@ files:
     | # X7 Game: the saves of mame2000, made by x7-launch
     | savefile_directory = "/share/saves/.cores/mame2000"
     | savestate_directory = "/share/saves/.cores/mame2000"
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
     | # the fixed settings
     | savefile_directory = "/share/saves"
     | stdin_cmd_enable = "true"
@@ -44,6 +47,10 @@ files:
     | input_player1_a_btn = "7"
     | savefile_directory = "/elsewhere"
     | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for mame (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
   new folder /share/saves/.cores (755)
   new folder /share/saves/.cores/mame2000 (755)
   new file /share/system/logs/last-game.log (644)

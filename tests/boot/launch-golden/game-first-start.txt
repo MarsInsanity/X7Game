@@ -58,6 +58,9 @@ files:
   new folder /share/system/retroarch/logs (755)
   new folder /share/system/retroarch/playlists (755)
   new folder /share/system/retroarch/remaps (755)
+  new folder /share/system/retroarch/remaps/DOSBox-pure (755)
+  new file /share/system/retroarch/remaps/DOSBox-pure/DOSBox-pure.rmp (644)
+    | input_player1_btn_select = "14"
   new file /share/system/retroarch/retroarch-core-options.cfg (644)
     | core_option = "auto"
   new file /share/system/retroarch/retroarch.cfg (644)
