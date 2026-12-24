@@ -611,11 +611,10 @@ int x7pos_mark_second(const char *dir, const char *key)
 {
 	char path[PATH_LEN];
 
-	/* (an older mark must not stay, whatever becomes of the new one) */
-	if (x7pos_mark_clear(dir, key) ||
-	    x7pos_path(path, sizeof(path), dir, key, X7POS_MARK))
+	if (x7pos_path(path, sizeof(path), dir, key, X7POS_MARK))
 		return -1;
-	return x7pos_put(path, MARK_SECOND, strlen(MARK_SECOND), 0);
+	return x7pos_put(path, MARK_SECOND, strlen(MARK_SECOND),
+			 X7POS_SYNC | X7POS_SYNC_DIR);
 }
 
 /* 1: the record is there and is the place the game started with, or cannot

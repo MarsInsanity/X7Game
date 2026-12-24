@@ -170,8 +170,9 @@ All under X7DATA (`/share` on the console; the frontend through
   resume do not load it. Only an
   explicit switcher pick does; a fresh `x7-position save` removes the mark.
   Written to a temp name, fsynced, renamed.
-  With `second` in it, it is no mark here: a save in a second emulator leaves
-  it for v0.5.0-rc2, should the system go back to that. rc2 takes any file of
+  With `second` in it, it is no mark here: a save in a second emulator writes
+  it before the record (an older mark stays until the record is there, and is
+  then replaced by it), for v0.5.0-rc2, should the system go back to that. rc2 takes any file of
   this name for the mark; it knows nothing of `.emu`, and would load the first
   emulator's own slot 99 at a plain start.
 - `boot-resume` - the boot marker: one line, the key. Written only by

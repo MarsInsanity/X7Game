@@ -1968,6 +1968,7 @@ static void seq_card_fails(void)
 		{ 'e', "sync 1", "the emulator, its sync fails" },
 		{ 'e', "sync 2", "the emulator, the folder's sync fails" },
 		{ 'e', "write 3", "the record after the emulator, no space" },
+		{ 'e', "write 4", "a second emulator's mark, no space" },
 		{ 'm', "write 1", "no space" },
 		{ 'm', "short 1", "half a write" },
 		{ 'm', "sync 1", "its sync fails" },
@@ -2194,19 +2195,23 @@ static void test_emu_files(void)
  * place of the other. Slot 99 of the emulator that saves is written by then,
  * so its state is the newest there is. Whatever is on the card: there is a
  * place, it names one of the two, and never the first emulator once the new
- * record is there. */
+ * record is there. And v0.5.0-rc2, which reads no .emu, finds the new record
+ * of a second emulator marked: it would load the first one's state for it.
+ * An older mark stays until the new record is there. */
 static void test_power_cuts(void)
 {
 	static const struct {
 		const char *emu;
 		int second;
 	} g[] = { { "snes9x2005", 0 }, { "snes9x2010", 1 } };
-	char n[16], emu[X7POS_EMU_LEN];
+	char n[16], emu[X7POS_EMU_LEN], key[17], mark[40];
 	struct position p[POS_MAX];
-	int from, cut, rc, cuts = 0, olds = 0, betweens = 0;
+	int from, older, cut, rc, cuts = 0, olds = 0, betweens = 0;
 
 	child = 0;
-	for (from = 0; from < 2; from++) {
+	key_of("snes", "mario.smc", key);
+	snprintf(mark, sizeof(mark), "%s.stale", key);
+	for (from = 0, older = 0; from < 2; from += older, older = !older) {
 		for (cut = 1, rc = 99; rc == 99 && cut < 100; cut++) {
 			int fresh;
 
@@ -2215,6 +2220,8 @@ static void test_power_cuts(void)
 			game_of(g[from].emu, g[from].second);
 			at_time("1700000000");
 			CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+			if (older)
+				write_text(card(mark), "1\n");
 			game_of(g[!from].emu, g[!from].second);
 			at_time("1700000100");
 			setenv("X7P_TRACE", seq_trace, 1);
@@ -2225,8 +2232,14 @@ static void test_power_cuts(void)
 			unsetenv("X7P_TRACE");
 			CHECK(rc == 99 || rc == 0);
 			CHECK(positions_list(p, POS_MAX) == 1);
-			CHECK(positions_has("snes", "mario.smc"));
+			/* (a marked one is not gone on with by itself) */
+			if (!older || rc == 0)
+				CHECK(positions_has("snes", "mario.smc"));
 			fresh = p[0].saved == 1700000100;
+			if (fresh && g[!from].second)
+				CHECK(access(card(mark), F_OK) == 0);
+			if (!fresh && older)
+				CHECK(file_has(card(mark), "1\n"));
 			CHECK(positions_emu("snes", "mario.smc", emu) == 1);
 			if (!strcmp(emu, g[from].emu)) {
 				CHECK(!fresh);
