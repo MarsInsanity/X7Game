@@ -10,6 +10,7 @@
 
 struct game;		/* ingame.h */
 struct position_id;	/* positions.h */
+struct gsystem;		/* games.h */
 
 #define LAUNCH		"/usr/bin/x7-launch"
 
@@ -21,7 +22,8 @@ struct play {
 	int resumed;			/* the resume is settled */
 	int pos_pending;		/* the switcher's position is still
 					   to be loaded (slot X7EMU_POS_SLOT) */
-	int pos_given_up;		/* ...the emulator took no load: the
+	int pos_given_up;		/* ...the emulator took no load, or is
+					   not the one that saved it: the
 					   place was never played on from */
 	long long info_at;		/* the emulator's info was first seen
 					   then; 0 not there */
@@ -51,10 +53,22 @@ int game_running(void);
 extern int switcher_after_game;
 extern char switcher_folder[256], switcher_entry[256];
 extern int from_switcher;
+extern int place_left_out;
 int quitting_after_game(void);
 void back_to_menu(void);
 extern int app_launch;
 extern char app_exec[96], app_name[32];
+
+/* launch_emu.c: which emulator a state is loaded in. file: the game's; chosen:
+ * the emulator the game would start in now */
+int launch_emu_second(const char *folder, const char *emu);
+/* the saved place of this entry. NULL: its emulator is not in this system any
+ * more, or cannot be told: it is not to be loaded */
+const char *launch_emu_place(const struct gsystem *s, const char *entry,
+			     const char *file, const char *chosen);
+/* the state the play time ended on (sec_resume_pending()); never NULL */
+const char *launch_emu_limit(const struct gsystem *s, const char *file,
+			     const char *chosen);
 
 /* launch_play.c */
 extern int time_up;
@@ -64,7 +78,7 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 	      const char *folder, const char *entry, int position);
 #ifdef X7_HEADLESS
 extern pid_t fake_pid;
-extern int script_fn, script_fn_other;
+extern int script_fn, script_fn_other, script_fn_late;
 #endif
 
 /* launch_fnhold.c */
@@ -78,7 +92,7 @@ void power_resume_clear(void);
 void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void swlog_devices(void);
 void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
-		  const char *folder, const char *entry);
+		  const char *folder, const char *entry, int read);
 void fn_hold_after_menu(struct fn_hold *h);
 
 /* launch_apps.c */

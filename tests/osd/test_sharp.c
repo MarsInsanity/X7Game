@@ -586,6 +586,42 @@ int main(void)
 		check_blocks565("RGB565 1:1", frame, 16 * 2, 1, 16, 16, 0x3333);
 	}
 
+	/* --- every width up to two cache lines and the widest one, in both
+	 * formats and with every prescale: the rows are written in blocks of
+	 * 8 words, the rest one by one. The RGB565 frame also begins at an
+	 * odd pixel, as a cropped picture can --- */
+	{
+		static uint32_t buf[(640 + 4) * 6 + 1];
+		unsigned w, s, i, odd;
+
+		for (i = 0; i < sizeof(buf) / sizeof(buf[0]); i++)
+			buf[i] = i * 2654435761u;
+		for (s = 1; s <= 3; s++)
+			for (w = 2; w <= 640 / s; w = w == 66 ? 640 / s & ~1u : w + 2) {
+				memset(&vid, 0, sizeof(vid));
+				vid.screen_w = 640;
+				vid.screen_h = 480;
+				vid.line_length = 640 * 2;
+				vid.draw = (uint8_t*)fb;
+				vid.hw = true;
+				vid.hw_w = w * s;
+				vid.hw_h = 6 * s;
+				vid.hw_s = s;
+				memset(fb, 0x22, sizeof(fb));
+				x7fb_blit(&vid, buf, w, 6, (w + 4) * 4, true);
+				check_blocks32("XRGB8888 widths", buf, (w + 4) * 4, s,
+					w * s, 6 * s, 0x2222);
+				for (odd = 0; odd <= 1; odd++) {
+					const uint16_t *f = (const uint16_t*)buf + odd;
+
+					memset(fb, 0x11, sizeof(fb));
+					x7fb_blit(&vid, f, w, 6, (w + 4) * 2, false);
+					check_blocks565("RGB565 widths", f, (w + 4) * 2,
+						s, w * s, 6 * s, 0x1111);
+				}
+			}
+	}
+
 	/* --- a mid-game resolution change: the GBA 2x frame, then the same
 	 * vid set to 160x144 at 3x, then integer 256x224 (1:1 to the GMA),
 	 * each with its new scale line and pixels --- */

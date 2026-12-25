@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_POTATOR
+	bool "libretro-potator"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Potator libretro core: Watara Supervision.
+	  Its 65C02 CPU code forbids commercial distribution (n-c).
+
+	  https://github.com/libretro/potator

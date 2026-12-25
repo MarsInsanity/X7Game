@@ -242,6 +242,8 @@ else
 fi
 # the built-in arcade names (its generator check needs the cores' archives)
 suite_bg arcade bash "$HERE/arcade/run-tests.sh"
+# x7disks: a tiny .ipf and zip files made by the test itself
+suite_bg disks bash "$HERE/disks/run-tests.sh"
 suite_bg security bash "$HERE/security/run-tests.sh"
 suite_bg parsers bash "$HERE/parsers/run-tests.sh"
 suite_bg files bash "$HERE/files/run-tests.sh"
@@ -270,6 +272,8 @@ suite_bg image bash "$HERE/image/run-tests.sh"
 suite_bg kernel bash "$HERE/kernel/run-tests.sh"
 # the emulator session: writers, readers, pattern fillers and senders
 suite_bg session bash "$HERE/session/run-tests.sh"
+# which emulators keep their saves apart: the two lists and systems.txt
+suite_bg seconds bash "$HERE/seconds/run-tests.sh"
 suite_join
 
 # the structure checks (docs/CONTRACTS.md's paths, the copied constants, the

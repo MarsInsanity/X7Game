@@ -1,0 +1,174 @@
+A state goes on with the BIOS it was saved with
+
+Most of the time a game waits inside a BIOS function (VBlankIntrWait), so a
+state holds addresses in the BIOS. In the built-in BIOS that function stands
+somewhere else than in Nintendo's. A player who put gba_bios.bin on the card
+later lost most of the states saved before: the game started again from the
+beginning, or the emulator crashed.
+
+A state now says which of the two it was saved with, and that one is used
+from the load on. An older state doesn't say it, but the BIOS's own return
+address is still on the interrupt stack: 0x30 in the built-in one, 0x138 in
+Nintendo's. Only a state that stands inside Nintendo's BIOS is refused when
+gba_bios.bin isn't there any more. Older versions of the emulator load the
+new states too.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index ed2a7d2..15f248f 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1201,6 +1201,35 @@ static void set_memory_descriptors(void)
+    environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &retromap);
+ }
+ 
++/* Which BIOS is in place. A state goes on only with the one it was saved
++ * with: the game mostly waits inside one of its functions, and those stand at
++ * other addresses in the other one. */
++static char filename_bios[MAX_PATH];
++bool bios_builtin = true;
++
++/* Puts the built-in BIOS or the player's gba_bios.bin in place. false: there
++ * is no such file, and the built-in one stays. */
++bool use_bios(bool builtin)
++{
++   bool ok = builtin || (load_bios(filename_bios) == 0 && bios_rom[0] == 0x18);
++
++   bios_builtin = builtin || !ok;
++   if (bios_builtin)
++      memcpy(bios_rom, open_gba_bios_rom, sizeof(bios_rom));
++
++#ifdef HAVE_DYNAREC
++#if defined(MMAP_JIT_CACHE)
++   if (rom_translation_cache)
++#endif
++   {
++      /* The code made from the other one goes, its SWI entry too. */
++      init_dynarec_caches();
++      init_emitter(gamepak_must_swap());
++   }
++#endif
++   return ok;
++}
++
+ bool retro_load_game(const struct retro_game_info* info)
+ {
+    if (!info || !info->path)
+@@ -1227,7 +1256,6 @@ bool retro_load_game(const struct retro_game_info* info)
+    check_variables(true);
+    set_input_descriptors();
+ 
+-   char filename_bios[MAX_PATH];
+    const char* dir = NULL;
+ 
+    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
+@@ -1237,7 +1265,6 @@ bool retro_load_game(const struct retro_game_info* info)
+    extract_directory(main_path, info->path, sizeof(main_path));
+ 
+    bool bios_loaded = false;
+-   if (selected_bios == auto_detect || selected_bios == official_bios)
+    {
+      /* Build '<dir>/gba_bios.bin'.  strlcpy returns the source length,
+       * so we can reuse it as the offset for the suffix append - one
+@@ -1252,7 +1279,10 @@ bool retro_load_game(const struct retro_game_info* info)
+      size_t len = strlcpy(filename_bios, base_dir, sizeof(filename_bios));
+      if (len < sizeof(filename_bios))
+         strlcpy(filename_bios + len, "/gba_bios.bin", sizeof(filename_bios) - len);
++   }
+ 
++   if (selected_bios == auto_detect || selected_bios == official_bios)
++   {
+      bios_loaded = true;
+ 
+      if (load_bios(filename_bios) != 0)
+@@ -1311,6 +1341,7 @@ bool retro_load_game(const struct retro_game_info* info)
+    else
+       rumble_cb = NULL;
+ 
++   bios_builtin = !memcmp(bios_rom, open_gba_bios_rom, sizeof(bios_rom));
+    reset_gba();
+ 
+    set_memory_descriptors();
+diff --git a/main.h b/main.h
+index 51adb89..6b524d0 100644
+--- a/main.h
++++ b/main.h
+@@ -87,6 +87,10 @@ void reset_gba(void);
+ 
+ void init_main(void);
+ 
++/* libretro.c: the built-in BIOS is in place, not the player's */
++extern bool bios_builtin;
++bool use_bios(bool builtin);
++
+ void game_name_ext(char *src, char *buffer, char *extension);
+ 
+ bool main_check_savestate(const u8 *src);
+diff --git a/savestate.c b/savestate.c
+index ee2dfaa..9b5e4ab 100644
+--- a/savestate.c
++++ b/savestate.c
+@@ -112,9 +112,38 @@ bool bson_read_bytes(const u8 *srcp, const char *key, void* buffer, unsigned cnt
+   return false;
+ }
+ 
++/* The BIOS an older state was saved with, one that doesn't say it. The two have
++ * return addresses of their own: for their functions (0x94, 0x170), and for the
++ * game's interrupt handler (0x30, 0x138), which mostly leaves it on the
++ * interrupt stack, right below the six registers the BIOS puts there. Some
++ * games move that stack. */
++static bool state_bios_builtin(const u8 *src, const u32 *regs)
++{
++  const u8 *iw = bson_find_key(bson_find_key(src, "memory"), "iwram");
++  u32 modes[7 * 7], i, sp = 0x7FA0, ret = regs[REG_LR];
++
++  /* (0x348: Nintendo's IntrWait, which has LR in use) */
++  if (regs[REG_PC] == 0x348 ||
++      (regs[REG_PC] < 0x4000 && (ret == 0x94 || ret == 0x170)))
++    return ret == 0x94;
++  if ((regs[REG_CPSR] & 0x1F) == 0x12 && (ret == 0x30 || ret == 0x138))
++    return ret == 0x30;
++
++  if (bson_read_int32_array(bson_find_key(src, "cpu"), "regmod", modes, 7 * 7))
++    sp = modes[7 * (MODE_IRQ & 0xF) + 5];
++  for (i = 0; i < 8 && bson_read_u32(iw) == 0x8000; i++)
++  {
++    u32 at = (i < 4 ? sp : 0x7FA0) - 0x1C - 4 * (i & 3);
++    ret = bson_read_u32(&iw[5 + (at & 0x7FFC)]);
++    if (ret == 0x30 || ret == 0x138)
++      return ret == 0x30;
++  }
++  return bios_builtin;
++}
++
+ bool gba_load_state(const void* src)
+ {
+-  u32 i, tmp;
++  u32 i, tmp, regs[REG_ARCH_COUNT];
+   u8* srcptr = (u8*)src;
+   u32 docsize = bson_read_u32(srcptr);
+   if (docsize != GBA_STATE_MEM_SIZE)
+@@ -130,7 +159,15 @@ bool gba_load_state(const void* src)
+       !input_check_savestate(srcptr) ||
+       !main_check_savestate(srcptr) ||
+       !memory_check_savestate(srcptr) ||
+-      !sound_check_savestate(srcptr))
++      !sound_check_savestate(srcptr) ||
++      !bson_read_int32_array(bson_find_key(srcptr, "cpu"), "regs", regs, REG_ARCH_COUNT))
++     return false;
++
++  // Go on with the BIOS the state was saved with. Without the player's file a
++  // game that stands in the middle of it can't.
++  if (!bson_read_int32(srcptr, "bios-builtin", &tmp))
++    tmp = state_bios_builtin(srcptr, regs);
++  if (!!tmp != bios_builtin && !use_bios(!!tmp) && regs[REG_PC] < 0x4000)
+      return false;
+ 
+   if (!(cpu_read_savestate(srcptr) &&
+@@ -174,6 +211,7 @@ void gba_save_state(void* dst)
+   // Add some info fields
+   bson_write_int32(wrptr, "info-magic", GBA_STATE_MAGIC);
+   bson_write_int32(wrptr, "info-version", GBA_STATE_VERSION);
++  bson_write_int32(wrptr, "bios-builtin", bios_builtin);
+ 
+   wrptr += cpu_write_savestate(wrptr);
+   wrptr += input_write_savestate(wrptr);

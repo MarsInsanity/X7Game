@@ -274,6 +274,14 @@ def bench_once(con, h, d, remote_bin, iso, state=None, load_at=1, frames=1800, w
     for e in env:
         if not re.match(r"^(CFG:[A-Za-z_]+|[A-Z0-9_]+)=[A-Za-z0-9_.,:/+=-]*$", e):
             raise SystemExit("--env wants NAME=VALUE (plain characters): %r" % e)
+    # Picture settings the emulator would otherwise take from the player's
+    # pcsx4all.cfg: pinned to X7's defaults unless given, so that results do
+    # not change when the player changes a setting in the menu
+    env = list(env)
+    given = {e.split("=", 1)[0] for e in env}
+    for k, cfg, v in (("X7_HALF480", "CFG:half480", "1"), ("X7_HALFWIDTH", "CFG:halfwidth", "0")):
+        if k not in given and cfg not in given:
+            env.append("%s=%s" % (k, v))
     cmd = "%s/x7pcsx-bench %s %s %s %d %d %d %d %d %s %d %s 2>&1" % (
         REMOTE, q(remote_bin), q(iso), q(state or "-"), frames, warmup,
         repeat, 1 if present else 0, 1 if profile else 0, q(events or "-"),

@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2005
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
@@ -39,7 +41,7 @@ files:
     | X7 Game: snes9x2005: /share/roms/snes/Favorites/Game.smc
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | mkdir: cannot create directory '/share/saves/.folders': Not a directory
+    | mkdir: Not a directory
     | X7 Game: cannot create /share/saves/.folders/snes/Favorites: starting with the saves of the folder's name
 calls:
   pidof retroarch pcsx4all x7-files

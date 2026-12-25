@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game <x7game@localhost>
+Date: Wed, 23 Dec 2026 12:00:00 +0000
+Subject: [PATCH] build the bundled libretro-common C code with 64-bit offsets
+
+The core's filesystem lists folders through libretro-common's
+retro_dirent.c / vfs_implementation.c. They are C and call readdir(); with
+the default 32-bit offsets that is the old readdir with 32-bit inode
+numbers. Where inode numbers do not fit (the build PC, and ext4 cards),
+readdir fails with EOVERFLOW and every folder appears empty: no game is
+found, the theme and extra folders are not seen, the virtual keyboard
+pack is not found. Compile the whole core with _FILE_OFFSET_BITS=64.
+--- a/backends/platform/libretro/Makefile.common	2026-12-23 15:55:53.784919704 -0800
++++ b/backends/platform/libretro/Makefile.common	2026-12-23 15:55:53.810902398 -0800
+@@ -146,6 +146,11 @@
+ 
+ INCLUDES += -I$(SCUMMVM_PATH)
+ DEFINES  += -D__LIBRETRO__ -DNONSTANDARD_PORT -DUSE_RGB_COLOR -DUSE_OSD -DUSE_TRANSLATION -DDETECTION_STATIC -DHAVE_CONFIG_H -DENABLE_VKEYBD
++# X7 Game: libretro-common's directory code in deps/ is C and calls readdir().
++# Without 64-bit offsets that is the old readdir with 32-bit inode numbers,
++# which fails with EOVERFLOW where inode numbers are larger and every directory
++# then looks empty (no game files found, no theme, empty extra folder).
++DEFINES  += -D_FILE_OFFSET_BITS=64
+ DEFINES  += -DCORE_NAME=\"$(CORE_NAME)\" -DCORE_EXTENSIONS=\"$(CORE_EXTENSIONS)\" -DSCUMMVM_SYSTEM_SUBDIR=\"$(SCUMMVM_SYSTEM_SUBDIR)\" -DSCUMMVM_EXTRA_SUBDIR=\"$(SCUMMVM_EXTRA_SUBDIR)\" -DSCUMMVM_THEME_SUBDIR=\"$(SCUMMVM_THEME_SUBDIR)\"
+ CXXFLAGS += -Wno-long-long -Wno-multichar -Wno-unknown-pragmas -Wno-reorder -Wno-undefined-var-template
+ 

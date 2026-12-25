@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_GEARSYSTEM
+	bool "libretro-gearsystem"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Gearsystem libretro core: Master System, Game Gear and SG-1000.
+
+	  https://github.com/drhelius/Gearsystem

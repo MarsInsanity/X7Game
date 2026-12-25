@@ -257,6 +257,7 @@ DONE	完成
 Done	完成
 Downloads	下载
 Drop	坠落
+Each emulator keeps its own saves	每个模拟器各有自己的存档
 Eject X7DATA on the computer first, or files being copied may be damaged.	请先在电脑上弹出 X7DATA，否则正在复制的文件可能损坏。
 Empty	空
 Emulator: %s	模拟器：%s
@@ -911,3 +912,6 @@ When connected to a computer	连接到电脑时
 Connect the USB cable to a computer.	将 USB 线连接到电脑。
 X7DATA will appear there as a USB drive.	X7DATA 会显示为 USB 驱动器。
 Safe start: settings and game positions are not saved	安全启动：设置和游戏位置不会保存
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	此系统需要 BIOS 文件，请查看设置 > 系统 > BIOS 检查清单。
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 无法启动此游戏，需要 MAME 0.37b5 的 ROM 集。
+Used if True Drive Emulation is turned on	仅当 True Drive Emulation 打开时使用

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_VAPORSPEC
+	bool "libretro-vaporspec"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  VaporSpec libretro core: the VaporSpec virtual machine.
+	  The core emits silent audio; the VM has no sound device.
+
+	  https://github.com/minkcv/vm

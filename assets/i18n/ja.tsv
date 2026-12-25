@@ -257,6 +257,7 @@ DONE	完了
 Done	完了
 Downloads	ダウンロード
 Drop	ドロップ
+Each emulator keeps its own saves	セーブはエミュレーターごとに別々です
 Eject X7DATA on the computer first, or files being copied may be damaged.	先に PC で X7DATA を取り出してください。コピー中のファイルが壊れることがあります。
 Empty	空き
 Emulator: %s	エミュレーター：%s
@@ -911,3 +912,6 @@ When connected to a computer	パソコンに接続したとき
 Connect the USB cable to a computer.	USBケーブルをパソコンに接続してください。
 X7DATA will appear there as a USB drive.	X7DATA は USB ドライブとして表示されます。
 Safe start: settings and game positions are not saved	セーフモード起動：設定とゲームのポジションは保存されません
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	BIOS ファイルが必要です。設定 > システム > BIOS チェックリストを見てください。
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 でこのゲームを起動できませんでした。MAME 0.37b5 の ROM セットが必要です。
+Used if True Drive Emulation is turned on	True Drive Emulation がオンのときだけ使う

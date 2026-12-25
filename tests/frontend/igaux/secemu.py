@@ -33,8 +33,10 @@ fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
 # emulator has written /run/x7-emu.info (a FN tap can beat that first write)
 if not os.environ.get('X7FE_NO_INFO'):
     with open(info, 'w') as f:
-        f.write('emu=%s\nstate=%s\n'
-                % (os.environ.get('X7FE_EMU_NAME', 'retroarch'), pattern))
+        f.write('emu=%s\n' % os.environ.get('X7FE_EMU_NAME', 'retroarch'))
+        # X7FE_NO_STATES: an emulator that cannot save any
+        if not os.environ.get('X7FE_NO_STATES'):
+            f.write('state=%s\n' % pattern)
 
 
 def drain():

@@ -20,7 +20,8 @@ chose reaches RetroArch as lines on stdin (x7-launch makes it a FIFO).
   saves that could not work.
 - The last save's result is a last=save <slot> ok|fail line in the same file:
   a save that failed (a full card) has nowhere else to show, and the menu
-  says it when it next opens.
+  says it when it next opens. The task that saved only notes it: the file is
+  written between frames, as the core is asked for the size of a state.
 - The two files go through x7_atomic.h, the one atomic replace the save
   states (0007) and the SRAM (0008) take: written beside, checked, fsynced,
   renamed into place and the folder synced, so a power cut leaves the
@@ -149,7 +150,7 @@ diff --git a/command.c b/command.c
     cmd->userptr = stdincmd;
     cmd->poll    = command_stdin_poll;
     cmd->replier = stdin_command_reply;
-@@ -738,34 +778,645 @@
+@@ -738,34 +778,669 @@
  }
  
  
@@ -185,6 +186,8 @@ diff --git a/command.c b/command.c
 +static bool x7_last_save_ok  = false;
 +/* a save queued by command_x7_run_state() whose task has not finished */
 +static bool x7_save_pending  = false;
++/* what that task said, on its own thread: 0 nothing yet, 1 saved, 2 failed */
++static volatile int x7_save_verdict = 0;
 +/* the info file again, after a save: the cheat list has not changed */
 +static void command_x7_write_last(void);
 +#endif
@@ -252,6 +255,10 @@ diff --git a/command.c b/command.c
 +   bool ret                         = false;
 +
 +   x7_state_slot = -1;
++#ifdef HAVE_STDIN_CMD
++   /* no blocking task runs now: what is there is an older save's */
++   x7_save_verdict = 0;
++#endif
 +
 +   if (     core_info_current_supports_savestate()
 +         && core_serialize_size() > 0
@@ -554,10 +561,10 @@ diff --git a/command.c b/command.c
 +      if (n < sizeof(buf))
 +         break;
 +   }
-+   /* and nothing past it */
++   /* all of it, and nothing past it */
 +   {
 +      size_t n    = fread(buf, 1, 1, file);
-+      bool   same = (n == 0) && !ferror(file);
++      bool   same = (done == len) && (n == 0) && !ferror(file);
 +
 +      fclose(file);
 +      return same;
@@ -678,13 +685,27 @@ diff --git a/command.c b/command.c
 +}
 +
 +/* A save's result, when the task that wrote it is finished: that task's
-+ * error is the verdict, not content_save_state()'s queue check. */
++ * error is the verdict, not content_save_state()'s queue check. It comes on
++ * the task's thread, and writing the info file asks the core for the size of
++ * a state: only noted here, as the core can be in the middle of a frame
++ * (DOSBox Pure then waited for ever). */
 +void command_x7_save_result(bool ok)
 +{
++   x7_save_verdict = ok ? 1 : 2;
++}
++
++/* The result noted above, between frames */
++static void command_x7_frame_save(void)
++{
++   int verdict = x7_save_verdict;
++
++   if (!verdict)
++      return;
++   x7_save_verdict = 0;
 +   if (!x7_save_pending)
 +      return;
 +   x7_save_pending = false;
-+   x7_last_save_ok = ok;
++   x7_last_save_ok = verdict == 1;
 +   command_x7_write_last();
 +}
 +#endif
@@ -697,6 +718,7 @@ diff --git a/command.c b/command.c
 +   x7_active         = false;
 +   x7_last_save_slot = -1;
 +   x7_save_pending   = false;
++   x7_save_verdict   = 0;
 +   /* the names the info file had are no longer any content's: the next one
 +    * is written even when it is the same game (command_x7_info_stale) */
 +   x7_info_name[0]   = '\0';
@@ -804,6 +826,9 @@ diff --git a/command.c b/command.c
 +{
 +#ifdef HAVE_CHEATS
 +   command_x7_frame_cheats();
++#endif
++#ifdef HAVE_STDIN_CMD
++   command_x7_frame_save();
 +#endif
 +   command_x7_frame_state();
 +#ifdef HAVE_STDIN_CMD

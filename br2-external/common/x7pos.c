@@ -17,6 +17,8 @@
 
 #define REC_MAX		2048	/* a record: four short lines */
 #define NOTE_MAX	64	/* boot-resume: one key and its newline */
+#define EMU_FILE_MAX	128	/* <key>.emu: three short lines */
+#define MARK_SECOND	"second\n"	/* a mark that is none for us */
 #define KEY_LEN		X7POS_KEY_LEN
 #define PATH_LEN	1024
 #define NOTE		"boot-resume"
@@ -385,6 +387,91 @@ int x7pos_no_record(const char *dir, const char *key)
 	       no_file(path);
 }
 
+/* --------------------------------------------------------- the emulator */
+
+int x7pos_emu_ok(const char *emu)
+{
+	size_t i;
+
+	for (i = 0; emu[i]; i++)
+		if (i >= X7POS_EMU_LEN - 1 ||
+		    !((emu[i] >= 'a' && emu[i] <= 'z') ||
+		      (emu[i] >= 'A' && emu[i] <= 'Z') ||
+		      (emu[i] >= '0' && emu[i] <= '9') ||
+		      emu[i] == '_' || emu[i] == '-'))
+			return 0;
+	return i > 0;
+}
+
+int x7pos_emu_save(const char *dir, const char *profile, const char *folder,
+		   const char *entry, long long saved, const char *emu)
+{
+	char path[PATH_LEN], key[KEY_LEN + 1], text[EMU_FILE_MAX + 1];
+	struct position old;
+	int n;
+
+	x7pos_key(profile, folder, entry, key);
+	if (!x7pos_emu_ok(emu) ||
+	    x7pos_path(path, sizeof(path), dir, key, X7POS_EMU))
+		return -1;
+	n = snprintf(text, sizeof(text), "emu=%s\nsaved=%lld\n", emu, saved);
+	if (!x7pos_record_read(dir, key, &old))
+		n += snprintf(text + n, sizeof(text) - (size_t)n,
+			      "before=%lld\n", old.saved);
+	if ((size_t)n >= sizeof(text))
+		return -1;
+	return x7pos_put(path, text, (size_t)n, X7POS_SYNC | X7POS_SYNC_DIR);
+}
+
+/* the number after name on the line at *s, which goes on to the next one;
+ * -1: that is not what the line is */
+static long long emu_time(char **s, const char *name)
+{
+	size_t l = strlen(name);
+	long long t;
+	char *end;
+
+	if (strncmp(*s, name, l) || (*s)[l] < '0' || (*s)[l] > '9')
+		return -1;
+	errno = 0;
+	t = strtoll(*s + l, &end, 10);
+	if (errno || *end != '\n')
+		return -1;
+	*s = end + 1;
+	return t;
+}
+
+int x7pos_emu_read(const char *dir, const struct position *p, char *emu)
+{
+	char path[PATH_LEN], buf[EMU_FILE_MAX + 1], *s, *end;
+	long long saved, before = -1;
+	int n;
+
+	if (x7pos_path(path, sizeof(path), dir, p->key, X7POS_EMU) ||
+	    no_file(path))
+		return 0;
+	n = read_small(path, buf, EMU_FILE_MAX);
+	if (n <= 0 || memchr(buf, 0, (size_t)n) || strncmp(buf, "emu=", 4))
+		return -1;
+	s = buf + 4;
+	end = strchr(s, '\n');
+	if (!end)
+		return -1;
+	*end = 0;
+	if (!x7pos_emu_ok(s))
+		return -1;
+	end++;
+	saved = emu_time(&end, "saved=");
+	if (saved >= 0 && *end)
+		before = emu_time(&end, "before=");
+	if (saved < 0 || *end)
+		return -1;
+	if (p->saved != saved && p->saved != before)
+		return 0;
+	strcpy(emu, s);
+	return 1;
+}
+
 /* ------------------------------------------------------------- the note */
 
 /* the key a note of n bytes names: exactly 16 hex digits and an optional
@@ -483,14 +570,23 @@ int x7pos_note_drop(const char *dir, const char *key)
 
 /* ------------------------------------------------------------- the mark */
 
+/* x7pos_mark_second()'s */
+static int is_second(const char *path)
+{
+	char buf[sizeof(MARK_SECOND)];
+
+	return read_small(path, buf, sizeof(buf) - 1) > 0 &&
+	       !strcmp(buf, MARK_SECOND);
+}
+
 static int mark_there(const char *dir, const char *key)
 {
 	char path[PATH_LEN];
 	struct stat st;
 
-	/* anything at that name counts, a link too: that fails closed */
+	/* anything else at that name counts, a link too: that fails closed */
 	return !x7pos_path(path, sizeof(path), dir, key, X7POS_MARK) &&
-	       !lstat(path, &st);
+	       !lstat(path, &st) && !is_second(path);
 }
 
 int x7pos_may_be_marked(const char *dir, const char *key)
@@ -498,7 +594,7 @@ int x7pos_may_be_marked(const char *dir, const char *key)
 	char path[PATH_LEN];
 
 	return x7pos_path(path, sizeof(path), dir, key, X7POS_MARK) ||
-	       !no_file(path);
+	       (!no_file(path) && !is_second(path));
 }
 
 int x7pos_unmarked(const char *dir, const char *key)
@@ -509,6 +605,16 @@ int x7pos_unmarked(const char *dir, const char *key)
 int x7pos_mark_clear(const char *dir, const char *key)
 {
 	return drop_part(dir, key, X7POS_MARK);
+}
+
+int x7pos_mark_second(const char *dir, const char *key)
+{
+	char path[PATH_LEN];
+
+	if (x7pos_path(path, sizeof(path), dir, key, X7POS_MARK))
+		return -1;
+	return x7pos_put(path, MARK_SECOND, strlen(MARK_SECOND),
+			 X7POS_SYNC | X7POS_SYNC_DIR);
 }
 
 /* 1: the record is there and is the place the game started with, or cannot
@@ -559,7 +665,7 @@ int x7pos_mark_older(const char *dir, const char *key,
  * card, so one that stays (or that a power cut brings back) keeps whatever
  * mark it has. A mark left alone is cleared by the next save of this key.
  * -1: the record is still there, and nothing else was touched; 1: it is
- * gone, its mark or picture is not */
+ * gone, its mark, picture or emulator is not */
 static int remove_place(const char *dir, const char *key)
 {
 	char path[PATH_LEN];
@@ -573,6 +679,8 @@ static int remove_place(const char *dir, const char *key)
 	if (drop_part(dir, key, X7POS_MARK))
 		rc = 1;
 	if (drop_part(dir, key, X7POS_PICTURE))
+		rc = 1;
+	if (drop_part(dir, key, X7POS_EMU))
 		rc = 1;
 	return rc;
 }

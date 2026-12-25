@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | gpsp
   new file /run/x7-nested.cfg (644)
     | # X7 Game: a game in a sub-folder, made by x7-launch
     | sort_savefiles_by_content_enable = "false"
@@ -56,7 +58,6 @@ files:
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/gba (755)
   new folder /share/saves/.folders/gba/Favorites (755)
-  new file /share/saves/.folders/gba/Favorites/.x7-copied.Game.v1 (644)
   new file /share/system/logs/last-game.log (644)
     | X7 Game: gpsp: /share/roms/gba/Favorites/Game.v1.gba
     | (the date)

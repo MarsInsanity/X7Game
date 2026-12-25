@@ -1,0 +1,115 @@
+# nested-old-saves-empty: an empty save of its own does not count, whatever wrote it: the place loaded at a later start too
+
+## 1: x7-launch pcsx_remipsed /share/roms/psx/FF7/Game.m3u
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/pcsx_remipsed_libretro.so]
+    [/share/roms/psx/FF7/Game.m3u]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | pcsx_remipsed
+  new file /run/x7-nested.cfg (644)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/psx/FF7"
+    | savestate_directory = "/share/saves/.folders/psx/FF7"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/psx/FF7"
+    | savestate_directory = "/share/saves/.folders/psx/FF7"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/.x7-copied.Game (644)
+  changed file /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm (644)
+    | old-card
+  new file /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/pcsx-card2.mcd (644)
+    | old-card-2
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx_remipsed: /share/roms/psx/FF7/Game.m3u
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/Game.srm to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
+    | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/pcsx-card2.mcd to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [pcsx_remipsed]
+  cmp -s -n 2048 - /dev/zero
+  cmp -s -n 9 - /dev/zero
+  sync
+  mv /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm
+  sync
+  mv /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/pcsx-card2.mcd
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch pcsx_remipsed /share/roms/psx/FF7/Game.m3u
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/pcsx_remipsed_libretro.so]
+    [/share/roms/psx/FF7/Game.m3u]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
+  written again, as it was: file /run/x7-nested.cfg (644)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm (644)
+    | old-card
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: pcsx_remipsed: /share/roms/psx/FF7/Game.m3u
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/Game.srm to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [pcsx_remipsed]
+  cmp -s -n 2048 - /dev/zero
+  cmp -s -n 9 - /dev/zero
+  sync
+  mv /share/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

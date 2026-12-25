@@ -60,6 +60,9 @@ echo "== S12: every system of systems.txt =="
 rm -rf "$S12BASE"
 mktree "$S12BASE"
 chmod -R u+w "$S12BASE"
+# (mktree's has one emulator for most systems)
+cp "$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt" \
+	"$S12BASE/usr/share/x7game/systems.txt"
 # the folders of the real systems.txt, in its order, a game each; the
 # games are named "q<folder>" so that one search finds all of them
 S12SYS=$(grep -v '^#' "$S12BASE/usr/share/x7game/systems.txt" | awk 'NF { print $1 }')
@@ -69,6 +72,8 @@ for f in $S12SYS; do
 	case $f in
 	pico) ext=md ;;
 	pico8) ext=p8 ;;
+	scummvm) ext=scummvm ;;
+	dos) ext=dosz ;;
 	*) ext=rom ;;
 	esac
 	printf 'x' >"$S12BASE/share/roms/$f/q$f.$ext"

@@ -160,9 +160,14 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   scaler (no CPU work).
 - **Sharp-bilinear scaling** for the small, non-4:3 screens: GBA 240x160,
   GB/GBC and Game Gear 160x144, NGP 160x152, WonderSwan 224x144, Lynx
-  160x102, PICO-8 128x128. x7fb's `video_scale_integer = "false"` with
+  160x102, PICO-8 128x128, LowRes NX 160x128, TIC-80 240x136. And for the
+  ones a little too wide to fit twice, where the factor is 1 and the GMA does
+  all of it: Virtual Boy 384x224, Intellivision 352x224, Videopac 340x250,
+  Amstrad CPC 384x272, VIC-20 352x184, and the CPS-1, CPS-2 and MAME 2000
+  cores. The list is `ra_sharp_system()` in `x7-launch-retroarch.sh`.
+  x7fb's `video_scale_integer = "false"` with
   `video_smooth = "true"` (x7-launch appends `/run/x7-scale.cfg` with
-  those two keys for those system folders) prescales the core's frame in
+  those two keys for those systems) prescales the core's frame in
   software by the largest whole factor that fits, nearest neighbour (each
   source pixel becomes an s x s block in the top-left of the buffer), and
   the GMA's polyphase filter (the same HiChip table as `smooth`) does the

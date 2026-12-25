@@ -36,9 +36,10 @@ to spare, and the rest are about 2 MB bigger still.
 `src/burn/drv/neogeo/neo_romcache.cpp` keeps the decoded sprite and sample
 ROMs in a file instead of in allocated memory:
 
-- **Where:** `<save folder>/fbalpha2012_neogeo_cache/<game>.cache`, one file
-  per game, as large as its sprite and sample ROMs (about 85 MB for the
-  biggest).
+- **Where:** `<save folder>/fbalpha2012_neogeo_cache/<game>.cache` (the save
+  folder RetroArch gives the core ends in the core's name:
+  `saves/neogeo/FB Alpha 2012 Neo Geo/`), one file per game, as large as its
+  sprite and sample ROMs (about 85 MB for the biggest).
 - **How it saves memory:** the file is mapped with `mmap(MAP_SHARED)`. The
   kernel can drop the mapped pages whenever memory runs short and read them
   back from the file the next time they're used. So the game no longer has
@@ -209,11 +210,12 @@ the game's own requests, so I didn't keep it.
     the encrypted ones, and 155 s for the 2003 PCB set.
   - **Whether the file is there:** the frontend works out the save folder
     as x7-launch sets it up (`saves/<system>/`, `saves/.folders/...` for a
-    game in a sub-folder, `saves-<profile>/` for a save profile) and reads
-    the first 24 bytes of `<set>.cache`: the magic `FBA2012 NEOCACHE`, the
-    version, and `complete`, which the core sets to 1 once the build is
-    done. A build cut short by a power-off leaves 0, so the line shows
-    again on the start that rebuilds it.
+    game in a sub-folder, `saves-<profile>/` for a save profile), with the
+    folder RetroArch makes in it, `FB Alpha 2012 Neo Geo/`, and without (the
+    user can turn that folder off). It reads the first 24 bytes of
+    `<set>.cache`: the magic `FBA2012 NEOCACHE`, the version, and `complete`,
+    which the core sets to 1 once the build is done. A build cut short by a
+    power-off leaves 0, so the line shows again on the start that rebuilds it.
 - **Save folder:** the cache files land in the save folder RetroArch gives
   the core, so it needs about 85 MB free per big game. Keep that in mind if
   users back up or sync their saves folder. X7's Developer options have

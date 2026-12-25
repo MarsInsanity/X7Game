@@ -5,9 +5,10 @@ cores' own driver lists.
 
 An arcade folder without a gamelist.xml shows its zip names ("sf2",
 "mslug"). The cores the image ships (libretro-fbalpha2012-cps1, -cps2,
--neogeo) know every set they run: its full name, year, maker, genre,
-players and whether it is a BIOS or a clone. This reads that from their
-pinned source archives and writes a compact C table for arcadedb.c.
+-neogeo and libretro-mame2000) know every set they run: its full
+name, year, maker, genre, players and whether it is a BIOS or a clone.
+This reads that from their pinned source archives and writes a compact C
+table for arcadedb.c.
 
   mkarcade.py [--dl DIR] [--fetch] -o arcade_db.h   write the table
   mkarcade.py [--dl DIR] [--fetch] --check FILE     exit 1 if FILE is not
@@ -29,6 +30,11 @@ etc)". A parent shows "Street Fighter II: The World Warrior"; a clone keeps
 its region/revision: "Street Fighter II: The World Warrior (910206 USA)".
 A clone without one gets its comment, else its set name, and any names
 still alike in a core get what tells them apart, so no two are the same.
+
+MAME 2000 (MAME 0.37b5) lists its sets in src/driver.c and defines them with
+GAME() and GAMEX() in src/drivers/. The ones MAME itself marks as not
+working are left out: they count as not supported. Its genres are those of
+the core's own metadata/catver.ini; it says nothing about players.
 """
 import argparse
 import hashlib
@@ -37,6 +43,7 @@ import os
 import re
 import sys
 import tarfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,7 +52,8 @@ PKG = os.path.join(REPO, "br2-external", "package")
 SUMS = os.path.join(HERE, "sources.sha256")
 
 # the cores, in the order a system with several of them looks them up
-CORES = ["fbalpha2012_cps1", "fbalpha2012_cps2", "fbalpha2012_neogeo"]
+CORES = ["fbalpha2012_cps1", "fbalpha2012_cps2", "fbalpha2012_neogeo",
+         "mame2000"]
 
 # FB Alpha's genre flags as plain genres; with several flags the first of
 # this list wins
@@ -71,6 +79,30 @@ GENRES = [
     ("GBF_MISC", "Misc"),
 ]
 GENRE_NAMES = [""] + sorted({g for _, g in GENRES})
+
+# the same for MAME 2000, from the start of its catver.ini's category; the
+# first that fits wins, "BIOS" and "Unplayable" stay without one
+MAME_GENRES = [
+    ("Fighter / Versus", "Fighting"),
+    ("Fighter", "Beat 'em up"),
+    ("Wrestling", "Fighting"),
+    ("Platform / Fighter", "Beat 'em up"),
+    ("Platform", "Platform"),
+    ("Shooter", "Shooter"),
+    ("Maze", "Maze"),
+    ("Driving", "Racing"),
+    ("Sports", "Sports"),
+    ("Puzzle", "Puzzle"),
+    ("Quiz", "Quiz"),
+    ("Breakou", "Breakout"),            # one "Breakou" in the file
+    ("Ball & Paddle", "Ball & paddle"),
+    ("Pinball", "Pinball"),
+    ("Mahjong", "Mahjong"),
+    ("Tabletop / Mahjong", "Mahjong"),
+    ("Tabletop", "Misc"),
+    ("Multiplay", "Mini-games"),
+    ("Misc.", "Misc"),
+]
 
 # words a title keeps small unless they start it or follow ':' or '/'
 SMALL = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in",
@@ -160,18 +192,25 @@ def fetch(d, pkg, name, url, want):
     os.makedirs(os.path.join(d, pkg), exist_ok=True)
     path = os.path.join(d, pkg, name)
     part = path + ".part"
-    try:
-        with urllib.request.urlopen(url, timeout=120) as r, \
-                open(part, "wb") as f:
-            while True:
-                block = r.read(1 << 20)
-                if not block:
-                    break
-                f.write(block)
-    except OSError as e:
-        if os.path.exists(part):
-            os.unlink(part)
-        die("could not download %s: %s" % (url, e))
+    # a busy server (a 503, a lost connection) gets some patience: a failed
+    # download ends a whole release run
+    for wait in (2, 10, 30, 60, 120, 0):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r, \
+                    open(part, "wb") as f:
+                while True:
+                    block = r.read(1 << 20)
+                    if not block:
+                        break
+                    f.write(block)
+            break
+        except OSError as e:
+            if os.path.exists(part):
+                os.unlink(part)
+            code = getattr(e, "code", 503)
+            if not wait or (code < 500 and code != 429):
+                die("could not download %s: %s" % (url, e))
+            time.sleep(wait)
     got = sha256(part)
     if got != want:
         os.unlink(part)
@@ -391,6 +430,86 @@ def read_core(path):
     return out
 
 
+# ------------------------------------------------------------ MAME 2000
+
+def macro_calls(text, names):
+    """(macro, fields) of every call of the macros <names> that starts a
+    line of <text> (comments already out)"""
+    for m in re.finditer(r"^[ \t]*(%s)\s*\(" % "|".join(names), text, re.M):
+        depth, i = 0, m.end() - 1
+        while True:
+            c = text[i]
+            if c == '"':
+                i += 1
+                while text[i] != '"':
+                    i += 2 if text[i] == "\\" else 1
+            elif c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        yield m.group(1), split_fields(text[m.end():i])
+
+
+def read_mame(path):
+    """the sets of the MAME 2000 archive that work, as read_core()'s"""
+    with tarfile.open(path) as tar:
+        text = {}
+        for m in tar.getmembers():
+            rel = m.name.split("/", 1)[-1]
+            if m.isfile() and (rel in ("src/driver.c", "metadata/catver.ini")
+                               or re.match(r"src/drivers/\w+\.c$", rel)):
+                text[rel] = tar.extractfile(m).read().decode("latin-1")
+    for need in ("src/driver.c", "metadata/catver.ini"):
+        if need not in text:
+            die("%s: no %s" % (path, need))
+    cat, section = {}, ""
+    for line in text.pop("metadata/catver.ini").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line
+        elif section == "[Category]" and "=" in line:
+            k, v = line.split("=", 1)
+            cat[k] = v
+    # TESTDRIVER() lines are not in the core
+    wanted = re.findall(r"^\s*DRIVER\(\s*(\w+)\s*\)",
+                        strip_comments(text.pop("src/driver.c")), re.M)
+    games = {}
+    for rel in sorted(text):
+        for macro, f in macro_calls(strip_comments(text[rel]),
+                                    ["GAMEX", "GAME"]):
+            if len(f) != (10 if macro == "GAMEX" else 9):
+                die("%s: %s: %s(%s) has %d fields"
+                    % (path, rel, macro, ", ".join(f[:2]), len(f)))
+            if f[1] in games and f[1] in wanted:
+                die("%s: %s is defined twice" % (path, f[1]))
+            games[f[1]] = f
+    works = [n for n in wanted if n in games and not (
+        len(games[n]) == 10 and
+        "GAME_NOT_WORKING" in flag_words(games[n][9]))]
+    for n in wanted:
+        if n not in games:
+            die("%s: %s is listed but not defined" % (path, n))
+    out = []
+    for n in works:
+        year, name, parent, _, _, _, _, maker, full = games[n][:9]
+        # a parent that is no set of its own ("0", the Neo Geo "container")
+        # makes no clone; one that does not work still names the family
+        parent = parent if parent in wanted else ""
+        out.append({
+            "var": n, "set": name, "parent": parent, "date": year,
+            "full": c_string(full) or "", "comment": "",
+            "maker": c_string(maker) or "", "bios": False,
+            "clone": bool(parent),
+            "genre": next((g for start, g in MAME_GENRES
+                           if cat.get(n, "").startswith(start)), ""),
+            "players": 0, "rom_cache": 0,
+        })
+    return out
+
+
 # ------------------------------------------- the Neo Geo core's ROM cache
 
 # X7 Game's Neo Geo core (X7-Game/fbalpha2012_neogeo) keeps the graphics
@@ -552,7 +671,9 @@ def title_case(base):
     out, start = [], True
     for w in base.split(" "):
         letters = [c for c in w if c.isalpha()]
-        if letters and w == w.lower() and not (not start and w in SMALL):
+        # (not the letters of "3rd", "64th." and "1930's")
+        if letters and w == w.lower() and not (not start and w in SMALL) \
+                and not re.match(r"\d+(st|nd|rd|th|'?s)\b", w):
             i = next(k for k, c in enumerate(w) if c.isalpha())
             w = w[:i] + w[i].upper() + w[i + 1:]
         out.append(w)
@@ -644,7 +765,8 @@ def c_literal(s):
 def build(paths):
     rows = []
     for ci, path in enumerate(paths):
-        drivers = read_core(path)
+        drivers = read_mame(path) if CORES[ci] == "mame2000" \
+            else read_core(path)
         # one set name once: the BIOS where the core has two (the Neo Geo
         # core also has its "MVS system" under the BIOS's name)
         by_set = {}
@@ -671,7 +793,7 @@ def build(paths):
     table = []
     for ci, d, base, qual in rows:
         # struct arcade_db_row's order (render()): the offsets and the
-        # year, then the bytes, so a row has no padding
+        # year, then the bytes, so a row has no holes
         table.append((off(d["set"]), off(base), off(qual),
                       off(d["parent"]), off(d["maker"]), year_of(d["date"]),
                       ci, GENRE_NAMES.index(d["genre"]), d["players"],

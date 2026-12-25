@@ -23,6 +23,7 @@
 
 #define X7EMU_CMD	"/run/x7-emu.cmd"
 #define X7EMU_INFO	"/run/x7-emu.info"
+#define X7EMU_CORE	"/run/x7-emu.core"	/* x7-launch: the game's emulator */
 
 /* The state slots that are ours. 1 to 9 are the in-game menu's and 0 is its
  * quick save; both emulators take up to 99 */

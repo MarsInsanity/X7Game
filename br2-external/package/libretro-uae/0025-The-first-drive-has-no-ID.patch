@@ -1,0 +1,21 @@
+The first drive has no ID
+
+While its motor is off, an external drive says on the /RDY line what kind it
+is. The drive inside an Amiga 500 says nothing, and the line stays high.
+Powerplay waits for that.
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -1125,8 +1125,10 @@
+ 		if (drv->dskready)
+ 		    st &= ~0x20;
+ 	    } else {
+-		/* report drive ID */
+-		if (drv->drive_id & (1L << (31 - drv->drive_id_scnt)))
++		/* report drive ID. X7 Game: the drive in the Amiga 500 has
++		 * none, its /RDY is high while the motor is off. Powerplay
++		 * waits for that. */
++		if (!dr || (drv->drive_id & (1L << (31 - drv->drive_id_scnt))))
+ 		    st |= 0x20;
+ 		else
+ 		    st &= ~0x20;

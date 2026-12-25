@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_MGBA
+	bool "libretro-mgba"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  mGBA libretro core: Game Boy, Game Boy Color and Game Boy Advance,
+	  accurate and slower than Gambatte and gpSP.
+
+	  https://github.com/libretro/mgba

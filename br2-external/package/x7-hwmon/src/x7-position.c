@@ -18,10 +18,12 @@
  *                then width * height RGB565 pixels (little endian), row by row
  *   <key>.stale  the position was loaded once (the frontend writes it);
  *                a save clears it
+ *   <key>.emu    the emulator it was saved in (x7-launch names it in
+ *                /run/x7-emu.core): it is loaded in that one again
  *   boot-resume  the key a start resumes into, written only by save --boot
  * Every file is written to a temporary name, fsynced and renamed, and the
  * record comes last: a record never names a state that was not saved. The
- * record, its key, the mark and boot-resume are common/x7pos.c's: the
+ * record, its key, the mark, .emu and boot-resume are common/x7pos.c's: the
  * frontend (positions.c) reads, marks and removes the same files with it.
  *
  * The state is the emulator's slot 99 (never one the FN menu lists), asked
@@ -57,7 +59,8 @@
  *
  * The tests (built with -DX7P_TEST, which turns this on; the release binary
  * has no such thing) point the paths and the screen elsewhere: X7P_DATA,
- * X7P_FB, X7P_SCALE, X7P_EMU_CMD, X7P_EMU_INFO, X7P_YOFFSET and X7P_WAIT_MS.
+ * X7P_FB, X7P_SCALE, X7P_EMU_CMD, X7P_EMU_INFO, X7P_EMU_CORE, X7P_YOFFSET and
+ * X7P_WAIT_MS.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -457,6 +460,7 @@ struct emu_info {
 	char emu[X7EMU_LINE_MAX];
 	char state[X7EMU_LINE_MAX];	/* the savestate pattern, %d the slot */
 	char last[X7EMU_LINE_MAX];	/* the last= line's value, "" none */
+	char core[X7EMU_LINE_MAX];	/* the core's own name, "" unknown */
 };
 
 #define INFO_MAX	4095	/* bytes: our emulators write a few hundred */
@@ -470,7 +474,7 @@ struct emu_info {
  * large, says nothing at all. 0 = read, -1 = no file, or INFO_DAMAGED */
 static int info_read(struct emu_info *e)
 {
-	char buf[INFO_MAX + 1], line[X7EMU_LINE_MAX];
+	char buf[INFO_MAX + 1], line[X7EMU_LINE_MAX], *p;
 	size_t n, i, start = 0, left = X7EMU_INFO_BYTES;
 	FILE *f = fopen(path_env("X7P_EMU_INFO", X7EMU_INFO), "re");
 
@@ -496,6 +500,15 @@ static int info_read(struct emu_info *e)
 	rewind(f);
 	x7emu_info_find(f, "state=", e->state, sizeof(e->state));
 	rewind(f);
+	/* RetroArch's cheat file is <cheats>/<the core's name>/<game>.cht */
+	line[0] = 0;
+	x7emu_info_find(f, "cheats=", line, sizeof(line));
+	rewind(f);
+	if ((p = strrchr(line, '/'))) {
+		*p = 0;
+		p = strrchr(line, '/');
+		snprintf(e->core, sizeof(e->core), "%s", p ? p + 1 : "");
+	}
 	while (x7emu_next_line(line, sizeof(line), f, &left))
 		if (!strncmp(line, "last=", 5))
 			snprintf(e->last, sizeof(e->last), "%s", line + 5);
@@ -588,6 +601,108 @@ static int last_result(const char *last)
 	return -1;
 }
 
+#define CORES_DIR	"/.cores/"	/* saves/.cores/<emulator>/... */
+#define FOLDERS_DIR	"/.folders/"	/* .../.folders/<system>/<folder>/... */
+
+static char state_emu[X7POS_EMU_LEN];	/* the emulator the state is of */
+static int state_second;		/* it has a folder of its own */
+static char state_first[PATH_MAX_LEN];	/* then: the first emulator's slot 99
+					   of this game, which it replaces */
+static int state_first_core;		/* it is in a folder with a core's name */
+
+/* Whose state it is, from the state= pattern: an emulator with a folder of
+ * its own has its name there; for a game's first one x7-launch says it. ""
+ * when neither does: then the place gets no .emu file, as before there was
+ * one */
+static void state_owner(const char *pattern)
+{
+	char buf[X7POS_EMU_LEN + 1] = "";
+	const char *p = strstr(pattern, CORES_DIR);
+	FILE *f;
+
+	state_second = p != NULL;
+	if (p) {
+		p += strlen(CORES_DIR);
+		snprintf(buf, sizeof(buf), "%.*s", (int)strcspn(p, "/"), p);
+	} else if ((f = fopen(path_env("X7P_EMU_CORE", X7EMU_CORE), "re"))) {
+		if (!fgets(buf, sizeof(buf), f))
+			buf[0] = 0;
+		buf[strcspn(buf, "\n")] = 0;
+		fclose(f);
+	}
+	if (x7pos_emu_ok(buf))
+		strcpy(state_emu, buf);
+}
+
+/* The slot's file without .cores/<emulator>/: where the first emulator has
+ * its own. Only for a path below a folder saves or saves-<profile>. RetroArch
+ * keeps each core's files in a folder with the core's name, the last one of
+ * the path, unless the user turned that off (core: that name): then the first
+ * one's is in a folder beside it (first_state_drop()) */
+static void first_state(const char *slot, const char *core)
+{
+	const char *p = strstr(slot, CORES_DIR), *root, *rest, *name;
+	size_t l = strlen(core);
+
+	state_first[0] = 0;
+	if (!p)
+		return;
+	for (root = p; root > slot && root[-1] != '/'; root--)
+		;
+	rest = strchr(p + strlen(CORES_DIR), '/');
+	if (rest && !strncmp(root, "saves", 5))
+		snprintf(state_first, sizeof(state_first), "%.*s%s",
+			 (int)(p - slot), slot, rest);
+	name = strrchr(slot, '/');
+	state_first_core = l && name && (size_t)(name - slot) > l &&
+			   name[-(long)l - 1] == '/' &&
+			   !strncmp(name - l, core, l);
+	/* .folders/<system>/<folder>/<game>.state99: the folder is the
+	 * games' own, whatever its name is */
+	p = strstr(slot, FOLDERS_DIR);
+	if (p && (p = strchr(p + sizeof(FOLDERS_DIR) - 1, '/')) &&
+	    (p = strchr(p + 1, '/')) && p == name)
+		state_first_core = 0;
+}
+
+/* A game has one automatic state, in whichever emulator it was left last.
+ * The system before (v0.5.0-rc2) knows only the first one: from its Game
+ * Switcher it would load that one's old state here, and an old battery save
+ * with it. */
+static void first_state_drop(void)
+{
+	char dir[PATH_MAX_LEN], path[PATH_MAX_LEN];
+	const char *name = strrchr(state_first, '/');
+	struct dirent *e;
+	char *up;
+	DIR *d;
+
+	if (!name)
+		return;
+	if (!state_first_core) {
+		if (!unlink(state_first))
+			plog("removed the older %s", state_first);
+		return;
+	}
+	/* saves/<system>/<a core's name>/<game>.state99: every core's there
+	 * (the first one had another name in an older system, maybe) */
+	snprintf(dir, sizeof(dir), "%.*s", (int)(name - state_first),
+		 state_first);
+	up = strrchr(dir, '/');
+	if (!up)
+		return;
+	*up = 0;
+	if (!(d = opendir(dir)))
+		return;
+	while ((e = readdir(d)))
+		if (e->d_name[0] != '.' &&
+		    (size_t)snprintf(path, sizeof(path), "%s/%s%s", dir,
+				     e->d_name, name) < sizeof(path) &&
+		    !unlink(path))
+			plog("removed the older %s", path);
+	closedir(d);
+}
+
 /* why save_state() failed, for the log */
 static char state_why[240];
 
@@ -631,6 +746,8 @@ static int save_state(void)
 	if (x7emu_state_path_lenient(watch.path, sizeof(watch.path),
 				     before.state, X7EMU_POS_SLOT))
 		return why("the state= pattern does not fit: %.100s", before.state);
+	state_owner(before.state);
+	first_state(watch.path, before.core);
 	watch_take(&watch);
 	/* (watch_take() ends with the stat()) an old state that cannot be seen
 	 * now would pass for a new one later */
@@ -873,6 +990,7 @@ static int save_inner(const char *profile, const char *folder,
 	uint16_t *pix;
 	size_t page, pitch;
 	int fd, sw, sh, dw, dh, ret;
+	long long saved;
 
 	double t0 = now();
 
@@ -945,21 +1063,36 @@ static int save_inner(const char *profile, const char *folder,
 	}
 	ret = save_picture(dir, key, pix, dw, dh);
 	free(pix);
-	/* the record, last of the three: it must not name a state or a
-	 * picture that failed */
+	/* the emulator before the record (x7pos_emu_save()), and the record
+	 * last of all: it must not name a state, a picture or an emulator that
+	 * failed */
+	saved = (long long)time(NULL);
+	if (!ret && state_emu[0])
+		ret = x7pos_emu_save(dir, profile, folder, entry, saved,
+				     state_emu);
+	/* (when it cannot be written the place is still a good one: only the
+	 * system before would miss it) */
+	if (!ret && state_second && !x7pos_may_be_marked(dir, key))
+		x7pos_mark_second(dir, key);
 	if (!ret)
-		ret = x7pos_record_save(dir, profile, folder, entry,
-					(long long)time(NULL), X7POS_SYNC);
+		ret = x7pos_record_save(dir, profile, folder, entry, saved,
+					X7POS_SYNC);
 	if (ret) {
 		plog("FAILED: could not write the position: %s", strerror(errno));
-		/* a picture with no record helps nobody */
-		if (!x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
+		/* A picture with no record helps nobody. With an older one
+		 * the place is still there, and the game switcher shows none
+		 * without its picture */
+		if (x7pos_no_record(dir, key) &&
+		    !x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 			unlink(path);
 		return 1;
 	}
+	first_state_drop();
 	/* a fresh save is newer than anything the game did after its last
 	 * position: clear the older mark a self-exit or a crash left */
-	if (x7pos_mark_clear(dir, key))
+	if ((!state_second || (x7pos_may_be_marked(dir, key) &&
+			       x7pos_mark_second(dir, key))) &&
+	    x7pos_mark_clear(dir, key))
 		plog("the older mark was left: %s", strerror(errno));
 	/* the marker's folder too: it must outlive the power cut */
 	if (boot && x7pos_note_save(dir, key, X7POS_SYNC | X7POS_SYNC_DIR)) {

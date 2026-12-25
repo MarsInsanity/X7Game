@@ -1,0 +1,56 @@
+Wait for the DOS thread before closing
+
+DOSBox's own thread says that it is done and then still has a few steps to go.
+RetroArch unloads the core meanwhile, and once in about forty games the thread
+ran on in memory that was no longer there: a crash while leaving, after
+everything was saved. Wait until the thread has ended.
+
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -66,6 +66,7 @@
+ static float dbp_auto_target, dbp_last_fastforward;
+ static Bit32u dbp_lastmenuticks, dbp_framecount, dbp_emu_waiting, dbp_paused_work;
+ static Semaphore semDoContinue, semDidPause;
++static Thread::Handle dbp_thread;
+ static retro_throttle_state dbp_throttle;
+ static std::string dbp_crash_message;
+ static std::string dbp_content_path;
+@@ -1276,6 +1277,7 @@
+ 	// to be called on the main thread
+ 	if (dbp_state == DBPSTATE_SHUTDOWN || dbp_state == DBPSTATE_BOOT) return;
+ 	DBP_ThreadControl(TCM_SHUTDOWN);
++	Thread::Join(dbp_thread); // its last steps are code of this library, too, which may be gone soon
+ 	if (!dbp_crash_message.empty())
+ 	{
+ 		retro_notify(0, RETRO_LOG_ERROR, "DOS crashed: %s", dbp_crash_message.c_str());
+@@ -2921,7 +2923,7 @@
+ 	// Start DOSBox thread
+ 	dbp_frame_pending = true;
+ 	dbp_state = DBPSTATE_FIRST_FRAME;
+-	Thread::StartDetached(Local::ThreadDOSBox);
++	dbp_thread = Thread::Start(Local::ThreadDOSBox);
+ }
+ 
+ // This is called on the main thread
+diff --git a/include/dbp_threads.h b/include/dbp_threads.h
+--- a/include/dbp_threads.h
++++ b/include/dbp_threads.h
+@@ -5,7 +5,7 @@
+ #include <windows.h>
+ #include <intrin.h>
+ #define THREAD_CC WINAPI
+-struct Thread { typedef DWORD RET_t; typedef RET_t (THREAD_CC *FUNC_t)(LPVOID); __inline static void StartDetached(FUNC_t f, void* p = NULL) { HANDLE h = CreateThread(0,DBP_STACK_SIZE,f,p,0,0); CloseHandle(h); } };
++struct Thread { typedef DWORD RET_t; typedef RET_t (THREAD_CC *FUNC_t)(LPVOID); typedef HANDLE Handle; __inline static Handle Start(FUNC_t f, void* p = NULL) { return CreateThread(0,DBP_STACK_SIZE,f,p,0,0); } __inline static void Join(Handle h) { WaitForSingleObject(h, INFINITE); CloseHandle(h); } __inline static void StartDetached(FUNC_t f, void* p = NULL) { CloseHandle(Start(f, p)); } };
+ struct Mutex { __inline Mutex() : h(CreateMutexA(0,0,0)) {} __inline ~Mutex() { CloseHandle(h); } __inline void Lock() { WaitForSingleObject(h,INFINITE); } __inline void Unlock() { ReleaseMutex(h); } private:HANDLE h;Mutex(const Mutex&);Mutex& operator=(const Mutex&);};
+ struct Semaphore { __inline Semaphore() : h(CreateSemaphoreA(0,0,1,0)) {} __inline ~Semaphore() { CloseHandle(h); } __inline void Post() { BOOL r = ReleaseSemaphore(h, 1, 0); DBP_ASSERT(r); } __inline void Wait() { WaitForSingleObject(h,INFINITE); } private:HANDLE h;Semaphore(const Semaphore&);Semaphore& operator=(const Semaphore&);};
+ #ifdef DBP_STANDALONE
+@@ -23,7 +23,7 @@
+ #include <atomic>
+ #endif
+ #define THREAD_CC
+-struct Thread { typedef void* RET_t; typedef RET_t (THREAD_CC *FUNC_t)(void*); static void StartDetached(FUNC_t f, void* p = NULL) { pthread_t h = 0; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, DBP_STACK_SIZE); pthread_create(&h, &a, f, p); pthread_attr_destroy(&a); pthread_detach(h); } };
++struct Thread { typedef void* RET_t; typedef RET_t (THREAD_CC *FUNC_t)(void*); typedef pthread_t Handle; static Handle Start(FUNC_t f, void* p = NULL) { pthread_t h = 0; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, DBP_STACK_SIZE); pthread_create(&h, &a, f, p); pthread_attr_destroy(&a); return h; } static void Join(Handle h) { pthread_join(h, NULL); } static void StartDetached(FUNC_t f, void* p = NULL) { pthread_detach(Start(f, p)); } };
+ struct Mutex { __inline Mutex() { pthread_mutex_init(&h,0); } __inline ~Mutex() { pthread_mutex_destroy(&h); } __inline void Lock() { pthread_mutex_lock(&h); } __inline void Unlock() { pthread_mutex_unlock(&h); } private:pthread_mutex_t h;Mutex(const Mutex&);Mutex& operator=(const Mutex&);friend struct Conditional;};
+ struct Conditional { __inline Conditional() { pthread_cond_init(&h,0); } __inline ~Conditional() { pthread_cond_destroy(&h); } __inline void Broadcast() { pthread_cond_broadcast(&h); } __inline void Wait(Mutex& m) { pthread_cond_wait(&h,&m.h); } private:pthread_cond_t h;Conditional(const Conditional&);Conditional& operator=(const Conditional&);};
+ struct Semaphore { __inline Semaphore() : v(0) {} __inline void Post() { m.Lock(); v = 1; c.Broadcast(); m.Unlock(); } __inline void Wait() { m.Lock(); while (!v) c.Wait(m); v = 0; m.Unlock(); } private:Mutex m;Conditional c;int v;Semaphore(const Semaphore&);Semaphore& operator=(const Semaphore&);};

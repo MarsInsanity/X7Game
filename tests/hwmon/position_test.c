@@ -45,7 +45,7 @@ static int fails;
 
 static char root[200];
 static char fb_file[400], scale_file[400], fifo_file[400], info_file[400];
-static char data_dir[400], saves_dir[400];
+static char data_dir[400], saves_dir[400], core_file[400];
 static char state_file[600];	/* the state file the save should write */
 /* the profile save_with() asks for; NULL = no --profile at all (main) */
 static const char *test_profile;
@@ -451,6 +451,14 @@ static void info_make(const char *emu, const char *pattern, const char *slot_pat
 	write_text(info_file, text);
 }
 
+/* ... with the cheat file's path, which has the core's name */
+static void info_cheats(const char *cheats)
+{
+	FILE *f = fopen(info_file, "ae");
+
+	CHECK(f && fprintf(f, "cheats=%s\n", cheats) > 0 && !fclose(f));
+}
+
 /* One save the fake emulator answers with `a`: run_pos's exit code */
 static int save_with(enum answer a, const char *folder, const char *entry,
 		     const char *extra)
@@ -504,6 +512,26 @@ static void game_pcsx4all(void)
 	snprintf(pattern, sizeof(pattern), "%s/SLUS.00000.%%d.sav", saves_dir);
 	snprintf(slot, sizeof(slot), "%s/SLUS.00000.99.sav", saves_dir);
 	info_make("pcsx4all", pattern, slot);
+	write_text(slot, "an old state");
+}
+
+/* a game in the emulator emu, as x7-launch starts it: second, its states are
+ * in a folder of its own */
+static void game_of(const char *emu, int second)
+{
+	char pattern[600], slot[640], cmd[700];
+
+	game_retroarch();
+	snprintf(cmd, sizeof(cmd), "%s\n", emu);
+	write_text(core_file, cmd);
+	if (!second)
+		return;
+	snprintf(pattern, sizeof(pattern), "%s/.cores/%s/snes", saves_dir, emu);
+	snprintf(cmd, sizeof(cmd), "mkdir -p '%s'", pattern);
+	CHECK(system(cmd) == 0);
+	snprintf(slot, sizeof(slot), "%s/Game.state99", pattern);
+	strcat(pattern, "/Game.state%d");
+	info_make("retroarch", pattern, slot);
 	write_text(slot, "an old state");
 }
 
@@ -1669,6 +1697,21 @@ static void seq_save(const char *what, const char *folder, const char *entry,
 	unsetenv("X7P_TIME");
 }
 
+/* the same in the emulator emu */
+static void seq_save_emu(const char *what, const char *emu, int second,
+			 int boot, const char *t)
+{
+	write_text(scale_file, "off\n");
+	fb_fill((uint16_t)atoi(t + 7), (uint16_t)atoi(t + 7));
+	game_of(emu, second);
+	at_time(t);
+	seq_begin(what);
+	seq_end_rc(save_with(ANS_RA_OK, "snes", "mario.smc",
+			     boot ? "--boot" : NULL));
+	unsetenv("X7P_TIME");
+	unlink(core_file);
+}
+
 static void seq_take(const char *what)
 {
 	char f[256] = "", e[256] = "", text[600];
@@ -1699,6 +1742,16 @@ static void seq_ask(const char *folder, const char *entry)
 		positions_unmarked(folder, entry));
 	i = positions_record_entry(folder, entry, e, sizeof(e));
 	fprintf(seq, "  its record's entry: %d %s\n", i, e);
+}
+
+/* ... and in which emulator it goes on */
+static void seq_ask_emu(const char *folder, const char *entry)
+{
+	char emu[X7POS_EMU_LEN] = "";
+	int i = positions_emu(folder, entry, emu);
+
+	seq_ask(folder, entry);
+	fprintf(seq, "  its emulator: %d %s\n", i, emu);
 }
 
 /* the main part: every step a player makes on one game */
@@ -1859,10 +1912,12 @@ static void seq_record_stays(void)
 	}
 }
 
-/* a save that fails at each of its files */
+/* a save that fails at each of its files: an older place keeps its picture,
+ * with none the picture goes too */
 static void seq_save_fails(void)
 {
-	static const char *const ext[] = { ".x7th.tmp", ".pos.tmp" };
+	static const char *const ext[] = { ".x7th.tmp", ".pos.tmp",
+					   ".emu.tmp" };
 	const char *f = "snes", *e = "mario.smc";
 	char key[17], tmp[40], what[100];
 	size_t i;
@@ -1874,18 +1929,34 @@ static void seq_save_fails(void)
 	     positions_mark_stale(f, e, NULL));
 	seq_save("the emulator says no: x7-position save --boot", f, e, 1,
 		 "1700001000", ANS_RA_FAIL);
-	for (i = 0; i < 2; i++) {
+	for (i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
 		snprintf(tmp, sizeof(tmp), "%s%s", key, ext[i]);
 		mkdir(card(tmp), 0755);
 		snprintf(what, sizeof(what), "no <key>%s can be made: "
 			 "x7-position save --boot", ext[i]);
-		seq_save(what, f, e, 1, "1700001100", ANS_RA_OK);
+		if (i < 2)
+			seq_save(what, f, e, 1, "1700001100", ANS_RA_OK);
+		else
+			seq_save_emu(what, "snes9x2005", 0, 1, "1700001100");
 		rmdir(card(tmp));
 	}
 	mkdir(card("boot-resume.tmp"), 0755);
 	seq_save("no boot-resume.tmp can be made: x7-position save --boot", f, e,
 		 1, "1700001200", ANS_RA_OK);
 	rmdir(card("boot-resume.tmp"));
+
+	seq_part("saves that fail, and there is no older place");
+	for (i = 1; i < sizeof(ext) / sizeof(ext[0]); i++) {
+		card_folder();
+		snprintf(tmp, sizeof(tmp), "%s%s", key, ext[i]);
+		mkdir(card(tmp), 0755);
+		snprintf(what, sizeof(what), "no <key>%s can be made: "
+			 "x7-position save", ext[i]);
+		seq_save_emu(what, "snes9x2005", 0, 0, "1700001210");
+		rmdir(card(tmp));
+		seq_ask(f, e);
+		clean();
+	}
 }
 
 /* position_wrap.c's: its count of writes and syncs from 0 */
@@ -1899,7 +1970,8 @@ void wrap_fail_reset(void);
 static void seq_card_fails(void)
 {
 	static const struct {
-		char who;	/* s: a save --boot, m: the mark, n: the note */
+		char who;	/* s: a save --boot, e: one with an emulator's
+				 * name, m: the mark, n: the note */
 		const char *fail, *what;
 	} c[] = {
 		{ 's', "write 1", "the picture, no space" },
@@ -1914,6 +1986,11 @@ static void seq_card_fails(void)
 		{ 's', "short 3", "the note, in two writes" },
 		{ 's', "sync 2", "the note, its sync fails" },
 		{ 's', "sync 3", "the note, the folder's sync fails" },
+		{ 'e', "write 2", "the emulator, no space" },
+		{ 'e', "sync 1", "the emulator, its sync fails" },
+		{ 'e', "sync 2", "the emulator, the folder's sync fails" },
+		{ 'e', "write 3", "the record after the emulator, no space" },
+		{ 'e', "write 4", "a second emulator's mark, no space" },
 		{ 'm', "write 1", "no space" },
 		{ 'm', "short 1", "half a write" },
 		{ 'm', "sync 1", "its sync fails" },
@@ -1937,20 +2014,28 @@ static void seq_card_fails(void)
 			   "entry=mario.smc\nsaved=1700000000\n");
 		snprintf(name, sizeof(name), "%s.x7th", key);
 		write_text(card(name), "X7TH");
-		if (c[i].who == 's') {
+		if (c[i].who == 'e') {
+			snprintf(name, sizeof(name), "%s.emu", key);
+			write_text(card(name), "emu=snes9x2005\n"
+				   "saved=1700000000\n");
+		}
+		if (c[i].who == 's' || c[i].who == 'e') {
 			snprintf(name, sizeof(name), "%s.stale", key);
 			write_text(card(name), "1\n");
 		}
 		if (c[i].who == 'n')
 			write_text(card("boot-resume"), "0123456789abcdef\n");
 		snprintf(what, sizeof(what), "%s: %s", c[i].what,
-			 c[i].who == 's' ? "x7-position save --boot" :
+			 c[i].who == 's' || c[i].who == 'e' ?
+			 "x7-position save --boot" :
 			 c[i].who == 'm' ? "positions_mark_stale, no identity" :
 			 "positions_boot_mark");
 		wrap_fail_reset();
 		setenv("X7P_FAIL", c[i].fail, 1);
 		if (c[i].who == 's')
 			seq_save(what, f, e, 1, "1700001250", ANS_RA_OK);
+		else if (c[i].who == 'e')
+			seq_save_emu(what, "snes9x2010", 1, 1, "1700001250");
 		else
 			STEP(what, c[i].who == 'm' ?
 			     positions_mark_stale(f, e, NULL) :
@@ -1963,6 +2048,8 @@ static void seq_card_fails(void)
 		snprintf(name, sizeof(name), "%s.stale.tmp", key);
 		CHECK(!file_there(card(name)));
 		CHECK(!file_there(card("boot-resume.tmp")));
+		snprintf(name, sizeof(name), "%s.emu.tmp", key);
+		CHECK(!file_there(card(name)));
 	}
 }
 
@@ -2006,11 +2093,297 @@ static void seq_other_keys(void)
 	STEP("Exit Game: positions_clear", positions_clear(f, e));
 }
 
+/* a game in two emulators: the place says which, <key>.emu before the record
+ * and through to the card */
+static void seq_emulators(void)
+{
+	const char *f = "snes", *e = "mario.smc";
+
+	seq_part("the first emulator, a second one, the first again");
+	seq_save_emu("FN hold in the first: x7-position save", "snes9x2005", 0,
+		     0, "1700001800");
+	seq_ask_emu(f, e);
+	STEP("loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_save_emu("POWER in a second one: x7-position save --boot",
+		     "snes9x2010", 1, 1, "1700001900");
+	seq_ask_emu(f, e);
+	seq_take("the next start: positions_boot_take");
+	STEP("loaded: positions_mark_stale, no identity",
+	     positions_mark_stale(f, e, NULL));
+	seq_ask_emu(f, e);
+	seq_save_emu("FN hold in it: x7-position save", "snes9x2010", 1, 0,
+		     "1700002000");
+	/* v0.5.0-rc2: it knows no .emu, and clears the mark */
+	seq_save("the system before saves: x7-position save", f, e, 0,
+		 "1700002100", ANS_RA_OK);
+	seq_ask_emu(f, e);
+	seq_save_emu("FN hold in the first: x7-position save", "snes9x2005", 0,
+		     0, "1700002200");
+	seq_ask_emu(f, e);
+	STEP("Exit Game: positions_clear", positions_clear(f, e));
+}
+
+/* an .emu file of these bytes beside a record saved at 1700000000 */
+static void emu_case(const char *what, const char *text, size_t n, int want,
+		     const char *name)
+{
+	char key[17], file[40], emu[X7POS_EMU_LEN] = "";
+	int r;
+
+	clean();
+	card_folder();
+	key_of("snes", "mario.smc", key);
+	snprintf(file, sizeof(file), "%s.pos", key);
+	write_text(card(file), "profile=main\nfolder=snes\nentry=mario.smc\n"
+		   "saved=1700000000\n");
+	snprintf(file, sizeof(file), "%s.emu", key);
+	if (text)
+		CHECK(write_bytes(card(file), text, n) == 0);
+	else if (want < 0)
+		CHECK(mkdir(card(file), 0755) == 0);
+	r = positions_emu("snes", "mario.smc", emu);
+	if (r != want || strcmp(emu, name)) {
+		printf("FAIL: .emu, %s: %d \"%s\", want %d \"%s\"\n", what, r,
+		       emu, want, name);
+		fails++;
+	}
+}
+
+/* what is in an .emu file is never trusted: it becomes x7-launch's argument
+ * and a folder's name */
+static void test_emu_files(void)
+{
+	static const struct {
+		const char *what, *text;
+		int want;
+		const char *name;
+	} c[] = {
+		{ "whole", "emu=quicknes\nsaved=1700000000\n", 1, "quicknes" },
+		{ "with the time before", "emu=mednafen_pce-fast2\n"
+		  "saved=1700000000\nbefore=5\n", 1, "mednafen_pce-fast2" },
+		{ "a save cut off before its record",
+		  "emu=quicknes\nsaved=1700000100\nbefore=1700000000\n", 1,
+		  "quicknes" },
+		{ "another record's", "emu=quicknes\nsaved=1700000100\n", 0, "" },
+		{ "another record's, with the time before",
+		  "emu=quicknes\nsaved=1700000100\nbefore=1600000000\n", 0, "" },
+		{ "empty", "", -1, "" },
+		{ "no name", "emu=\nsaved=1700000000\n", -1, "" },
+		{ "a path", "emu=../../bin/sh\nsaved=1700000000\n", -1, "" },
+		{ "a folder up", "emu=..\nsaved=1700000000\n", -1, "" },
+		{ "a space", "emu=a b\nsaved=1700000000\n", -1, "" },
+		{ "a list", "emu=a,b\nsaved=1700000000\n", -1, "" },
+		{ "31 letters", "emu=abcdefghijklmnopqrstuvwxyz01234\n"
+		  "saved=1700000000\n", 1, "abcdefghijklmnopqrstuvwxyz01234" },
+		{ "32 letters", "emu=abcdefghijklmnopqrstuvwxyz012345\n"
+		  "saved=1700000000\n", -1, "" },
+		{ "cut in the name", "emu=quick", -1, "" },
+		{ "cut after it", "emu=quicknes\n", -1, "" },
+		{ "cut in the time", "emu=quicknes\nsaved=17000", -1, "" },
+		{ "no number", "emu=quicknes\nsaved=x\n", -1, "" },
+		{ "a minus", "emu=quicknes\nsaved=-1\n", -1, "" },
+		{ "too large a number",
+		  "emu=quicknes\nsaved=99999999999999999999\n", -1, "" },
+		{ "a line more", "emu=quicknes\nsaved=1700000000\nbefore=5\n"
+		  "x=1\n", -1, "" },
+		{ "another line", "emu=quicknes\nsaved=1700000000\nx=1\n", -1,
+		  "" },
+		{ "Windows line ends", "emu=quicknes\r\nsaved=1700000000\r\n",
+		  -1, "" },
+	};
+	char big[4096];
+	size_t i;
+
+	child = 0;
+	for (i = 0; i < sizeof(c) / sizeof(c[0]); i++)
+		emu_case(c[i].what, c[i].text, strlen(c[i].text), c[i].want,
+			 c[i].name);
+	emu_case("none", NULL, 0, 0, "");
+	emu_case("a folder", NULL, 0, -1, "");
+	emu_case("a NUL byte", "emu=quick\0es\nsaved=1700000000\n", 30, -1, "");
+	memset(big, 'x', sizeof(big));
+	memcpy(big, "emu=quicknes\nsaved=1700000000\n", 30);
+	emu_case("4 KiB", big, sizeof(big), -1, "");
+	/* and x7-position writes none of a name that is none */
+	clean();
+	game_on(3);
+	write_text(core_file, "../x\n");
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(positions_emu("snes", "mario.smc", big) == 0);
+}
+
+/* The power goes off before each change of a save, in one emulator over the
+ * place of the other. Slot 99 of the emulator that saves is written by then,
+ * so its state is the newest there is. Whatever is on the card: there is a
+ * place, it names one of the two, and never the first emulator once the new
+ * record is there. And v0.5.0-rc2, which reads no .emu, finds the new record
+ * of a second emulator marked: it would load the first one's state for it.
+ * An older mark stays until the new record is there. */
+static void test_power_cuts(void)
+{
+	static const struct {
+		const char *emu;
+		int second;
+	} g[] = { { "snes9x2005", 0 }, { "snes9x2010", 1 } };
+	char n[16], emu[X7POS_EMU_LEN], key[17], mark[40];
+	struct position p[POS_MAX];
+	int from, older, cut, rc, cuts = 0, olds = 0, betweens = 0;
+
+	child = 0;
+	key_of("snes", "mario.smc", key);
+	snprintf(mark, sizeof(mark), "%s.stale", key);
+	for (from = 0, older = 0; from < 2; from += older, older = !older) {
+		for (cut = 1, rc = 99; rc == 99 && cut < 100; cut++) {
+			int fresh;
+
+			clean();
+			game_on(1);
+			game_of(g[from].emu, g[from].second);
+			at_time("1700000000");
+			CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+			if (older)
+				write_text(card(mark), "1\n");
+			game_of(g[!from].emu, g[!from].second);
+			at_time("1700000100");
+			setenv("X7P_TRACE", seq_trace, 1);
+			snprintf(n, sizeof(n), "%d", cut);
+			setenv("X7P_CUT", n, 1);
+			rc = save_with(ANS_RA_OK, "snes", "mario.smc", "--boot");
+			unsetenv("X7P_CUT");
+			unsetenv("X7P_TRACE");
+			CHECK(rc == 99 || rc == 0);
+			CHECK(positions_list(p, POS_MAX) == 1);
+			/* (a marked one is not gone on with by itself) */
+			if (!older || rc == 0)
+				CHECK(positions_has("snes", "mario.smc"));
+			fresh = p[0].saved == 1700000100;
+			if (fresh && g[!from].second)
+				CHECK(access(card(mark), F_OK) == 0);
+			if (!fresh && older)
+				CHECK(file_has(card(mark), "1\n"));
+			CHECK(positions_emu("snes", "mario.smc", emu) == 1);
+			if (!strcmp(emu, g[from].emu)) {
+				CHECK(!fresh);
+				olds++;
+			} else {
+				CHECK(!strcmp(emu, g[!from].emu));
+				betweens += !fresh;
+			}
+			cuts++;
+		}
+		CHECK(rc == 0);
+	}
+	/* all three were met: before .emu, between the two files, after */
+	CHECK(olds > 0 && betweens > 0 && cuts > olds + betweens);
+	printf("power cuts in a save: %d\n", cuts);
+	unsetenv("X7P_TIME");
+}
+
+/* A place in a second emulator replaces the first one's slot 99, which
+ * v0.5.0-rc2 would load for it: once the record is there, and no other file */
+static void test_first_state(void)
+{
+	static const char *const others[] = {
+		"snes/Game.state9", "snes/Game.srm", "snes/Gamer.state99",
+		"nes/Game.state99",
+	};
+	char first[600], own[600], path[600], cmd[900];
+	size_t i;
+
+	clean();
+	game_on(1);
+	snprintf(cmd, sizeof(cmd), "mkdir -p '%s/snes' '%s/nes'", saves_dir,
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+		snprintf(path, sizeof(path), "%s/%s", saves_dir, others[i]);
+		write_text(path, "stays");
+	}
+	snprintf(first, sizeof(first), "%s/snes/Game.state99", saves_dir);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Game.state99",
+		 saves_dir);
+	write_text(first, "the first emulator's");
+
+	game_of("snes9x2010", 1);
+	CHECK(save_with(ANS_RA_FAIL, "snes", "mario.smc", NULL) == 1);
+	CHECK(file_eq(first, "the first emulator's"));
+	game_of("snes9x2010", 1);
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(!file_there(first));
+	CHECK(file_there(own));
+	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+		snprintf(path, sizeof(path), "%s/%s", saves_dir, others[i]);
+		CHECK(file_eq(path, "stays"));
+	}
+
+	/* as RetroArch really keeps them: each in a folder with the core's
+	 * name. The first one's in there goes, whatever its folder is called;
+	 * other games' and other systems' stay */
+	snprintf(cmd, sizeof(cmd), "cd '%s' && mkdir -p 'snes/Snes9x 2005' "
+		 "'snes/Older name' 'nes/FCEUmm' '.cores/snes9x2010/snes/Snes9x 2010' && "
+		 "printf stays | tee nes/FCEUmm/Game.state99 snes/Game.state99 "
+		 "'snes/Snes9x 2005/Game.state1' 'snes/Snes9x 2005/Gamer.state99' "
+		 ">'snes/Snes9x 2005/Game.srm' && printf goes | "
+		 "tee 'snes/Snes9x 2005/Game.state99' >'snes/Older name/Game.state99'",
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	game_of("snes9x2010", 1);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Snes9x 2010/Game.state99",
+		 saves_dir);
+	snprintf(path, sizeof(path), "%s/.cores/snes9x2010/snes/Snes9x 2010/Game.state%%d",
+		 saves_dir);
+	info_make("retroarch", path, own);
+	info_cheats("/share/cheats/Snes9x 2010/Game.cht");
+	write_text(own, "an old state");
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "cd '%s' && test \"$(find snes nes -name '*.state99' | "
+		 "LC_ALL=C sort | tr '\\n' ,)\" = 'nes/FCEUmm/Game.state99,nes/Game.state99,"
+		 "snes/Game.state99,snes/Gamer.state99,snes/Snes9x 2005/Gamer.state99,' && "
+		 "test -s 'snes/Snes9x 2005/Game.state1' && test -s 'snes/Snes9x 2005/Game.srm' && "
+		 "rm -r 'snes/Snes9x 2005' 'snes/Older name' nes/FCEUmm", saves_dir);
+	CHECK(system(cmd) == 0);
+
+	/* the user turned those folders off, and the games' own has a core's
+	 * name: other folders' games are others */
+	snprintf(cmd, sizeof(cmd), "cd '%s' && mkdir -p '.folders/snes/Snes9x 2010' "
+		 ".folders/snes/Best '.cores/snes9x2010/.folders/snes/Snes9x 2010' && "
+		 "echo goes >'.folders/snes/Snes9x 2010/Game.state99' && "
+		 "echo stays >.folders/snes/Best/Game.state99", saves_dir);
+	CHECK(system(cmd) == 0);
+	game_of("snes9x2010", 1);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/.folders/snes/Snes9x 2010/"
+		 "Game.state99", saves_dir);
+	snprintf(path, sizeof(path), "%s/.cores/snes9x2010/.folders/snes/Snes9x 2010/"
+		 "Game.state%%d", saves_dir);
+	info_make("retroarch", path, own);
+	info_cheats("/share/cheats/Snes9x 2010/Game.cht");
+	write_text(own, "an old state");
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "cd '%s' && test \"$(find .folders -name '*.state99')\" = "
+		 ".folders/snes/Best/Game.state99 && rm -r .folders .cores/snes9x2010/.folders",
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Game.state99",
+		 saves_dir);
+
+	/* the first emulator again: its own state is the place's, and the
+	 * second one's stays */
+	game_of("snes9x2005", 0);
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(state_file));
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "rm -r '%s/snes' '%s/nes'", saves_dir,
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+}
+
 static void test_sequences(void)
 {
 	mode_t old = umask(022);
 
-	snprintf(seq_trace, sizeof(seq_trace), "%s/saves/trace", root);
 	seq = fopen(seq_out, "wb");
 	CHECK(seq != NULL);
 	if (!seq)
@@ -2026,6 +2399,7 @@ static void test_sequences(void)
 	seq_save_fails();
 	seq_card_fails();
 	seq_other_keys();
+	seq_emulators();
 	CHECK(fclose(seq) == 0);
 	umask(old);
 }
@@ -2045,7 +2419,9 @@ int main(int argc, char **argv)
 	snprintf(scale_file, sizeof(scale_file), "%s/scale", root);
 	snprintf(fifo_file, sizeof(fifo_file), "%s/emu.cmd", root);
 	snprintf(info_file, sizeof(info_file), "%s/emu.info", root);
+	snprintf(core_file, sizeof(core_file), "%s/emu.core", root);
 	snprintf(data_dir, sizeof(data_dir), "%s/data", root);
+	snprintf(seq_trace, sizeof(seq_trace), "%s/saves/trace", root);
 	snprintf(saves_dir, sizeof(saves_dir), "%s/saves", root);
 
 	if (mkdir(root, 0755) && errno != EEXIST) {
@@ -2062,6 +2438,7 @@ int main(int argc, char **argv)
 	setenv("X7P_SCALE", scale_file, 1);
 	setenv("X7P_EMU_CMD", fifo_file, 1);
 	setenv("X7P_EMU_INFO", info_file, 1);
+	setenv("X7P_EMU_CORE", core_file, 1);
 	/* --banner stops processes of this name only, not a RetroArch that is
 	 * open on the machine running the tests */
 	setenv("X7P_EMU_COMM", "x7ptest-emu", 1);
@@ -2089,6 +2466,9 @@ int main(int argc, char **argv)
 	test_picture_shape();
 	test_golden_records();
 	test_golden_notes();
+	test_emu_files();
+	test_power_cuts();
+	test_first_state();
 	test_sequences();
 
 	if (fails) {

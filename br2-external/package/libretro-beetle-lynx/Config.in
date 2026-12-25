@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_BEETLE_LYNX
+	bool "libretro-beetle-lynx"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Beetle Lynx (Mednafen) libretro core: Atari Lynx. Needs the
+	  lynxboot.img BIOS in /share/bios. Does not load Handy's EEPROM
+	  saves.
+
+	  https://github.com/libretro/beetle-lynx-libretro

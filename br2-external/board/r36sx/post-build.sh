@@ -139,6 +139,22 @@ if [ "$checked_retroarch" != 1 ]; then
 	exit 1
 fi
 
+# RetroArch puts a game's saves into a folder with the core's own name for
+# itself: under another name an updated core would not find those people have.
+# tests/seconds/folders.txt has the names; each must be in its core.
+folders=$(dirname "$0")/../../../tests/seconds/folders.txt
+for f in "$TARGET"/usr/lib/libretro/*_libretro.so; do
+	[ -e "$f" ] || continue
+	core=${f##*/}
+	name=$(sed -n "s/^${core%_libretro.so}	//p" "$folders")
+	# (to its end: "Snes9x 2005" is in "Snes9x 2005 Plus", too)
+	if [ -z "$name" ] ||
+	   ! tr '\000' '\n' < "$f" | LC_ALL=C grep -aq -- "$name\$"; then
+		echo "post-build: $core does not have the name of its save folder (\"$name\", $folders)" >&2
+		exit 1
+	fi
+done
+
 cat > "$TARGET/etc/x7game-release" <<EOF
 X7_VERSION=${X7_VERSION:-dev}
 X7_BOARD=r36sx

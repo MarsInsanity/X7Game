@@ -1,0 +1,592 @@
+X7 Game: Ardens: leave out timer events nobody sees
+
+About one Arduboy game in ten ran at a few percent of its speed on the
+console (MIPS 74Kf): ArduboyPlaytune starts its timers with a compare value
+of 0, so they match on every single cycle, and each match was an event with
+all timers worked out anew. Games that play samples with timer4 had five
+events every 256 cycles.
+
+Such an event only sets a flag in TIFRn that is set already, because the game
+has no use for it. Now only an event that sets a flag anew, moves a pin or
+takes over a new compare value is scheduled. The others are made up for in one
+go, whole periods at once: before something looks at the timer, writes to it
+or clears one of its flags, and once a frame. The program sees the same
+values at the same cycles as before.
+
+The speaker's level is worked out before the program changes it. Before, a
+change counted for the whole run of instructions it ended, which would have
+become longer now.
+
+Save states stay the same.
+
+diff --git a/src/absim.hpp b/src/absim.hpp
+--- a/src/absim.hpp
++++ b/src/absim.hpp
+@@ -810,6 +810,7 @@
+     static void timer4_handle_st_regs(atmega32u4_t& cpu, uint16_t ptr, uint8_t x);
+     static void timer4_handle_st_tifr(atmega32u4_t& cpu, uint16_t ptr, uint8_t x);
+     static uint8_t timer4_handle_ld_tcnt(atmega32u4_t& cpu, uint16_t ptr);
++    static uint8_t timer4_handle_ld_pinc(atmega32u4_t& cpu, uint16_t ptr);
+     void update_timer4();
+     timer10_t timer4;
+ 
+@@ -1142,6 +1143,7 @@
+ 
+     // update delayed peripheral states
+     void update_all();
++    void before_speaker_write();
+ };
+ 
+ struct display_t
+diff --git a/src/absim_atmega32u4.hpp b/src/absim_atmega32u4.hpp
+--- a/src/absim_atmega32u4.hpp
++++ b/src/absim_atmega32u4.hpp
+@@ -22,7 +22,8 @@
+     assert(ptr == reg::addr::PRR0);
+     sync_write_barrier(cpu);
+     cpu.data[reg::addr::PRR0] = x;
+-    cpu.update_sync_timers();
++    sync_refresh_configs(cpu, false);
++    sync_reschedule(cpu);
+     cpu.adc_handle_prr0(x);
+     cpu.twi_handle_prr0(x);
+ }
+@@ -34,13 +35,25 @@
+     sync_write_barrier(cpu);
+     timer4_write_barrier(cpu);
+     cpu.data[reg::addr::PRR1] = x;
+-    cpu.update_sync_timers();
++    sync_refresh_configs(cpu, false);
++    sync_reschedule(cpu);
+     cpu.update_timer4();
+ }
+ 
++// The speaker hangs on two pins of port C. What it played up to now is worked
++// out before a pin changes, and so is what timer4 did to them.
++ARDENS_FORCEINLINE void atmega32u4_t::before_speaker_write()
++{
++    if(timer4.com4a != 0)
++        timer4_advance_to(*this, cycle_count);
++    update_sound();
++}
++
+ void atmega32u4_t::st_handle_pin(
+     atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
++    if(ptr == reg::addr::PINC)
++        cpu.before_speaker_write();
+     cpu.data[ptr + 2] ^= x;
+     if(ptr == reg::addr::PINC)
+         cpu.data[reg::addr::PINC] = cpu.data[reg::addr::PORTC];
+@@ -57,6 +70,8 @@
+ void atmega32u4_t::st_handle_port(
+     atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
++    if(ptr == reg::addr::PORTC)
++        cpu.before_speaker_write();
+     cpu.data[ptr] = x;
+     if(ptr == reg::addr::PORTC)
+         cpu.data[reg::addr::PINC] = x;
+@@ -378,9 +393,12 @@
+     // watchdog timeout
+     if(check_interrupt(0x18, wdtcsr & reg::bit::WDTCSR::WDIF, wdtcsr)) return;
+ 
++    // Taking an interrupt clears its flag, which counts again from then on:
++    // first come the events that were left out while it was set.
+     i = timer_interrupt_flags(reg::addr::TIFR1, timsk1);
+     if(i)
+     {
++        sync_flags_t flags(*this);
+         if(check_interrupt(0x22, i & reg::bit::TIFR1::OCF1A, tifr1)) return; // TIMER1 COMPA
+         if(check_interrupt(0x24, i & reg::bit::TIFR1::OCF1B, tifr1)) return; // TIMER1 COMPB
+         if(check_interrupt(0x26, i & reg::bit::TIFR1::OCF1C, tifr1)) return; // TIMER1 COMPC
+@@ -390,6 +408,7 @@
+     i = timer_interrupt_flags(reg::addr::TIFR0, timsk0);
+     if(i)
+     {
++        sync_flags_t flags(*this);
+         if(check_interrupt(0x2a, i & reg::bit::TIFR0::OCF0A, tifr0)) return; // TIMER0 COMPA
+         if(check_interrupt(0x2c, i & reg::bit::TIFR0::OCF0B, tifr0)) return; // TIMER0 COMPB
+         if(check_interrupt(0x2e, i & reg::bit::TIFR0::TOV0, tifr0)) return; // TIMER0 OVF
+@@ -398,6 +417,7 @@
+     i = timer_interrupt_flags(reg::addr::TIFR3, timsk3);
+     if(i)
+     {
++        sync_flags_t flags(*this);
+         if(check_interrupt(0x40, i & reg::bit::TIFR3::OCF3A, tifr3)) return; // TIMER3 COMPA
+         if(check_interrupt(0x42, i & reg::bit::TIFR3::OCF3B, tifr3)) return; // TIMER3 COMPB
+         if(check_interrupt(0x44, i & reg::bit::TIFR3::OCF3C, tifr3)) return; // TIMER3 COMPC
+@@ -418,6 +438,7 @@
+     i = timer_interrupt_flags(reg::addr::TIFR4, timsk4);
+     if(i)
+     {
++        timer4_flags_t flags(*this);
+         if(check_interrupt(0x4c, i & reg::bit::TIFR4::OCF4A, tifr4)) return; // TIMER4 COMPA
+         if(check_interrupt(0x4e, i & reg::bit::TIFR4::OCF4B, tifr4)) return; // TIMER4 COMPB
+         if(check_interrupt(0x50, i & reg::bit::TIFR4::OCF4D, tifr4)) return; // TIMER4 COMPD
+diff --git a/src/absim_pll.hpp b/src/absim_pll.hpp
+--- a/src/absim_pll.hpp
++++ b/src/absim_pll.hpp
+@@ -13,7 +13,10 @@
+     constexpr uint8_t PLOCK = reg::bit::PLLCSR::PLOCK;
+     constexpr uint8_t PLLE = reg::bit::PLLCSR::PLLE;
+ 
++    timer4_advance_to(cpu, cpu.cycle_count);
+     cpu.pll_num12 = 0;
++    timer4_refresh_config(cpu, false);
++    timer4_reschedule(cpu);
+     if(!(x & PLLE))
+     {
+         x &= ~PLOCK;
+@@ -62,6 +65,8 @@
+         csr |= PLOCK;
+         pll_busy = false;
+ 
++        timer4_advance_to(*this, cycle_count);
++
+         // compute pll numerator
+         uint32_t frq = data[reg::addr::PLLFRQ];
+ 
+@@ -79,7 +84,8 @@
+         else if(tm == 3) // D = 2
+             pll_num12 = f / 8 * 3;
+ 
+-        update_timer4();
++        timer4_refresh_config(*this, false);
++        timer4_reschedule(*this);
+     }
+ 
+     pll_schedule();
+diff --git a/src/absim_reset.cpp b/src/absim_reset.cpp
+--- a/src/absim_reset.cpp
++++ b/src/absim_reset.cpp
+@@ -85,6 +85,7 @@
+     ld_handlers[reg::addr::SPSR] = spi_handle_ld_spsr;
+     ld_handlers[reg::addr::SPDR] = spi_handle_ld_spdr;
+     ld_handlers[reg::addr::TCNT0] = timer0_handle_ld_tcnt;
++    ld_handlers[reg::addr::PINC] = timer4_handle_ld_pinc;
+     ld_handlers[reg::addr::PIND] = twi_handle_ld_pind;
+ 
+     st_handlers[reg::addr::MCUSR] = st_handle_mcusr;
+diff --git a/src/absim_sound.hpp b/src/absim_sound.hpp
+--- a/src/absim_sound.hpp
++++ b/src/absim_sound.hpp
+@@ -7,6 +7,8 @@
+ {
+     if(ptr == reg::addr::DDRC)
+     {
++        cpu.before_speaker_write();
++
+         // DDRC
+         uint32_t e = 0;
+         if(x & reg::bit::DDRC::DDC6)
+diff --git a/src/absim_timer.hpp b/src/absim_timer.hpp
+--- a/src/absim_timer.hpp
++++ b/src/absim_timer.hpp
+@@ -85,6 +85,18 @@
+     return flags;
+ }
+ 
++// all dividers are powers of two
++ARDENS_FORCEINLINE static uint32_t divider_shift(uint32_t divider)
++{
++#if defined(__GNUC__) || defined(__clang__)
++    return (uint32_t)__builtin_ctz(divider);
++#else
++    uint32_t n = 0;
++    while((divider >>= 1) != 0) ++n;
++    return n;
++#endif
++}
++
+ ARDENS_FORCEINLINE static uint64_t ticks_from_sync_cycles(
+     uint32_t prescaler_phase, uint64_t cycles, uint32_t divider)
+ {
+@@ -92,7 +104,53 @@
+         return 0;
+     if(divider == 1)
+         return cycles;
+-    return ((prescaler_phase % divider) + cycles) / divider;
++    return ((prescaler_phase & (divider - 1)) + cycles) >> divider_shift(divider);
++}
++
++// Most events of a timer change nothing anyone can see: they set a flag in
++// TIFRn that is set already, as the game has no use for it. Some games leave a
++// timer running that matches on every single cycle. Only an event that sets a
++// flag anew, moves a pin or takes over a new compare value is scheduled. All
++// others are made up for in one go: before anything looks at the timer, writes
++// to it or clears one of its flags, and once a frame.
++
++// The next event of a counter that runs from 0 to top and starts over, when
++// only flags matter. A flag is set on the tick after its match.
++struct next_flag_t
++{
++    static constexpr uint32_t NONE = UINT32_MAX;
++
++    uint32_t tcnt;
++    uint32_t top;
++    uint32_t ticks;
++
++    next_flag_t(uint32_t tcnt_, uint32_t top_)
++        : tcnt(tcnt_), top(top_), ticks(NONE) {}
++
++    ARDENS_FORCEINLINE void add(bool missing, uint32_t match)
++    {
++        if(!missing || match > top) return;
++        uint32_t t = match - tcnt + 1;
++        if(match < tcnt) t += top + 1;
++        ticks = std::min(ticks, t);
++    }
++
++    ARDENS_FORCEINLINE uint64_t next() const
++    {
++        return ticks == NONE ? UINT64_MAX : ticks;
++    }
++};
++
++// At the start of a period: leaves out the ones that are like the one before.
++// The first may take over new compare values, the second sets all flags and
++// pins, the last may be cut short.
++ARDENS_FORCEINLINE static uint64_t skip_periods(uint64_t ticks, uint32_t period)
++{
++    if(ticks < 3 * period || period == 0)
++        return ticks;
++    if((ticks >> 32) == 0)
++        return uint32_t(ticks) % period + 2 * period;
++    return ticks % period + 2 * period;
+ }
+ 
+ ARDENS_FORCEINLINE static uint64_t cycles_until_sync_ticks(
+@@ -277,6 +335,9 @@
+ 
+     while(ticks > 0)
+     {
++        if(tcnt == 0 && !count_down)
++            ticks = skip_periods(ticks, timer.phase_correct ? 2 * top : top + 1);
++
+         // A compare match latches OCF on the following timer tick.
+         if(tcnt == ocrNa) tifr |= reg::bit::TIFR0::OCF0A;
+         if(tcnt == ocrNb) tifr |= reg::bit::TIFR0::OCF0B;
+@@ -334,11 +395,37 @@
+     set_timer_flags(cpu, reg::addr::TIFR0, tifr, event_cycle);
+ }
+ 
++ARDENS_FORCEINLINE static bool timer0_update_pending(atmega32u4_t::timer8_t const& timer)
++{
++    return timer.ocrNa != timer.ocrNa_buffer || timer.ocrNb != timer.ocrNb_buffer;
++}
++
+ static uint64_t timer0_next_ticks(atmega32u4_t const& cpu)
+ {
+     auto const& timer = cpu.timer0;
+     if(!timer0_running(cpu))
+         return UINT64_MAX;
++
++    bool const pin = (cpu.data[reg::addr::TCCR0A] >> 6) != 0;
++    if(!pin && !timer.compare_block_next_tick && timer.tcnt <= timer.top &&
++        !timer0_update_pending(timer))
++    {
++        uint8_t const missing = uint8_t(~cpu.data[reg::addr::TIFR0]);
++        bool const a = (missing & reg::bit::TIFR0::OCF0A) != 0;
++        bool const b = (missing & reg::bit::TIFR0::OCF0B) != 0;
++        bool const ovf = (missing & reg::bit::TIFR0::TOV0) != 0;
++        if(!timer.phase_correct)
++        {
++            next_flag_t n(timer.tcnt, timer.top);
++            n.add(a, timer.ocrNa);
++            n.add(b, timer.ocrNb);
++            n.add(ovf && (timer.top == 0xff || timer.fast_pwm), timer.top);
++            return n.next();
++        }
++        if(!(a && timer.ocrNa <= timer.top) && !(b && timer.ocrNb <= timer.top) && !ovf)
++            return UINT64_MAX;
++    }
++
+     if(timer.compare_block_next_tick || timer.tcnt == timer.ocrNa || timer.tcnt == timer.ocrNb)
+         return 1;
+ 
+@@ -557,6 +644,13 @@
+ 
+     while(ticks > 0)
+     {
++        // set on the tick after the bottom
++        tifr |= timer.delayed_tifr_flags;
++        timer.delayed_tifr_flags = 0;
++
++        if(tcnt == 0 && !count_down)
++            ticks = skip_periods(ticks, timer.phase_correct ? 2 * top : top + 1);
++
+         if(tcnt == ocrNa) tifr |= reg::bit::TIFR1::OCF1A;
+         if(tcnt == ocrNb) tifr |= reg::bit::TIFR1::OCF1B;
+         if(tcnt == ocrNc) tifr |= reg::bit::TIFR1::OCF1C;
+@@ -655,11 +749,44 @@
+     set_timer_flags(cpu, timer.tifrN_addr, tifr, event_cycle);
+ }
+ 
++ARDENS_FORCEINLINE static bool timer16_update_pending(atmega32u4_t::timer16_t const& timer)
++{
++    return timer.ocrNa != timer.ocrNa_buffer || timer.ocrNb != timer.ocrNb_buffer ||
++        timer.ocrNc != timer.ocrNc_buffer;
++}
++
+ static uint64_t timer16_next_ticks(
+     atmega32u4_t const& cpu, atmega32u4_t::timer16_t const& timer)
+ {
+     if(!timer16_running(cpu, timer))
+         return UINT64_MAX;
++
++    bool const pin = &timer == &cpu.timer3 && timer.com3a != 0;
++    if(!pin && !timer.compare_block_next_tick && !timer.delayed_tifr_flags &&
++        timer.tcnt <= timer.top && !timer16_update_pending(timer))
++    {
++        uint8_t const missing = uint8_t(~cpu.data[timer.tifrN_addr]);
++        bool const a = (missing & reg::bit::TIFR1::OCF1A) != 0;
++        bool const b = (missing & reg::bit::TIFR1::OCF1B) != 0;
++        bool const c = (missing & reg::bit::TIFR1::OCF1C) != 0;
++        bool const ovf = (missing & reg::bit::TIFR1::TOV1) != 0;
++        bool const icf = (missing & reg::bit::TIFR1::ICF1) != 0 && timer.top_source_icr;
++        if(!timer.phase_correct)
++        {
++            next_flag_t n(timer.tcnt, timer.top);
++            n.add(a, timer.ocrNa);
++            n.add(b, timer.ocrNb);
++            n.add(c, timer.ocrNc);
++            n.add(ovf && (timer.top == 0xffff || timer.fast_pwm), timer.top);
++            n.add(icf && timer.fast_pwm, timer.top);
++            return n.next();
++        }
++        if(timer.top != 0 && !(a && timer.ocrNa <= timer.top) &&
++            !(b && timer.ocrNb <= timer.top) && !(c && timer.ocrNc <= timer.top) &&
++            !ovf && !icf)
++            return UINT64_MAX;
++    }
++
+     if(timer.compare_block_next_tick || timer.delayed_tifr_flags ||
+         timer.tcnt == timer.ocrNa || timer.tcnt == timer.ocrNb || timer.tcnt == timer.ocrNc)
+         return 1;
+@@ -700,6 +827,18 @@
+     timer16_refresh_config(cpu, cpu.timer3, force_active);
+ }
+ 
++// Between two writes to the registers a timer's configuration only changes
++// when it takes over a compare value.
++static void sync_refresh_pending(atmega32u4_t& cpu)
++{
++    if(timer0_update_pending(cpu.timer0))
++        timer0_refresh_config(cpu, false);
++    if(timer16_update_pending(cpu.timer1))
++        timer16_refresh_config(cpu, cpu.timer1, false);
++    if(timer16_update_pending(cpu.timer3))
++        timer16_refresh_config(cpu, cpu.timer3, false);
++}
++
+ static void sync_reschedule(atmega32u4_t& cpu)
+ {
+     uint64_t next = UINT64_MAX;
+@@ -781,7 +920,7 @@
+     while(cpu.timer_sync.next_update_cycle < target_cycle)
+     {
+         sync_advance_segment(cpu, cpu.timer_sync.next_update_cycle);
+-        sync_refresh_configs(cpu, false);
++        sync_refresh_pending(cpu);
+         sync_reschedule(cpu);
+     }
+     sync_advance_segment(cpu, target_cycle);
+@@ -790,10 +929,21 @@
+ void atmega32u4_t::update_sync_timers()
+ {
+     sync_advance_to(*this, cycle_count);
+-    sync_refresh_configs(*this, false);
++    sync_refresh_pending(*this);
+     sync_reschedule(*this);
+ }
+ 
++// around everything that clears a flag of timer0, 1 or 3
++struct sync_flags_t
++{
++    atmega32u4_t& cpu;
++    sync_flags_t(atmega32u4_t& cpu_) : cpu(cpu_)
++    {
++        sync_advance_to(cpu, cpu.cycle_count);
++    }
++    ~sync_flags_t() { sync_reschedule(cpu); }
++};
++
+ void atmega32u4_t::update_timer0()
+ {
+     update_sync_timers();
+@@ -831,6 +981,7 @@
+ void atmega32u4_t::timer0_handle_st_tifr(atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
+     assert(ptr == reg::addr::TIFR0);
++    sync_flags_t flags(cpu);
+     cpu.data[reg::addr::TIFR0] &= ~x;
+     cpu.schedule_interrupt_check();
+ }
+@@ -910,6 +1061,7 @@
+ void atmega32u4_t::timer1_handle_st_tifr(atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
+     assert(ptr == reg::addr::TIFR1);
++    sync_flags_t flags(cpu);
+     cpu.data[reg::addr::TIFR1] &= ~x;
+     cpu.timer1.delayed_tifr_flags &= ~x;
+     cpu.schedule_interrupt_check();
+@@ -923,6 +1075,7 @@
+ void atmega32u4_t::timer3_handle_st_tifr(atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
+     assert(ptr == reg::addr::TIFR3);
++    sync_flags_t flags(cpu);
+     cpu.data[reg::addr::TIFR3] &= ~x;
+     cpu.timer3.delayed_tifr_flags &= ~x;
+     cpu.schedule_interrupt_check();
+@@ -1137,7 +1290,7 @@
+         return 0;
+     if(divider == 1)
+         return source_ticks;
+-    return (divider_phase + source_ticks) / divider;
++    return (divider_phase + source_ticks) >> divider_shift(divider);
+ }
+ 
+ ARDENS_FORCEINLINE static uint64_t source_until_timer4_ticks(
+@@ -1215,6 +1368,9 @@
+ 
+     while(ticks > 0)
+     {
++        if(tcnt == 0 && !count_down)
++            ticks = skip_periods(ticks, timer.phase_correct ? 2 * top : top + 1);
++
+         if(tcnt == ocrNa) tifr |= reg::bit::TIFR4::OCF4A;
+         if(tcnt == ocrNb) tifr |= reg::bit::TIFR4::OCF4B;
+         if(tcnt == ocrNd) tifr |= reg::bit::TIFR4::OCF4D;
+@@ -1283,6 +1439,15 @@
+     set_timer_flags(cpu, reg::addr::TIFR4, tifr, event_cycle);
+ }
+ 
++ARDENS_FORCEINLINE static bool timer4_update_pending(atmega32u4_t::timer10_t const& timer)
++{
++    if(timer.top != std::max<uint32_t>(3, timer.ocrNc))
++        return true;
++    return !timer.tlock && (
++        timer.ocrNa != timer.ocrNa_next || timer.ocrNb != timer.ocrNb_next ||
++        timer.ocrNc != timer.ocrNc_next || timer.ocrNd != timer.ocrNd_next);
++}
++
+ static uint64_t timer4_next_ticks(atmega32u4_t const& cpu)
+ {
+     auto const& timer = cpu.timer4;
+@@ -1296,6 +1461,30 @@
+     uint32_t ocrNa = timer.enhc ? timer.ocrNa / 2 : timer.ocrNa;
+     uint32_t ocrNb = timer.enhc ? timer.ocrNb / 2 : timer.ocrNb;
+     uint32_t ocrNd = timer.enhc ? timer.ocrNd / 2 : timer.ocrNd;
++
++    // while the speaker plays the average of a fast PWM, its pins don't matter
++    bool const pin = timer.com4a != 0 && !cpu.sound_pwm;
++    if(!pin && !timer4_update_pending(timer))
++    {
++        uint8_t const missing = uint8_t(~cpu.data[reg::addr::TIFR4]);
++        bool const a = (missing & reg::bit::TIFR4::OCF4A) != 0;
++        bool const b = (missing & reg::bit::TIFR4::OCF4B) != 0;
++        bool const d = (missing & reg::bit::TIFR4::OCF4D) != 0;
++        bool const ovf = (missing & reg::bit::TIFR4::TOV4) != 0;
++        if(!timer.phase_correct)
++        {
++            next_flag_t n(timer.tcnt, timer.top);
++            n.add(a, ocrNa);
++            n.add(b, ocrNb);
++            n.add(d, ocrNd);
++            n.add(ovf, timer.top);
++            return n.next();
++        }
++        if(!(a && ocrNa <= timer.top) && !(b && ocrNb <= timer.top) &&
++            !(d && ocrNd <= timer.top) && !ovf)
++            return UINT64_MAX;
++    }
++
+     if(timer.tcnt == ocrNa || timer.tcnt == ocrNb || timer.tcnt == ocrNd)
+         return 1;
+     uint32_t update_tcycles = UINT32_MAX;
+@@ -1339,11 +1528,13 @@
+     else if(timer4_running(cpu))
+     {
+         uint64_t timer_ticks = timer4_next_ticks(cpu);
+-        uint64_t source_ticks = source_until_timer4_ticks(
+-            timer.divider_cycle, timer.divider, timer_ticks);
+-        uint64_t cycles = source_cycles_until_ticks(cpu, source_ticks);
+-        if(cycles != UINT64_MAX)
++        if(timer_ticks != UINT64_MAX)
++        {
++            uint64_t source_ticks = source_until_timer4_ticks(
++                timer.divider_cycle, timer.divider, timer_ticks);
++            uint64_t cycles = source_cycles_until_ticks(cpu, source_ticks);
+             next = timer.prev_update_cycle + std::max<uint64_t>(1, cycles);
++        }
+     }
+     timer.next_update_cycle = next;
+     cpu.peripheral_queue.reschedule(next, PQ_TIMER4);
+@@ -1375,7 +1566,7 @@
+             timer.divider_cycle, source_ticks, timer.divider);
+         if(timer.divider != 0)
+             timer.divider_cycle = uint32_t(
+-                (timer.divider_cycle + source_ticks) % timer.divider);
++                (timer.divider_cycle + source_ticks) & (timer.divider - 1));
+         timer4_advance_ticks(cpu, timer_ticks, target_cycle);
+     }
+ 
+@@ -1387,7 +1578,8 @@
+     while(cpu.timer4.next_update_cycle < target_cycle)
+     {
+         timer4_advance_segment(cpu, cpu.timer4.next_update_cycle);
+-        timer4_refresh_config(cpu, false);
++        if(timer4_update_pending(cpu.timer4))
++            timer4_refresh_config(cpu, false);
+         timer4_reschedule(cpu);
+     }
+     timer4_advance_segment(cpu, target_cycle);
+@@ -1396,10 +1588,30 @@
+ void atmega32u4_t::update_timer4()
+ {
+     timer4_advance_to(*this, cycle_count);
+-    timer4_refresh_config(*this, false);
++    if(timer4_update_pending(timer4))
++        timer4_refresh_config(*this, false);
+     timer4_reschedule(*this);
+ }
+ 
++// around everything that clears a flag of timer4
++struct timer4_flags_t
++{
++    atmega32u4_t& cpu;
++    timer4_flags_t(atmega32u4_t& cpu_) : cpu(cpu_)
++    {
++        timer4_advance_to(cpu, cpu.cycle_count);
++    }
++    ~timer4_flags_t() { timer4_reschedule(cpu); }
++};
++
++// its pins stand still while nobody looks
++uint8_t atmega32u4_t::timer4_handle_ld_pinc(atmega32u4_t& cpu, uint16_t ptr)
++{
++    if(cpu.timer4.com4a != 0)
++        timer4_advance_to(cpu, cpu.cycle_count);
++    return cpu.data[ptr];
++}
++
+ ARDENS_FORCEINLINE static void timer4_write_barrier(atmega32u4_t& cpu)
+ {
+     timer4_advance_to(cpu, cpu.cycle_count + 1);
+@@ -1453,6 +1665,7 @@
+ void atmega32u4_t::timer4_handle_st_tifr(atmega32u4_t& cpu, uint16_t ptr, uint8_t x)
+ {
+     assert(ptr == reg::addr::TIFR4);
++    timer4_flags_t flags(cpu);
+     cpu.data[reg::addr::TIFR4] &= ~x;
+     cpu.schedule_interrupt_check();
+ }
+@@ -1476,6 +1689,7 @@
+ {
+     if(cpu.timer4.tcnt_write_pending && cpu.timer4.tcnt_write_pending_seen)
+     {
++        timer4_advance_to(cpu, cpu.cycle_count);
+         cpu.timer4.prev_update_cycle = cpu.cycle_count;
+         cpu.timer4.tcnt = cpu.timer4.tcnt_write_value;
+         cpu.timer4.compare_block_next_tick = true;

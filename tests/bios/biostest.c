@@ -224,6 +224,25 @@ int main(int argc, char **argv)
 	CK(b.files[10].state == BIOS_OK);
 	/* two names of an unsatisfied optional group count once */
 	CK(bios_system_optional_missing(&b, 4) == 1);
+	/* what a system lacks: a needed file under none of its names */
+	CK(bios_system_lacks(&b, 0));	/* missing.bin */
+	b.files[3].state = BIOS_CHECKING;	/* there, no hash yet */
+	CK(!bios_system_lacks(&b, 0));
+	b.files[0].state = BIOS_MISSING;	/* b.bin, wrong, is still there */
+	CK(!bios_system_lacks(&b, 0));
+	b.files[1].state = BIOS_MISSING;
+	CK(bios_system_lacks(&b, 0));
+	b.files[0].state = BIOS_OK;
+	b.files[1].state = BIOS_WRONG;
+	b.files[3].state = BIOS_MISSING;
+	CK(bios_system_lacks(&b, 1));	/* the option-only file is no help */
+	CK(!bios_system_lacks(&b, 2));	/* one region is enough */
+	b.files[7].state = BIOS_MISSING;
+	CK(bios_system_lacks(&b, 2));
+	b.files[7].state = BIOS_OK;
+	CK(!bios_system_lacks(&b, 3));	/* one of the names */
+	CK(!bios_system_lacks(&b, 4));	/* optional ones */
+	CK(!bios_system_lacks(&b, -1) && !bios_system_lacks(&b, 5));
 	/* a stand-alone required file that is missing says so */
 	CK(bios_system_status(&b, 0) == BIOS_SUM_MISSING);
 	/* neither it nor a missing "one of" alternative is optional */

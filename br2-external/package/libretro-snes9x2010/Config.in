@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_SNES9X2010
+	bool "libretro-snes9x2010"
+	depends on BR2_PACKAGE_RETROARCH
+	help
+	  Snes9x 2010 libretro core: SNES, more accurate and slower than
+	  Snes9x 2005.
+
+	  https://github.com/libretro/snes9x2010

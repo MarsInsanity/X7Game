@@ -1,0 +1,29 @@
+Limit the colour changes and sprites of a frame
+
+The lists of what changes in a frame had no end: a game that changes its
+colours or sprites more often wrote over the emulator's own memory. The lines
+after that get the colours they begin with.
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -1191,6 +1191,10 @@
+     if (thisline_decision.ctable == -1)
+ 	remember_ctable ();
+ 
++    /* X7 Game: some games fill the list; the lines after that get the colours
++     * they begin with. */
++    if (next_color_change >= MAX_COLOR_CHANGE)
++	return;
+     curr_color_changes[next_color_change].linepos = hpos;
+     curr_color_changes[next_color_change].regno = regno;
+     curr_color_changes[next_color_change++].value = value;
+@@ -1260,6 +1264,9 @@
+     int dbl = 0;
+     unsigned int mask = 0;
+ 
++    /* X7 Game: e[1] is written, too */
++    if (next_sprite_entry >= MAX_SPRITE_ENTRY - 1)
++	return;
+     /* Try to coalesce entries if they aren't too far apart.  */
+     if (! next_sprite_forced && e[-1].max + 16 >= sprxp) {
+ 	e--;

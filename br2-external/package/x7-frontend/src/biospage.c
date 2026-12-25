@@ -65,6 +65,7 @@ static const char *const note_keys[] = {
 	N_("Used if the emulator's BIOS option is set to c52.bin"),
 	N_("Used if the emulator's BIOS option is set to g7400.bin"),
 	N_("Used if the emulator's BIOS option is set to jopac.bin"),
+	N_("Used if True Drive Emulation is turned on"),
 	N_("Put it next to the games"),
 	N_("Provided by X7 Game"),
 };
@@ -83,7 +84,7 @@ static const char *note_text(const char *k)
 {
 	int i;
 
-	for (i = 0; i < 10; i++)
+	for (i = 0; i < (int)(sizeof(note_keys) / sizeof(note_keys[0])); i++)
 		if (!strcmp(k, note_keys[i]))
 			return T(note_keys[i]);
 	return T(k);
@@ -140,20 +141,29 @@ static const char *summary_sub(int sys, char *dst, size_t n)
 	return dst;
 }
 
+/* the data file, read once. 0, or -1 when it is missing or damaged */
+static int load_list(void)
+{
+	if (gb.loaded)
+		return 0;
+	if (bios_load(&gb, NULL))
+		return -1;
+	build_order();
+	return 0;
+}
+
+
 static void checklist_build(struct page *p)
 {
 	struct wlist *l = &p->wl;
 	char sub[220];
 	int i, last = -1;
 
-	if (!gb.loaded) {
-		if (bios_load(&gb, NULL)) {
-			wl_begin(l, l->view_top);
-			wl_text(l, T("No BIOS files to check"));
-			wl_end(l);
-			return;
-		}
-		build_order();
+	if (load_list()) {
+		wl_begin(l, l->view_top);
+		wl_text(l, T("No BIOS files to check"));
+		wl_end(l);
+		return;
 	}
 	if (!p->built)
 		bios_scan(&gb);

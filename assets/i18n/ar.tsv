@@ -262,6 +262,7 @@ DONE	تم
 Done	تم
 Downloads	التنزيلات
 Drop	سقوط
+Each emulator keeps its own saves	لكل محاكٍ ملفات حفظ خاصة به
 Eject X7DATA on the computer first, or files being copied may be damaged.	أخرج X7DATA من الحاسوب أولًا، وإلا فقد تتلف الملفات التي تُنسخ.
 Empty	فارغ
 Emulator: %s	المحاكي: %s
@@ -916,3 +917,6 @@ When connected to a computer	عند الاتصال بجهاز كمبيوتر
 Connect the USB cable to a computer.	صِل كابل USB بجهاز كمبيوتر.
 X7DATA will appear there as a USB drive.	‏ستظهر X7DATA هناك كمحرك USB.
 Safe start: settings and game positions are not saved	تشغيل آمن: لن تُحفظ الإعدادات ولا مواقع الألعاب
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	يحتاج هذا النظام إلى ملف BIOS؛ انظر الإعدادات > النظام > قائمة فحص BIOS.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	تعذّر على MAME 2000 تشغيل هذه اللعبة. يحتاج إلى مجموعة ROM الخاصة بـ MAME 0.37b5.
+Used if True Drive Emulation is turned on	يُستخدم إذا كان True Drive Emulation مفعّلًا

@@ -1,0 +1,19 @@
+Road Fighter (set 2) gave the decrypted opcodes no room
+
+Like the other games with Konami's encrypted 6809, roadf2 runs
+konami1_decode() at the start: it halves the region of CPU 1 and decrypts the
+first half into the second, where the CPU then reads its opcodes.  roadf
+declares 2*0x10000 bytes for that, roadf2 only 0x10000: half of the program
+was overwritten and the CPU ran off the end of the region, a black picture.
+
+--- a/src/drivers/hyperspt.c
++++ b/src/drivers/hyperspt.c
+@@ -704,7 +704,7 @@
+ ROM_END
+ 
+ ROM_START( roadf2 )
+-	ROM_REGION( 0x10000, REGION_CPU1 )     /* 64k for code */
++	ROM_REGION( 2*0x10000, REGION_CPU1 )     /* 64k for code + 64k for decrypted opcodes */
+ 	ROM_LOAD( "5g",           0x4000, 0x2000, 0xd8070d30 )
+ 	ROM_LOAD( "6g",           0x6000, 0x2000, 0x8b661672 )
+ 	ROM_LOAD( "8g",           0x8000, 0x2000, 0x714929e8 )

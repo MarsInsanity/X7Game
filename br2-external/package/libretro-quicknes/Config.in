@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_QUICKNES
+	bool "libretro-quicknes"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  QuickNES libretro core: NES, faster and less accurate than FCEUmm.
+
+	  https://github.com/libretro/QuickNES_Core

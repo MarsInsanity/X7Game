@@ -24,6 +24,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2005
   new folder /run/x7-retroarch (755)
   new folder /run/x7-retroarch/retroarch (755)
   new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
@@ -56,6 +58,9 @@ files:
   new folder /share/system/retroarch/logs (755)
   new folder /share/system/retroarch/playlists (755)
   new folder /share/system/retroarch/remaps (755)
+  new folder /share/system/retroarch/remaps/DOSBox-pure (755)
+  new file /share/system/retroarch/remaps/DOSBox-pure/DOSBox-pure.rmp (644)
+    | input_player1_btn_select = "14"
   new file /share/system/retroarch/retroarch-core-options.cfg (644)
     | core_option = "auto"
   new file /share/system/retroarch/retroarch.cfg (644)
@@ -96,6 +101,7 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc

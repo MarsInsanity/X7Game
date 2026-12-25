@@ -1,0 +1,11 @@
+config BR2_PACKAGE_LIBRETRO_FRODO
+	bool "libretro-frodo"
+	depends on BR2_PACKAGE_RETROARCH
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Frodo libretro core: Commodore 64, faster and less accurate than
+	  VICE. Needs the C64 ROMs in /share/bios/vice/C64 (the same files
+	  as VICE x64). The 1541 ROM in /share/bios/vice/DRIVES is only for
+	  the emulation of the drive's processor, which is off.
+
+	  https://github.com/tzubertowski/libretro-frodo

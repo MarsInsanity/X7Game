@@ -133,8 +133,11 @@ int bios_load(struct bios *b, const char *path)
 			md5[0] = 0;
 		si = find_sys(b, ids);
 		if (si < 0) {
-			if (b->nsys >= BIOS_MAX_SYS)
+			if (b->nsys >= BIOS_MAX_SYS) {
+				fprintf(stderr, "x7fe: bios: %s: left out, more "
+					"than %d systems\n", rel, BIOS_MAX_SYS);
 				continue;
+			}
 			si = b->nsys++;
 			copy(b->sys[si].id, sizeof(b->sys[si].id), ids);
 			copy(b->sys[si].name, sizeof(b->sys[si].name), name);
@@ -150,8 +153,12 @@ int bios_load(struct bios *b, const char *path)
 					break;
 				}
 			if (fi < 0) {
-				if (b->nfiles >= BIOS_MAX_FILES)
+				if (b->nfiles >= BIOS_MAX_FILES) {
+					fprintf(stderr, "x7fe: bios: %s: left out, "
+						"more than %d files\n", rel,
+						BIOS_MAX_FILES);
 					continue;
+				}
 				fi = b->nfiles++;
 				memset(&b->files[fi], 0, sizeof(b->files[fi]));
 				copy(b->files[fi].path, sizeof(b->files[fi].path),
@@ -707,6 +714,59 @@ int bios_system_status(const struct bios *b, int s)
 			status = BIOS_SUM_MISSING;
 	}
 	return status;
+}
+
+/* does the one file do for the other? */
+static int same_need(const struct bios_file *f, const struct bios_file *g)
+{
+	if (!f->group[0] || !g->group[0])
+		return f == g;
+	return !strcmp(f->group, g->group) ||
+	       (bios_group_is_region(f->group, NULL, 0) &&
+		bios_group_is_region(g->group, NULL, 0));
+}
+
+int bios_system_lacks(const struct bios *b, int s)
+{
+	int i, j, first, end;
+
+	if (s < 0 || s >= b->nsys)
+		return 0;
+	first = b->sys[s].first;
+	end = first + b->sys[s].nfiles;
+	if (end > b->nfiles)
+		end = b->nfiles;
+	for (i = first; i < end; i++) {
+		if (b->files[i].roletype != BIOS_ROLE_REQUIRED)
+			continue;
+		for (j = first; j < end; j++)
+			if (b->files[j].roletype == BIOS_ROLE_REQUIRED &&
+			    b->files[j].state != BIOS_MISSING &&
+			    same_need(&b->files[i], &b->files[j]))
+				break;
+		if (j == end)
+			return 1;
+	}
+	return 0;
+}
+
+int bios_folder_lacks(const char *folder)
+{
+	struct bios *b = malloc(sizeof(*b));	/* 300 KB: not on the stack */
+	int s, lacks = 0;
+
+	if (!b)
+		return 0;
+	bios_init(b);
+	if (!bios_load(b, NULL)) {
+		s = bios_system_detail(b, folder);
+		if (s >= 0) {
+			bios_scan(b);
+			lacks = bios_system_lacks(b, s);
+		}
+	}
+	free(b);
+	return lacks;
 }
 
 /* Missing optional BIOS files a working system can do without. Only the

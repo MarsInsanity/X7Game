@@ -25,6 +25,8 @@ exec: /usr/bin/retroarch
     XDG_CONFIG_HOME=/run/x7-retroarch
 files:
   new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | gpsp
   new file /run/x7-nested.cfg (644)
     | # X7 Game: a game in a sub-folder, made by x7-launch
     | sort_savefiles_by_content_enable = "false"
@@ -108,8 +110,9 @@ files:
   new folder /share/saves-child/.folders (755)
   new folder /share/saves-child/.folders/gba (755)
   new folder /share/saves-child/.folders/gba/Favorites (755)
-  new file /share/saves-child/.folders/gba/Favorites/.x7-copied.Game (644)
-  new file /share/saves-child/.folders/gba/Favorites/Game.srm (644)
+  new folder /share/saves-child/.folders/gba/Favorites/gpSP (755)
+  new file /share/saves-child/.folders/gba/Favorites/gpSP/.x7-copied.Game (644)
+  new file /share/saves-child/.folders/gba/Favorites/gpSP/Game.srm (644)
     | child-save
   new folder /share/saves-child/psx (755)
   new folder /share/saves-child/psx/memcards (755)
@@ -119,10 +122,11 @@ files:
     | X7 Game: gpsp: /share/roms/gba/Favorites/Game.gba (save profile child)
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves-child/Favorites/gpSP/Game.srm to /share/saves-child/.folders/gba/Favorites/gpSP
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game] [gpsp]
   sync
-  mv /share/saves-child/.folders/gba/Favorites/Game.srm
+  mv /share/saves-child/.folders/gba/Favorites/gpSP/Game.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg

@@ -257,6 +257,7 @@ DONE	FERTIG
 Done	Fertig
 Downloads	Downloads
 Drop	Fallen
+Each emulator keeps its own saves	Jeder Emulator hat eigene Spielstände
 Eject X7DATA on the computer first, or files being copied may be damaged.	Wirf X7DATA zuerst am Computer aus, sonst können kopierte Dateien beschädigt werden.
 Empty	Leer
 Emulator: %s	Emulator: %s
@@ -911,3 +912,6 @@ When connected to a computer	Bei Verbindung mit einem Computer
 Connect the USB cable to a computer.	Verbinde das USB-Kabel mit einem Computer.
 X7DATA will appear there as a USB drive.	X7DATA erscheint dort als USB-Laufwerk.
 Safe start: settings and game positions are not saved	Sicherer Start: Einstellungen und Spielpositionen werden nicht gespeichert
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	Dieses System braucht eine BIOS-Datei; siehe Einstellungen > System > BIOS-Checkliste.
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 konnte dieses Spiel nicht starten. Es braucht das Romset von MAME 0.37b5.
+Used if True Drive Emulation is turned on	Verwendet, wenn True Drive Emulation eingeschaltet ist

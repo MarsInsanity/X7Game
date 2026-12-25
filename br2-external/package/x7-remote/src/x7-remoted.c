@@ -2109,7 +2109,7 @@ static int core_installed(const char *emu, char *path, size_t cap)
 }
 
 /* The cores x7-launch gets for a system folder: systems.txt's line for it
- * (games.c's `sscanf(line, "%31s %159s", folder, emus)`), its emulators in
+ * (games.c's `sscanf(line, "%31s %255s", folder, emus)`), its emulators in
  * order, the installed ones only, joined by commas.  The frontend launches
  * the installed list's first core; a list also lets x7-launch pick the
  * arcade set's own core, which is how the frontend gets the same answer.
@@ -2125,12 +2125,12 @@ static int core_for_system(const char *folder, char *out, size_t cap)
 	out[0] = 0;
 	for (line = buf; line && *line; ) {
 		char *e = strchr(line, '\n');
-		char f[32], emus[160], *tok, *save;
+		char f[32], emus[256], *tok, *save;
 
 		if (e)
 			*e = 0;
 		if (line[0] != '#' &&
-		    sscanf(line, "%31s %159s", f, emus) == 2 &&
+		    sscanf(line, "%31s %255s", f, emus) == 2 &&
 		    strcmp(f, folder) == 0) {
 			found = 1;
 			for (tok = strtok_r(emus, ",", &save); tok;

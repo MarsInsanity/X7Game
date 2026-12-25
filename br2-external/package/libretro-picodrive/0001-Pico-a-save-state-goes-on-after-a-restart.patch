@@ -1,0 +1,21 @@
+Pico: a save state goes on after a restart
+
+A state holds the whole PicoPicohw record, and in it xpcm_ptr, an address in
+the process that saved it. The kernel puts the core at another address at each
+start, so in the next process it points anywhere: the game got very slow or
+the emulator crashed. On the console 11 of 12 restarts went wrong, and none of
+12 with this. The pointer is always xpcm_buffer + fifo_bytes, as
+PicoReratePico() sets it.
+
+--- a/pico/state.c
++++ b/pico/state.c
+@@ -510,6 +510,9 @@
+         break;
+       case CHUNK_PICO:
+         CHECKED_READ_BUFF(PicoPicohw);
++        /* X7 Game: the pointer in the state is of the process that saved it */
++        PicoPicohw.xpcm_ptr = PicoPicohw.xpcm_buffer +
++          (PicoPicohw.fifo_bytes < XPCM_BUFFER_SIZE ? PicoPicohw.fifo_bytes : XPCM_BUFFER_SIZE);
+         break;
+ 
+       case CHUNK_SMS:

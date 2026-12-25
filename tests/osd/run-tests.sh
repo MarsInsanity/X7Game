@@ -474,7 +474,9 @@ fi
 # The verdict is not content_save_state()'s queue check: command_x7_run_state
 # only records the slot (and fails at once when the request is refused
 # before the queue), and task_save_handler_finished reports the task's
-# verdict after its atomic commit or the commit's failure.
+# verdict after its atomic commit or the commit's failure. That is on the
+# task's thread, where the core can be in the middle of a frame: the verdict
+# is only noted there, and written between two frames.
 if fn "$RA_CMD" command_x7_info_text | grep -q '"last=save %d %s' &&
    order_ok "$RA_CMD" command_x7_run_state \
 	'x7_last_save_slot = slot' \
@@ -483,9 +485,15 @@ if fn "$RA_CMD" command_x7_info_text | grep -q '"last=save %d %s' &&
 	'command_x7_save_result(false)' &&
    ! fn "$RA_CMD" command_x7_run_state | grep -q 'x7_last_save_ok\|command_x7_write_last' &&
    sed -n '/^void command_x7_save_result(bool ok)$/,/^}/p' "$RA_CMD" |
-	grep -q 'x7_last_save_ok = ok' &&
-   sed -n '/^void command_x7_save_result(bool ok)$/,/^}/p' "$RA_CMD" |
-	grep -q 'command_x7_write_last()' &&
+	grep -q 'x7_save_verdict = ok ? 1 : 2;' &&
+   ! sed -n '/^void command_x7_save_result(bool ok)$/,/^}/p' "$RA_CMD" |
+	grep -q 'write_last\|serialize\|info_text' &&
+   order_ok "$RA_CMD" command_x7_frame_save \
+	'x7_last_save_ok = verdict == 1' \
+	'command_x7_write_last()' &&
+   order_ok "$RA_CMD" command_x7_frame \
+	'command_x7_frame_save()' \
+	'command_x7_frame_state()' &&
    grep -q '^void command_x7_save_result(bool ok);$' "$WORK/ra/command.h" &&
    grep -q '^#include "../command.h"$' "$WORK/ra/tasks/task_save.c" &&
    order_ok "$WORK/ra/tasks/task_save.c" task_save_handler_finished \
@@ -595,7 +603,8 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 {
 	echo "/* taken from the patched RetroArch */"
 	grep -E '^#define X7FB_(MAX_W|MAX_H) ' "$RA_FB"
-	for f in x7fb_xrgb8888_to_rgb565 x7fb_put_row x7fb_clear_screen \
+	for f in x7fb_xrgb8888_to_rgb565 x7fb_read_ahead x7fb_two_to_rgb565 \
+		 x7fb_put_row x7fb_put_row32 x7fb_clear_screen \
 		 x7fb_hw_plan x7fb_scale_write x7fb_set_output x7fb_blit; do
 		fn "$RA_FB" "$f"
 	done
@@ -856,7 +865,7 @@ else
 	echo "FAIL: retroarch-fixed.cfg does not pin the integer baseline (a small system's values would carry over)"
 	rc=1
 fi
-for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row; do
+for f in x7fb_hw_plan x7fb_set_output x7fb_blit x7fb_put_row x7fb_put_row32; do
 	grep -q "$f" "$WORK/ra_sharp.h" || { echo "FAIL: $f not found in RetroArch"; rc=1; }
 done
 
@@ -1006,6 +1015,8 @@ echo "== state commands at the start and around a Reset =="
 	echo "/* taken from the patched PCSX4All */"
 	sed -n '/^static const struct x7_cmd_state_ops state_ops = {/,/^};/p' \
 		"$PCPORT" > "$WORK/state_ops.h"
+	grep -E '^static (int|uint_fast8_t) (hle_own|wait_[a-z]+)[ ;]' "$PCPORT"
+	fn "$PCPORT" state_load
 	fn "$PCPORT" run_state
 	fn "$PCPORT" state_busy
 	cat "$WORK/state_ops.h"
@@ -1013,6 +1024,9 @@ echo "== state commands at the start and around a Reset =="
 	fn "$PCPORT" cmd_state_load
 	grep -E '^static uint_fast8_t x7_reset_busy;' "$PCPORT"
 	fn "$PCPORT" cmd_reset
+	fn "$PCPORT" load_waiting
+	fn "$PCPORT" load_outside
+	fn "$PCPORT" poll_waiting_load
 	fn "$PCPORT" x7_reset_perform
 	fn "$PCPORT" enter_menu
 	fn "$PCPORT" cmd_menu_toggle

@@ -1,0 +1,221 @@
+Build for the X7 Game image (no zlib, POSIX fs calls), and fail cleanly
+without a Kickstart
+
+The Amiga image has no shared libz, so the core is built with NO_ZLIB
+(states and disk overlays uncompressed) and without -lz; the linker still
+gets -lstdc++ because the makefile links with $(CC). -fPIC is needed for
+the shared core. UNALIGNED_PROFITABLE is removed (this CPU traps
+unaligned 16/32-bit accesses) and REGPARAM is emptied (x86 regparm is
+meaningless on MIPS).
+
+fs_posix.c gives the per-game config code the fs_* calls the firmware
+provides on the SF2000; on this image those paths do not exist and the
+calls fail without harm.
+
+The core used to fall back to UAE's old "ersatz" boot code when no
+Kickstart was found; now a missing or bad Kickstart (kick13.rom in the
+system folder) shows a message and retro_load_game returns false.
+
+Sample rate is 48000 Hz (as the rest of the image). adz and zip are no longer
+listed as content types: there is no zlib to read them. RetroArch unpacks a
+zipped .adf itself.
+
+diff --git a/Makefile.libretro b/Makefile.libretro
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -28,14 +28,16 @@
+ #LIB7Z=1
+ 
+ ifneq ($(platform), sf2000)
+-LDFLAGS     = -lz -lpthread
++# No libz in the X7 Game image: savestates and disks are uncompressed,
++# and the Makefile links with $(CC) so C++ needs -lstdc++ here.
++LDFLAGS     = -lpthread -lstdc++ -lm
+ endif
+ SHARED      = -shared -Wl,--version-script=libretro/link.T 
+ 
+ ifeq ($(platform), sf2000)
+ MORE_CFLAGS = -O3 -Isrc/ -Isrc/include/ -Isrc/menu -Isrc/vkbd -fomit-frame-pointer -fno-threadsafe-statics -Wno-unused -Wno-format -DGCCCONSTFUNC="__attribute__((const))" -DUSE_UNDERSCORE -fno-exceptions -DUNALIGNED_PROFITABLE -DREGPARAM= -DOPTIMIZED_FLAGS -D__inline__=__inline__ -DSHM_SUPPORT_LINKS=0 -DOS_WITHOUT_MEMORY_MANAGEMENT -DVKBD_ALWAYS
+ else
+-MORE_CFLAGS = -g -O3 -Isrc/ -Isrc/include/ -Isrc/menu -Isrc/vkbd -fomit-frame-pointer -fno-threadsafe-statics -Wno-unused -Wno-format -DGCCCONSTFUNC="__attribute__((const))" -DUSE_UNDERSCORE -fno-exceptions -DUNALIGNED_PROFITABLE -DREGPARAM="__attribute__((regparm(3)))" -DOPTIMIZED_FLAGS -D__inline__=__inline__ -DSHM_SUPPORT_LINKS=0 -DOS_WITHOUT_MEMORY_MANAGEMENT -DVKBD_ALWAYS
++MORE_CFLAGS = -g -O3 -fPIC -Isrc/ -Isrc/include/ -Isrc/menu -Isrc/vkbd -fomit-frame-pointer -fno-threadsafe-statics -Wno-unused -Wno-format -DGCCCONSTFUNC="__attribute__((const))" -DUSE_UNDERSCORE -fno-exceptions -DREGPARAM= -DOPTIMIZED_FLAGS -D__inline__=__inline__ -DSHM_SUPPORT_LINKS=0 -DOS_WITHOUT_MEMORY_MANAGEMENT -DVKBD_ALWAYS
+ endif
+ 
+ MORE_CFLAGS+= -Ilibretro/include/ -Ilibretro/core/
+@@ -62,10 +64,8 @@
+ #MORE_CFLAGS+= -DUSE_AUTOCONFIG
+ #MORE_CFLAGS+= -DUAE_CONSOLE
+ 
+-# USE_ZFILE disabled for SF2000 (no zlib available)
+-ifneq ($(platform), sf2000)
+-MORE_CFLAGS+= -DUSE_ZFILE
+-endif
++# No zlib in the X7 Game image
++MORE_CFLAGS+= -DNO_ZLIB
+ 
+ #MORE_CFLAGS+= -DUAE4ALL_NO_USE_RESTRICT
+ 
+@@ -151,7 +151,8 @@
+ OBJS+=  libretro/core/libretro-core.o \
+ 	libretro/core/core-mapper.o \
+ 	libretro/core/graph.o \
+-	libretro/core/vkbd.o
++	libretro/core/vkbd.o \
++	libretro/fs_posix.o
+ 
+ ifdef LIB7Z
+ CFLAGS+=-DUSE_LIB7Z
+diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
+--- a/libretro/core/libretro-core.cpp
++++ b/libretro/core/libretro-core.cpp
+@@ -631,7 +631,7 @@
+    memset(info, 0, sizeof(*info));
+    info->library_name     = "uae4all";
+    info->library_version  = UAE_VERSION;
+-   info->valid_extensions = "adf|adz|zip";
++   info->valid_extensions = "adf";
+    info->need_fullpath    = true;
+    info->block_extract    = false;
+ }
+@@ -640,7 +640,7 @@
+ {
+    //FIXME handle vice PAL/NTSC
+    struct retro_game_geometry geom = { retrow, retroh, retrow, retroh,4.0 / 3.0 };
+-   struct retro_system_timing timing = { 50.0, 44100.0 };
++   struct retro_system_timing timing = { 50.0, 48000.0 };
+ 
+    info->geometry = geom;
+    info->timing   = timing;
+@@ -857,6 +857,17 @@
+    DIAG("pre_main()");
+    pre_main(RPATH);
+ 
++   {
++      extern int kickstart_failed;
++      if (kickstart_failed)
++      {
++         char msg[512];
++         snprintf(msg, sizeof(msg), "Missing or bad Kickstart ROM: %s", romfile);
++         Retro_Msg(msg);
++         return false;
++      }
++   }
++
+    DIAG("retro_load_game() done");
+    libretroreset = 1;
+ 
+diff --git a/libretro/fs_posix.c b/libretro/fs_posix.c
+new file mode 100644
+--- /dev/null
++++ b/libretro/fs_posix.c
+@@ -0,0 +1,60 @@
++/*
++ * POSIX replacements for the firmware fs_* calls used by the per-game
++ * config code (only fopen/open/read/write/lseek/mkdir are needed here).
++ */
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/stat.h>
++#include <stdint.h>
++#include <stddef.h>
++
++#define SF_O_RDONLY 0x0000
++#define SF_O_WRONLY 0x0001
++#define SF_O_RDWR   0x0002
++#define SF_O_CREAT  0x0100
++#define SF_O_TRUNC  0x0200
++
++static int sf_flags_to_posix(int sf_flags)
++{
++    int posix = sf_flags & 0x0003;
++    if (sf_flags & SF_O_CREAT) posix |= O_CREAT;
++    if (sf_flags & SF_O_TRUNC) posix |= O_TRUNC;
++    return posix;
++}
++
++int fs_open(const char *path, int flags, int perms)
++{
++    return open(path, sf_flags_to_posix(flags), (mode_t)perms);
++}
++
++int fs_close(int fd)
++{
++    return close(fd);
++}
++
++ssize_t fs_read(int fd, void *buf, size_t count)
++{
++    return read(fd, buf, count);
++}
++
++ssize_t fs_write(int fd, const void *buf, size_t count)
++{
++    return write(fd, buf, count);
++}
++
++int64_t fs_lseek(int fd, int64_t offset, int whence)
++{
++    return (int64_t)lseek(fd, (off_t)offset, whence);
++}
++
++int fs_mkdir(const char *path, int mode)
++{
++    return mkdir(path, (mode_t)mode);
++}
++
++int fs_sync(const char *path)
++{
++    (void)path;
++    sync();
++    return 0;
++}
+diff --git a/src/include/sound.h b/src/include/sound.h
+--- a/src/include/sound.h
++++ b/src/include/sound.h
+@@ -21,7 +21,7 @@
+ #ifdef DINGOO
+ #define DEFAULT_SOUND_FREQ 16000
+ #else
+-#define DEFAULT_SOUND_FREQ 44100
++#define DEFAULT_SOUND_FREQ 48000
+ #endif
+ #endif
+ 
+diff --git a/src/memory.cpp b/src/memory.cpp
+--- a/src/memory.cpp
++++ b/src/memory.cpp
+@@ -41,6 +41,7 @@
+ #endif
+ 
+ int ersatzkickfile = 0;
++int kickstart_failed = 0;
+ 
+ uae_u32 allocated_chipmem;
+ uae_u32 allocated_fastmem;
+@@ -1391,10 +1392,13 @@
+ 
+ static void reload_kickstart(void)
+ {
++    kickstart_failed = 0;
+     load_extendedkickstart ();
+     if (!load_kickstart ()) {
+-	init_ersatz_rom (kickmemory);
+-	ersatzkickfile = 1;
++        kickstart_failed = 1;
++        memset(kickmemory, 0, kickmem_size);
++        kickmem_checksum = 0;
++        return;
+     }
+     swab_memory(kickmemory, kickmem_size);
+     kickmem_checksum=get_kickmem_checksum();
+diff --git a/src/sf2000_diag.h b/src/sf2000_diag.h
+--- a/src/sf2000_diag.h
++++ b/src/sf2000_diag.h
+@@ -43,6 +43,7 @@
+ 
+ #else /* not SF2000 */
+ 
++#define xlog(...) ((void)0)
+ #define DIAG(msg)
+ #define DIAG_FATAL(msg)
+ 

@@ -1,0 +1,123 @@
+Read the beam and the disk at the exact cycle
+
+The CPU runs up to a whole line at a time, and the chips are brought up to
+date after that. A program that asked twice in a line for the place of the
+beam (VHPOSR) or for the byte under the disk's head (DSKBYTR) got the same
+answer twice. Both are worked out for the cycle of the read now.
+
+The disk moves on with every line instead of every few. A sync word that began
+at the end of a line is seen in the next one, too, and a drive that turns
+without being read no longer turns too fast.
+diff --git a/Makefile.libretro b/Makefile.libretro
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -58,7 +58,7 @@
+ #MORE_CFLAGS+= -DUSE_RASTER_DRAW
+ MORE_CFLAGS+= -DUSE_ALL_LINES
+ #MORE_CFLAGS+= -DUSE_LINESTATE
+-#MORE_CFLAGS+= -DUSE_DISK_UPDATE_PER_LINE
++MORE_CFLAGS+= -DUSE_DISK_UPDATE_PER_LINE
+ #MORE_CFLAGS+= -DDOUBLEBUFFER
+ #MORE_CFLAGS+= -DMENU_MUSIC
+ #MORE_CFLAGS+= -DUSE_AUTOCONFIG
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -1803,7 +1803,15 @@
+      */
+ }
+ 
+-#define VHPOSR() ((vpos << 8) | current_hpos ())
++/* where the beam is at the very cycle at which the CPU reads a register */
++extern int m68k_cycles_run (void);
++static __inline__ int exact_hpos (void)
++{
++    int h = (get_cycles () - eventtab[ev_hsync].oldcycles + m68k_cycles_run () * (CYCLE_UNIT / 2)) / CYCLE_UNIT;
++    return h < maxhpos ? h : maxhpos - 1;
++}
++
++#define VHPOSR() ((vpos << 8) | exact_hpos ())
+ #define COP1LCH(V) cop1lc = (cop1lc & 0xffff) | ((uae_u32)V << 16)
+ #define COP1LCL(V) cop1lc = (cop1lc & ~0xffff) | (V & 0xfffe)
+ #define COP2LCH(V) cop2lc = (cop2lc & 0xffff) | ((uae_u32)V << 16)
+@@ -3772,7 +3780,7 @@
+      case 0x012: v = POT0DAT (); break;
+      case 0x016: v = POTGOR (); break;
+      case 0x018: v = 0; break;
+-     case 0x01A: v = DSKBYTR (current_hpos ()); break;
++     case 0x01A: v = DSKBYTR (exact_hpos ()); break;
+      case 0x01C: v = INTENAR (); break;
+      case 0x01E: v = INTREQR (); break;
+      case 0x07C: v = DENISEID (); break;
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -1200,8 +1200,8 @@
+ #endif
+     int hpos = disk_hpos;
+     while (hpos < (maxhpos << 8)) {
+-	drv->mfmpos++;
+-	drv->mfmpos %= drv->tracklen;
++	if (++drv->mfmpos >= drv->tracklen)
++	    drv->mfmpos %= drv->tracklen;
+ 	if (!drv->mfmpos) {
+ 	    disk_sync[hpos >> 8] |= DISK_INDEXSYNC;
+ #ifdef DEBUG_DISK
+@@ -1275,7 +1275,7 @@
+     dskbytr_tab[0] = dskbytr_tab[dskbytr_last];
+ 
+     if (wordsync_last >= 0 && maxhpos - wordsync_cycle[wordsync_last] < WORDSYNC_CYCLES)
+-	wordsync_cycle[l++] = (maxhpos - wordsync_cycle[wordsync_last]) - WORDSYNC_CYCLES;
++	wordsync_cycle[l++] = wordsync_cycle[wordsync_last] - maxhpos;	/* began in the line before */
+     wordsync_last = -1;
+ 
+     while (hpos < (maxhpos << 8)) {
+@@ -1283,8 +1283,8 @@
+ 	    word = getonebit (drv->bigmfmbuf, drv->mfmpos, word);
+ 	else
+ 	    word <<= 1;
+-	drv->mfmpos++;
+-	drv->mfmpos %= drv->tracklen;
++	if (++drv->mfmpos >= drv->tracklen)
++	    drv->mfmpos %= drv->tracklen;
+ 	if (!drv->mfmpos) {
+ 	    if (drv->ipf_nweak)
+ 		x7ipf_weak_refill ((uint16_t *)drv->bigmfmbuf,
+@@ -1436,7 +1436,7 @@
+ 	if (drv->motoroff)
+ 	    continue;
+ 	if (selected & (1 << dr)) {
+-	    drv->mfmpos += count *((maxhpos << 8) / drv->trackspeed);
++	    drv->mfmpos += (maxhpos << 8) / drv->trackspeed;
+ 	    drv->mfmpos %= drv->tracklen;
+ 	    continue;
+ 	}
+@@ -1624,9 +1624,9 @@
+     dskbytr_tab[i] &= ~0x8000;
+     if (wordsync_cycle[0] != 255) {
+ 	i = 0;
+-	while (hpos < wordsync_cycle[i])
++	while (wordsync_cycle[i + 1] != 255 && hpos >= wordsync_cycle[i + 1])
+ 	    i++;
+-	if (hpos - wordsync_cycle[i] <= WORDSYNC_CYCLES)
++	if (hpos >= wordsync_cycle[i] && hpos - wordsync_cycle[i] <= WORDSYNC_CYCLES)
+ 	    v |= 0x1000;
+     }
+     if (dskdmaen && (dmacon & 0x210) == 0x210)
+diff --git a/src/m68k/fame/m68k_intrf.cpp b/src/m68k/fame/m68k_intrf.cpp
+--- a/src/m68k/fame/m68k_intrf.cpp
++++ b/src/m68k/fame/m68k_intrf.cpp
+@@ -131,6 +131,13 @@
+ int in_m68k_go = 0;
+ #endif
+ 
++/* The CPU cycles since the chips were last brought up to date: the CPU runs up
++ * to a whole line at a time. */
++int m68k_cycles_run (void)
++{
++	return m68k_get_cycles_counter()-M68KCONTEXT.cycles_counter;
++}
++
+ static int do_specialties (int cycles)
+ {
+     if (mispcflags & SPCFLAG_COPPER)

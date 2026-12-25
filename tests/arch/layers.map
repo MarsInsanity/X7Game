@@ -76,6 +76,7 @@ widgets x7ui.h x7ui_core.c
 # -------------------------------------------------------------- services
 services security.c security.h positions.c positions.h
 services games.c games.h gamelist.c gamelist.h gmeta.c gmeta.h
+services emus.c emus.h
 services arcadedb.c arcadedb.h ports.c ports.h settings.c settings.h
 services colors.c colors.h
 services battery.c battery.h batlog.c batlog.h display.c display.h
@@ -89,7 +90,7 @@ services labels.c labels.h labelfit.c labelfit.h
 # launch: the launcher's client side, but also the launch stage, the
 # return, the switcher log and the boot resume: it calls into many pages.
 services launch.c launch.h launch_int.h
-services launch_play.c launch_fnhold.c launch_apps.c
+services launch_emu.c launch_play.c launch_fnhold.c launch_apps.c
 # usbxfer: "Use USB to". The talk with x7-usb-transfer, and also its own
 # dialog and transfer screen (a page's job).
 services usbxfer.c usbxfer.h

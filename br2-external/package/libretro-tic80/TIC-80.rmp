@@ -1,0 +1,8 @@
+# X7 Game: TIC-80 has its buttons A, B, X and Y where an Xbox pad has them, so
+# here B was a game's A and Y its X. Each one is the button of its own name.
+# (The key is the button, the number the RetroPad button it stands for: 0 B,
+# 1 Y, 8 A, 9 X.)
+input_player1_btn_a = "0"
+input_player1_btn_b = "8"
+input_player1_btn_x = "1"
+input_player1_btn_y = "9"

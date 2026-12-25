@@ -1,0 +1,139 @@
+X7 Game: Ardens: know the next instruction in time
+
+The console's processor (MIPS 74Kf) spent a third of its time waiting for the
+target of the call to the next instruction's function: that came from pc,
+which the instruction before had just written. Now the functions of the next
+two words are read ahead, and only a jump has to wait.
+
+pc, cycle_count and the like stand in the first 32 KB of the CPU's structure,
+in front of the large tables: two machine instructions less in each function.
+
+diff --git a/src/absim.hpp b/src/absim.hpp
+--- a/src/absim.hpp
++++ b/src/absim.hpp
+@@ -411,6 +411,30 @@
+     uint32_t just_written;
+     bool io_reg_accessed;
+ 
++    // All that nearly every instruction needs stands in the first 32 KB, which
++    // MIPS reaches from one register.
++    uint16_t pc;                       // program counter
++    uint64_t cycle_count;
++    uint32_t sei_cycle;     // low half of the cycle the I bit was set on
++    uint8_t prev_sreg;
++
++    // Games without SLEEP wait in a loop until an interrupt changes something.
++    // idle_turns() leaves out the turns that bring back the same registers and
++    // the same memory and looked at nothing that changes by itself.
++    struct idle_t
++    {
++        uint32_t regs[8];   // as they were noted at a backward jump to pc
++        uint32_t sp_sreg;
++        uint32_t cycle;     // low half of the cycle the memory was kept on
++        uint32_t stop;      // low half of the cycle the run ends on
++        uint16_t pc;        // 0xffff: nothing noted
++        uint16_t jumps;     // backward jumps since then
++        uint16_t patience;  // that many, then the state is noted anew
++        bool ram_kept;
++        bool looked;        // at a register that changes by itself
++        std::array<uint8_t, DATA_SIZE_BYTES - 256> ram;
++    } idle;
++
+     using ld_handler_t = uint8_t(*)(atmega32u4_t& cpu, uint16_t ptr);
+     using st_handler_t = void(*)(atmega32u4_t& cpu, uint16_t ptr, uint8_t x);
+     std::array<ld_handler_t, 256> ld_handlers;
+@@ -628,11 +652,8 @@
+     bool eeprom_dirty;
+ 
+     // SREG after previous instruction (used for interrupt bit)
+-    uint8_t prev_sreg;
+-    uint32_t sei_cycle;     // low half of the cycle the I bit was set on
+     uint64_t run_end_cycle; // no run goes beyond it: the end of a frame
+ 
+-    uint16_t pc;                       // program counter
+ 
+     uint16_t executing_instr_pc;
+ 
+@@ -673,25 +694,10 @@
+     uint16_t num_instrs_total;
+     bool no_merged;
+     std::array<avr_instr_t, PROG_SIZE_BYTES / 2> decoded_prog;
+-    std::array<merged_instr_t, PROG_SIZE_BYTES / 2> merged_prog; // decoded and merged instrs
+-    std::array<merged_instr_t, PROG_SIZE_BYTES / 2> single_prog; // the same one by one
++    // run_merged() looks two words ahead
++    std::array<merged_instr_t, PROG_SIZE_BYTES / 2 + 2> merged_prog; // decoded and merged instrs
++    std::array<merged_instr_t, PROG_SIZE_BYTES / 2 + 2> single_prog; // the same one by one
+ 
+-    // Games without SLEEP wait in a loop until an interrupt changes something.
+-    // idle_turns() leaves out the turns that bring back the same registers and
+-    // the same memory and looked at nothing that changes by itself.
+-    struct idle_t
+-    {
+-        uint32_t regs[8];   // as they were noted at a backward jump to pc
+-        uint32_t sp_sreg;
+-        uint32_t cycle;     // low half of the cycle the memory was kept on
+-        uint32_t stop;      // low half of the cycle the run ends on
+-        uint16_t pc;        // 0xffff: nothing noted
+-        uint16_t jumps;     // backward jumps since then
+-        uint16_t patience;  // that many, then the state is noted anew
+-        bool ram_kept;
+-        bool looked;        // at a register that changes by itself
+-        std::array<uint8_t, DATA_SIZE_BYTES - 256> ram;
+-    } idle;
+     ARDENS_FORCEINLINE uint32_t idle_turns();
+     uint32_t idle_compare();
+ 
+@@ -1170,7 +1176,6 @@
+     void check_all_interrupts();
+     bool check_interrupt(uint8_t vector, uint8_t flag, uint8_t& tifr);
+ 
+-    uint64_t cycle_count;
+ 
+     // lock bits
+     uint8_t lock;
+diff --git a/src/absim_execute.cpp b/src/absim_execute.cpp
+--- a/src/absim_execute.cpp
++++ b/src/absim_execute.cpp
+@@ -178,17 +178,35 @@
+     {
+         typedef uint32_t __attribute__((may_alias)) low_t;
+         low_t* const low = reinterpret_cast<low_t*>(&cycle_count);
++        // The processor can't fetch on before it knows where a call through a
++        // pointer goes; a third of the time went there. So the functions of
++        // the next two words are read before an instruction runs. Only a jump
++        // has to wait for pc.
+         for(;;)
+         {
+-            while(left > 0)
++            if(left > 0)
+             {
+-                uint32_t const p = pc;
++                uint32_t p = pc;
+                 if(p >= PROG_SIZE_BYTES / 2) goto done;
+-                merged_instr_t const& m = prog[p];
+-                n = m.func(*this, reinterpret_cast<avr_instr_t const&>(m));
+-                *low += n;
+-                left -= (int32_t)n;
+-                if(io_reg_accessed || should_autobreak()) goto done;
++                merged_instr_t const* m = prog + p;
++                instr_func_t func = m->func;
++                for(;;)
++                {
++                    instr_func_t const func1 = m[1].func;
++                    instr_func_t const func2 = m[2].func;
++                    n = func(*this, reinterpret_cast<avr_instr_t const&>(*m));
++                    *low += n;
++                    left -= (int32_t)n;
++                    if(io_reg_accessed || should_autobreak()) goto done;
++                    if(left <= 0) break;
++                    uint32_t const words = pc - p;
++                    p += words;
++                    if(p >= PROG_SIZE_BYTES / 2) goto done;
++                    m += (int32_t)words;
++                    if(words == 1) func = func1;
++                    else if(words == 2) func = func2;
++                    else func = m->func;
++                }
+             }
+             if(prog == single_prog.data()) goto done;
+             prog = single_prog.data();

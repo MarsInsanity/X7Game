@@ -1,0 +1,69 @@
+# The name each core has for itself (its library_name): RetroArch puts a
+# game's saves and states into a folder of this name, saves/gba/gpSP/. With
+# another name an updated core would not find the saves people have, so a line
+# never changes; post-build.sh looks for the name in every core of the image.
+# <emulator><tab><its folder>
+81	EightyOne
+a5200	a5200
+ardens	Ardens
+atari800	Atari800
+bluemsx	blueMSX
+cap32	cap32
+castaway	castaway
+crocods	crocods
+dosbox_pure	DOSBox-pure
+fake08	fake-08
+fbalpha2012_cps1	FB Alpha 2012 CPS-1
+fbalpha2012_cps2	FB Alpha 2012 CPS-2
+fbalpha2012_neogeo	FB Alpha 2012 Neo Geo
+fceumm	FCEUmm
+freechaf	FreeChaF
+freeintv	freeintv
+frodo	Frodo
+fuse	Fuse
+gambatte	Gambatte
+gearboy	Gearboy
+gearcoleco	Gearcoleco
+gearsystem	Gearsystem
+genesis_plus_gx	Genesis Plus GX
+geolith	Geolith
+gpsp	gpSP
+gw	Game & Watch
+handy	Handy
+jaxe	JAXE
+lowresnx	LowRes NX
+mame2000	MAME 2000
+mednafen_lynx	Beetle Lynx
+mednafen_pce_fast	Beetle PCE Fast
+mednafen_supergrafx	Beetle SuperGrafx
+mednafen_vb	Beetle VB
+mednafen_wswan	Beetle WonderSwan
+mgba	mGBA
+nestopia	Nestopia
+o2em	O2EM
+pcsx_rearmed	PCSX-ReARMed
+pcsx_remipsed	PCSX-ReMIPSed
+picante8	Picante8
+picodrive	PicoDrive
+pokemini	PokeMini
+pokket	Pokket
+potator	Potator
+prosystem	ProSystem
+quasi88	QUASI88
+quicknes	QuickNES
+race	RACE
+scummvm	ScummVM
+snes9x2002	Snes9x 2002
+snes9x2005	Snes9x 2005
+snes9x2005_plus	Snes9x 2005 Plus
+snes9x2010	Snes9x 2010
+stella2014	Stella 2014
+tgbdual	TGB Dual
+tic80	TIC-80
+uae	uae4all
+vaporspec	Vaporspec
+vba_next	VBA Next
+vecx	VecX
+vice_x64	VICE x64
+vice_xvic	VICE xvic
+x1	x1

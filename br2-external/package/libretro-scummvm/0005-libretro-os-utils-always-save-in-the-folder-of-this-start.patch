@@ -1,0 +1,25 @@
+Always save in the folder this start was given
+
+ScummVM stores the save folder as "savepath" in scummvm.ini, and a
+savepath read from there or set in the game or application domain beats
+the folder RetroArch hands the core. A parent's and a child's games share
+that ini, so the saves of one could land in the other's folder.
+
+Pin savepath in the session domain, which is read before the game's and
+the application's and is never written to the ini. checkPathSetting()
+then finds the key and leaves it alone instead of setting it.
+
+diff --git a/backends/platform/libretro/src/libretro-os-utils.cpp b/backends/platform/libretro/src/libretro-os-utils.cpp
+--- a/backends/platform/libretro/src/libretro-os-utils.cpp
++++ b/backends/platform/libretro/src/libretro-os-utils.cpp
+@@ -238,6 +238,10 @@
+ 	}
+ 	if (! s_saveDir.empty()) {
+ 		ConfMan.registerDefault("savepath", s_saveDir);
++		// X7 Game: always the folder this start was given. A path in
++		// scummvm.ini, which a parent's and a child's games share, would
++		// put the saves of one with the other's
++		ConfMan.set("savepath", s_saveDir, Common::ConfigManager::kSessionDomain);
+ 		if (retro_log_cb)
+ 			retro_log_cb(RETRO_LOG_DEBUG, "Default save path set to: %s\n", s_saveDir.c_str());
+ 	}

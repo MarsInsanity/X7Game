@@ -1,0 +1,53 @@
+Load a 1 MB Kickstart image with its extended ROM
+
+Recent Kickstarts and the free AROS replacement ROM are 1 MB images: the
+512 KB extended ROM (mapped at 0xE00000, like the CD32 extended ROM this
+core already supports) followed by the 512 KB main ROM (0xF80000). The
+uae4all ROM cache keeps only 512 KB (MAX_ROM_LEN), so such a file was
+truncated to its first half and never booted. Read both halves from disk
+when the file is exactly 1 MB; 256/512 KB images load as before.
+
+diff --git a/src/memory.cpp b/src/memory.cpp
+--- a/src/memory.cpp
++++ b/src/memory.cpp
+@@ -1041,6 +1041,40 @@
+ 
+ static int load_kickstart (void)
+ {
++    /* A 1 MB Kickstart image (the free AROS ROM is one) is the 512 KB
++     * extended ROM followed by the 512 KB main ROM. uae4all_rom_fopen holds
++     * only MAX_ROM_LEN (512 KB), so read both halves from disk here: the
++     * first goes where the CD32 extended ROM sits (0xE00000), the second to
++     * 0xF80000 like any Kickstart. */
++    {
++        FILE *rf = fopen(romfile, "rb");
++        if (rf) {
++            long size;
++            fseek(rf, 0, SEEK_END);
++            size = ftell(rf);
++            fseek(rf, 0, SEEK_SET);
++            if (size == 2 * kickmem_size) {
++                extendedkickmem_size = kickmem_size;
++                if (!extendedkickmemory)
++                    extendedkickmemory = (uae_u8 *) mapped_malloc(extendedkickmem_size, "rom_e0");
++                if (extendedkickmemory) {
++                    extendedkickmem_bank.baseaddr = (uae_u8 *) extendedkickmemory;
++                    if (fread(extendedkickmemory, 1, extendedkickmem_size, rf) == (size_t)extendedkickmem_size &&
++                        fread(kickmemory, 1, kickmem_size, rf) == (size_t)kickmem_size) {
++                        fclose(rf);
++                        swab_memory(extendedkickmemory, extendedkickmem_size);
++                        kickstart_checksum(kickmemory, kickmem_size);
++                        cloanto_rom = 0;
++                        return 1;
++                    }
++                }
++                fclose(rf);
++                return 0;
++            }
++            fclose(rf);
++        }
++    }
++
+     FILE *f = uae4all_rom_fopen(romfile, "rb");
+ #ifdef DREAMCAST
+     if (!f)

@@ -1,0 +1,142 @@
+Zipped games: take the .hex out of a .zip
+
+The core said block_extract, so RetroArch handed it the .zip itself, or
+rather failed to, because the core also asks for the file's contents:
+"Could not read content file", and no zipped game started. Now RetroArch
+takes the .hex (or .arduboy) out, and an FX game's fxdata.bin and
+fxsave.bin, when they lie beside the .hex in the zip, are loaded as well.
+
+A '#' only ends a file's name behind ".zip" or ".7z": "Game #1.hex" did not
+start, and "Game #1.arduboy" and "Game #2.arduboy" would have shared one
+save file.
+diff --git a/src/absim.hpp b/src/absim.hpp
+--- a/src/absim.hpp
++++ b/src/absim.hpp
+@@ -1670,6 +1670,10 @@
+     std::string load_bootloader_hex(uint8_t const* data, size_t size);
+     std::string load_flashcart_zip(uint8_t const* data, size_t size);
+ 
++    // fxdata.bin and fxsave.bin of a zip whose .hex is loaded already; a zip
++    // without them, or something that is no zip, changes nothing
++    std::string load_fx_zip(uint8_t const* data, size_t size);
++
+     // snapshots contain full debugger and device state and are compressed
+     bool save_snapshot(std::ostream& f);
+     std::string load_snapshot(std::istream& f);
+diff --git a/src/absim_load_file.cpp b/src/absim_load_file.cpp
+--- a/src/absim_load_file.cpp
++++ b/src/absim_load_file.cpp
+@@ -1098,6 +1098,44 @@
+     return "";
+ }
+ 
++std::string arduboy_t::load_fx_zip(uint8_t const* data, size_t size)
++{
++    struct zip_t
++    {
++        mz_zip_archive z = {};
++        ~zip_t() { mz_zip_reader_end(&z); }
++    };
++    zip_t zip;
++    auto* z = &zip.z;
++    if(MZ_FALSE == mz_zip_reader_init_mem(z, data, size, 0))
++        return "";
++
++    for(bool save : { false, true })
++    {
++        char const* name = save ? "fxsave.bin" : "fxdata.bin";
++        if(mz_zip_reader_locate_file(z, name, nullptr, 0) < 0)
++            break;
++
++        std::vector<uint8_t> bin;
++        auto err = extract_zip_file(
++            z,
++            name,
++            "ZIP: missing FX file",
++            "ZIP: could not stat FX file",
++            "ZIP: FX file too large",
++            "ZIP: could not extract FX file",
++            w25q128_t::DATA_BYTES,
++            bin);
++        if(!err.empty()) return err;
++
++        istrstream f((char const*)bin.data(), (int)bin.size());
++        err = load_bin(*this, f, save);
++        if(!err.empty()) return err;
++    }
++    reload_fx();
++    return "";
++}
++
+ std::string arduboy_t::load_file(char const* filename, std::istream& f, bool save)
+ {
+     auto& cpu = core_state.cpu;
+diff --git a/src/libretro_core/libretro_impl.cpp b/src/libretro_core/libretro_impl.cpp
+--- a/src/libretro_core/libretro_impl.cpp
++++ b/src/libretro_core/libretro_impl.cpp
+@@ -6,6 +6,7 @@
+ #include <algorithm>
+ #include <cstdio>
+ #include <cstring>
++#include <strings.h>
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <fstream>
+@@ -65,11 +66,22 @@
+ static bool no_fx_game = false;
+ static std::string srm_path;
+ 
++// RetroArch names a file it took out of an archive "game.zip#inner.hex": where
++// that '#' is, or null. Any other '#' is part of a name ("Game #1.hex").
++static const char* archive_delim(const char* path)
++{
++    for(const char* p = strchr(path, '#'); p; p = strchr(p + 1, '#'))
++    {
++        if(p - path > 4 && strncasecmp(p - 4, ".zip", 4) == 0) return p;
++        if(p - path > 3 && strncasecmp(p - 3, ".7z", 3) == 0) return p;
++    }
++    return nullptr;
++}
++
+ static std::string srm_stem(const char* path)
+ {
+-    // RetroArch may name an archive's content "game.zip#inner.arduboy":
+-    // use the archive's own name as the save file's stem.
+-    const char* hash = strchr(path, '#');
++    // the archive's own name is the save file's stem
++    const char* hash = archive_delim(path);
+     std::string name = hash ? std::string(path, hash - path) : std::string(path);
+     size_t slash = name.find_last_of("/\\");
+     if(slash != std::string::npos) name.erase(0, slash + 1);
+@@ -194,7 +206,9 @@
+     info->library_version = ARDENS_VERSION;
+     info->need_fullpath = false;
+     info->valid_extensions = "hex|arduboy";
+-    info->block_extract = true;
++    // RetroArch takes the .hex out of a .zip: load_file() reads no .zip (an
++    // .arduboy file is one inside, but RetroArch goes by the extension)
++    info->block_extract = false;
+ }
+ 
+ void retro_get_system_av_info(struct retro_system_av_info* info)
+@@ -355,7 +369,19 @@
+         return false;
+     }
+     absim::istrstream f((char const*)game->data, game->size);
+-    std::string err = arduboy->load_file(game->path, f);
++    // load_file() only needs the extension, and would end the name at a '#'
++    const char* dot = strrchr(game->path, '.');
++    std::string err = arduboy->load_file(
++        (std::string("game") + (dot ? dot : "")).c_str(), f);
++    if(const char* hash = archive_delim(game->path); err.empty() && hash)
++    {
++        // an FX game's data can lie beside its .hex in the archive
++        std::ifstream zip(std::string(game->path, hash), std::ios::binary);
++        std::vector<uint8_t> data(
++            (std::istreambuf_iterator<char>(zip)),
++            std::istreambuf_iterator<char>());
++        err = arduboy->load_fx_zip(data.data(), data.size());
++    }
+     if(!err.empty())
+     {
+         func_log(RETRO_LOG_ERROR, "%s\n", err.c_str());

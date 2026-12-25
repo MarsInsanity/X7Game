@@ -1,0 +1,193 @@
+Start with the memory and the drives of an Amiga 500
+
+The core started with 2 MB of chip memory and four drives, which no computer
+of that time had. It has the memory now that most games were made for, 512 KB
+of chip memory and 512 KB of slow memory, and only the drives with a disk in
+them: each takes memory, too.
+
+Of the 2,497 .ipf games tried 57 want other memory. They get it by their name
+(memory_games). What the player sets in the START menu is kept in the game's
+.cfg and goes before that.
+
+The slow memory did not work before: the CPU core goes to it directly, in the
+byte order of the chip memory, but its functions swapped the bytes back.
+diff --git a/libretro/core/core-mapper.cpp b/libretro/core/core-mapper.cpp
+--- a/libretro/core/core-mapper.cpp
++++ b/libretro/core/core-mapper.cpp
+@@ -47,6 +47,7 @@
+ #include "uae.h"
+ #include "sysconfig.h"
+ #include "sysdeps.h"
++#include <ctype.h>
+ #include "config.h"
+ #include "options.h"
+ #include "savestate.h"
+@@ -144,11 +145,13 @@
+ // v058: Kickstart selection (0=1.3, 1=2.0, 2=3.0)
+ int sf2000_kickstart = 0;  // Default: Kickstart 1.3
+ // v073: Slow RAM (bogomem) - 0=off, 1=512KB, 2=1MB, 3=1.5MB
+-int sf2000_slowram = 0;    // Default: 0KB
++// X7 Game: 512KB and 512KB Chip RAM, the Amiga 500 with the memory expansion
++// that most games were made for
++int sf2000_slowram = 1;    // Default: 512KB
+ static const unsigned int slowram_values[] = {0, 0x80000, 0x100000, 0x180000};  // 0KB, 512KB, 1MB, 1.5MB
+ extern unsigned prefs_bogomem_size;  // From memory.cpp
+-// v111: Chip RAM - 0=512KB, 1=1MB, 2=2MB (default 2MB)
+-int sf2000_chipram = 2;    // Default: 2MB
++// v111: Chip RAM - 0=512KB, 1=1MB, 2=2MB (default 512KB)
++int sf2000_chipram = 0;    // Default: 512KB
+ static const unsigned int chipram_values[] = {0x80000, 0x100000, 0x200000};  // 512KB, 1MB, 2MB
+ extern unsigned prefs_chipmem_size;  // From memory.cpp
+ // v074: Settings menu items and scrolling (added Save/Load State)
+@@ -357,11 +360,66 @@
+ // v058: Forward declaration for apply_settings (defined later)
+ static void sf2000_apply_settings(void);
+ 
++// X7 Game: games that do not start with the memory of the Amiga 500 above. Of
++// a name only the title before " - " or a bracket counts, small letters and
++// digits without the word "the".
++static const struct { int chipram, slowram; const char* titles; } memory_games[] = {
++    {2, 0,
++        " 3dworldtennis backlash beneathasteelsky blockbuster "
++        "bubbleandsqueak cybernoid elviraii f1worldchampionshipedition "
++        "fastbreak fifainternationalsoccer flightofamazonqueen "
++        "halleyproject hoversprint kingofchicago kingsquestvi lesmanleyin "
++        "lifedeath lostvikings midwinterii monkeybusiness moonstone mrheli "
++        "oneonone pinkie rallychampionships rockstaratemyhamster sillyputty "
++        "skyfighter snapperazzi spacestation starbreaker steelempire "
++        "superskidmarks testdrive testmatchcricket "
++        "tomlandrystrategyfootball topgear2 towertoppler "
++        "toyotacelicagtrally trolls turbotrax ultimateride vitallight "
++        "wayoflittledragon winterchallenge "},
++    {2, 1,
++        " conan dicktracy northsouth purplesaturnday spacerogue "
++        "totalcarnage unreal "},
++    {1, 1, " crazycarsii "},
++    {1, 0, " crazycars lancaster lollypop warlock "},
++};
++
++static void sf2000_memory_for_game(void) {
++    const char* p = strrchr(RPATH, '/');
++    p = p ? p + 1 : RPATH;
++    const char* const start = p;
++    const char* end = p + strcspn(p, "([");
++    const char* cut = strstr(p, " - ");
++    if (cut && cut < end) end = cut;
++    cut = strrchr(p, '.');
++    if (cut && cut < end) end = cut;
++
++    char title[64] = " ";
++    size_t n = 1;
++    for (; p < end && n < sizeof(title) - 2; p++) {
++        if (!isalnum((unsigned char)*p)) continue;
++        if ((p == start || !isalnum((unsigned char)p[-1])) && !strncasecmp(p, "the", 3) && !isalnum((unsigned char)p[3])) {
++            p += 2;
++            continue;
++        }
++        title[n++] = tolower((unsigned char)*p);
++    }
++    if (n == 1) return;
++    title[n++] = ' ';
++    title[n] = '\0';
++
++    for (size_t i = 0; i < sizeof(memory_games) / sizeof(memory_games[0]); i++)
++        if (strstr(memory_games[i].titles, title)) {
++            sf2000_chipram = memory_games[i].chipram;
++            sf2000_slowram = memory_games[i].slowram;
++        }
++}
++
+ // v067: Initialize config at startup (called from retro_load_game)
+ // NOTE: Does NOT set romfile - that happens in sf2000_apply_kickstart_override()
+ // which is called AFTER default_prefs() sets romfile to "kick.rom"
+ void sf2000_init_config(void) {
+     sf2000_config_loaded = 0;  // Reset flag
++    sf2000_memory_for_game();
+     if (sf2000_load_config()) {
+         // Config loaded - remember kickstart setting
+         sf2000_config_loaded = 1;
+@@ -373,6 +431,9 @@
+ // v067: Apply kickstart from config (call AFTER update_prefs_retrocfg sets default)
+ // This is called from libretro-core.cpp after path_join sets romfile to kick13.rom
+ void sf2000_apply_kickstart_override(void) {
++    // X7 Game: default_prefs() has just put the Chip RAM to 2MB
++    prefs_chipmem_size = chipram_values[sf2000_chipram];
++    prefs_bogomem_size = slowram_values[sf2000_slowram];
+     // Always apply kickstart from config if config was loaded
+     if (sf2000_config_loaded) {
+         update_romfile_for_kickstart();
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -1722,9 +1722,12 @@
+ 
+     disk_hpos = 0;
+     disk_data_used = 0;
++    /* X7 Game: a drive without a disk is not there. Each drive takes memory,
++     * and some games do not start with more than one. */
+     disabled = 0;
+-    for (i = NUM_DRIVES; i < 4; i++)
+-	disabled |= 1 << i;
++    for (i = 1; i < 4; i++)
++	if (i >= NUM_DRIVES || disk_empty (i))
++	    disabled |= 1 << i;
+     dma_tab[0] = 0xffffffff;
+     dskbytr_cycle[0] = 0;
+     dskbytr_cycle[1] = 255;
+diff --git a/src/memory.cpp b/src/memory.cpp
+--- a/src/memory.cpp
++++ b/src/memory.cpp
+@@ -366,6 +366,8 @@
+ static int bogomem_check (uaecptr addr, uae_u32 size) REGPARAM;
+ static uae_u8 *bogomem_xlate (uaecptr addr) REGPARAM;
+ 
++/* X7 Game: the CPU core goes to this memory directly, in the byte order of the
++ * chip memory */
+ uae_u32 REGPARAM2 bogomem_lget (uaecptr addr)
+ {
+ #ifdef DEBUG_MEMORY
+@@ -375,7 +377,7 @@
+     addr -= bogomem_start & bogomem_mask;
+     addr &= bogomem_mask;
+     m = (uae_u32 *)(bogomemory + addr);
+-    return SWAP_L(do_get_mem_long (m));
++    return swab_l(do_get_mem_long (m));
+ }
+ 
+ uae_u32 REGPARAM2 bogomem_wget (uaecptr addr)
+@@ -387,7 +389,7 @@
+     addr -= bogomem_start & bogomem_mask;
+     addr &= bogomem_mask;
+     m = (uae_u16 *)(bogomemory + addr);
+-    return SWAP_W(do_get_mem_word (m));
++    return swab_w(do_get_mem_word (m));
+ }
+ 
+ uae_u32 REGPARAM2 bogomem_bget (uaecptr addr)
+@@ -409,7 +411,7 @@
+     addr -= bogomem_start & bogomem_mask;
+     addr &= bogomem_mask;
+     m = (uae_u32 *)(bogomemory + addr);
+-    do_put_mem_long (m, SWAP_L(l));
++    do_put_mem_long (m, swab_l(l));
+ }
+ 
+ void REGPARAM2 bogomem_wput (uaecptr addr, uae_u32 w)
+@@ -421,7 +423,7 @@
+     addr -= bogomem_start & bogomem_mask;
+     addr &= bogomem_mask;
+     m = (uae_u16 *)(bogomemory + addr);
+-    do_put_mem_word (m, SWAP_W(w));
++    do_put_mem_word (m, swab_w(w));
+ }
+ 
+ void REGPARAM2 bogomem_bput (uaecptr addr, uae_u32 b)
+@@ -1313,7 +1315,7 @@
+ 	allocated_bogomem = prefs_bogomem_size;
+ 
+ 	if (allocated_bogomem > 0) {
+-	    bogomem_mask = allocated_bogomem - 1;
++	    bogomem_mask = 0x1fffff;	/* 1.5 MB is no power of two */
+ 	    bogomemory = (uae_u8 *)mapped_malloc (allocated_bogomem, "bogo");
+ 
+ 	    if (bogomemory == 0) {

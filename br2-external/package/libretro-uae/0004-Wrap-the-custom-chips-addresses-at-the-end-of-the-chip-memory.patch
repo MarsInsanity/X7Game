@@ -1,0 +1,121 @@
+The custom chips' addresses wrap at the end of the chip memory
+
+The sound and the blitter used a game's pointers as they are. Galamiga leaves
+one of a sound channel at 0x0F1E1C06, and the emulator crashed; a blit to such
+an address would have written over the emulator's own memory. The bitplanes,
+the copper and the sprites were cut off at 1 MB, but there are 2 MB of chip
+memory here (v037), so what a game had in the upper half showed as noise.
+
+The real chips have address lines for the chip memory only. All of them take
+the memory's own mask now, in the one macro they use.
+
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -980,7 +980,7 @@
+     if (nr < toscr_nr_planes) \
+     { \
+ 	    { \
+-    		register uaecptr p = (bpl[nr].pt + bpl[nr].off)&0x000FFFFF; \
++    		register uaecptr p = bpl[nr].pt + bpl[nr].off; \
+ 		fetched[nr] = CHIPMEM_WGET (p); \
+ 	    } \
+ 	bpl[nr].pt += 2; \
+@@ -2707,7 +2707,7 @@
+     if (state == COP_read2) {
+ 	w1 = cop_state.i1;
+ 	if (w1 & 1) {
+-	    w2 = CHIPMEM_WGET (ip&0x000FFFFF);
++	    w2 = CHIPMEM_WGET (ip);
+ 	    if (w2 & 1)
+ 		goto done;
+ 	    state = COP_wait;
+@@ -2725,9 +2725,9 @@
+ 
+     while (c_hpos + 1 < maxhpos) {
+ 	if (state == COP_read1) {
+-	    w1 = CHIPMEM_WGET (ip&0x000FFFFF);
++	    w1 = CHIPMEM_WGET (ip);
+ 	    if (w1 & 1) {
+-		w2 = CHIPMEM_WGET ((ip + 2)&0x000FFFFF);
++		w2 = CHIPMEM_WGET (ip + 2);
+ 		if (w2 & 1)
+ 		    break;
+ 		state = COP_wait;
+@@ -2926,7 +2926,7 @@
+ 
+ 	case COP_read1_wr_in2:
+ 	case COP_read1:
+-	    cop_state.i1 = CHIPMEM_WGET (cop_state.ip&0x000FFFFF);
++	    cop_state.i1 = CHIPMEM_WGET (cop_state.ip);
+ 	    cop_state.ip += 2;
+ 	    cop_state.state = cop_state.state == COP_read1 ? COP_read2 : COP_read2_wr_in2;
+ 	    break;
+@@ -2936,7 +2936,7 @@
+ 	    return;
+ 
+ 	case COP_read2:
+-	    cop_state.i2 = CHIPMEM_WGET (cop_state.ip&0x000FFFFF);
++	    cop_state.i2 = CHIPMEM_WGET (cop_state.ip);
+ 	    cop_state.ip += 2;
+ 	    if (cop_state.ignore_next) {
+ 		cop_state.ignore_next = 0;
+@@ -3142,7 +3142,7 @@
+     if (!dmaen (DMA_SPRITE))
+ 	return;
+     if (s->state == SPR_restart || vpos == sprite_vblank_endline) {
+-	register uae_u16 data = CHIPMEM_WGET (s->pt&0x000FFFFF);
++	register uae_u16 data = CHIPMEM_WGET (s->pt);
+ 	s->pt += (sprite_width >> 3);
+ 	if (cycle == 0) {
+ 	    SPRxPOS_1 (data, num, hpos);
+@@ -3155,17 +3155,17 @@
+ 	    mousehack_handle (sprctl[0], sprpos[0]);
+ 
+ 	if (!cycle)
+-	    SPRxDATA_1 (CHIPMEM_WGET (s->pt&0x000FFFFF), num);
++	    SPRxDATA_1 (CHIPMEM_WGET (s->pt), num);
+ 	else
+-	    SPRxDATB_1 (CHIPMEM_WGET (s->pt&0x000FFFFF), num);
++	    SPRxDATB_1 (CHIPMEM_WGET (s->pt), num);
+ 	s->pt += 2;
+ 	switch (sprite_width)
+ 	    {
+ 	    case 64:
+ 	    {
+-		uae_u32 data32 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
+-		uae_u32 data641 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
+-		uae_u32 data642 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
++		uae_u32 data32 = CHIPMEM_WGET (s->pt); s->pt+=2;
++		uae_u32 data641 = CHIPMEM_WGET (s->pt); s->pt+=2;
++		uae_u32 data642 = CHIPMEM_WGET (s->pt); s->pt+=2;
+ 		    if (cycle == 0) {
+ 			sprdata[num][3] = data642;
+ 			sprdata[num][2] = data641;
+@@ -3179,7 +3179,7 @@
+ 	    break;
+ 	    case 32:
+ 	    {	
+-		uae_u32 data32 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
++		uae_u32 data32 = CHIPMEM_WGET (s->pt); s->pt+=2;
+ 		    if (cycle == 0)
+ 			sprdata[num][1] = data32;
+ 		    else
+diff --git a/src/include/memory.h b/src/include/memory.h
+--- a/src/include/memory.h
++++ b/src/include/memory.h
+@@ -233,8 +233,12 @@
+ 
+ #else
+ #ifndef SAFE_MEMORY_ACCESS
+-#define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[(unsigned)PT]))
+-#define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[(unsigned)PT]))=DA)
++/* The custom chips have address lines for the chip memory only, and none for
++ * odd addresses: a pointer past the end of it wraps. */
++extern uae_u32 chipmem_mask;
++#define CHIPMEM_AT(PT) ((unsigned)(PT) & (chipmem_mask - 1))
++#define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[CHIPMEM_AT(PT)]))
++#define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[CHIPMEM_AT(PT)]))=DA)
+ #else
+ #define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[((unsigned)PT)&0x000FFFFF]))
+ #define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[((unsigned)PT)&0x000FFFFF]))=DA)

@@ -44,8 +44,8 @@ Follow these; they come from the owner.
 A Buildroot Linux for the R36SX / R36S V2.6 / V2.7 handhelds (HiChip E3100).
 It starts from the SD card, and never touches the console's flash.
 
-- **Root file system:** a read-only squashfs. `/tmp` (16 MB) and `/run`
-  (4 MB) are RAM.
+- **Root file system:** a read-only squashfs. `/tmp` (24 MB: a 15-disk Amiga
+  game is unpacked there) and `/run` (4 MB) are RAM.
 - **Data partition:** X7DATA (exFAT) is mounted at `/share`. It holds ROMs,
   BIOS files, saves, music, videos and photos.
 - **Done and working on the console:** the base OS (boot, screen, buttons,
@@ -235,8 +235,8 @@ is RetroArch's `x7fb` driver, in
   `x7game/x7game.cfg` on the boot partition (mounted at `/boot`). Read
   settings from `/run/x7game.conf`. New frontend settings need the owner's
   OK.
-- **Saves and screenshots** go to `/share/saves/<system>/` and
-  `/share/screenshots/`. RetroArch's settings are in
+- **Saves and screenshots** go to `/share/saves/<system>/<the core's name>/`
+  and `/share/screenshots/`. RetroArch's settings are in
   `/share/system/retroarch/retroarch.cfg`.
 
 ## 7. Decided so far (by the owner)

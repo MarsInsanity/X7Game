@@ -262,6 +262,7 @@ DONE	เสร็จ
 Done	เสร็จแล้ว
 Downloads	ดาวน์โหลด
 Drop	ร่วง
+Each emulator keeps its own saves	อีมูเลเตอร์แต่ละตัวมีเซฟของตัวเอง
 Eject X7DATA on the computer first, or files being copied may be damaged.	ถอด X7DATA ออกจากคอมพิวเตอร์ก่อน มิฉะนั้นไฟล์ที่กำลังคัดลอกอาจเสียหาย
 Empty	ว่างเปล่า
 Emulator: %s	อีมูเลเตอร์: %s
@@ -911,3 +912,6 @@ When connected to a computer	เมื่อเชื่อมต่อกับ
 Connect the USB cable to a computer.	เชื่อมต่อสาย USB กับคอมพิวเตอร์
 X7DATA will appear there as a USB drive.	X7DATA จะแสดงที่นั่นเป็นไดรฟ์ USB
 Safe start: settings and game positions are not saved	เริ่มแบบปลอดภัย: จะไม่บันทึกการตั้งค่าและตำแหน่งในเกม
+This system needs a BIOS file; see Settings > System > BIOS Checklist.	ต้องใช้ไฟล์ BIOS ดูที่ การตั้งค่า > ระบบ > รายการตรวจสอบ BIOS
+MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 เริ่มเกมนี้ไม่ได้ ต้องใช้ชุด ROM ของ MAME 0.37b5
+Used if True Drive Emulation is turned on	ใช้ก็ต่อเมื่อเปิด True Drive Emulation

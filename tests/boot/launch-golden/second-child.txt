@@ -1,0 +1,321 @@
+# second-child: a child's second emulator: the child's saves, copied from the child's
+
+## 1: x7-launch quicknes /share/roms/nes/Game.nes
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg|/run/x7-cores.cfg]
+    [-L]
+    [/usr/lib/libretro/quicknes_libretro.so]
+    [/share/roms/nes/Game.nes]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new file /run/x7-cores.cfg (644)
+    | # X7 Game: the saves of quicknes, made by x7-launch
+    | savefile_directory = "/share/saves-child/.cores/quicknes"
+    | savestate_directory = "/share/saves-child/.cores/quicknes"
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | quicknes
+  new file /run/x7-profile.cfg (644)
+    | # X7 Game: save profile child, child mode, made by x7-launch
+    | menu_show_restart_retroarch = "false"
+    | savefile_directory = "/share/saves-child"
+    | savestate_directory = "/share/saves-child"
+    | screenshot_directory = "/share/saves-child/screenshots"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: the saves of quicknes, made by x7-launch
+    | savefile_directory = "/share/saves-child/.cores/quicknes"
+    | savestate_directory = "/share/saves-child/.cores/quicknes"
+    | # X7 Game: save profile child, child mode, made by x7-launch
+    | menu_show_restart_retroarch = "false"
+    | savefile_directory = "/share/saves-child"
+    | savestate_directory = "/share/saves-child"
+    | screenshot_directory = "/share/saves-child/screenshots"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new folder /share/saves-child/.cores (755)
+  new folder /share/saves-child/.cores/quicknes (755)
+  new folder /share/saves-child/.cores/quicknes/nes (755)
+  new folder /share/saves-child/.cores/quicknes/nes/QuickNES (755)
+  new file /share/saves-child/.cores/quicknes/nes/QuickNES/.x7-copied.Game (644)
+  new file /share/saves-child/.cores/quicknes/nes/QuickNES/Game.srm (644)
+    | child-save
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: quicknes: /share/roms/nes/Game.nes (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves-child/nes/FCEUmm/Game.srm to /share/saves-child/.cores/quicknes/nes/QuickNES
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [quicknes]
+  cmp -s -n 11 - /dev/zero
+  sync
+  mv /share/saves-child/.cores/quicknes/nes/QuickNES/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch quicknes /share/roms/nes/Parents.nes
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg|/run/x7-cores.cfg]
+    [-L]
+    [/usr/lib/libretro/quicknes_libretro.so]
+    [/share/roms/nes/Parents.nes]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: file /run/x7-cores.cfg (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
+  written again, as it was: file /run/x7-profile.cfg (644)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: quicknes: /share/roms/nes/Parents.nes (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Parents] [quicknes]
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 3: x7-launch quicknes /share/roms/nes/Favorites/Game.nes
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-profile.cfg|/run/x7-cores.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/quicknes_libretro.so]
+    [/share/roms/nes/Favorites/Game.nes]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    PCSX4ALL_SAVE_DIR=/share/saves-child/psx
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: file /run/x7-cores.cfg (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
+  new file /run/x7-nested.cfg (644)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves-child/.cores/quicknes/.folders/nes/Favorites"
+    | savestate_directory = "/share/saves-child/.cores/quicknes/.folders/nes/Favorites"
+  written again, as it was: file /run/x7-profile.cfg (644)
+  changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves-child/.cores/quicknes/.folders/nes/Favorites"
+    | savestate_directory = "/share/saves-child/.cores/quicknes/.folders/nes/Favorites"
+    | # X7 Game: the saves of quicknes, made by x7-launch
+    | savefile_directory = "/share/saves-child/.cores/quicknes"
+    | savestate_directory = "/share/saves-child/.cores/quicknes"
+    | # X7 Game: save profile child, child mode, made by x7-launch
+    | menu_show_restart_retroarch = "false"
+    | savefile_directory = "/share/saves-child"
+    | savestate_directory = "/share/saves-child"
+    | screenshot_directory = "/share/saves-child/screenshots"
+    | config_save_on_exit = "false"
+    | input_menu_toggle = "nul"
+    | input_menu_toggle_btn = "nul"
+    | input_menu_toggle_axis = "nul"
+    | input_menu_toggle_mbtn = "nul"
+    | input_close_content = "nul"
+    | input_close_content_btn = "nul"
+    | input_close_content_axis = "nul"
+    | input_close_content_mbtn = "nul"
+    | input_menu_toggle_gamepad_combo = "0"
+    | input_autodetect_enable = "false"
+    | quit_on_close_content = "1"
+    | load_dummy_on_core_shutdown = "false"
+    | pause_on_disconnect = "false"
+    | network_cmd_enable = "false"
+    | menu_show_load_content = "false"
+    | menu_show_load_core = "false"
+    | content_show_history = "false"
+    | content_show_playlists = "false"
+    | kiosk_mode_enable = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new folder /share/saves-child/.cores/quicknes/.folders (755)
+  new folder /share/saves-child/.cores/quicknes/.folders/nes (755)
+  new folder /share/saves-child/.cores/quicknes/.folders/nes/Favorites (755)
+  new folder /share/saves-child/.cores/quicknes/.folders/nes/Favorites/QuickNES (755)
+  new file /share/saves-child/.cores/quicknes/.folders/nes/Favorites/QuickNES/.x7-copied.Game (644)
+  new file /share/saves-child/.cores/quicknes/.folders/nes/Favorites/QuickNES/Game.srm (644)
+    | child-save
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: quicknes: /share/roms/nes/Favorites/Game.nes (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves-child/.folders/nes/Favorites/FCEUmm/Game.srm to /share/saves-child/.cores/quicknes/.folders/nes/Favorites/QuickNES
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [quicknes]
+  cmp -s -n 11 - /dev/zero
+  sync
+  mv /share/saves-child/.cores/quicknes/.folders/nes/Favorites/QuickNES/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 4: x7-launch quicknes /share/roms/nes/Game.nes
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-cores.cfg]
+    [-L]
+    [/usr/lib/libretro/quicknes_libretro.so]
+    [/share/roms/nes/Game.nes]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  changed file /run/x7-cores.cfg (644)
+    | # X7 Game: the saves of quicknes, made by x7-launch
+    | savefile_directory = "/share/saves/.cores/quicknes"
+    | savestate_directory = "/share/saves/.cores/quicknes"
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
+  removed file /run/x7-nested.cfg
+  removed file /run/x7-profile.cfg
+  changed file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: the saves of quicknes, made by x7-launch
+    | savefile_directory = "/share/saves/.cores/quicknes"
+    | savestate_directory = "/share/saves/.cores/quicknes"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new folder /share/saves/.cores (755)
+  new folder /share/saves/.cores/quicknes (755)
+  new folder /share/saves/.cores/quicknes/nes (755)
+  new folder /share/saves/.cores/quicknes/nes/QuickNES (755)
+  new file /share/saves/.cores/quicknes/nes/QuickNES/.x7-copied.Game (644)
+  new file /share/saves/.cores/quicknes/nes/QuickNES/Game.srm (644)
+    | parent-save
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: quicknes: /share/roms/nes/Game.nes
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/nes/FCEUmm/Game.srm to /share/saves/.cores/quicknes/nes/QuickNES
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [quicknes]
+  cmp -s -n 12 - /dev/zero
+  sync
+  mv /share/saves/.cores/quicknes/nes/QuickNES/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
