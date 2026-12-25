@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Bubbles.dts: X7 Game's own board file, instead of the console maker's.
+ *
+ * The factory bootloader doesn't start a card without cubegm/Bubbles.scr, a
+ * flattened device tree in spite of its name. The V2.7 one has the board's
+ * whole description in its own flash and copies 13 settings from the card
+ * over it (docs/HARDWARE.md, "Boot"). These seven are the ones that differ:
+ * where things lie in 128 MB of RAM. X7 Game's kernel doesn't read this file,
+ * it brings a description of its own (../x7game-r36sx.dts).
+ *
+ * From NZEUS Deck (NZEUS LAB, GPL-2.0), ports/r36s-hichip/rescue-board.dts,
+ * who found this out. The same nodes in the same order: dtc makes the very
+ * file they ship for a console whose original card is lost.
+ */
+
+/dts-v1/;
+
+/ {
+	hcrtos {
+		boot-fb0 {		/* the bootloader's own picture */
+			buffer-phy-static = <0x02f91e50 0x00e11000>;
+		};
+		memory-mapping {	/* what the bootloader works in */
+			bootmem {
+				reg = <0x01da0000 0x02000000>;
+			};
+			mmz0 {
+				reg = <0x04da2e50 0x0325d1b0>;
+			};
+			mmz1 {
+				reg = <0x048f6450 0x004aca00>;
+			};
+			sysmem {
+				reg = <0x03da2e50 0x00b53600>;
+			};
+		};
+	};
+	memory {			/* Linux: all below that picture */
+		reg = <0x00000000 0x02f91e50>;
+	};
+	soc {
+		fb0@18808000 {
+			buffer-phy-static = <0x02f91e50 0x00e11000>;
+		};
+	};
+};
