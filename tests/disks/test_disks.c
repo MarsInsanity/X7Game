@@ -1,7 +1,8 @@
 /*
  * test_disks.c - x7disks: a tiny IPF written here and read as the Atari ST's
- * disk controller does, zip archives with up to 25 disks, their names and
- * order, and broken files. No game files, no network.
+ * disk controller does, the settings file that starts a disk's only program,
+ * zip archives with up to 25 disks, their names and order, and broken files.
+ * No game files, no network.
  *
  * argv[1]: a scratch folder for the unpack test.
  */
@@ -65,11 +66,13 @@ static void app(struct buf *b, const void *d, size_t n)
 }
 static void app1(struct buf *b, uint8_t v) { app(b, &v, 1); }
 static uint8_t sector_data[9][512];
+static uint8_t fs_disk[9][512];		/* the sectors with odd = 2 */
 
 /* One cylinder, one side, 9 sectors of 512 bytes in IBM MFM format, in
  * an IPF as the SPS encoder writes it (raw sync, MFM-decoded bytes).
- * odd: sector 5 has a bad checksum, 6 is number 0xf7 of track 0x20 with a
- * "deleted" mark, 7 is a second sector 1, 8 has a broken address. */
+ * odd = 1: sector 5 has a bad checksum, 6 is number 0xf7 of track 0x20 with a
+ * "deleted" mark, 7 is a second sector 1, 8 has a broken address.
+ * odd = 3: the last 100 bytes of sector 5 have no flux change at all. */
 static size_t gen_ipf(uint8_t **out, int odd)
 {
 	struct buf f = {0}, pay = {0}, desc = {0};
@@ -93,26 +96,27 @@ static size_t gen_ipf(uint8_t **out, int odd)
 
 		offs[s] = 288 + (uint32_t)desc.n;
 		for (k = 0; k < 512; k++) {
-			sector_data[s][k] = (uint8_t)(s * 37 + k * 3 + 1);
+			sector_data[s][k] = odd == 2 ? fs_disk[s][k] :
+				(uint8_t)(s * 37 + k * 3 + 1);
 			dd[1 + k] = sector_data[s][k];
 		}
 		id[0] = 0xfe; id[1] = 0; id[2] = 0;
 		id[3] = (uint8_t)(s + 1); id[4] = 2;
-		if (odd && s == 5) { id[1] = 0x20; id[3] = 0xf7; id[4] = 6; }
-		if (odd && s == 6) id[3] = 1;
+		if (odd == 1 && s == 5) { id[1] = 0x20; id[3] = 0xf7; id[4] = 6; }
+		if (odd == 1 && s == 6) id[3] = 1;
 		c = 0xffff;
 		for (k = 0; k < 3; k++) c = crc16(c, 0xa1);
 		for (k = 0; k < 5; k++) c = crc16(c, id[k]);
 		id[5] = (uint8_t)(c >> 8);
 		id[6] = (uint8_t)c;
-		if (odd && s == 7) id[6] ^= 1;
-		dd[0] = odd && s == 5 ? 0xf8 : 0xfb;
+		if (odd == 1 && s == 7) id[6] ^= 1;
+		dd[0] = odd == 1 && s == 5 ? 0xf8 : 0xfb;
 		c = 0xffff;
 		for (k = 0; k < 3; k++) c = crc16(c, 0xa1);
 		for (k = 0; k < 513; k++) c = crc16(c, dd[k]);
 		dd[513] = (uint8_t)(c >> 8);
 		dd[514] = (uint8_t)c;
-		if (odd && s == 4)
+		if (odd == 1 && s == 4)
 			dd[1 + 100] ^= 0x55;
 		memset(gap, 0x4e, sizeof(gap));
 
@@ -120,8 +124,14 @@ static size_t gen_ipf(uint8_t **out, int odd)
 		app1(&desc, 0x22); app1(&desc, 7); app(&desc, id, 7);
 		app1(&desc, 0x23); app1(&desc, 34); app(&desc, gap, 34);
 		app1(&desc, 0x21); app1(&desc, 6); app(&desc, sync, 6);
-		app1(&desc, 0x42); app1(&desc, 515 >> 8); app1(&desc, 515 & 255);
-		app(&desc, dd, 515);
+		k = odd == 3 && s == 4 ? 415 : 515;
+		app1(&desc, 0x42); app1(&desc, (uint8_t)(k >> 8)); app1(&desc, (uint8_t)k);
+		app(&desc, dd, (size_t)k);
+		if (k < 515) {
+			app1(&desc, 0x21); app1(&desc, 200);
+			for (k = 0; k < 200; k++)
+				app1(&desc, 0);
+		}
 		app1(&desc, 0);
 	}
 	for (s = 0; s < 9; s++) {
@@ -321,6 +331,123 @@ static void read_as_st(const char *path, int odd)
 	free(trk);
 }
 
+/* A stretch without a flux change is read as zeros: a copy protection counts
+ * the bits there and wants next to none */
+static void read_no_flux(const char *path)
+{
+	struct x7fdc *f = x7fdc_open(path);
+	uint8_t a[X7FDC_MAX_SECTOR], b[X7FDC_MAX_SECTOR];
+	uint32_t len;
+	int k, st, ones = 0;
+
+	CHECK(f != NULL, "x7fdc_open %s", path);
+	if (!f)
+		return;
+	CHECK(x7fdc_read_sector(f, 0, 0, 0, 1, a, &len) == 0, "sector 1");
+	st = x7fdc_read_sector(f, 0, 0, 0, 5, a, &len);
+	CHECK(st == X7FDC_BAD_CRC && len == 512, "sector 5: %d, %u bytes", st, len);
+	x7fdc_read_sector(f, 0, 0, 0, 5, b, &len);
+	CHECK(!memcmp(a, sector_data[4], 414) && !memcmp(b, sector_data[4], 414), "the bytes before it");
+	for (k = 415; k < 512; k++)
+		ones += __builtin_popcount(a[k]) + __builtin_popcount(b[k]);
+	CHECK(ones == 0, "%d bits are set in it", ones);
+	CHECK(x7fdc_read_sector(f, 0, 0, 0, 6, a, &len) == 0 && !memcmp(a, sector_data[5], 512), "the sector behind it");
+	x7fdc_close(f);
+}
+
+/* A disk of 9 sectors with a file system (one sector for each FAT, one for
+ * the folder, five for files), opened as a drive. files: "GAME    PRG|...",
+ * one sector each, a * behind a name: with a "#E" line for medium resolution */
+static struct x7fdc *fs_open(const char *work, const char *files, int fuzz)
+{
+	static const uint8_t boot[] = { 0, 2, 1, 1, 0, 2, 16, 0, 9, 0, 0xf9, 1, 0, 9, 0, 1, 0 };
+	char path[512];
+	struct x7fdc *f;
+	uint8_t *ipf;
+	size_t n;
+	int k = 0;
+
+	memset(fs_disk, 0, sizeof(fs_disk));
+	memcpy(fs_disk[0] + 11, boot, sizeof(boot));
+	memcpy(fs_disk[1], "\xf9\xff\xff", 3);
+	for (; *files; k++) {
+		uint8_t *d = fs_disk[3] + 32 * k, *t = fs_disk[1] + (k + 2) * 3 / 2;
+
+		memcpy(d, files, 11);
+		files += 11;
+		if (!memcmp(d, "AUTO ", 5))
+			d[11] = 0x10;
+		d[26] = (uint8_t)(k + 2);
+		d[28] = 100;
+		t[0] |= k & 1 ? 0xf0 : 0xff;
+		t[1] |= k & 1 ? 0xff : 0x0f;
+		if (*files == '*')
+			strcpy((char *)fs_disk[4 + k], "#a000000\r\n#E 9B 02 \r\n");
+		files += strcspn(files, "|");
+		files += *files == '|';
+	}
+	memcpy(fs_disk[2], fs_disk[1], 512);
+	if (fuzz == 1) {		/* the checksum of a boot program */
+		unsigned sum = 0x1234;
+
+		for (k = 0; k < 510; k += 2)
+			sum -= fs_disk[0][k] << 8 | fs_disk[0][k + 1];
+		fs_disk[0][510] = (uint8_t)(sum >> 8);
+		fs_disk[0][511] = (uint8_t)sum;
+	} else if (fuzz)
+		for (srand(fuzz), k = 0; k < 3; k++)
+			fs_disk[k ? rand() % 4 : 0][k ? rand() % 512 : 11 + rand() % 17] = (uint8_t)rand();
+	n = gen_ipf(&ipf, 2);
+	snprintf(path, sizeof(path), "%s/fs.ipf", work);
+	writefile(path, ipf, n);
+	free(ipf);
+	f = x7fdc_open(path);
+	CHECK(f != NULL, "open the disk with files");
+	return f;
+}
+
+/* the settings file as EmuTOS finds it: folder, FAT, the file's sector */
+static void autostart(const char *work, const char *files, int fuzz, const char *want)
+{
+	struct x7fdc *f = fs_open(work, files, fuzz);
+	uint8_t b[X7FDC_MAX_SECTOR], fat[2][X7FDC_MAX_SECTOR];
+	uint32_t len;
+	int k, c = 0;
+
+	if (!f)
+		return;
+	k = fuzz == 1 || strstr(files, "AUTO ") ? X7ST_STARTS : want ? X7ST_EMUTOS :
+	    strstr(files, "PRG") || strstr(files, "TOS") ? X7ST_PROGRAMS : X7ST_NOTHING;
+	CHECK(f->start == k, "%s: start %d, not %d", files, f->start, k);
+	CHECK(!x7fdc_read_sector(f, 0, 0, 0, 4, b, &len) && len == 512, "the folder");
+	for (k = 0; k < 16 && b[32 * k]; k++)
+		if (!memcmp(b + 32 * k, "EMUDESK INF", 11)) {
+			c = b[32 * k + 26];
+			len = b[32 * k + 28] | b[32 * k + 29] << 8;
+		}
+	CHECK(!c == !want, "%s: %s", files, c ? "has a settings file" : "has none");
+	if (!want)
+		CHECK(!f->npatch, "%s: nothing is changed", files);
+	if (c && want) {
+		uint32_t n;
+
+		for (k = 0; k < 2; k++)
+			CHECK(!x7fdc_read_sector(f, 0, 0, 0, 2 + k, fat[k], &n), "FAT %d", k);
+		CHECK(!memcmp(fat[0], fat[1], 512), "both FATs agree");
+		for (k = 2; k < 7; k++) {
+			int now = (fat[0][k * 3 / 2] | fat[0][k * 3 / 2 + 1] << 8) >> (k & 1 ? 4 : 0) & 0xfff;
+			int was = (fs_disk[1][k * 3 / 2] | fs_disk[1][k * 3 / 2 + 1] << 8) >> (k & 1 ? 4 : 0) & 0xfff;
+
+			CHECK(now == (k == c ? 0xfff : was) && (k != c || !was), "FAT entry %d: %x, was %x", k, now, was);
+		}
+		CHECK(!x7fdc_read_sector(f, 0, 0, 0, c + 3, b, &n) && len == strlen((char *)b) && len < 512, "its sector: %u bytes", len);
+		CHECK(strstr((char *)b, want) && strstr((char *)b, want) < (char *)b + 40, "%s: %.40s", files, b);
+		CHECK(!x7fdc_read_sector(f, 0, 0, 0, 1, b, &n) && !memcmp(b, fs_disk[0], 512), "the boot sector is the disk's");
+		CHECK(!x7fdc_read_sector(f, 0, 0, 0, 5, b, &n) && !memcmp(b, fs_disk[4], 512), "the first file is the disk's");
+	}
+	x7fdc_close(f);
+}
+
 /* a set of disks as one zip: which come out, in which order, under which names */
 static void unpack_names(const char *work, const char *const *names, int n, int amiga, const char *want, const uint8_t *disk, size_t size, const uint8_t *boot, size_t bsize)
 {
@@ -395,7 +522,37 @@ int main(int argc, char **argv)
 	writefile(path, ipf2, ipfn2);
 	read_as_st(path, 1);
 	free(ipf2);
+	ipfn2 = gen_ipf(&ipf2, 3);
+	snprintf(path, sizeof(path), "%s/noflux.ipf", work);
+	writefile(path, ipf2, ipfn2);
+	read_no_flux(path);
+	free(ipf2);
 	CHECK(x7fdc_open("/nonexistent.ipf") == NULL, "no file, no drive");
+
+	/* a disk with one program starts it, all others stay as they are */
+	autostart(work, "GAME    PRG", 0, "#Z 01 A:\\GAME.PRG@\r\n#E 1A E0 00 00 60\r\n");
+	autostart(work, "README  TXT|LONGNAMEPRG", 0, "#Z 01 A:\\LONGNAME.PRG@\r\n");
+	autostart(work, "PLAY    TOS", 0, "#Z 00 A:\\PLAY.TOS@\r\n");
+	autostart(work, "PLAY    TOS|GAME    PRG|SETUP   TTP", 0, "#Z 01 A:\\GAME.PRG@\r\n");
+	autostart(work, "GAME    PRG|DESKTOP INF*", 0, "#Z 01 A:\\GAME.PRG@\r\n#E 1A E0 FF 01 60\r\n");
+	autostart(work, "GAME    PRG|STORY   DAT", 0, "#Z 01 A:\\GAME.PRG@\r\n#E 1A E0 FF 01 60\r\n");
+	autostart(work, "\xe5" "AME    PRG|GAME    PRG", 0, "#Z 01 A:\\GAME.PRG@\r\n");
+	autostart(work, "AUTO       |GAME    PRG", 0, "#Z 01 A:\\GAME.PRG@\r\n");
+	autostart(work, "AUTO       |README  TXT", 0, NULL);
+	autostart(work, "ONE     PRG|TWO     PRG", 0, NULL);
+	autostart(work, "ONE     TOS|TWO     TOS", 0, NULL);
+	autostart(work, "README  TXT", 0, NULL);
+	autostart(work, "G@ME    PRG", 0, NULL);
+	autostart(work, "GAME    PRG|A       DAT|B       DAT|C       DAT|D       DAT", 0, NULL);
+	autostart(work, "GAME    PRG", 1, NULL);
+	{
+		struct x7fdc *f = fs_open(work, "GAME    PRG|EMUDESK INF", 0);
+
+		CHECK(f && !f->npatch, "a disk's own settings file stays");
+		x7fdc_close(f);
+	}
+	for (int k = 2; k < 1000; k++)
+		x7fdc_close(fs_open(work, "GAME    PRG|DESKTOP INF*", k));
 
 	/* broken IPF: cuts and one changed byte */
 	for (size_t cut = 0; cut < ipfn; cut += (ipfn > 600 ? ipfn / 23 : 1)) {
@@ -495,6 +652,7 @@ int main(int argc, char **argv)
 				"Oil (v3) (Data Disk).adf", "*Oil (v3).adf", "Oil (v3) (Save Disk).adf" };
 			static const char *const plain[] = { "game1.adf", "game2.adf", "game10.adf" };
 			static const char *const twins[] = { "A (Disk 1).adf", "a/A [Disk 1].adf", "A (Disk 1).ipf" };
+			static const char *const taken[] = { "a/3.adf", "b/3.adf", "2.adf" };
 			static const char *const odd[] = { "G (Disk 1) (a%s;$(x)).adf", "G (Disk 2) (\xc3\xa4).adf" };
 			char many[25][32], want[600] = "";
 			const char *mp[25];
@@ -519,6 +677,7 @@ int main(int argc, char **argv)
 			NAMES(bare, 1, "Game Disk.adf|Data Disk.adf|Save Disk.adf");
 			NAMES(plain, 1, "1.adf|2.adf|10.adf");
 			NAMES(twins, 0, "Disk 1.adf|Disk 1.ipf|3.adf");
+			NAMES(taken, 0, "2.adf|3.adf|4.adf");
 			NAMES(odd, 0, "Disk 1 a s x.adf|Disk 2.adf");
 			for (i = 0; i < 25; i++) {
 				snprintf(many[i], sizeof(many[i]), "S (Disk %02d).adf", i);
@@ -528,6 +687,50 @@ int main(int argc, char **argv)
 			}
 			unpack_names(work, mp, 25, 1, want, data, 1024, adf, 1024);
 			free(adf); free(data);
+		}
+		/* an Atari ST: the first disk that starts, else one with programs */
+		{
+			static const char *const set[][3] = {
+				{ "README  TXT", "GAME    PRG", "AUTO       " },
+				{ "ONE     PRG|TWO     PRG", "README  TXT", "AUTO       " },
+				{ "README  TXT", "DATA    DAT", "ONE     TOS|TWO     TOS" },
+				{ "README  TXT", "DATA    DAT", "LEVELS  DAT" },
+				{ "AUTO       ", "GAME    PRG", "GAME    PRG" } };
+			static const char order[][4] = { "213", "312", "312", "123", "123" };
+
+			for (int s = 0; s < 5; s++) {
+				char paths[X7ZIP_MAX_DISKS][X7DISK_PATH_MAX], dir[400];
+				struct zent st[3];
+				uint8_t *z2;
+				size_t z2n;
+
+				memset(st, 0, sizeof(st));
+				for (int k = 0; k < 3; k++) {
+					FILE *fp;
+
+					x7fdc_close(fs_open(work, set[s][k], 0));
+					snprintf(path, sizeof(path), "%s/fs.ipf", work);
+					fp = fopen(path, "rb");
+					st[k].d = malloc(65536);
+					st[k].n = fread((void *)st[k].d, 1, 65536, fp);
+					fclose(fp);
+					sprintf(st[k].name, "G (Disk %d).ipf", k + 1);
+				}
+				z2n = gen_zip(&z2, st, 3, 0);
+				snprintf(path, sizeof(path), "%s/st.zip", work);
+				snprintf(dir, sizeof(dir), "%s/st", work);
+				writefile(path, z2, z2n);
+				n = x7zip_unpack(path, "|.ipf|.st|", dir, 0, paths, 10);
+				CHECK(n == 3, "set %d: %d disks", s, n);
+				for (int k = 0; k < n; k++) {
+					sprintf(path, "/Disk %c.ipf", order[s][k]);
+					CHECK(strstr(paths[k], path), "set %d: %s is number %d", s, paths[k], k + 1);
+				}
+				x7zip_remove(dir);
+				for (int k = 0; k < 3; k++)
+					free((void *)st[k].d);
+				free(z2);
+			}
 		}
 		/* only other files: no disks */
 		{
@@ -616,6 +819,6 @@ int main(int argc, char **argv)
 		free(zip); free(ex);
 	}
 	free(cells); free(ipf);
-	printf(fails ? "FAILED: %d\n" : "ok: ipf, the ST drive, zip, names, broken files\n", fails);
+	printf(fails ? "FAILED: %d\n" : "ok: ipf, the ST drive, autostart, zip, names, broken files\n", fails);
 	return fails ? 1 : 0;
 }

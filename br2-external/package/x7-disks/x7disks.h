@@ -111,6 +111,20 @@ struct x7fdc_id {
 	uint8_t ok;			/* the CRC is right */
 };
 
+/* a sector that is read from memory instead (x7fdc_open) */
+struct x7fdc_patch {
+	int cylinder, head, sector;
+	uint8_t data[512];
+};
+
+/* What an Atari ST does with the disk that is in it when it is switched on */
+enum {
+	X7ST_NOTHING,		/* shows its desktop */
+	X7ST_PROGRAMS,		/* the same, there are programs to choose from */
+	X7ST_EMUTOS,		/* only EmuTOS starts it (x7fdc_open) */
+	X7ST_STARTS		/* starts it: a boot program or an AUTO folder */
+};
+
 struct x7fdc {
 	struct x7ipf *ipf;
 	uint16_t *cells;
@@ -120,8 +134,14 @@ struct x7fdc {
 	uint32_t rng, nweak, nids;
 	struct x7ipf_area weak[X7IPF_MAX_AREAS];
 	struct x7fdc_id id[X7FDC_MAX_IDS];
+	int spt, sides;			/* the file system's */
+	int start;			/* X7ST_... */
+	uint32_t npatch;
+	struct x7fdc_patch patch[6];
 };
 
+/* A disk that would only bring up the Atari's desktop gets a settings file
+ * for EmuTOS, in memory, that starts the one program on it. */
 struct x7fdc *x7fdc_open(const char *path);
 void x7fdc_close(struct x7fdc *f);
 /* The sector with this track and sector number in its address; buf holds
@@ -162,10 +182,11 @@ int x7zip_extract(const char *path, const struct x7zip_disk *disk,
 
 /* Unpack the disks of a zip into dir, which is emptied first (a game that
  * was killed leaves its disks there). paths[] gets the files, named as the
- * disks are: "Disk 1.ipf", "Boot Disk.ipf". With amiga the disk that starts
- * the game comes first, whatever its name is. Returns how many disks there
- * are; a broken one is left out, and so are the last ones when there is no
- * room. -1: a bad archive, or no disk could be unpacked. */
+ * disks are: "Disk 1.ipf", "Boot Disk.ipf". The disk that starts the game
+ * comes first, whatever its name is: on an Amiga or, with amiga 0, on an
+ * Atari ST. Returns how many disks there are; a broken one is left out, and
+ * so are the last ones when there is no room. -1: a bad archive, or no disk
+ * could be unpacked. */
 int x7zip_unpack(const char *path, const char *exts, const char *dir,
 		 int amiga, char paths[][X7DISK_PATH_MAX], int max);
 void x7zip_remove(const char *dir);

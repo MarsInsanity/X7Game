@@ -309,6 +309,28 @@ static void put_cell(uint16_t *cells, uint32_t i, uint32_t bit)
 		cells[i >> 4] &= (uint16_t)~m;
 }
 
+/* 16 cells from i on, the first one highest */
+static uint32_t get_cells(const uint16_t *c, uint32_t i)
+{
+	uint32_t s = i & 15, v;
+
+	c += i >> 4;
+	v = c[0];
+	return s ? ((v << s) | (c[1] >> (16 - s))) & 0xffff : v;
+}
+
+/* The n low bits of v (1 to 16), the highest first, from cell i on */
+static void put_cells(uint16_t *cells, uint32_t i, uint32_t v, uint32_t n)
+{
+	uint32_t s = 32 - (i & 15) - n, m = (0xffffffffu >> (32 - n)) << s;
+
+	cells += i >> 4;
+	v = (v << s) & m;
+	cells[0] = (uint16_t)((cells[0] & ~(m >> 16)) | (v >> 16));
+	if (m & 0xffff)
+		cells[1] = (uint16_t)((cells[1] & ~m) | v);
+}
+
 void x7ipf_weak_refill(uint16_t *cells, const struct x7ipf_area *weak,
 		       uint32_t nweak, uint32_t *rng)
 {
@@ -333,9 +355,11 @@ static void track_write_raw(struct ipf_dec *d, uint32_t p, const uint8_t *data,
 {
 	uint32_t i;
 
-	for (i = 0; i < cells; i++)
-		put_cell(d->cells, p + i,
-			 data[i >> 3] & (0x80 >> (i & 7)) ? 1 : 0);
+	for (i = 0; i + 8 <= cells; i += 8)
+		put_cells(d->cells, p + i, data[i >> 3], 8);
+	if (i < cells)
+		put_cells(d->cells, p + i, data[i >> 3] >> (8 - (cells - i)),
+			  cells - i);
 	if (cells)
 		d->context = get_cell(d->cells, p + cells - 1);
 }
@@ -344,16 +368,34 @@ static void track_write_mfm(struct ipf_dec *d, uint32_t p, const uint8_t *data,
 			    uint32_t start_offset, uint32_t patlen,
 			    uint32_t cells)
 {
-	uint32_t i;
+	uint32_t i, pos, bit;
 
 	patlen *= 2;
 	if (!patlen)
 		return;
-	for (i = 0; i < cells; i++) {
-		uint32_t pos = (i + start_offset) % patlen;
-		uint32_t bit = data[pos >> 4] >>
-			       (7 - ((pos >> 1) & 7)) & 1;
+	for (i = 0, pos = start_offset % patlen; i < cells;
+	     i++, pos = pos + 1 < patlen ? pos + 1 : 0) {
+		/* a byte at once: its bits with a gap after each, and in the
+		 * gaps a one where neither neighbour is one */
+		while (!(pos & 15) && patlen - pos >= 16 && cells - i >= 16) {
+			uint32_t v = data[pos >> 4];
 
+			v = (v | (v << 4)) & 0x0f0f;
+			v = (v | (v << 2)) & 0x3333;
+			v = (v | (v << 1)) & 0x5555;
+			bit = v & 1;
+			v |= ~((v << 1) | (v >> 1) | (d->context << 15)) &
+			     0xaaaa;
+			d->context = bit;
+			put_cells(d->cells, p + i, v, 16);
+			i += 16;
+			pos += 16;
+			if (pos == patlen)
+				pos = 0;
+		}
+		if (i == cells)
+			return;
+		bit = data[pos >> 4] >> (7 - ((pos >> 1) & 7)) & 1;
 		if (pos & 1) {
 			put_cell(d->cells, p + i, bit);
 			d->context = bit;
@@ -863,7 +905,8 @@ static int gen_timings(struct ipf_dec *d, const struct x7ipf_track *t,
 		mask = be32(d->data + 24);
 		for (i = 1; i < bc; i++)
 			if (!tset_add(d, data_pos[i], gap_pos[i],
-				      mask & (1u << (i - 1)) ? 1900 : 2100))
+				      i <= 32 && mask & (1u << (i - 1)) ?
+				      1900 : 2100))
 				return 0;
 		break;
 	}
@@ -958,30 +1001,30 @@ static int finalize_timings(struct ipf_dec *d, struct x7ipf_area *out,
 	return 1;
 }
 
-static void rotate_cells(uint16_t *cells, uint32_t offset, uint32_t size)
+/* The cell at offset becomes the first one */
+static int rotate_cells(uint16_t *cells, uint32_t offset, uint32_t size)
 {
-	uint32_t done = 0, bpos;
+	size_t bytes = ((size + 15) / 16) * 2;
+	uint16_t *old = malloc(bytes);
+	uint32_t i = 0, from = offset;
 
-	for (bpos = 0; done < size && bpos < size; bpos++) {
-		uint32_t pos = bpos;
-		uint32_t hold = get_cell(cells, pos);
-
-		for (;;) {
-			uint32_t npos = pos + offset;
-
-			if (npos >= size)
-				npos -= size;
-			if (npos == bpos)
-				break;
-			put_cell(cells, pos, get_cell(cells, npos));
-			pos = npos;
-			done++;
+	if (!old)
+		return 0;
+	memcpy(old, cells, bytes);
+	while (i < size) {
+		if (size - i >= 16 && size - from >= 16) {
+			put_cells(cells, i, get_cells(old, from), 16);
+			i += 16;
+			from += 16;
+		} else {
+			put_cell(cells, i++, get_cell(old, from++));
 		}
-		put_cell(cells, pos, hold);
-		done++;
+		if (from == size)
+			from = 0;
 	}
+	free(old);
+	return 1;
 }
-
 static int generate_track(struct ipf_dec *d, uint32_t idx,
 			  struct x7ipf_track_out *out)
 {
@@ -1081,8 +1124,9 @@ static int generate_track(struct ipf_dec *d, uint32_t idx,
 		       t->index_cells, real)) {
 		return 0;
 	}
-	if (t->index_cells)
-		rotate_cells(out->cells, real - t->index_cells, real);
+	if (t->index_cells &&
+	    !rotate_cells(out->cells, real - t->index_cells, real))
+		return 0;
 	out->tracklen = real;
 	return 1;
 }
@@ -1176,6 +1220,8 @@ static int mark_at(const struct x7fdc *f, uint32_t pos)
 	return mfm_byte(mfm_word(f, pos + 48));
 }
 
+static void add_autostart(struct x7fdc *f);
+
 struct x7fdc *x7fdc_open(const char *path)
 {
 	struct x7fdc *f = calloc(1, sizeof(*f));
@@ -1190,6 +1236,8 @@ struct x7fdc *x7fdc_open(const char *path)
 		x7fdc_close(f);
 		return NULL;
 	}
+	add_autostart(f);
+	f->pos = 0;
 	return f;
 }
 
@@ -1277,6 +1325,16 @@ int x7fdc_read_sector(struct x7fdc *f, int cylinder, int head, int track,
 	int status = X7FDC_NOT_FOUND;
 	uint32_t n, first;
 
+	for (n = 0; n < f->npatch; n++) {
+		const struct x7fdc_patch *q = &f->patch[n];
+
+		if (q->cylinder == cylinder && q->head == head &&
+		    q->sector == sector && track == cylinder) {
+			memcpy(buf, q->data, 512);
+			*len = 512;
+			return 0;
+		}
+	}
 	*len = 0;
 	if (!fdc_seek(f, cylinder, head))
 		return status;
@@ -1349,6 +1407,196 @@ uint32_t x7fdc_read_track(struct x7fdc *f, int cylinder, int head,
 		}
 	}
 	return n;
+}
+
+/* ------------------------------------------------------------------ */
+/* Atari ST: a disk with nothing but a program on it                    */
+/* ------------------------------------------------------------------ */
+
+/* Sector n of the file system (512 bytes); 1 when it is all right */
+static int fs_read(struct x7fdc *f, uint32_t n, uint8_t *b)
+{
+	uint8_t full[X7FDC_MAX_SECTOR];
+	uint32_t len;
+	int t = (int)n / (f->spt * f->sides), h = (int)n / f->spt % f->sides;
+
+	if (x7fdc_read_sector(f, t, h, t, (int)n % f->spt + 1, full, &len) ||
+	    len != 512)
+		return 0;
+	memcpy(b, full, 512);
+	return 1;
+}
+
+/* That sector's copy in memory, which is read from now on; fresh: empty */
+static uint8_t *fs_patch(struct x7fdc *f, uint32_t n, int fresh)
+{
+	struct x7fdc_patch *q = &f->patch[f->npatch];
+	int t = (int)n / (f->spt * f->sides), h = (int)n / f->spt % f->sides;
+	uint32_t k;
+
+	for (k = 0; k < f->npatch; k++)
+		if (f->patch[k].cylinder == t && f->patch[k].head == h &&
+		    f->patch[k].sector == (int)n % f->spt + 1)
+			return f->patch[k].data;
+	if (k == sizeof(f->patch) / sizeof(f->patch[0]) ||
+	    (!fresh && !fs_read(f, n, q->data)))
+		return NULL;
+	q->cylinder = t;
+	q->head = h;
+	q->sector = (int)n % f->spt + 1;
+	f->npatch++;
+	return q->data;
+}
+
+/* "NAME    PRG" as NAME.PRG; 0 for a name that cannot stand in the file */
+static int fs_name(const uint8_t *d, char *out)
+{
+	int k;
+
+	for (k = 0; k < 11; k++) {
+		if (k == 8)
+			*out++ = '.';
+		if (d[k] == ' ')
+			continue;
+		if (d[k] < '!' || d[k] > '~' || d[k] == '@')
+			return 0;
+		*out++ = (char)d[k];
+	}
+	*out = 0;
+	return 1;
+}
+
+/* Many Atari games start from the desktop: find the mouse, open the disk, open
+ * the program. When a disk has no boot program and just one .PRG (or no .PRG
+ * and just one .TOS), it gets the settings file that EmuTOS, the built-in
+ * system, looks for: EMUDESK.INF with a "#Z" line, which starts the program.
+ * The file is in no image: the sectors it needs (two of each FAT, one of the
+ * folder, one of its own) are read from memory. */
+static void add_autostart(struct x7fdc *f)
+{
+	uint8_t b[X7FDC_MAX_SECTOR], fat[9 * 512 + 1], *p;
+	char prg[13] = "", tos[13] = "";
+	uint32_t len, spc, nfat, nroot, total, spf, root, data, k, i;
+	uint32_t c, at = 0, slot = 0, inf = 0, sum = 0;
+	int nprg = 0, ntos = 0, used = 0, medium = 0;
+
+	if (x7fdc_read_sector(f, 0, 0, 0, 1, b, &len) || len != 512)
+		return;
+	for (k = 0; k < 512; k += 2)
+		sum += (uint32_t)b[k] << 8 | b[k + 1];
+	if ((sum & 0xffff) == 0x1234) {
+		f->start = X7ST_STARTS;
+		return;
+	}
+	spc = b[13];
+	nfat = b[16];
+	nroot = le16(b + 17);
+	total = le16(b + 19);
+	spf = le16(b + 22);
+	f->spt = le16(b + 24);
+	f->sides = le16(b + 26);
+	root = 1 + nfat * spf;
+	data = root + nroot / 16;
+	if (le16(b + 11) != 512 || le16(b + 14) != 1 || spc < 1 || spc > 2 ||
+	    nfat < 1 || nfat > 2 || spf < 1 || spf > 9 || nroot < 16 ||
+	    nroot > 256 || nroot % 16 || f->spt < 8 || f->spt > 11 ||
+	    f->sides < 1 || f->sides > 2 || total <= data || total > 1980)
+		return;
+
+	for (k = 0; k < nroot; k++) {
+		const uint8_t *d = b + k % 16 * 32;
+
+		if (k % 16 == 0 && !fs_read(f, root + k / 16, b))
+			return;
+		if (!d[0])
+			break;
+		if (d[0] == 0xe5) {
+			if (!used++)
+				slot = k;
+			continue;
+		}
+		if (d[11] & 0x10 && !memcmp(d, "AUTO       ", 11))
+			f->start = X7ST_STARTS;
+		if (d[11] & 0x18)	/* a folder, the disk's name */
+			continue;
+		if (!memcmp(d, "EMUDESK INF", 11))
+			return;
+		if (!memcmp(d, "DESKTOP INF", 11))
+			inf = le16(d + 26);
+		if (!memcmp(d, "STORY   DAT", 11))
+			medium = 1;	/* Infocom: 80 letters in a line */
+		if (!f->start && (!memcmp(d + 8, "PRG", 3) ||
+				  !memcmp(d + 8, "TOS", 3)))
+			f->start = X7ST_PROGRAMS;
+		if (!memcmp(d + 8, "PRG", 3) && !nprg++ && !fs_name(d, prg))
+			return;
+		if (!memcmp(d + 8, "TOS", 3) && !ntos++ && !fs_name(d, tos))
+			return;
+	}
+	if (!used)
+		slot = k;
+	if (slot == nroot || (nprg ? nprg != 1 : ntos != 1))
+		return;
+	/* the disk's settings file for Atari's own system knows the
+	 * resolution: 2 = medium */
+	if (inf >= 2 && data + (inf - 2) * spc < total &&
+	    fs_read(f, data + (inf - 2) * spc, b))
+		for (k = 0; k + 8 <= 512; k++)
+			if (!memcmp(b + k, "#E ", 3)) {
+				medium = b[k + 7] == '2';
+				break;
+			}
+
+	/* a free piece of the disk for it, marked as used in each FAT */
+	for (k = 0; k < spf; k++)
+		if (!fs_read(f, 1 + k, fat + 512 * k))
+			return;
+	fat[512 * spf] = 0;
+	for (c = 2; c < (total - data) / spc + 2; c++) {
+		at = c + c / 2;
+		if (at + 1 >= 512 * spf)
+			return;
+		if (!((c & 1 ? le16(fat + at) >> 4 : le16(fat + at)) & 0xfff))
+			break;
+	}
+	if (c == (total - data) / spc + 2)
+		return;
+	for (k = 0; k < 2 * nfat; k++) {
+		i = at + k % 2;
+		p = fs_patch(f, 1 + k / 2 * spf + i / 512, 0);
+		if (!p)
+			goto none;
+		p[i % 512] |= k % 2 ? (c & 1 ? 0xff : 0x0f) :
+				      (c & 1 ? 0xf0 : 0xff);
+	}
+	p = fs_patch(f, data + (c - 2) * spc, 1);
+	if (!p)
+		goto none;
+	len = (uint32_t)snprintf((char *)p, 512,
+		"#R 02\r\n#Z %02d A:\\%s@\r\n#E 1A E0 %s 60\r\n"
+		"#Q 41 40 43 40 43 40\r\n"
+		"#W 00 00 02 06 26 0C 00 @\r\n#W 00 00 02 08 26 0C 00 @\r\n"
+		"#W 00 00 02 0A 26 0C 00 @\r\n#W 00 00 02 0D 26 0C 00 @\r\n"
+		"#M 00 00 01 FF A DISK A@ @\r\n#M 01 00 01 FF B DISK B@ @\r\n"
+		"#F FF 07 @ *.*@\r\n#N FF 07 @ *.*@\r\n#D FF 02 @ *.*@\r\n"
+		"#G 06 FF *.APP@ @\r\n#G 06 FF *.PRG@ @\r\n"
+		"#P 06 FF *.TTP@ @\r\n#F 06 FF *.TOS@ @\r\n",
+		nprg, nprg ? prg : tos, medium ? "FF 01" : "00 00");
+	p = fs_patch(f, root + slot / 16, 0);
+	if (!p)
+		goto none;
+	p += slot % 16 * 32;
+	memset(p, 0, used ? 32 : 512 - slot % 16 * 32);
+	memcpy(p, "EMUDESK INF", 11);
+	p[26] = (uint8_t)c;
+	p[27] = (uint8_t)(c >> 8);
+	p[28] = (uint8_t)len;
+	p[29] = (uint8_t)(len >> 8);
+	if (f->start != X7ST_STARTS)
+		f->start = X7ST_EMUTOS;
+	return;
+none:
+	f->npatch = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1791,6 +2039,17 @@ static int amiga_boots(const uint8_t *img, size_t size, int is_ipf)
 	return sum == 0xffffffffu;
 }
 
+/* The same question for an Atari ST: 0 for yes, 5 for programs to choose
+ * from, 10 for no. Only an .ipf is looked at. */
+static int st_rank(const char *path)
+{
+	struct x7fdc *f = x7fdc_open(path);
+	int start = f ? f->start : X7ST_STARTS;
+
+	x7fdc_close(f);
+	return start >= X7ST_EMUTOS ? 0 : start == X7ST_PROGRAMS ? 5 : 10;
+}
+
 static void empty_dir(const char *dir)
 {
 	struct dirent *e;
@@ -1853,13 +2112,13 @@ int x7zip_unpack(const char *path, const char *exts, const char *dir,
 	for (i = 0; i < n; i++) {
 		const char *ext = strrchr(d[i].name, '.');
 		char tag[32], *p = paths[done];
-		int rank;
+		int rank, k;
 
 		disk_tag(d[i].name, common, tag, sizeof(tag));
 		snprintf(p, X7DISK_PATH_MAX, "%s/%s%s", dir, tag, ext);
-		if (!access(p, F_OK))	/* two of the same name */
-			snprintf(p, X7DISK_PATH_MAX, "%s/%d%s", dir, i + 1,
-				 ext);
+		/* two of the same name: the second gets a number */
+		for (k = i + 1; !access(p, F_OK) && k < 100; k++)
+			snprintf(p, X7DISK_PATH_MAX, "%s/%d%s", dir, k, ext);
 		if (!x7zip_extract(path, &d[i], buf, X7ZIP_MAX_DISK_SIZE)) {
 			fprintf(stderr, "x7disks: %s is broken\n", d[i].name);
 			continue;
@@ -1869,13 +2128,14 @@ int x7zip_unpack(const char *path, const char *exts, const char *dir,
 				d[i].name);
 			break;
 		}
-		if (amiga) {
+		if (!amiga)
+			rank = best ? st_rank(p) : 0;
+		else
 			rank = start_rank(tag) + (amiga_boots(buf, d[i].size,
 				!strcasecmp(ext, ".ipf")) ? 0 : 10);
-			if (rank < best) {
-				best = rank;
-				first = done;
-			}
+		if (rank < best) {
+			best = rank;
+			first = done;
 		}
 		done++;
 	}
@@ -1883,7 +2143,8 @@ int x7zip_unpack(const char *path, const char *exts, const char *dir,
 		char p[X7DISK_PATH_MAX];
 
 		memcpy(p, paths[first], sizeof(p));
-		memmove(paths[1], paths[0], (size_t)first * sizeof(p));
+		for (i = first; i; i--)
+			memcpy(paths[i], paths[i - 1], sizeof(p));
 		memcpy(paths[0], p, sizeof(p));
 	}
 	if (!done)
