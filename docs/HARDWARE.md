@@ -26,6 +26,17 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   (`xgame-logo.bmp`, 640x480 32-bit BMP). Stock V2.6 cards have both name
   sets (stock DT `external_files`; LilSmokeOS); `Bubbles.scr` is the one
   stock Linux used (TreeFrogUI).
+- What it takes from the card's board file, read in the V2.7's code (flash
+  dump in github.com/SiarheiVolkau/sf3k-hacking): it starts the panel, shows
+  the power-on picture and lights the screen with a board file built into
+  itself, and only then reads the card's. It copies 13 settings over the full
+  board file in its flash (partition `dtb`, numbers for 256 MB): `/panel`
+  `power-button` and `power-pin`; `reg` of `/memory`, `bootmem`, `sysmem`,
+  `mmz0` and `mmz1`; `blocklog` of both mmz; `buffer-phy-static` and
+  `buffer-header-size` of `boot-fb0` and `fb0`. All others are ignored. The
+  SF3000's copies only the two of `/panel`. Without that partition (V2.6, by
+  its stock DT; its code not read yet) the same code takes the card's file as
+  a whole and hands it to the kernel. X7 Game's kernel ignores it.
 - V2.6 firmware: plain legacy uImages (the stock V2.6 card's kernel and AVP
   files are unencrypted). V2.7 "protected": each file is
   `nonce(12) | length(4, LE) | ChaCha20(uImage)`, key derived from the
@@ -66,8 +77,9 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
 
 ## Display
 
-- 640x480 MIPI-DSI panel, set up by the bootloader from the board file's
-  `panel-init-sequence` (V2.6 and V2.7 differ). The kernel framebuffer points
+- 640x480 MIPI-DSI panel, set up by the bootloader from the
+  `panel-init-sequence` of the board file built into it (the V2.6 and V2.7
+  cards' files have different ones). The kernel framebuffer points
   the GMA0 layer at its own ARGB8888 or RGB565 buffer (NZEUS
   `display/hc16xx-gma-fb.c`).
 - The layer is described by a 640-byte descriptor in memory (GMA_DMBA
