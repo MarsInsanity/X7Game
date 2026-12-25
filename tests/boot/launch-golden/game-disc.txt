@@ -94,7 +94,6 @@ files:
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/pcenginecd (755)
   new folder /share/saves/.folders/pcenginecd/Big Game (755)
-  new file /share/saves/.folders/pcenginecd/Big Game/.x7-copied.Big Game (644)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: mednafen_pce_fast: /share/roms/pcenginecd/Big Game/Big Game.m3u
     | (the date)

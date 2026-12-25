@@ -6,6 +6,8 @@
 # same, and with systems.txt no two emulators of a system share a folder.
 # first.txt has the emulator that has saves/<system>/ since before there was a
 # choice; it stays the one, also when systems.txt gets another default.
+# folders.txt has the folder RetroArch puts each core's saves in, and the
+# names in ra_srm_alike() must be those.
 # "run-tests.sh" checks the repository, then itself on broken copies.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -17,6 +19,7 @@ SH=$O/libexec/x7-launch-retroarch.sh
 SYS=$O/share/x7game/systems.txt
 C=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}/launch_emu.c
 FIRST=$HERE/first.txt
+FOLDERS=$HERE/folders.txt
 . "$REPO/tests/lib/common.sh"
 x7_work_init
 W=$X7TEST_WORK/seconds
@@ -50,6 +53,26 @@ check() {
 	sh_list "$1" ra_srm_alike >"$W/alike"
 	[ -s "$W/alike" ] || echo "no ra_srm_alike list found in the script"
 	comm -23 "$W/alike" "$W/sh" | sed 's/^/copied to, but not in the list: /'
+	# ... out of the first one's folder, into its own
+	sed -n '/^ra_srm_alike()/,/^}/p' "$1" >"$W/fn.sh"
+	while read -r s e; do
+		sh -c '. "$1"; ra_srm_alike "$2" "$3"; printf "%s\t%s\n" "$srm_from" "$srm_to"' \
+			sh "$W/fn.sh" "$s" "$e" >"$W/got"
+		awk -F '\t' -v s="$s" -v e="$e" -v first="$4" '
+		BEGIN { while ((getline l < first) > 0) if (split(l, a, " ") == 2 && a[1] == s) o = a[2] }
+		/^#/ { next }
+		$1 == o { from = $2 }
+		$1 == e { to = $2 }
+		END { print from "\t" to }' "$FOLDERS" | cmp -s - "$W/got" ||
+			echo "$s $e: the folders are not those of folders.txt: $(cat "$W/got")"
+	done <"$W/alike"
+	# every core of systems.txt has a line there
+	awk -F '\t' -v folders="$FOLDERS" '
+	BEGIN { while ((getline l < folders) > 0) { split(l, a, "\t"); has[a[1]] = 1 } }
+	/^#/ { next }
+	{ split($0, c, " "); n = split(c[2], e, ",")
+	  for (i = 1; i <= n; i++) if (e[i] != "pcsx4all" && !(e[i] in has)) print c[1] ": no folder for " e[i] " in folders.txt" }' \
+		"$3"
 	# what the shell makes of the list: the function itself is asked
 	sed -n '/^ra_second()/,/^}/p' "$1" >"$W/fn.sh"
 	while read -r s e; do
@@ -133,8 +156,16 @@ wrong "nes: fceumm has its saves in saves/nes/" sh \
 	's/nes:quicknes|/nes:fceumm|&/'
 wrong "copied to, but not in the list: nes other" sh \
 	'/^ra_srm_alike()/,/^}/s/nes:nestopia/nes:other/'
+wrong "nes nestopia: the folders are not those of folders.txt" sh \
+	's/srm_to=Nestopia/srm_to=nestopia/'
+wrong "snes snes9x2010: the folders are not those of folders.txt" sh \
+	"s/srm_from='Snes9x 2005'/srm_from='Snes9x'/"
+wrong "nes: no folder for new_core in folders.txt" txt \
+	's/^nes  *fceumm[^ ]* /nes fceumm,new_core /'
 # what may come: second ones as the default, a fourth FB Alpha core
 wrong "" txt 's/^nes  *fceumm[^ ]* /nes quicknes,fceumm /'
+{ cat "$FOLDERS"; printf 'fbalpha2012_cps3\tFB Alpha 2012 CPS-3\n'; } >"$W/folders"
+FOLDERS=$W/folders
 wrong "" txt '/^mame /s/fbalpha2012_cps2/&,fbalpha2012_cps3/'
 
 [ "$fail" = 0 ] && echo "seconds: all passed" || echo "seconds: FAILED"

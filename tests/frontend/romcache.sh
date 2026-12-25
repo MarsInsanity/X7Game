@@ -7,7 +7,7 @@
 #   - kof98.zip (fbneo, the Neo Geo core by the arcade table): the line,
 #     with KOF '98's estimate
 #   - once its complete cache file is in
-#     saves/fbneo/fbalpha2012_neogeo_cache/: no line; a file whose header
+#     saves/fbneo/<the core's name>/fbalpha2012_neogeo_cache/: no line; a file whose header
 #     says it is not complete (a build cut short) counts as none
 #   - mslug.zip (a small set): the frame stays all black
 #   - kof98 with the game's own emulator set to CPS-2: no line
@@ -98,13 +98,14 @@ PY
 rc_missing0() { grep -q '^x7fe: snapshot black missing=0$' "$LOG/rc-$1.err"; }
 rc_said() { grep -qE "^x7fe: rom cache of $2: $3\$" "$LOG/rc-$1.err"; }
 RC_CACHE=fbalpha2012_neogeo_cache/kof98.cache
-# rc_cachefile <complete>: the cache file's header (NeoCacheHeader: the
-# magic, version 1, complete), then some data
+# rc_cachefile <complete> [folder]: the cache file's header (NeoCacheHeader:
+# the magic, version 1, complete), then some data; in the folder with the
+# core's name that RetroArch makes, or right in the system's ("." )
 rc_cachefile() {
-	mkdir -p "$RCROOT/share/saves/fbneo/${RC_CACHE%/*}"
+	local d="$RCROOT/share/saves/fbneo/${2:-FB Alpha 2012 Neo Geo}"
+	mkdir -p "$d/${RC_CACHE%/*}"
 	{ printf 'FBA2012 NEOCACHE\001\000\000\000'
-	  printf "\\00$1\\000\\000\\000"; head -c 4096 /dev/zero; } \
-		>"$RCROOT/share/saves/fbneo/$RC_CACHE"
+	  printf "\\00$1\\000\\000\\000"; head -c 4096 /dev/zero; } >"$d/$RC_CACHE"
 }
 
 rc_fresh
@@ -126,6 +127,11 @@ rc_cachefile 0
 rc_run kofpart "$RC_KOF"
 rc_ck "a cache file not complete: the line again" rc_nbands kofpart 1
 rc_ck "with the estimate" rc_said kofpart kof98 "about 20 s"
+# RetroArch without the folders with the cores' names
+rm -rf "$RCROOT/share/saves/fbneo"
+rc_cachefile 1 .
+rc_run kofflat "$RC_KOF"
+rc_ck "the file right in the system's save folder is found too" rc_said kofflat kof98 built
 rm -rf "$RCROOT/share/saves/fbneo"
 
 rc_run mslug "$RC_MSLUG"

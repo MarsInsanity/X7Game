@@ -51,17 +51,19 @@ files:
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/nes (755)
   new folder /share/saves/.folders/nes/1942 (755)
-  new file /share/saves/.folders/nes/1942/.x7-copied.Game (644)
-  new file /share/saves/.folders/nes/1942/Game.srm (644)
+  new folder /share/saves/.folders/nes/1942/FCEUmm (755)
+  new file /share/saves/.folders/nes/1942/FCEUmm/.x7-copied.Game (644)
+  new file /share/saves/.folders/nes/1942/FCEUmm/Game.srm (644)
     | old-save
   new file /share/system/logs/last-game.log (644)
     | X7 Game: fceumm: /share/roms/nes/1942/Game.nes
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/1942/FCEUmm/Game.srm to /share/saves/.folders/nes/1942/FCEUmm
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game] [fceumm]
   sync
-  mv /share/saves/.folders/nes/1942/Game.srm
+  mv /share/saves/.folders/nes/1942/FCEUmm/Game.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg

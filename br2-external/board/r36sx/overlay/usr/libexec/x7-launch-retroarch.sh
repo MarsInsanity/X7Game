@@ -78,26 +78,45 @@ ra_second() {	# <system> <emulator>
 	return 1
 }
 
+# RetroArch puts a game's saves and states into a folder with the core's own
+# name, below the folder that x7-launch gives it: saves/gba/gpSP/<game>.srm
+# ("Sort Saves into Folders by Core Name", on unless the user turned it off).
+
 # The second emulators that read the first one's battery save (.srm) as it
 # is: the game's is copied to them once, at its first start there. A pair is
-# listed only after a save of the first was loaded in the second.
+# listed only after a save of the first was loaded in the second. srm_from and
+# srm_to: the folders with the two cores' names (tests/seconds has every
+# core's; the image is built only with cores that have these names).
 ra_srm_alike() {	# <system> <emulator>
+	case "$1" in
+	nes) srm_from=FCEUmm ;;
+	snes) srm_from='Snes9x 2005' ;;
+	gb|gbc) srm_from=Gambatte ;;
+	gba) srm_from=gpSP ;;
+	mastersystem|gamegear|megadrive) srm_from=PicoDrive ;;
+	pcengine|pcenginecd) srm_from='Beetle PCE Fast' ;;
+	psx) srm_from=PCSX-ReMIPSed ;;
+	esac
 	case "$1:$2" in
-	nes:quicknes|nes:nestopia) return 0 ;;
-	snes:snes9x2002|snes:snes9x2005_plus|snes:snes9x2010) return 0 ;;
-	gb:gearboy|gb:tgbdual|gb:mgba) return 0 ;;
-	gbc:gearboy|gbc:tgbdual|gbc:mgba) return 0 ;;
+	nes:quicknes) srm_to=QuickNES ;;
+	nes:nestopia) srm_to=Nestopia ;;
+	snes:snes9x2002) srm_to='Snes9x 2002' ;;
+	snes:snes9x2005_plus) srm_to='Snes9x 2005 Plus' ;;
+	snes:snes9x2010) srm_to='Snes9x 2010' ;;
+	gb:gearboy|gbc:gearboy) srm_to=Gearboy ;;
+	gb:tgbdual|gbc:tgbdual) srm_to='TGB Dual' ;;
+	gb:mgba|gbc:mgba|gba:mgba) srm_to=mGBA ;;
 	# (VBA-Next looks for an EEPROM's data elsewhere in the file: such a
 	# game starts without its save there, the others have theirs)
-	gba:mgba|gba:vba_next) return 0 ;;
-	mastersystem:gearsystem|mastersystem:genesis_plus_gx) return 0 ;;
-	gamegear:gearsystem|gamegear:genesis_plus_gx) return 0 ;;
-	megadrive:genesis_plus_gx) return 0 ;;
-	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) return 0 ;;
+	gba:vba_next) srm_to='VBA Next' ;;
+	mastersystem:gearsystem|gamegear:gearsystem) srm_to=Gearsystem ;;
+	mastersystem:genesis_plus_gx|gamegear:genesis_plus_gx) srm_to='Genesis Plus GX' ;;
+	megadrive:genesis_plus_gx) srm_to='Genesis Plus GX' ;;
+	pcengine:mednafen_supergrafx|pcenginecd:mednafen_supergrafx) srm_to='Beetle SuperGrafx' ;;
 	# (memory card 1; PCSX4All's cards are files of its own)
-	psx:pcsx_rearmed) return 0 ;;
+	psx:pcsx_rearmed) srm_to=PCSX-ReARMed ;;
+	*) return 1 ;;
 	esac
-	return 1
 }
 
 # Are saves/<folder>/<game>.* the ones of a game in roms/<system>/<folder>/?
@@ -112,40 +131,131 @@ ra_old_saves() {	# <folder> <the game's name>
 	return 0
 }
 
-# Copy a game's battery save from the first emulator: only the .srm (states
-# are the emulator's own, a clock file has its own format), never over a file
-# that is there. The marker says that it was done, so that a save deleted
-# since does not come back. Without a save to copy there is no marker: the
-# first emulator may still make one before this one has its own. A copy that
-# fails is tried again at the next start; the game starts all the same.
+# Is a battery save empty? RetroArch writes one each time a game is left, so
+# a game that was only looked at has one too: nothing but the bytes its
+# emulator fills the memory with (00 and FF; Snes9x takes 60, for some games
+# 6B), or the formatted memory a disc emulator starts with. One that cannot
+# be read is not empty.
+ra_srm_empty() {	# <file>
+	case "$(md5sum < "$1" 2>/dev/null)" in
+	4899f80c65657f78035d962bfb5b3ef4*) return 0 ;;	# PlayStation card
+	2c063b192787ac9e7528c0e2096fc034*) return 0 ;;	# PC Engine
+	0c0dc69bd15bd1e70939a7cf9f4ed251*) return 0 ;;	# Mega CD (PicoDrive)
+	esac
+	tr '\377\140\153' '\000\000\000' < "$1" 2>/dev/null |
+		cmp -s -n "$(wc -c < "$1" 2>/dev/null)" - /dev/zero 2>/dev/null
+}
+
+# Copy a save file into another save folder. Not 0: that failed, and the next
+# start tries again; the game starts all the same.
+ra_save_copy() {	# <file> <folder>
+	local t=$2/.x7-copy
+
+	# On the card before it gets the name: a half-written save under it
+	# would be kept. (One name for all: what a power cut leaves, the next
+	# copy replaces.)
+	if mkdir -p "$2" 2>> "$LOG" &&
+	   cp "$1" "$t" 2>> "$LOG" &&
+	   sync &&
+	   mv "$t" "$2/${1##*/}" 2>> "$LOG"; then
+		echo "X7 Game: copied $1 to $2" >> "$LOG"
+		return 0
+	fi
+	rm -f "$t" 2>/dev/null
+	echo "X7 Game: could not copy $1 to $2: trying again at the next start" >> "$LOG"
+	return 1
+}
+
+# The marker: this game's older saves were copied to that folder, so what is
+# missing there later was deleted, and does not come back. After the copies
+# are on the card: a power cut must not leave the marker without them. (true,
+# not ":": a card that refuses would end the shell with that one)
+ra_save_mark() {	# <the game's name> <folder>
+	sync
+	true 2>/dev/null > "$2/.x7-copied.$1"
+}
+
+# Copy a game's battery save from the first emulator (ra_srm_alike), once:
+# only the .srm (states are the emulator's own, a clock file has its own
+# format), and never over one that is there. But an empty one there gives way
+# to a real one at any start, marker or not: the Game Switcher's place can be
+# an older one with an empty battery save in it, and RetroArch writes that
+# over the copy. Without a save to copy there is no marker: the first emulator
+# may still make one before this one has its own.
 ra_srm_copy() {	# <the game's name> <to: folder> <from: folder>...
-	local b=$1 to=$2 from= d t
+	local b=$1 to=$2 own= d
 	shift 2
 
 	test -n "$b" || return 0
-	test -e "$to/.x7-copied.$b" && return 0
-	if ! test -e "$to/$b.srm"; then
-		for d; do
-			test -s "$d/$b.srm" && from=$d/$b.srm && break
-		done
-		test -n "$from" || return 0
-		# (one name for all: what a power cut leaves, the next copy
-		# replaces)
-		t=$to/.x7-copy
-		if mkdir -p "$to" 2>> "$LOG" &&
-		   cp "$from" "$t" 2>> "$LOG" &&
-		   sync &&
-		   mv "$t" "$to/$b.srm" 2>> "$LOG" &&
-		   sync; then
-			echo "X7 Game: copied $from to $to" >> "$LOG"
-		else
-			rm -f "$t" 2>/dev/null
-			echo "X7 Game: could not copy $from to $to: trying again at the next start" >> "$LOG"
-			return 0
-		fi
+	# (no folders with the cores' names: the files are right in these)
+	grep -qs '^sort_savefiles_enable = "false"' \
+		"$SYS/retroarch/retroarch.cfg" && srm_from= srm_to=
+	to=$to${srm_to:+/$srm_to}
+	if test -e "$to/$b.srm"; then
+		own=1
+	elif test -e "$to/.x7-copied.$b"; then
+		return 0
 	fi
-	# (true, not ":": a card that refuses would end the shell with that one)
-	true 2>/dev/null > "$to/.x7-copied.$b"
+	for d; do
+		d=$d${srm_from:+/$srm_from}
+		if test -f "$d/$b.srm"; then
+			if test -n "$own" && ! ra_srm_empty "$to/$b.srm"; then
+				test -e "$to/.x7-copied.$b" ||
+					ra_save_mark "$b" "$to"
+				return 0
+			fi
+			own=
+			if ! ra_srm_empty "$d/$b.srm"; then
+				ra_save_copy "$d/$b.srm" "$to" &&
+					ra_save_mark "$b" "$to"
+				return 0
+			fi
+		fi
+		# (the first emulator took the older ones over: one that is
+		# not here was deleted)
+		test -e "$d/.x7-copied.$b" && return 0
+	done
+}
+
+# Copy a game's files (saves, states and their pictures) that are in one
+# folder into another one, once. What is there stays, but an empty battery
+# save gives way to a real one, as above, and the clock file with it. Whoever
+# has a real save there already played on without the old one: the old
+# automatic state (slot 99) is left out then, as the Game Switcher would load
+# it, and its older battery save with it. (PCSX-ReMIPSed's second memory card
+# has one name for all the games of a folder)
+ra_old_copy() {	# <the game's name> <to: folder> <from: folder>
+	local f n new once= own= take= seen= ok=1
+
+	test -e "$2/.x7-copied.$1" && once=1
+	# own: the battery save there is a real one (1) or an empty one (0)
+	if test -e "$2/$1.srm" &&
+	   { test -z "$once" || test -f "$3/$1.srm"; }; then
+		own=1
+		ra_srm_empty "$2/$1.srm" && own=0
+	fi
+	test "$own" = 0 && test -f "$3/$1.srm" &&
+		! ra_srm_empty "$3/$1.srm" && take=1
+	for f in "$3/$1".* "$3/pcsx-card2.mcd"; do
+		test -f "$f" || continue
+		n=${f##*/}
+		new=
+		test -z "$once" && ! test -e "$2/$n" && new=1
+		case "$own:$n" in
+		"0:$1.srm"|"0:$1.rtc") new=$take ;;
+		"1:$1.rtc"|"1:$1.state99"|"1:$1.state99."*) new= ;;
+		*:pcsx-card2.mcd)
+			test -e "$2/$n" && ra_srm_empty "$2/$n" &&
+				! ra_srm_empty "$f" && new=1 ;;
+		"$own:$1.state"*) ;;
+		"$own:$1."*.*) continue ;;	# of a game "<name>.v1"
+		esac
+		seen=1
+		test -z "$new" || ra_save_copy "$f" "$2" || ok=
+	done
+	test -z "$once" && test -n "$seen" && test -n "$ok" &&
+		ra_save_mark "$1" "$2"
+	return 0
 }
 
 # Write the appended config that gives a sharp-bilinear system its picture
@@ -578,16 +688,12 @@ ra_configure() {
 		else
 			# the first emulator's folder for it, or the one it had
 			# before (its own copy, below, comes at its next start)
-			srm_dir=$first_root/.folders/$nest_sys/$nest_dir
-			set -- "$srm_dir"
+			set -- "$first_root/.folders/$nest_sys/$nest_dir"
 			case "$nest_dir" in
 			*/*) ;;
 			*)
-				# (not once the first one has made that copy: a
-				# save deleted since stays deleted)
-				test -e "$srm_dir/.x7-copied.$srm_base" ||
-					! ra_old_saves "$nest_dir" "$srm_base" ||
-					set -- "$srm_dir" "$first_root/$nest_dir"
+				! ra_old_saves "$nest_dir" "$srm_base" ||
+					set -- "$1" "$first_root/$nest_dir"
 				;;
 			esac
 			ra_srm_copy "$srm_base" "$nest_new" "$@"
@@ -595,46 +701,27 @@ ra_configure() {
 	fi
 	if test -n "$nest_dir"; then
 		# the saves a game's folder had when it sat at the top of its
-		# system's folder (saves/<folder's name>/<game>.*, also the
-		# multi-disc folder of a game): copied, never moved, once for each game (a
-		# marker in the new folder; saves deleted since do not come
-		# back), only for a folder that was at the top (no unrelated
-		# folder's saves are borrowed), each file under a temporary
-		# name first, the ones already here kept
+		# system's folder (saves/<folder's name>/<core's name>/<game>.*,
+		# also the multi-disc folder of a game): copied, never moved,
+		# only for a folder that was at the top (no unrelated folder's
+		# saves are borrowed). Into folders of the same names, each with
+		# a marker of its own: v0.5.0-rc2 looked only right in
+		# saves/<folder's name>/, and has a marker in $nest_new for a
+		# game whose saves it did not find
 		# (a second emulator had none there)
 		case "${second:+/}$nest_dir" in
 		*/*) ;;
 		*)
 			nest_base=${rom##*/}
 			nest_base=${nest_base%.*}
-			if ! test -e "$nest_new/.x7-copied.$nest_base" &&
-			   test -d "$nest_root/$nest_dir" &&
+			nest_old=$nest_root/$nest_dir
+			if test -d "$nest_old" &&
 			   ra_old_saves "$nest_dir" "$nest_base"; then
-				nest_ok=1
-				for nest_f in "$nest_root/$nest_dir/$nest_base".*; do
-					test -f "$nest_f" || continue
-					test -e "$nest_new/${nest_f##*/}" && continue
-					nest_t=$nest_new/.x7-copy.$$
-					# on the card before it gets the name: a
-					# half-written save under it would be kept
-					if cp "$nest_f" "$nest_t" 2>> "$LOG" &&
-					   sync &&
-					   mv "$nest_t" "$nest_new/${nest_f##*/}" 2>> "$LOG"; then
-						:
-					else
-						rm -f "$nest_t"
-						nest_ok=
-					fi
+				ra_old_copy "$nest_base" "$nest_new" "$nest_old"
+				for d in "$nest_old"/*/; do
+					d=${d%/}
+					ra_old_copy "$nest_base" "$nest_new/${d##*/}" "$d"
 				done
-				# the marker only when every file came over: a full
-				# card, or a file that could not be read, tries again
-				# at the next start. The copies are written out first:
-				# after a power cut the marker must not be there
-				# without them
-				test -n "$nest_ok" && sync &&
-					true 2>> "$LOG" > "$nest_new/.x7-copied.$nest_base"
-			else
-				true 2>> "$LOG" > "$nest_new/.x7-copied.$nest_base"
 			fi
 			;;
 		esac

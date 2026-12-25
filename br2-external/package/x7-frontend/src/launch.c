@@ -910,24 +910,44 @@ static const char *launch_emu_of(const struct gsystem *s, int sys, int game,
 				settings_get(s->folder, "*", "emulator"))];
 }
 
-/* Is the Neo Geo core's cache file of set <set> for the game file <file>
- * there already, and complete? The core keeps it in the save folder
- * RetroArch gives it, which x7-launch sets up: saves/<system>/ for a game
- * at the top of its system's folder, saves/.folders/<system>/<sub-folders>/
- * for one below, both under saves-<profile>/ instead for a save profile
- * (child mode). Its header (neo_romcache.cpp NeoCacheHeader) starts with
- * the magic, the version and "complete", which is 1 once the build is
- * done: a build cut short (power off) leaves 0 and is built again. 0 when
- * it cannot tell (a file outside /share/roms). */
-static int rom_cache_built(const char *file, const char *set)
+/* Is <logical> a Neo Geo cache file, and complete? Its header
+ * (neo_romcache.cpp NeoCacheHeader) starts with the magic, the version and
+ * "complete", which is 1 once the build is done: a build cut short (power
+ * off) leaves 0 and is built again. */
+static int rom_cache_whole(const char *logical)
 {
 	static const char magic[] = "FBA2012 NEOCACHE";
-	char roms[600], logical[900], path[1100];
-	const char *rel, *slash, *last, *profile = sec_save_profile();
+	char path[1100];
 	unsigned char h[24];
-	size_t n;
 	ssize_t got;
-	int w, fd;
+	int fd;
+
+	path_of(path, sizeof(path), logical);
+	fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	if (fd < 0)
+		return 0;
+	got = read(fd, h, sizeof(h));
+	close(fd);
+	return got == (ssize_t)sizeof(h) && !memcmp(h, magic, 16) &&
+	       h[20] == 1 && !h[21] && !h[22] && !h[23];	/* LE 1 */
+}
+
+/* Is the Neo Geo core's cache file of set <set> for the game file <file>
+ * there already, and complete? The core keeps it in the save folder
+ * RetroArch gives it: the one x7-launch sets up, and in it one with the
+ * core's own name (not when the user turned RetroArch's "Sort Saves into
+ * Folders by Core Name" off). x7-launch's is saves/<system>/ for a game
+ * at the top of its system's folder, saves/.folders/<system>/<sub-folders>/
+ * for one below, both under saves-<profile>/ instead for a save profile
+ * (child mode). 0 when it cannot tell (a file outside /share/roms). */
+static int rom_cache_built(const char *file, const char *set)
+{
+	/* i18n: no */
+	static const char core[] = "/FB Alpha 2012 Neo Geo";
+	char roms[600], logical[900];
+	const char *rel, *slash, *last, *profile = sec_save_profile();
+	size_t n;
+	int w, i;
 
 	path_of(roms, sizeof(roms), "/share/roms/");
 	n = strlen(roms);
@@ -946,18 +966,17 @@ static int rom_cache_built(const char *file, const char *set)
 		w = snprintf(logical, sizeof(logical),
 			     "/share/saves%s%s/.folders/%.*s", *profile ? "-" : "",
 			     profile, (int)(last - rel), rel);
-	if (w < 0 || (size_t)w >= sizeof(logical) - 64)
+	if (w < 0 || (size_t)w >= sizeof(logical) - 96)
 		return 0;
-	snprintf(logical + w, sizeof(logical) - (size_t)w,
-		 "/fbalpha2012_neogeo_cache/%s.cache", set);
-	path_of(path, sizeof(path), logical);
-	fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-	if (fd < 0)
-		return 0;
-	got = read(fd, h, sizeof(h));
-	close(fd);
-	return got == (ssize_t)sizeof(h) && !memcmp(h, magic, 16) &&
-	       h[20] == 1 && !h[21] && !h[22] && !h[23];	/* LE 1 */
+	for (i = 0; i < 2; i++) {
+		snprintf(logical + w, sizeof(logical) - (size_t)w,
+			 /* i18n: no */
+			 "%s/fbalpha2012_neogeo_cache/%s.cache",
+			 i ? "" : core, set);
+		if (rom_cache_whole(logical))
+			return 1;
+	}
+	return 0;
 }
 
 /* Does the game start with the Neo Geo core, and is it one of the sets
@@ -1025,6 +1044,7 @@ static int go_on_with_mame(int *may, int status, char *emu_name, size_t n)
 		return 0;
 	*may = 0;
 	swlog("%s gave the game up: MAME 2000 is tried", emu_name);
+	/* i18n: no */
 	snprintf(emu_name, n, "mame2000");
 	mem_game_begin(cur_games[sel_game].name, emu_name);
 	return 1;

@@ -47,19 +47,21 @@ files:
   new folder /share/saves/.cores (755)
   new folder /share/saves/.cores/quicknes (755)
   new folder /share/saves/.cores/quicknes/nes (755)
-  new file /share/saves/.cores/quicknes/nes/.x7-copied.Game.v1 (644)
-  new file /share/saves/.cores/quicknes/nes/Game.v1.srm (644)
+  new folder /share/saves/.cores/quicknes/nes/QuickNES (755)
+  new file /share/saves/.cores/quicknes/nes/QuickNES/.x7-copied.Game.v1 (644)
+  new file /share/saves/.cores/quicknes/nes/QuickNES/Game.v1.srm (644)
     | first-save
   new file /share/system/logs/last-game.log (644)
     | X7 Game: quicknes: /share/roms/nes/Game.v1.nes
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | X7 Game: copied /share/saves/nes/Game.v1.srm to /share/saves/.cores/quicknes/nes
+    | X7 Game: copied /share/saves/nes/FCEUmm/Game.v1.srm to /share/saves/.cores/quicknes/nes/QuickNES
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game.v1] [quicknes]
+  cmp -s -n 11 - /dev/zero
   sync
-  mv /share/saves/.cores/quicknes/nes/Game.v1.srm
+  mv /share/saves/.cores/quicknes/nes/QuickNES/Game.v1.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
@@ -97,6 +99,7 @@ files:
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game.v1] [quicknes]
+  cmp -s -n 9 - /dev/zero
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch quicknes /share/roms/nes/Game.v1.nes
@@ -176,18 +179,20 @@ files:
     | video_vsync = "true"
   new folder /share/saves/.cores/nestopia (755)
   new folder /share/saves/.cores/nestopia/nes (755)
-  new file /share/saves/.cores/nestopia/nes/.x7-copied.Game.v1 (644)
-  new file /share/saves/.cores/nestopia/nes/Game.v1.srm (644)
+  new folder /share/saves/.cores/nestopia/nes/Nestopia (755)
+  new file /share/saves/.cores/nestopia/nes/Nestopia/.x7-copied.Game.v1 (644)
+  new file /share/saves/.cores/nestopia/nes/Nestopia/Game.v1.srm (644)
     | newer-first-save
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: nestopia: /share/roms/nes/Game.v1.nes
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | X7 Game: copied /share/saves/nes/Game.v1.srm to /share/saves/.cores/nestopia/nes
+    | X7 Game: copied /share/saves/nes/FCEUmm/Game.v1.srm to /share/saves/.cores/nestopia/nes/Nestopia
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game.v1] [nestopia]
+  cmp -s -n 17 - /dev/zero
   sync
-  mv /share/saves/.cores/nestopia/nes/Game.v1.srm
+  mv /share/saves/.cores/nestopia/nes/Nestopia/Game.v1.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg

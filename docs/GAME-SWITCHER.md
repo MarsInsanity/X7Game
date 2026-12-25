@@ -195,15 +195,24 @@ Save/Load pages.
 there was a choice keeps `saves/<system>/`. Every other one (a "second"
 emulator) has `saves/.cores/<emulator>/`, laid out as `saves/` is
 (`<system>/`, `.folders/<system>/<folder>/`), and in child mode
-`saves-child/.cores/<emulator>/`. Which those are is a list, `ra_second()` in
+`saves-child/.cores/<emulator>/`. Below each of these RetroArch makes one more
+folder, with the core's own name (`saves/gba/gpSP/`), unless the user turned
+"Sort Saves into Folders by Core Name" off; `tests/seconds/folders.txt` has
+the names, and an image is only built with cores that have them.
+
+Which the second emulators are is a list, `ra_second()` in
 `x7-launch-retroarch.sh` and `seconds[]` in `launch_emu.c`: an emulator is put
 there before an image has it and never leaves. `tests/seconds/` holds the two
 together and against `systems.txt`. When a second emulator's folder cannot be
 made (a card that is read-only) the game does not start: RetroArch would use
-the first one's. For the pairs in `ra_srm_alike()` the game's battery save
-(`.srm`) is copied over once, at the first start there; `.x7-copied.<game>`
-beside it says so. States are never copied. Storage counts and deletes a
-game's files in all of these folders.
+the first one's.
+
+For the pairs in `ra_srm_alike()` the game's battery save (`.srm`) is copied
+over once, at the first start there; `.x7-copied.<game>` beside it says that
+this is done. An empty save counts as none, and gives way at a later start,
+too: RetroArch writes one each time a game is left, and a position can hold an
+empty one that goes over the copy when it is loaded. States are never copied.
+Storage counts and deletes a game's files in all of these folders.
 
 ## Who does what
 

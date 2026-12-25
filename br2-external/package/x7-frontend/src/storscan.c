@@ -34,12 +34,15 @@
  * (unreadable, too deep, a bound reached) is counted in skipped.
  *
  * RetroArch (retroarch-fixed.cfg) puts saves and states in
- * /share/saves, sorted by content directory name:
- *   saves/<rom folder>/<game>.srm
- *   saves/<rom folder>/<game>.state, .state1 ... (and .state.png)
+ * /share/saves, sorted by content directory name and by the core's own
+ * name (the user can turn that one off in RetroArch's menu):
+ *   saves/<rom folder>/<core's name>/<game>.srm
+ *   saves/<rom folder>/<core's name>/<game>.state, .state1 ... (and
+ *   .state.png)
  * A game kept in its own folder (a multi-disc .m3u, for example) has
  * its content directory named after that folder, so its saves are in
- * saves/<game folder>/.
+ * saves/<game folder>/ (and since v0.5.0-rc2 in saves/.folders/<system>/
+ * <game folder>/), again in the folder with the core's name.
  * PCSX4All uses:
  *   saves/psx/memcards/<game id>.1.mcr, .2.mcr (or a shared mcdNNN.mcr)
  *   saves/psx/states/<game id>.<slot>.sav
@@ -3252,6 +3255,30 @@ static int other_game(const struct storscan *s, const struct stors_game *g,
 	return 0;
 }
 
+/* rest: a file of saves/.folders/<system>/<folder>/, by what follows that.
+ * Is it a save of a game in one of the folder's own sub-folders, or may it be
+ * one? Not right in the folder, nor one folder further down: RetroArch makes
+ * that one, with the core's name. When the game's folder has a sub-folder of
+ * that name it cannot be told (saves are right in there with RetroArch's
+ * "Sort Saves into Folders by Core Name" off; with that off, what is left of
+ * a sub-folder looks like a core's folder once that is gone: deleted on a PC,
+ * or a moment ago with its game). */
+static int in_sub_folder(const struct storscan *del, const char *rest)
+{
+	const char *slash = strchr(rest, '/');
+	char rel[600], abs[600];
+	struct stat st;
+
+	if (!slash)
+		return 0;
+	if (strchr(slash + 1, '/') || !del ||
+	    (size_t)snprintf(rel, sizeof(rel), "%s/%.*s", del->twins->own_dir,
+			     (int)(slash - rest), rest) >= sizeof(rel) ||
+	    abs_of(del, rel, abs, sizeof(abs)))
+		return 1;
+	return !lstat(abs, &st) || errno != ENOENT;
+}
+
 /* does the file child (its name name), under saves/ or saves-child/
  * (plen: the length of that prefix and its slash), belong to g by the
  * scan's rules (save_match())? 1 a save, 2 a state (or its picture), 0
@@ -3303,10 +3330,9 @@ static int game_file_kind(const struct storscan *del, const char *child,
 			if (!is_folder_game(g) || strcmp(nsys, gsys) ||
 			    strcmp(ntop, g->savedir))
 				return 0;
-			/* only what is directly in it: below it are the
-			 * saves of the games of its own sub-folders */
-			if (strchr(strchr(p + sizeof(NEST_DIR) - 1, '/') + 1,
-				   '/') != strrchr(p, '/'))
+			/* (p: .folders/<system>/<folder>/<more>) */
+			if (in_sub_folder(del, strchr(strchr(p +
+				sizeof(NEST_DIR) - 1, '/') + 1, '/') + 1))
 				return -kind;
 			if (strcmp(lowkey, start[0] ? start : g->key) ||
 			    (del && del->twins->here))

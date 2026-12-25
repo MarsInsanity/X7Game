@@ -11,7 +11,6 @@ files:
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/snes (755)
   new folder /share/saves/.folders/snes/Favorites (755)
-  new file /share/saves/.folders/snes/Favorites/.x7-copied.Game (644)
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/Favorites/Game.smc
     | (the date)

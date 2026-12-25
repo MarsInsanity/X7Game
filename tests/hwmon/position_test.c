@@ -451,6 +451,14 @@ static void info_make(const char *emu, const char *pattern, const char *slot_pat
 	write_text(info_file, text);
 }
 
+/* ... with the cheat file's path, which has the core's name */
+static void info_cheats(const char *cheats)
+{
+	FILE *f = fopen(info_file, "ae");
+
+	CHECK(f && fprintf(f, "cheats=%s\n", cheats) > 0 && !fclose(f));
+}
+
 /* One save the fake emulator answers with `a`: run_pos's exit code */
 static int save_with(enum answer a, const char *folder, const char *entry,
 		     const char *extra)
@@ -2308,6 +2316,58 @@ static void test_first_state(void)
 		snprintf(path, sizeof(path), "%s/%s", saves_dir, others[i]);
 		CHECK(file_eq(path, "stays"));
 	}
+
+	/* as RetroArch really keeps them: each in a folder with the core's
+	 * name. The first one's in there goes, whatever its folder is called;
+	 * other games' and other systems' stay */
+	snprintf(cmd, sizeof(cmd), "cd '%s' && mkdir -p 'snes/Snes9x 2005' "
+		 "'snes/Older name' 'nes/FCEUmm' '.cores/snes9x2010/snes/Snes9x 2010' && "
+		 "printf stays | tee nes/FCEUmm/Game.state99 snes/Game.state99 "
+		 "'snes/Snes9x 2005/Game.state1' 'snes/Snes9x 2005/Gamer.state99' "
+		 ">'snes/Snes9x 2005/Game.srm' && printf goes | "
+		 "tee 'snes/Snes9x 2005/Game.state99' >'snes/Older name/Game.state99'",
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	game_of("snes9x2010", 1);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Snes9x 2010/Game.state99",
+		 saves_dir);
+	snprintf(path, sizeof(path), "%s/.cores/snes9x2010/snes/Snes9x 2010/Game.state%%d",
+		 saves_dir);
+	info_make("retroarch", path, own);
+	info_cheats("/share/cheats/Snes9x 2010/Game.cht");
+	write_text(own, "an old state");
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "cd '%s' && test \"$(find snes nes -name '*.state99' | "
+		 "LC_ALL=C sort | tr '\\n' ,)\" = 'nes/FCEUmm/Game.state99,nes/Game.state99,"
+		 "snes/Game.state99,snes/Gamer.state99,snes/Snes9x 2005/Gamer.state99,' && "
+		 "test -s 'snes/Snes9x 2005/Game.state1' && test -s 'snes/Snes9x 2005/Game.srm' && "
+		 "rm -r 'snes/Snes9x 2005' 'snes/Older name' nes/FCEUmm", saves_dir);
+	CHECK(system(cmd) == 0);
+
+	/* the user turned those folders off, and the games' own has a core's
+	 * name: other folders' games are others */
+	snprintf(cmd, sizeof(cmd), "cd '%s' && mkdir -p '.folders/snes/Snes9x 2010' "
+		 ".folders/snes/Best '.cores/snes9x2010/.folders/snes/Snes9x 2010' && "
+		 "echo goes >'.folders/snes/Snes9x 2010/Game.state99' && "
+		 "echo stays >.folders/snes/Best/Game.state99", saves_dir);
+	CHECK(system(cmd) == 0);
+	game_of("snes9x2010", 1);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/.folders/snes/Snes9x 2010/"
+		 "Game.state99", saves_dir);
+	snprintf(path, sizeof(path), "%s/.cores/snes9x2010/.folders/snes/Snes9x 2010/"
+		 "Game.state%%d", saves_dir);
+	info_make("retroarch", path, own);
+	info_cheats("/share/cheats/Snes9x 2010/Game.cht");
+	write_text(own, "an old state");
+	CHECK(save_with(ANS_RA_OK, "snes", "mario.smc", NULL) == 0);
+	CHECK(file_there(own));
+	snprintf(cmd, sizeof(cmd), "cd '%s' && test \"$(find .folders -name '*.state99')\" = "
+		 ".folders/snes/Best/Game.state99 && rm -r .folders .cores/snes9x2010/.folders",
+		 saves_dir);
+	CHECK(system(cmd) == 0);
+	snprintf(own, sizeof(own), "%s/.cores/snes9x2010/snes/Game.state99",
+		 saves_dir);
 
 	/* the first emulator again: its own state is the place's, and the
 	 * second one's stays */

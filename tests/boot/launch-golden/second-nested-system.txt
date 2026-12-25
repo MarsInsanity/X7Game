@@ -105,19 +105,21 @@ files:
   written again, as it was: file /run/x7-nested.cfg (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   written again, as it was: file /run/x7-scale.cfg (644)
-  new file /share/saves/.cores/gearboy/.folders/gb/gbc/.x7-copied.Game (644)
-  new file /share/saves/.cores/gearboy/.folders/gb/gbc/Game.srm (644)
+  new folder /share/saves/.cores/gearboy/.folders/gb/gbc/Gearboy (755)
+  new file /share/saves/.cores/gearboy/.folders/gb/gbc/Gearboy/.x7-copied.Game (644)
+  new file /share/saves/.cores/gearboy/.folders/gb/gbc/Gearboy/Game.srm (644)
     | old-save
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: gearboy: /share/roms/gb/gbc/Game.gbc
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | X7 Game: copied /share/saves/gbc/Game.srm to /share/saves/.cores/gearboy/.folders/gb/gbc
+    | X7 Game: copied /share/saves/gbc/Gambatte/Game.srm to /share/saves/.cores/gearboy/.folders/gb/gbc/Gearboy
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game] [gearboy]
+  cmp -s -n 9 - /dev/zero
   sync
-  mv /share/saves/.cores/gearboy/.folders/gb/gbc/Game.srm
+  mv /share/saves/.cores/gearboy/.folders/gb/gbc/Gearboy/Game.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
@@ -175,7 +177,6 @@ files:
   new folder /share/saves/.folders (755)
   new folder /share/saves/.folders/gb (755)
   new folder /share/saves/.folders/gb/gbc (755)
-  new file /share/saves/.folders/gb/gbc/.x7-copied.Own (644)
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: gambatte: /share/roms/gb/gbc/Own.gbc
     | (the date)
@@ -213,17 +214,19 @@ files:
   written again, as it was: file /run/x7-nested.cfg (644)
   written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
   written again, as it was: file /run/x7-scale.cfg (644)
-  new file /share/saves/.folders/gb/gbc/.x7-copied.Game (644)
-  new file /share/saves/.folders/gb/gbc/Game.srm (644)
+  new folder /share/saves/.folders/gb/gbc/Gambatte (755)
+  new file /share/saves/.folders/gb/gbc/Gambatte/.x7-copied.Game (644)
+  new file /share/saves/.folders/gb/gbc/Gambatte/Game.srm (644)
     | old-save
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: gambatte: /share/roms/gb/gbc/Game.gbc
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/gbc/Gambatte/Game.srm to /share/saves/.folders/gb/gbc/Gambatte
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [Game] [gambatte]
   sync
-  mv /share/saves/.folders/gb/gbc/Game.srm
+  mv /share/saves/.folders/gb/gbc/Gambatte/Game.srm
   sync
   mv /run/x7-retroarch/retroarch/retroarch.cfg
