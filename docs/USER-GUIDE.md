@@ -159,9 +159,9 @@ folder names are the same as RecalBox's:
 | `amstradcpc` | Amstrad CPC | Caprice32; CrocoDS | — (the CPC ROMs are built in) |
 | `c64` | Commodore 64 | VICE; Frodo | `vice/C64/basic-901226-01.bin`, `vice/C64/kernal-901227-03.bin` and `vice/C64/chargen-901225-01.bin`; `vice/DRIVES/dos1541-325302-01+901229-05.bin` and `vice/DRIVES/dos1541ii-251968-03.bin` only when True Drive Emulation is turned on |
 | `vic20` | Commodore VIC-20 | VICE | `vice/VIC20/basic-901486-01.bin`, `vice/VIC20/kernal.901486-07.bin` and `vice/VIC20/chargen-901460-03.bin`; the two `vice/DRIVES/` files as for the C64 (`dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`) |
-| `amiga600` | Amiga (`.adf`, `.ipf`, `.zip`) | UAE | `kick13.rom` (Kickstart 1.3) |
+| `amiga600` | Amiga | UAE | `kick13.rom` (Kickstart 1.3) |
 | `atari800` | Atari 800 | Atari800 | `ATARIXL.ROM`, `ATARIBAS.ROM`, `ATARIOSB.ROM`, `ATARIOSA.ROM` (optional; a free replacement is built in) |
-| `atarist` | Atari ST (`.st`, `.msa`, `.ipf`, `.zip`) | CaSTaway | `tos.rom` (optional; the free EmuTOS is built in) |
+| `atarist` | Atari ST | CaSTaway | `tos.rom` or `tos.img` (optional; the free EmuTOS is built in) |
 | `pc88` | NEC PC-8800 | QUASI88 | `quasi88/n88.rom`, `quasi88/n88_0.rom` (or `quasi88/n88ext0.rom`) and `quasi88/disk.rom` (or `quasi88/n88sub.rom`); optional `quasi88/n88_1.rom`, `quasi88/n88_2.rom`, `quasi88/n88_3.rom` (or `quasi88/n88ext1.rom`, `quasi88/n88ext2.rom`, `quasi88/n88ext3.rom`), `quasi88/n88n.rom`, `quasi88/n88knj1.rom`, `quasi88/n88knj2.rom` |
 | `x1` | Sharp X1 | X Millennium | `xmil/IPLROM.X1` (optional) |
 | `dos` | DOS | DOSBox Pure | — |
@@ -218,9 +218,9 @@ free MSX BIOS that runs most cartridge games.
 
 **Typing on a computer**: **SELECT** opens a keyboard on the screen on the
 Commodore 64 and VIC-20 (VICE), ZX81, Amiga, Atari 800, Atari ST and DOS. In
-Frodo it is **Y**. The D-pad moves over the keys, **A** or **B** presses one,
-and the same button closes it. The Amstrad CPC, PC-8800 and Sharp X1 have no
-such keyboard: a few keys are on buttons (see below).
+Frodo it is **Y**. The D-pad moves over the keys, **A** presses one, and the
+button that opened the keyboard closes it. The Amstrad CPC, PC-8800 and Sharp X1
+have no such keyboard: a few keys are on buttons (see below).
 
 **Commodore 64 and VIC-20** (`c64`, `vic20`): these need the computer's own
 ROM files (see the table); VICE for the PC has them in its `C64`, `VIC20` and
@@ -233,13 +233,20 @@ program starts by itself.
   then the **JOYP** key.
 - A game on several disks needs an `.m3u` file, as for CD games.
 
-**Amiga** (`amiga600`): games for the Amiga 500 and 600, as `.adf` or `.ipf`
+**Amiga** (`amiga600`): games for the Amiga 500, as `.adf` or `.ipf`
 files. The Kickstart 1.3 ROM goes in `X7DATA/bios/kick13.rom`. **START** opens
 the emulator's menu (disks, joystick or mouse, speed), **Y** puts in the next
 disk, **L + R** switches between joystick and mouse. Number the disks of one
 game (`Game1.adf`, `Game2.adf`), and they are all found. A `.zip` may hold
 all the disks of a game (up to 20): don't unzip it. The disk that starts the
 game goes in first, whatever its name is.
+- The emulator is an Amiga 500 with 1 MB of memory, which suits most games.
+  Some games get another size by themselves. If a game doesn't start, try more
+  or less **Slow RAM** and **Chip RAM** in **START** > **Settings**, then choose
+  **Reset Machine**. **Save Config** keeps the choice for this game.
+- Games for newer Amigas (A1200, CD32, often marked AGA) don't run.
+- When a game is too much for the console, it leaves out pictures, so the sound
+  stays whole.
 
 **Atari 800** (`atari800`): the 400, 800, XL and XE computers, as `.atr`,
 `.xex`, `.car` or `.cas` files. No ROM file is needed. **START** and **L** are
@@ -247,13 +254,17 @@ the Atari's own START and OPTION keys, **L2** is its SELECT, which many games
 use to choose a level.
 
 **Atari ST** (`atarist`): `.st`, `.msa` and `.ipf` disks. They run on EmuTOS, a
-free Atari system that is built in. If a game asks for another TOS version, copy
-your Atari's own TOS to `X7DATA/bios/tos.rom`. **START** opens the emulator's
-menu; holding **L + R** for 3 seconds switches between joystick and mouse. A
-`.zip` may hold all the disks of a game; choose the disk in **START** >
-DISK SWAP (**A** changes it). If you see the Atari's desktop instead of the
-game, switch to the mouse and start the game there: open disk A, then the file
-that ends in `.PRG`. Some copy-protected disks don't work.
+free Atari system that is built in. A few more games run with your Atari's own
+TOS: copy it to `X7DATA/bios/tos.rom` (or `tos.img`). Version 1.02 suits most
+games. **START** opens the emulator's menu, **X** is the space bar, **Y** is
+Return, and holding **L + R** for 3 seconds switches between joystick and mouse.
+- A `.zip` may hold all the disks of a game. To change the disk, press
+  **START**, then **A** on **DISK**. A game that stays black may be waiting for
+  its second disk (Gemini Wing does): put it in and press **X**.
+- If you see the Atari's desktop instead of the game, switch to the mouse and
+  start the game there: open disk A, then the file that ends in `.PRG`.
+- On the screen keyboard **B** is Shift.
+- A few copy-protected disks don't work.
 
 **NEC PC-8800** (`pc88`): `.d88` disks. The computer's own ROM files are
 needed (see the table). **Y** is the space bar, **START** is Return, and the
