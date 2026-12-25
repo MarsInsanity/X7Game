@@ -89,7 +89,7 @@ static void add_input(const char *node)
 		unsigned long keys[KEY_LONGS];
 
 		memset(keys, 0, sizeof(keys));
-		in->vol_keys = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) == 0 &&
+		in->vol_keys = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) >= 0 &&
 			       ((keys[KEY_VOLUMEUP / (8 * sizeof(long))] >>
 				 (KEY_VOLUMEUP % (8 * sizeof(long)))) & 1);
 	}
