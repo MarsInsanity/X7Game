@@ -47,7 +47,9 @@ fetch() {	# fetch <package> <file> <url>
 		return
 	fi
 	rm -f "$dir/$2.part"
-	if ! curl -sSfL --retry 3 -o "$dir/$2.part" "$3"; then
+	# (a busy server, a 503: up to four minutes of patience, as a failed
+	# download ends a whole release run)
+	if ! curl -sSfL --retry 8 --retry-connrefused -o "$dir/$2.part" "$3"; then
 		echo "FAIL: could not download $3"
 		rm -f "$dir/$2.part"
 		rc=1
