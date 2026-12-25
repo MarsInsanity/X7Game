@@ -817,7 +817,7 @@ t_signals() {
 	kill -9 "$b" 2> /dev/null
 	for i in $(seq 40); do alive "$pid" || break; sleep 0.1; done
 	check "SG-2 x7-bench killed with SIGKILL: the watchdog ends RetroArch within 4 s" eval '! alive "$pid"'
-	sleep 0.5
+	for i in $(seq 40); do [ -z "$(ls "$T/tmp")" ] && [ ! -e "$T/run/x7-bench.lock" ] && break; sleep 0.1; done
 	check "SG-2 ...and removes the scratch folder and the lock" \
 		eval '[ -z "$(ls "$T/tmp")" ] && [ ! -e "$T/run/x7-bench.lock" ]'
 	wait "$b" 2> /dev/null
