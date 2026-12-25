@@ -9,6 +9,42 @@
  *   UX_STOP    ... with the question "Stop Transfer files?" over it
  *   UX_LAUNCH  ... with the question a game or an app asked for
  *
+ * The whole machine (x7-usb-transfer's exit codes beside it):
+ *
+ *   from    on                                    does -> to
+ *   IDLE    a new plug, screen free               the dialog -> ASK, or the
+ *                                                 setting's command
+ *   ASK     Transfer files                        start
+ *   ASK     B, cable out 3 s, child mode          -> IDLE
+ *   start   0                                     -> ON
+ *   start   1 (bad card, mounted back), 9 (bad    the repair question -> IDLE
+ *           card, not mounted)
+ *   start   2 in use, 3 child, 4 no X7DATA,       status on/ejected/busy:
+ *           5 refused, 6 stop first, 7 busy,      -> ON; else toast -> IDLE
+ *           8/-1 killed or hung
+ *   ON      ejected or off, cable out 3 s,        stop
+ *           child mode, B then Stop
+ *   stop    0 (or X7DATA found mounted)           lists read -> IDLE
+ *   stop    1 (mounted, bad), 9 (not mounted)     the repair question -> IDLE
+ *   stop    2 not mounted, 3 the computer's,      -> ON, to be tried again;
+ *           7 busy, 8/-1 killed or hung           the 4th call is "stop final"
+ *                                                 and leaves -> IDLE
+ *
+ * And one rule that nothing has to arm (remount_tick): every 15 s while the
+ * screen is free (no question, no transfer screen) and X7DATA is not
+ * mounted, by what x7-usb-transfer status says:
+ *
+ *   off      "mount" (0 mounted; 2, 3, 6, 7: the next time). No check, no
+ *            marker, no question
+ *   ejected  "stop final" (as stop above)
+ *   on       left to the computer, unless the cable is out or in child mode
+ *   busy     waits
+ *
+ * So once the computer does not have it, X7DATA is mounted, a repair
+ * question is open, or this is trying. Each try that fails doubles the wait
+ * for the next, up to 5 min (the frame waits for it, long on a card with
+ * read errors); a plug, a stop or a repair starts it over.
+ *
  * Every call of x7-usb-transfer is waited for here, in the frame: the
  * transfer screen is still, so a status taken twice a second costs no
  * motion, and start and stop (a sync, an unmount) show a line first.
@@ -71,9 +107,19 @@
 				   change holds it unbound for 1.5 s) */
 #define SLOW_MS		60000	/* start and stop sync and unmount a card */
 #define QUICK_MS	5000
+#define STOP_RETRY_MAX	3	/* do_stop(): retries while stop says ejected */
+#define STOP_RETRY_MS	4500	/* between those tries */
+#define REMOUNT_MS	15000	/* remount_tick() */
+#define REMOUNT_MAX_MS	300000	/* ... its longest wait after failures */
 
 enum { UX_IDLE, UX_ASK, UX_ON, UX_STOP, UX_LAUNCH };
 static int ux;
+static int stop_tries;		/* do_stop()'s retries used */
+static long long remount_at;	/* remount_tick()'s next look */
+static long long remount_try;	/* ... and no try before this */
+static int remount_wait = REMOUNT_MS;	/* between tries that fail */
+static int unread;		/* the lists were last read without X7DATA */
+static int repair_wanted;	/* usbx_repair_ask(): at the next tick */
 
 /* the udc's states (otg_now() of x7-hwmon reads the same file) */
 enum { CB_NONE = -1, CB_OUT, CB_MID, CB_UP, CB_SUSP };
@@ -119,6 +165,7 @@ static int xfer_seen_up;	/* this transfer has seen the cable configured:
 
 /* x7-usb-transfer status */
 enum { XS_UNKNOWN = -1, XS_OFF, XS_ON, XS_EJECTED, XS_BUSY };
+static int xfer_last = -2;	/* the last status seen (xfer_status) */
 
 /* the dialog's rows, in this order */
 enum { ASK_FILES, ASK_DEBUG, ASK_CHARGE };
@@ -243,6 +290,8 @@ static void ulog(const char *fmt, ...)
 /* ---------------------------------------------------- x7-usb-transfer */
 
 static void busy_frame(const char *s);
+static int xfer_status(void);
+static int plug_blocked(char *buf, size_t n);
 
 /* x7-usb-transfer marks a running read-only check of X7DATA with
  * XFER_CHECK; the wait screen says what is happening while it lasts */
@@ -260,12 +309,13 @@ static void checking_tick(void)
 	busy_frame(T("Checking X7DATA…"));
 }
 
-/* x7-usb-transfer <arg>, waited for (ms at most): its exit status, -1 when
- * it could not run, hung (it is stopped then) or was killed. out gets its
- * first line; watch updates the wait screen when a check starts. The test
- * build runs the stand-in X7FE_FAKE_USBXFER, or nothing: no cable program,
- * nothing to say but "off". */
-static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
+/* x7-usb-transfer <arg> [arg2], waited for (ms at most): its exit status,
+ * -1 when it could not run, hung (it is stopped then) or was killed. out
+ * gets its first line; watch updates the wait screen when a check starts.
+ * The test build runs the stand-in X7FE_FAKE_USBXFER, or nothing: no cable
+ * program, nothing to say but "off". */
+static int xfer_run_args(const char *arg, const char *arg2, int ms,
+			 char *out, size_t n, int watch)
 {
 	const char *prog = XFER;
 	int fd[2], rc;
@@ -281,7 +331,10 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 	}
 #ifdef X7_HEADLESS
 	prog = getenv("X7FE_FAKE_USBXFER");
-	fprintf(stderr, "x7fe: usbx run %s\n", arg);
+	if (arg2)
+		fprintf(stderr, "x7fe: usbx run %s %s\n", arg, arg2);
+	else
+		fprintf(stderr, "x7fe: usbx run %s\n", arg);
 	if (!prog) {
 		if (out && n)
 			snprintf(out, n, "off");
@@ -299,7 +352,7 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 		setpgid(0, 0);
 		if (dup2(fd[1], 1) < 0)
 			_exit(127);
-		execl(prog, prog, arg, (char *)NULL);
+		execl(prog, prog, arg, arg2, (char *)NULL);
 		_exit(127);
 	}
 	close(fd[1]);
@@ -326,32 +379,88 @@ static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
 	}
 	close(fd[0]);
 #ifdef X7_HEADLESS
-	fprintf(stderr, "x7fe: usbx %s -> %d\n", arg, rc);
+	if (arg2)
+		fprintf(stderr, "x7fe: usbx %s %s -> %d\n", arg, arg2, rc);
+	else
+		fprintf(stderr, "x7fe: usbx %s -> %d\n", arg, rc);
 #endif
 	return rc;
 }
 
-/* a command that changes the gadget: the cable's state flaps for a while */
+static int xfer_run(const char *arg, int ms, char *out, size_t n, int watch)
+{
+	return xfer_run_args(arg, NULL, ms, out, n, watch);
+}
+
+/* the gadget itself is off: a stop then only mounts X7DATA. A guard-only
+ * "ejected" reads off here, a PC Eject (the storage function still bound)
+ * does not */
+static int gadget_off(void)
+{
+	char out[24];
+
+	out[0] = 0;
+	if (xfer_run("gadget-state", QUICK_MS, out, sizeof(out), 0) != 0)
+		return 0;	/* no answer: assume a change, keep quiet */
+	return !strcmp(out, "off");
+}
+
+/* our own change unbinds and binds the gadget again (a command here, or the
+ * USB debugging switch): the cable's state flaps for a while, and none of
+ * that is a new plug. With the cable already known to be out ("unplugged" has
+ * run) there is nothing to flap: what comes next is a real plug and is not
+ * waited out. gadget: it did change */
+static void own_replug(int gadget)
+{
+	if (gadget && !out_ran)
+		quiet_until = now_ms() + QUIET_MS;
+	/* a port last seen suspended (the computer's Eject, or an idle one):
+	 * set up again by us, no bus reset of the computer's */
+	if (gadget && cable == CB_SUSP)
+		cable = CB_MID;
+}
+
+/* the USB debugging switch was applied (devopts.c) */
+void usbx_gadget_changed(void)
+{
+	own_replug(1);
+}
+
+/* a try to mount X7DATA again is soon worth it: a plug, a stop, a repair */
+void usbx_remount_reset(void)
+{
+	remount_wait = REMOUNT_MS;
+	remount_try = 0;
+}
+
+/* SCAN AGAIN: the user asks for the card now */
+void usbx_remount_now(void)
+{
+	usbx_remount_reset();
+	remount_at = 0;
+}
+
+static int xfer_change_args(const char *arg, const char *arg2, int ms,
+			    int watch)
+{
+	int gadget = strcmp(arg, "stop") || !gadget_off();
+	int rc = xfer_run_args(arg, arg2, ms, NULL, 0, watch);
+
+	own_replug(gadget);
+	ulog("usb transfer: x7-usb-transfer %s%s%s -> exit %d (%s)", arg,
+	     arg2 ? " " : "", arg2 ? arg2 : "", rc,
+	     gadget && !out_ran ? "the cable's own changes are quiet for 15 s" :
+				  "no cable quiet time");
+	return rc;
+}
+
 static int xfer_change(const char *arg, int ms, int watch)
 {
-	int rc = xfer_run(arg, ms, NULL, 0, watch);
-
-	quiet_until = now_ms() + QUIET_MS;
-	/* (start: 0 the computer has it, 1 check found problems and it was
-	 * not given (repair offered), 2 in use here, 3 child mode, 4 no
-	 * X7DATA to give, 5 refused, 6 a stop to finish first, 7 another
-	 * one at work, 9 check failed and mount back failed (repair
-	 * offered); stop: 0 mounted, 1 mounted but check found problems,
-	 * 2 not mounted, 3 the computer still has it, 7 busy; -1 it could
-	 * not run, hung or was killed) */
-	ulog("usb transfer: x7-usb-transfer %s -> exit %d (the cable's own "
-	     "changes are quiet for %d s)", arg, rc, QUIET_MS / 1000);
-	return rc;
+	return xfer_change_args(arg, NULL, ms, watch);
 }
 
 static int xfer_status(void)
 {
-	static int last = -2;
 	/* i18n: no */	/* (log words, not UI text) */
 	static const char *const words[] = { "unknown", "off", "on",
 					     /* i18n: no */
@@ -372,8 +481,8 @@ static int xfer_status(void)
 		else if (!strcmp(out, "busy"))
 			xs = XS_BUSY;
 	}
-	if (xs != last) {
-		last = xs;
+	if (xs != xfer_last) {
+		xfer_last = xs;
 		ulog("usb transfer: status is now %s", words[xs + 1]);
 	}
 	return xs;
@@ -437,11 +546,19 @@ static int marker_exists(const char *rel)
 }
 
 /* the setting in sysconf's own words (the file is plain text a person may
- * edit); values this build does not know read as Ask */
+ * edit); values this build does not know read as Ask. With no settings read
+ * (a safe start, X7DATA away) a standing Charge only still holds, from the
+ * boot partition's copy. Nothing else is taken from it: no transfer may
+ * start by itself */
 int usbx_connect_get(void)
 {
-	const char *v = sysconf_get(SC_USB_CONNECT, "ask");
+	const char *v;
+	char m[16];
 
+	if (!sysconf_loaded() && devopts_usb_connect(m, sizeof(m)) &&
+	    !strcmp(m, "charge"))
+		return USB_CONNECT_CHARGE;
+	v = sysconf_get(SC_USB_CONNECT, "ask");
 	if (!strcmp(v, "files"))
 		return USB_CONNECT_FILES;
 	if (!strcmp(v, "debug"))
@@ -534,6 +651,7 @@ static void build_xfer(void)
 static void go_on(void)
 {
 	ux = UX_ON;
+	stop_tries = 0;
 	out_since = 0;
 	status_at = now_ms();
 	held = NULL;
@@ -561,15 +679,43 @@ static void xfer_msg_tick(void)
 	redraw();
 }
 
-/* a repair or transfer check holds the repair lock right now (its folder
- * exists until x7_lock_drop of its owner) */
-static int repair_running(void)
+/* see the table at the top: X7DATA left unmounted while it is ours is
+ * mounted again. Nothing arms this: it is read off the card and the gadget
+ * each time. A mount someone else made (a repair's own) only has the lists
+ * read again. */
+static void remount_tick(long long t)
 {
-	char p[600];
-	struct stat st;
+	char why[260];
+	int xs, rc = 0;
 
-	path_of(p, sizeof(p), "/run/x7-datarepair.lock");
-	return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+	if (t < remount_at)
+		return;
+	remount_at = t + REMOUNT_MS;
+	if (plug_blocked(why, sizeof(why)))
+		return;
+	if (!share_mounted()) {
+		unread = 1;
+		if (t < remount_try)
+			return;
+		xs = xfer_status();
+		if (xs == XS_OFF)
+			rc = xfer_run("mount", SLOW_MS, NULL, 0, 0);
+		else if (xs == XS_EJECTED || (xs == XS_ON &&
+			 ((cable == CB_OUT && out_ran) || sec_child_on())))
+			rc = xfer_change_args("stop", "final", SLOW_MS, 0);
+		else
+			return;	/* the computer's, or one is at work */
+		if (rc != 1 && rc != 9 && !share_mounted()) {
+			remount_wait = remount_wait * 2 < REMOUNT_MAX_MS ?
+				       remount_wait * 2 : REMOUNT_MAX_MS;
+			/* (from the try's end: it may have taken a minute) */
+			remount_try = now_ms() + remount_wait;
+			return;
+		}
+	}
+	usbx_remount_reset();
+	if (unread)
+		share_back_keep(rc == 1 || rc == 9);
 }
 
 /* the computer has let go (or the cable is out, or Stop was answered):
@@ -577,45 +723,43 @@ static int repair_running(void)
  * once the card is back */
 static void do_stop(void (*go)(void))
 {
-	int rc;
+	int rc, dirty, back;
 
 	held = NULL;
+	usbx_remount_reset();
 	busy_frame(T("Please wait..."));
-	rc = xfer_change("stop", SLOW_MS, 1);
-	switch (rc) {
-	case 0:
-	case 1:
-		/* 1: mounted, but the computer did not close it cleanly: the
-		 * repair is asked first, as after a power cut (the launch
-		 * waits for another try) */
-		ux = UX_IDLE;
-		share_back(rc == 1);
-		if (rc == 0 && go)
-			go();
-		return;
-	case 2:
-		/* not mounted: Home as with no X7DATA, not a list read from
-		 * a card that is not there. A repair still running owns the
-		 * repair lock and will mount it: say nothing then (no
-		 * "could not be mounted" over its work). */
-		ux = UX_IDLE;
-		share_back(0);
-		if (!repair_running())
+	rc = xfer_change_args("stop",
+			      stop_tries >= STOP_RETRY_MAX ? "final" : NULL,
+			      SLOW_MS, 1);
+	/* 1, 9: not closed cleanly, or unreadable: the repair is asked
+	 * first, as after a power cut */
+	dirty = rc == 1 || rc == 9;
+	/* a repair check may have mounted it back by itself */
+	back = rc == 0 || (!dirty && xfer_status() == XS_OFF &&
+			   share_mounted());
+	if (!back && !dirty) {
+		if (rc == 3)
+			set_toast(T("The computer still has X7DATA. Eject it "
+				    "there first."));
+		else if (rc != 2)
+			set_toast(T("Transfer files could not be stopped"));
+		if (stop_tries < STOP_RETRY_MAX) {
+			/* the screen stays; not at once: a stop that fails
+			 * fails again */
+			stop_tries++;
+			ux = UX_ON;
+			status_at = now_ms() + STOP_RETRY_MS;
+			redraw();
+			return;
+		}
+		if (rc != 3)
 			set_toast(T("X7DATA could not be mounted again"));
-		return;
-	case 3:
-		set_toast(T("The computer still has X7DATA. Eject it there "
-			    "first."));
-		break;
-	default:
-		set_toast(T("Transfer files could not be stopped"));
-		break;
 	}
-	/* still the computer's: the screen stays, the next status decides
-	 * (not at once: a stop that fails fails again) */
-	ux = UX_ON;
-	status_at = now_ms() + 4500;
-	redraw();
+	stop_tries = 0;
+	ux = UX_IDLE;
+	share_back(dirty);
+	if (rc == 0 && go)
+		go();
 }
 
 static void do_start(void)
@@ -633,19 +777,9 @@ static void do_start(void)
 		pc_has = 0;	/* (the screen holds the log from now on) */
 		return;
 	}
-	if (rc == 1) {
-		/* not closed cleanly and its check found problems: X7DATA
-		 * was mounted back and not exported; the repair is asked
-		 * first, as at the start */
-		pc_has = 0;
-		ux = UX_IDLE;
-		share_back(1);
-		return;
-	}
-	if (rc == 9) {
-		/* check found problems and even the mount back failed: X7DATA
-		 * is unmounted, /run/x7-data.dirty is set; ask for the repair
-		 * (which mounts it), no list read and no second stop check */
+	if (rc == 1 || rc == 9) {
+		/* not closed cleanly and its check found problems, or the
+		 * probe failed: not exported, the repair is asked first */
 		pc_has = 0;
 		ux = UX_IDLE;
 		share_back(1);
@@ -664,12 +798,6 @@ static void do_start(void)
 		return;
 	}
 	pc_has = 0;		/* X7DATA is ours: the lines are written */
-	/* 2 in use here, 3 child mode, 4 no X7DATA to give, 5 the computer
-	 * refused the drive (mounted here again), 7 another one at work.
-	 * 2 may also be a check of X7DATA started meanwhile that let go of it
-	 * unmounted: stop mounts it again (and does nothing when it is) */
-	if (rc == 2 && xs == XS_OFF)
-		xfer_change("stop", SLOW_MS, 0);
 	if (rc == 2)
 		set_toast(T("X7DATA is in use: Transfer files could not "
 			    "start"));
@@ -701,6 +829,9 @@ static void ask_open(void)
 	}
 	dlg_focus(&d_ask, focus);
 	ux = UX_ASK;
+	/* asked: B, or our own re-plug later (a USB debugging switch), does
+	 * not ask again for this connection */
+	conn_acted = 1;
 	ui_seq++;
 }
 
@@ -708,7 +839,6 @@ static void ask_pick(int kind)
 {
 	ux = UX_IDLE;
 	ui_seq++;
-	conn_acted = 1;
 	ulog("usb dialog: %s picked", kind == ASK_FILES ? "Transfer files" :
 	     kind == ASK_DEBUG ? "USB debugging" : "Charge only");
 	if (kind == ASK_FILES)
@@ -789,73 +919,51 @@ static const char *const connect_names[] = {
 	"Charge only"
 };
 
-/* Why a new connection cannot ask or run its setting now. 0 free, 1 a
- * temporary blocker (the screen will be free again), 2 refused for good
- * (child mode: never). buf gets the reasons for the switcher log. */
+/* Whether the screen is taken: a new connection waits to ask or run its
+ * setting, and remount_tick() waits too. buf gets the reasons for the
+ * switcher log. */
 static int plug_blocked(char *buf, size_t n)
 {
 	size_t len = 0;
-	int hard = 0;
-	int k = 0;
 	int safe = state == ST_HOME || state == ST_GAME || state == ST_PAGE;
+	const struct {
+		int on;
+		const char *why;
+	} held_by[] = {
+		/* i18n: no */
+		{ state == ST_SEARCH, "on-screen keyboard open" },
+		/* i18n: no */
+		{ repair_open, "repair question open" },
+		/* i18n: no */
+		{ switcher_is_open(), "Game Switcher open" },
+		/* i18n: no */
+		{ ginfo_is_open(), "game info open" },
+		/* i18n: no */
+		{ nav_dialog_open(), "a dialog is open" },
+		/* i18n: no */
+		{ nav_keyboard_open(), "on-screen keyboard open" },
+		/* i18n: no */
+		{ syspage_busy(), "Developer options busy" },
+		/* i18n: no */
+		{ apps_modal(), "an Apps dialog is open" },
+	};
+	size_t i;
 
 	buf[0] = 0;
-	if (sec_child_on()) {
-		why_add(buf, n, &len, "child mode");
-		hard = 1;
-		k++;
-	}
-	if (state == ST_SEARCH) {
-		why_add(buf, n, &len, "%son-screen keyboard open",
-			k ? ", " : "");
-		k++;
-	} else if (!safe) {
-		why_add(buf, n, &len, "%sstate=%d (%s)", k ? ", " : "",
+	for (i = 0; i < sizeof(held_by) / sizeof(held_by[0]); i++)
+		if (held_by[i].on)
+			why_add(buf, n, &len, "%s%s", len ? ", " : "",
+				held_by[i].why);
+	if (!safe && state != ST_SEARCH)
+		why_add(buf, n, &len, "%sstate=%d (%s)", len ? ", " : "",
 			(int)state, state == ST_LOCK ? "lock" : "transition");
-		k++;
-	}
-	if (panel) {
-		why_add(buf, n, &len, "%spanel=%d", k ? ", " : "", (int)panel);
-		k++;
-	}
-	if (repair_open) {
-		why_add(buf, n, &len, "%srepair question open",
-			k ? ", " : "");
-		k++;
-	}
-	if (switcher_is_open()) {
-		why_add(buf, n, &len, "%sGame Switcher open", k ? ", " : "");
-		k++;
-	}
-	if (ginfo_is_open()) {
-		why_add(buf, n, &len, "%sgame info open", k ? ", " : "");
-		k++;
-	}
-	if (nav_dialog_open()) {
-		why_add(buf, n, &len, "%sa dialog is open", k ? ", " : "");
-		k++;
-	}
-	if (nav_keyboard_open()) {
-		why_add(buf, n, &len, "%son-screen keyboard open",
-			k ? ", " : "");
-		k++;
-	}
-	if (syspage_busy()) {
-		why_add(buf, n, &len, "%sDeveloper options busy",
-			k ? ", " : "");
-		k++;
-	}
-	if (apps_modal()) {
-		why_add(buf, n, &len, "%san Apps dialog is open",
-			k ? ", " : "");
-		k++;
-	}
-	if (ux != UX_IDLE) {
+	if (panel)
+		why_add(buf, n, &len, "%spanel=%d", len ? ", " : "",
+			(int)panel);
+	if (ux != UX_IDLE)
 		why_add(buf, n, &len, "%sux=%d (a USB screen is up)",
-			k ? ", " : "", ux);
-		k++;
-	}
-	return hard ? 2 : k ? 1 : 0;
+			len ? ", " : "", ux);
+	return len != 0;
 }
 
 /* the setting's action, once the screen is free: ask, start the transfer,
@@ -905,8 +1013,9 @@ static void plug_go(int later)
 static void plugged(long long t)
 {
 	char why[260];
-	int mode, blocked;
+	int mode;
 
+	usbx_remount_reset();
 	if (ux == UX_ASK) {
 		ulog("usb cable: configured, no dialog: already asking");
 		return;
@@ -917,12 +1026,11 @@ static void plugged(long long t)
 		     ux);
 		return;
 	}
-	blocked = plug_blocked(why, sizeof(why));
-	if (blocked == 2) {
-		ulog("usb cable: configured, no dialog: %s", why);
+	if (sec_child_on()) {
+		ulog("usb cable: configured, no dialog: child mode");
 		return;
 	}
-	if (blocked) {
+	if (plug_blocked(why, sizeof(why))) {
 		plug_pending = 1;
 		plug_at = t;
 		mode = usbx_connect_get();
@@ -1015,30 +1123,16 @@ static void cable_tick(long long t)
 		     susp_ms, cable_name(s));
 	}
 	if (s == CB_OUT) {
-		if (plug_pending) {
-			ulog("usb cable: pending cancelled (cable is now "
-			     "'out')");
-			plug_pending = 0;
-		}
 		if (!out_since)
 			out_since = t;
-		if (was != CB_OUT && was != CB_NONE) {
+		if (!out_run_since) {
 			ulog("usb cable: out (it was '%s' before)",
 			     cable_name(was));
 			/* "not attached" for UNPLUG_MS without a break: the
 			 * gadget's own re-plug (unbound for 1.5 s) reads the
 			 * same for a moment, and must not end Charge only */
-			out_run_since = t;
+			out_run_since = t | 1;
 			out_ran = 0;
-		}
-		/* the quiet time after our own gadget change ends on a real
-		 * unplug ("not attached" for UNPLUG_MS), never on a suspend */
-		if (quiet_until > t && out_run_since &&
-		    t - out_run_since >= UNPLUG_MS) {
-			ulog("usb cable: 'not attached' for %lld ms: the quiet "
-			     "time after our own gadget change ends (%lld ms "
-			     "were left)", t - out_run_since, quiet_until - t);
-			quiet_until = 0;
 		}
 		return;
 	}
@@ -1073,16 +1167,9 @@ static void pending_tick(long long t)
 {
 	char why[260];
 
-	if (!plug_pending)
+	/* suspended, setting up, or out for a moment: still this cable */
+	if (!plug_pending || cable != CB_UP)
 		return;
-	if (cable == CB_OUT || cable == CB_NONE) {
-		ulog("usb cable: pending cancelled (cable is now '%s')",
-		     cable_name(cable));
-		plug_pending = 0;
-		return;
-	}
-	if (cable != CB_UP)
-		return;		/* suspended or setting up: still this cable */
 	if (sec_child_on()) {
 		ulog("usb cable: pending cancelled: child mode");
 		plug_pending = 0;
@@ -1101,8 +1188,8 @@ static void pending_tick(long long t)
 
 /* "not attached" for UNPLUG_MS without a break: the gadget's own re-plug
  * (unbound for 1.5 s) reads the same for a moment, and must not end Charge
- * only. Only then does "unplugged" run and the question of a cable that is
- * not there close. */
+ * only. Only then does "unplugged" run, and what waits for or asks about a
+ * cable that is not there goes. */
 static void unplug_tick(long long t)
 {
 	if (cable != CB_OUT || !out_run_since || out_ran ||
@@ -1110,18 +1197,24 @@ static void unplug_tick(long long t)
 		return;
 	out_ran = 1;
 	conn_acted = 0;
+	usbx_remount_reset();
+	/* a real unplug ends the quiet time after our own gadget change (a
+	 * suspend never does) */
+	if (quiet_until > t) {
+		ulog("usb cable: 'not attached' for %lld ms: the quiet time "
+		     "after our own gadget change ends (%lld ms were left)",
+		     t - out_run_since, quiet_until - t);
+		quiet_until = 0;
+	}
+	if (plug_pending) {
+		ulog("usb cable: pending cancelled (cable is now 'out')");
+		plug_pending = 0;
+	}
 	xfer_run("unplugged", QUICK_MS, NULL, 0, 0);
 	if (ux == UX_ASK) {
 		ux = UX_IDLE;
 		ui_seq++;
 	}
-}
-
-/* the computer let go, or the cable is out for good, or child mode came on
- * under a transfer */
-static void auto_stop(void)
-{
-	do_stop(NULL);
 }
 
 static void hold_tick(long long t)
@@ -1132,7 +1225,7 @@ static void hold_tick(long long t)
 		return;
 	if (xfer_seen_up && out_since && t - out_since >= UNPLUG_MS) {
 		out_since = 0;
-		auto_stop();
+		do_stop(NULL);
 		return;
 	}
 	if (t - status_at < STATUS_MS)
@@ -1143,7 +1236,7 @@ static void hold_tick(long long t)
 	 * A screen put up while busy, in child mode: never left with the
 	 * computer once the start it waited for is done */
 	if (xs == XS_EJECTED || xs == XS_OFF || (xs == XS_ON && sec_child_on()))
-		auto_stop();
+		do_stop(NULL);
 }
 
 void usbx_tick(void)
@@ -1191,6 +1284,13 @@ void usbx_tick(void)
 	unplug_tick(t);
 	xfer_msg_tick();
 	ulog_flush();
+	if (repair_wanted && ux == UX_IDLE) {
+		repair_wanted = 0;
+		usbx_remount_reset();
+		nav_card_reloaded();	/* its page lets go of the card */
+		release_share();
+		share_back_keep(1);
+	}
 	/* child mode came on: the question closes, a transfer ends */
 	child = sec_child_on();
 	if (child && !was_child) {
@@ -1198,17 +1298,24 @@ void usbx_tick(void)
 			ux = UX_IDLE;
 			ui_seq++;
 		} else if (ux >= UX_ON) {
-			auto_stop();
+			do_stop(NULL);
 		}
 	}
 	was_child = child;
 	pending_tick(t);
 	hold_tick(t);
+	remount_tick(t);
+}
+
+/* Settings > Storage: the repair question again (NOT NOW left the marker) */
+void usbx_repair_ask(void)
+{
+	repair_wanted = 1;
 }
 
 void usbx_init(void)
 {
-	int xs, fd;
+	int xs, fd, retry_stop = 0;
 	char p[600];
 
 	pc_has = 1;	/* a transfer the frontend before left may be on */
@@ -1220,6 +1327,10 @@ void usbx_init(void)
 		 * still runs - the screen waits for it (hold_tick) */
 		go_on();
 		conn_acted = 1;
+		/* the computer had it: a cable already out by now ends the
+		 * transfer, not only B */
+		if (xs == XS_ON)
+			xfer_seen_up = 1;
 	} else if (xs == XS_ON || xs == XS_EJECTED) {
 		int rc;
 
@@ -1227,8 +1338,16 @@ void usbx_init(void)
 		 * mode forbids it: X7DATA comes back before it is read (a
 		 * "not closed cleanly" is main()'s own repair question) */
 		rc = xfer_change("stop", SLOW_MS, 0);
-		if (rc > 1 || rc < 0)
-			set_toast(T("X7DATA could not be mounted again"));
+		if (rc == 9)
+			/* the marker is set: the repair question opens
+			 * before anything is read */
+			repair_open = 1;
+		else
+			/* failed as in do_stop(): tried again on the screen,
+			 * child mode too (mounting starts no transfer) */
+			retry_stop = rc != 0 && rc != 1 &&
+				     !(xfer_status() == XS_OFF &&
+				       share_mounted());
 	}
 	pc_has = 0;
 	/* the first frontend start since boot (the marker is in the /run
@@ -1246,14 +1365,19 @@ void usbx_init(void)
 	}
 	cable = read_cable();
 	cable_at = now_ms();
-	if (cable == CB_OUT)
-		out_since = cable_at;
+	if (cable == CB_OUT)	/* "not attached" runs from here (0: not) */
+		out_since = out_run_since = cable_at | 1;
 	else if (cable == CB_UP && ux == UX_IDLE)
 		startup_plug = 1;
 	ulog("usb cable: at start-up '%s' (up=%lld.%lld)",
 	     cable_raw[0] ? cable_raw : "no controller", cable_at / 1000,
 	     cable_at % 1000 / 100);
 	snprintf(cable_last_raw, sizeof(cable_last_raw), "%s", cable_raw);
+	if (retry_stop) {
+		go_on();
+		stop_tries = 1;
+		status_at += STOP_RETRY_MS;
+	}
 }
 
 /* The settings file was read (or read again): keep the boot partition's
@@ -1268,7 +1392,8 @@ void usbx_settings_loaded(void)
 	const char *v;
 	char cur[16];
 
-	if (!sysconf_loaded() || !share_mounted())
+	unread = !share_mounted();	/* every read of the lists is here */
+	if (unread || !sysconf_loaded())
 		return;
 	v = sysconf_get(SC_USB_CONNECT, NULL);
 	if (!v) {

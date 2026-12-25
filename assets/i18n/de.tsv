@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": %d Savestate wird gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten. | "%s": %d Savestates werden gelöscht (%s). Das Spiel, seine Spielstände und die des Kindermodus bleiben erhalten.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Die Spieldatei und ihr Bild werden aus X7DATA entfernt. Spielstände und Savestates bleiben erhalten, auch die des Kindermodus.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Spieldatei, Bild und %d Spielstand oder Savestate (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": Spieldatei, Bild und %d Spielstände und Savestates (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
+%d save file or save state stays: it may belong to another game.	%d Spielstand oder Savestate bleibt: Er gehört vielleicht zu einem anderen Spiel. | %d Spielstände oder Savestates bleiben: Sie gehören vielleicht zu einem anderen Spiel.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": Der Spielordner mit allen Discs, das Bild und %d Spielstand oder Savestate (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen. | "%s": Der Spielordner mit allen Discs, das Bild und %d Spielstände und Savestates (%s) werden aus X7DATA entfernt. Die Spielstände des Kindermodus bleiben erhalten. Das lässt sich nicht rückgängig machen.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": Der Spielordner mit allen Discs und Dateien und sein Bild werden aus X7DATA entfernt. Spielstände und Savestates bleiben erhalten, auch die des Kindermodus.
 %d files	1 Datei | %d Dateien
@@ -192,6 +193,7 @@ Could not reset the RetroArch settings (error %d)	RetroArch-Einstellungen konnte
 Could not save the name	Der Name konnte nicht gespeichert werden
 Could not save the name.	Der Name konnte nicht gespeichert werden.
 Could not save the name: the card refused the write.	Der Name konnte nicht gespeichert werden: Die Karte verweigerte das Schreiben.
+Could not save the position: the game goes on	Die Position konnte nicht gespeichert werden: Das Spiel läuft weiter
 Could not save the setting	Die Einstellung konnte nicht gespeichert werden
 Could not save the setting.	Die Einstellung konnte nicht gespeichert werden.
 Could not set the clock	Die Uhr konnte nicht gestellt werden
@@ -902,8 +904,10 @@ View	Ansehen
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Das ist das laufende System der Konsole, keine gespeicherten Dateien. Es kann hier nicht geändert, kopiert oder gemessen werden.
 These files start the console. If you change them, it might not start any more. Go on?	Diese Dateien starten die Konsole. Wenn du sie änderst, startet sie vielleicht nicht mehr. Fortfahren?
 The security settings cannot be saved, so the PIN is not asked here.	Die Sicherheitseinstellungen können nicht gespeichert werden, deshalb wird hier nicht nach der PIN gefragt.
+This game cannot be deleted here. Delete it on a PC.	Dieses Spiel kann hier nicht gelöscht werden. Lösche es an einem PC.
 This folder is read-only	Dieser Ordner ist schreibgeschützt
 Ask	Fragen
 When connected to a computer	Bei Verbindung mit einem Computer
 Connect the USB cable to a computer.	Verbinde das USB-Kabel mit einem Computer.
 X7DATA will appear there as a USB drive.	X7DATA erscheint dort als USB-Laufwerk.
+Safe start: settings and game positions are not saved	Sicherer Start: Einstellungen und Spielpositionen werden nicht gespeichert

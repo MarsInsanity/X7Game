@@ -355,16 +355,16 @@ ck_view "SF3 Child mode: a folder with every game blocked is not listed" \
 # the Game Switcher: a position saved for a game in Cat is found by its
 # path, and A starts that game (not the one of the same name at the top)
 sf_pos() {	# sf_pos <root> <folder> <entry> <saved>
-	python3 -I - "$1/share/system/positions" "$2" "$3" "$4" <<'PY'
+	python3 -I - "$1/share/system/positions" "$2" "$3" "$4" "${5:-main}" <<'PY'
 import struct, sys
-d, folder, entry, saved = sys.argv[1:5]
+d, folder, entry, saved, profile = sys.argv[1:6]
 w, h = 320, 240
 hsh = 0xcbf29ce484222325
-for b in ("main\n" + folder + "\n" + entry).encode():
+for b in (profile + "\n" + folder + "\n" + entry).encode():
     hsh = ((hsh ^ b) * 0x100000001b3) & 0xffffffffffffffff
 key = "%016x" % hsh
 open(d + "/" + key + ".pos", "w").write(
-    "profile=main\nfolder=%s\nentry=%s\nsaved=%s\n" % (folder, entry, saved))
+    "profile=%s\nfolder=%s\nentry=%s\nsaved=%s\n" % (profile, folder, entry, saved))
 px = b"".join(struct.pack("<H", ((x * 31 // (w - 1)) << 11) |
                           ((y * 63 // (h - 1)) << 5) | 0x1F)
                for y in range(h) for x in range(w))
@@ -383,6 +383,24 @@ ck "SF3 Switcher: the position of a game in a folder is listed" \
    grep -qF 'x7fe: switcher open n=1' "$LOG/sf3h.err"
 ck "SF3 Switcher: A starts that game, by its path" \
    grep -q "launching .*/share/roms/psx/Cat/Beta.sfc on " "$LOG/sf3h.err"
+# a deleted game keeps no place, in either profile: a file added later under
+# its name starts afresh
+sf_g_tree
+SF_P=$G/share/system/positions
+mkdir -p "$SF_P"
+SF_KEY=$(sf_pos "$G" psx 'Cat/Beta.sfc' 1700000000)
+SF_KEYC=$(sf_pos "$G" psx 'Cat/Beta.sfc' 1700000000 child)
+SF_KEYT=$(sf_pos "$G" psx 'Beta.sfc' 1700000001)
+: >"$SF_P/$SF_KEY.stale"
+sf_run sf3p "$G" "w200,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF3 delete: the game went" test ! -e "$G/share/roms/psx/Cat/Beta.sfc"
+ck "SF3 delete: its place, picture and mark went" \
+   test ! -e "$SF_P/$SF_KEY.pos" -a ! -e "$SF_P/$SF_KEY.x7th" -a \
+	! -e "$SF_P/$SF_KEY.stale"
+ck "SF3 delete: child mode's place of it too" \
+   test ! -e "$SF_P/$SF_KEYC.pos" -a ! -e "$SF_P/$SF_KEYC.x7th"
+ck "SF3 delete: the other game's place stayed" \
+   test -e "$SF_P/$SF_KEYT.pos" -a -e "$SF_P/$SF_KEYT.x7th"
 ck "SF3 Switcher: the game of the same name at the top level did not start" \
    bash -c '! grep -q "psx/Beta.sfc on " "$0"' "$LOG/sf3h.err"
 
@@ -704,6 +722,76 @@ ck "SF8 delete: the .m3u and the file it names went" \
 ck "SF8 delete: the other game in that sub-folder stayed" \
    test -s "$X8/share/roms/psx/Pack/discs/extra.sfc"
 
+# two playlists of one disc: deleting one keeps the disc whole (a kept
+# sheet's tracks are kept too)
+M8=$SFR/twom3u
+sf_tree "$M8"
+sf_put "$M8" 'Cat/a.m3u' 'd1.cue
+'
+sf_put "$M8" 'Cat/b.m3u' 'd1.cue
+'
+sf_put "$M8" 'Cat/d1.cue' 'FILE "d1.bin" BINARY
+'
+sf_put "$M8" 'Cat/d1.bin'
+sf_put "$M8" 'Cat/z.sfc'
+sf_run sf8o "$M8" "w200,A,w1024,A,w1024,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF8 delete: two playlists of one disc: the chosen one went" \
+   test ! -e "$M8/share/roms/psx/Cat/a.m3u"
+ck "SF8 delete: and the disc the other lists is whole" \
+   test -e "$M8/share/roms/psx/Cat/b.m3u" -a \
+	-e "$M8/share/roms/psx/Cat/d1.cue" -a -e "$M8/share/roms/psx/Cat/d1.bin"
+
+# a sheet that cannot be read (here a link onto itself) might name any
+# track: nothing is deleted, in a folder or at the top. A folder with a
+# sheet's name, or a sheet that is gone, names nothing
+for where in Cat/ ''; do
+	U8=$SFR/unread
+	sf_tree "$U8"
+	sf_put "$U8" "${where}a.cue" 'FILE "shared.bin" BINARY
+'
+	sf_put "$U8" "${where}shared.bin"
+	sf_put "$U8" "${where}z.sfc"
+	ln -s b.cue "$U8/share/roms/psx/${where}b.cue"
+	sf_run sf8p "$U8" "w200,A,w1024,${where:+A,w1024,}X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+	ck "SF8 delete: an unreadable sheet beside it (${where:-top}): nothing goes" \
+	   test -e "$U8/share/roms/psx/${where}a.cue" -a \
+		-e "$U8/share/roms/psx/${where}shared.bin"
+	ck "SF8 delete: and it is said (${where:-top})" \
+	   grep -q 'x7fe: toast Could not delete' "$LOG/sf8p.err"
+	rm "$U8/share/roms/psx/${where}b.cue"
+	mkdir "$U8/share/roms/psx/${where}dir.cue"
+	ln -s nowhere "$U8/share/roms/psx/${where}gone.cue"
+	sf_run sf8q "$U8" "w200,A,w1024,${where:+A,w1024,}X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+	ck "SF8 delete: a folder named like a sheet, a dangling one (${where:-top}): the game goes" \
+	   test ! -e "$U8/share/roms/psx/${where}a.cue" -a \
+		! -e "$U8/share/roms/psx/${where}shared.bin"
+done
+
+# a folder that looks like one game only because a folder below the depth
+# limit was not looked into is not deleted whole
+P8=$SFR/deep
+sf_tree "$P8"
+sf_put "$P8" 'L1/a.sfc'
+sf_put "$P8" 'L1/L2/b.sfc'
+sf_put "$P8" 'L1/L2/L3/c.sfc'
+sf_put "$P8" 'L1/L2/L3/game/game.sfc'
+sf_put "$P8" 'L1/L2/L3/game/more/other.sfc'
+sf_run sf8r "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w800,R,A,w800,q"
+ck "SF8 delete: the folder at the depth limit shows as its one game, as before" \
+   grep -qF 'view folder psx "L1/L2/L3" sel=0 n=2: [c] [game]' "$LOG/sf8r.err"
+ck "SF8 delete: but a delete leaves the folder below the limit" \
+   test -e "$P8/share/roms/psx/L1/L2/L3/game/more/other.sfc" -a \
+	-e "$P8/share/roms/psx/L1/L2/L3/game/game.sfc"
+ck "SF8 delete: a folder that cannot go is not offered Delete, and it is said" \
+   grep -q 'x7fe: dialog title=\[game\] rows=0 buttons=\[OK\]' "$LOG/sf8r.err"
+ck "SF8 delete: and no delete is tried" \
+   bash -c '! grep -q "Could not delete" "$0"' "$LOG/sf8r.err"
+rm -r "$P8/share/roms/psx/L1/L2/L3/game/more"
+sf_run sf8s "$P8" "w200,A,w1024,A,w1024,A,w1024,A,w1024,R,X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+ck "SF8 delete: with nothing left out, the one-game folder goes" \
+   test ! -e "$P8/share/roms/psx/L1/L2/L3/game" -a \
+	-e "$P8/share/roms/psx/L1/L2/L3/c.sfc"
+
 # the caps: a 64 KiB sheet and a sheet that names 512+ files are not read
 # (the folder is a category and the index one entry); a category of 1000
 # .cue games has them all and the scan reads no sheet
@@ -872,6 +960,85 @@ XML
 sf_run sf9m "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
 ck "SF9 hidden: shown again, the disc is still blocked and the other is on" \
    bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9m.err"
+
+# --------------------------------------------------------------- SF10
+echo "== SF10: a delete cut short, and tracks two sheets name =="
+SF_DEL="X,w100,${PSXD}D,D,D,A,w50,R,A,w800,q"
+# another sheet's track, however that sheet writes its name, stays; and so
+# does one the deleted game's own sheet writes with "./" or ".\"
+T10=$SFR/dot
+for v in 'B ./' 'B .\' 'A ./' 'A .\'; do
+	who=${v%% *} pre=${v#* }
+	a= b=
+	[ "$who" = A ] && a=$pre || b=$pre
+	sf_tree "$T10"
+	sf_put "$T10" 'a.cue' "FILE \"${a}Shr.bin\" BINARY
+"
+	sf_put "$T10" 'b.cue' "FILE \"${b}Shr.bin\" BINARY
+"
+	sf_put "$T10" 'Shr.bin'
+	sf_run sf10a "$T10" "w200,A,w1024,$SF_DEL"
+	ck "SF10 $who names the track with '$pre': deleting A leaves B's track" \
+	   test ! -e "$T10/share/roms/psx/a.cue" -a -e "$T10/share/roms/psx/Shr.bin"
+done
+# a game in a category whose track will not go: its sheet stays, so that
+# it is still listed and can be deleted again
+C10=$SFR/stuck
+sf_tree "$C10"
+sf_put "$C10" 'Cat/a.cue' 'FILE "sub/a.bin" BINARY
+'
+sf_put "$C10" 'Cat/sub/a.bin'
+sf_put "$C10" 'Cat/z.sfc'
+chmod a-w "$C10/share/roms/psx/Cat/sub"
+sf_run sf10c "$C10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 a category game whose track will not go: its sheet stays" \
+   test -e "$C10/share/roms/psx/Cat/a.cue" -a -e "$C10/share/roms/psx/Cat/sub/a.bin"
+chmod u+w "$C10/share/roms/psx/Cat/sub"
+sf_run sf10d "$C10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 and a second delete finishes" \
+   test ! -e "$C10/share/roms/psx/Cat/a.cue" -a ! -e "$C10/share/roms/psx/Cat/sub/a.bin"
+# a playlist in a category, its discs a folder each: the folder a disc left
+# stays while another disc will not go, or no later delete could look in it
+M10=$SFR/discs
+sf_tree "$M10"
+sf_put "$M10" 'Cat/pl.m3u' 'CD1/d1.chd
+CD2/d2.chd
+'
+sf_put "$M10" 'Cat/CD1/d1.chd'
+sf_put "$M10" 'Cat/CD2/d2.chd'
+sf_put "$M10" 'Cat/z.sfc'
+chmod a-w "$M10/share/roms/psx/Cat/CD2"
+sf_run sf10g "$M10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 a disc will not go: the playlist and the emptied disc folder stay" \
+   test -e "$M10/share/roms/psx/Cat/pl.m3u" -a \
+	-d "$M10/share/roms/psx/Cat/CD1"
+chmod u+w "$M10/share/roms/psx/Cat/CD2"
+sf_run sf10h "$M10" "w200,A,w1024,A,w1024,$SF_DEL"
+ck "SF10 and a second delete takes the playlist and both discs" \
+   test ! -e "$M10/share/roms/psx/Cat/pl.m3u" -a \
+	! -e "$M10/share/roms/psx/Cat/CD1" -a ! -e "$M10/share/roms/psx/Cat/CD2"
+# a playlist's folder: the sheets go after every other file, below it too,
+# or a track left without its sheet makes a second game of the folder
+P10=$SFR/pl
+sf_tree "$P10"
+sf_put "$P10" 'Game/Game.m3u' 'discs/d1.cue
+d2.cue
+'
+sf_put "$P10" 'Game/discs/d1.cue' 'FILE "d1.bin" BINARY
+'
+sf_put "$P10" 'Game/discs/d1.bin'
+sf_put "$P10" 'Game/d2.cue' 'FILE "lock/d2.bin" BINARY
+'
+sf_put "$P10" 'Game/lock/d2.bin'
+sf_put "$P10" 'z.sfc'
+G10=$P10/share/roms/psx/Game
+chmod a-w "$G10/lock"
+sf_run sf10e "$P10" "w200,A,w1024,$SF_DEL"
+ck "SF10 a playlist folder cut short: every sheet is still there" \
+   test -e "$G10/Game.m3u" -a -e "$G10/d2.cue" -a -e "$G10/discs/d1.cue"
+chmod u+w "$G10/lock"
+sf_run sf10f "$P10" "w200,A,w1024,$SF_DEL"
+ck "SF10 and a second delete takes the folder" test ! -e "$G10"
 
 # --------------------------------------------------------------- SF4
 echo "== SF4: keys =="

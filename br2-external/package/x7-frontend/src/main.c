@@ -41,6 +41,7 @@
 #include "perf.h"
 #include "pinpick.h"
 #include "ripple.h"
+#include "safestart.h"
 #include "scenes.h"
 #include "search.h"
 #include "security.h"
@@ -50,10 +51,12 @@
 #include "sysconf.h"
 #include "ui.h"
 #include "usbxfer.h"
+#include "battery.h"
 #include "views.h"
 
 #define BROWSER		"/usr/bin/x7-browser"
 #define DIRTY_FILE	"/run/x7-data.dirty"
+#define REPAIR_MIN_PCT	10	/* no repair at or below, off the charger */
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
 
 volatile sig_atomic_t quit_sig;
@@ -61,9 +64,9 @@ volatile sig_atomic_t quit_sig;
 static int sec_boot_warn;	/* sec_init() could not read the file whole */
 static int sec_ready;		/* sec_init() has run */
 static int child_back;		/* the page child mode's panel came from */
-/* the folder a folder move (ST_FOLDER_IN/OUT) opens, or 0: opens the
- * pick, 1: goes up; and whether the list was switched yet (at the
- * move's half way) */
+/* what a folder move (ST_FOLDER_IN/OUT) does: 1 opens the picked folder,
+ * 2 goes up (0: no move); the pick; and whether the list was switched yet
+ * (at the move's half way) */
 static int fold_what, fold_sel, fold_switched;
 
 static void on_term(int sig)
@@ -295,7 +298,7 @@ void list_folder_changed(int sel)
 
 /* the folder move's half way: the list becomes the folder's (or its
  * parent's), and the page draws it from there */
-static void fold_apply(void)
+void fold_apply(void)
 {
 	if (fold_switched)
 		return;
@@ -354,8 +357,9 @@ void list_resync(void)
 
 /* read X7DATA: the systems and their game counts, the frontend's own
  * choices, the last selection, and whether saves would fail (only
- * after the repair question, if any) */
-static void load_games(void)
+ * after the repair question, if any). keep_page: the user is on the Apps
+ * or Settings page, keep it up (the lists are read again under it) */
+static void load_games_in(int keep_page)
 {
 	const char *warn;
 
@@ -365,11 +369,19 @@ static void load_games(void)
 	usbx_settings_loaded();
 	games_init();
 	settings_init();
-	nav_init();
+	if (keep_page && state == ST_PAGE)
+		nav_reload();
+	else
+		nav_init();
 	read_state_file();
 	warn = games_share_problem();
 	if (warn)
 		set_toast(warn);
+}
+
+static void load_games(void)
+{
+	load_games_in(0);
 }
 
 /* ---------------------------------------------------------- the loop */
@@ -406,6 +418,7 @@ static void tick_state(void)
 {
 	/* a settings change still waiting (a burst) */
 	sysconf_tick(now_ms());
+	safestart_tick(state != ST_LOCK);
 	/* the OTG cable, once a second; the computer's hold on X7DATA while
 	 * there is one (it waits for x7-usb-transfer, so it stands here, after
 	 * the frame, and not in the middle of one) */
@@ -436,11 +449,8 @@ static void tick_state(void)
 		state = ST_HOME;
 		trans_t = 0;
 	} else if (state == ST_FOLDER_IN || state == ST_FOLDER_OUT) {
-		double mid = state == ST_FOLDER_IN ? TO_GAME_IN : TO_HOME_IN;
 		double end = state == ST_FOLDER_IN ? TO_GAME_END : TO_HOME_END;
 
-		if (trans_t >= mid)
-			fold_apply();
 		if (trans_t >= end) {
 			state = ST_GAME;
 			trans_t = 0;
@@ -495,6 +505,162 @@ static void games_reread(void)
 	ui_seq++;
 }
 
+/* What the Games tab showed before X7DATA went to a computer (usbxfer.c):
+ * share_back() reads the card again, so the Home system and the Game page's
+ * system, open folder and game are kept by value and found again once the
+ * new lists are in (share_restore()). */
+static struct {
+	int live;
+	int state;
+	int keep_page;	/* reload under the Apps/Settings page that is up */
+	char home[32];
+	char sys[32];
+	char dir[G_KEY_MAX + 1];
+	struct ggame game;
+	int have_game;
+} share_was;
+
+static int shown_folder(const char *f)
+{
+	int i;
+
+	for (i = 0; f[0] && i < games_nshown(); i++) {
+		const struct gsystem *s = games_get(i);
+
+		if (s && !strcmp(s->folder, f))
+			return i;
+	}
+	return -1;
+}
+
+/* the place of the game <was> in the Game page's new list: the same file,
+ * else the next one in the list's order, or the last */
+static int game_again(const struct ggame *was)
+{
+	int i;
+
+	for (i = 0; i < cur_ngames; i++)
+		if (cur_games[i].file[0] &&
+		    !strcmp(cur_games[i].file, was->file))
+			return i;
+	for (i = 0; i < cur_ngames; i++)
+		if (games_cmp(&cur_games[i], was) > 0)
+			return i;
+	return cur_ngames > 0 ? cur_ngames - 1 : 0;
+}
+
+static void share_remember(int keep_page)
+{
+	const struct gsystem *s;
+
+	memset(&share_was, 0, sizeof(share_was));
+	share_was.live = 1;
+	share_was.state = state;
+	share_was.keep_page = keep_page;
+	s = games_get(sel_sys);
+	if (s)
+		snprintf(share_was.home, sizeof(share_was.home), "%s",
+			 s->folder);
+	if (state != ST_GAME)
+		return;
+	s = games_get(cur_sys);
+	if (s)
+		snprintf(share_was.sys, sizeof(share_was.sys), "%s",
+			 s->folder);
+	snprintf(share_was.dir, sizeof(share_was.dir), "%s",
+		 games_dir_path(cur_sys));
+	if (cur_games && cur_ngames > 0 && sel_game >= 0 &&
+	    sel_game < cur_ngames) {
+		share_was.game = cur_games[sel_game];
+		share_was.have_game = 1;
+	}
+}
+
+static void share_restore(void)
+{
+	int i;
+
+	if (!share_was.live)
+		return;
+	share_was.live = 0;
+	i = shown_folder(share_was.home);
+	if (i >= 0) {
+		sel_sys = i;
+		scroll = scroll_target = (float)i;
+	} else {
+		if (sel_sys >= games_nshown())
+			sel_sys = games_nshown() > 0 ? games_nshown() - 1 : 0;
+		if (sel_sys < 0)
+			sel_sys = 0;
+		scroll = scroll_target = (float)sel_sys;
+	}
+	if (share_was.state == ST_GAME) {
+		i = shown_folder(share_was.sys);
+		cur_games = NULL;
+		cur_ngames = 0;
+		if (i >= 0) {
+			cur_sys = i;
+			games_dir_goto(i, share_was.dir);
+			cur_games = games_list(i, &cur_ngames);
+		}
+		if (cur_ngames > 0) {
+			if (share_was.have_game)
+				sel_game = game_again(&share_was.game);
+			else if (sel_game >= cur_ngames)
+				sel_game = cur_ngames - 1;
+			if (sel_game < 0)
+				sel_game = 0;
+			gscroll = gscroll_target = (float)sel_game;
+			letter_badge = 0;
+		} else {
+			/* the system is gone with its games: Home */
+			cur_games = NULL;
+			cur_ngames = 0;
+			cur_sys = 0;
+			state = ST_HOME;
+			trans_t = 0;
+			float_a = 0;
+			nav_games_state(ST_HOME);
+		}
+	} else if (share_was.state == ST_PAGE) {
+		if (share_was.keep_page) {
+			/* reloaded under the Apps/Settings page that is up:
+			 * it stays there; the Games tab comes back on Home
+			 * with the new lists when it is opened */
+			nav_games_state(ST_HOME);
+			cur_games = NULL;
+			cur_ngames = 0;
+			nav_card_reloaded();
+			if (nav_tab() == TAB_SETTINGS)
+				nav_refresh();
+		} else {
+			/* load_games()'s nav_init() put the tabs back on
+			 * Games: the resting page is Home, not an
+			 * Apps/Settings state with no page under it */
+			state = ST_HOME;
+			trans_t = 0;
+			float_a = 0;
+			nav_games_state(ST_HOME);
+			cur_games = NULL;
+			cur_ngames = 0;
+		}
+	}
+	force_next_full = 1;
+	ui_seq++;
+#ifdef X7_HEADLESS
+	{
+		const struct ggame *g = cur_games && sel_game >= 0 &&
+			sel_game < cur_ngames ? &cur_games[sel_game] : NULL;
+
+		fprintf(stderr, "x7fe: share back state=%d sys=%s dir=\"%s\" "
+			"n=%d sel=%d game=%s home=%d\n", state, share_was.sys,
+			share_was.dir, cur_ngames, sel_game,
+			g ? g->name : "-", sel_sys);
+		view_dump("share");
+	}
+#endif
+}
+
 /* X7DATA is back from a computer (usbxfer.c): what the frontend knew of it
  * is old - the lists, the box art, the settings, the last game - and is read
  * again, the selected system kept where it still is. dirty: the computer did
@@ -502,15 +668,9 @@ static void games_reread(void)
  * (handle_key() reads it once that is answered), as at the start. Without a
  * card to read (it could not be mounted) the read finds Home's own "X7DATA
  * is not ready" */
-void share_back(int dirty)
+static void share_back_in(int dirty, int keep_page)
 {
-	const struct gsystem *s = games_get(sel_sys);
-	char folder[32];
-	int i, n;
-
-	folder[0] = 0;
-	if (s)
-		snprintf(folder, sizeof(folder), "%s", s->folder);
+	share_remember(keep_page);
 	games_lists_free(-1);
 	games_models_free(-1);
 	games_label_free();
@@ -523,19 +683,23 @@ void share_back(int dirty)
 	if (dirty) {
 		repair_open = 1;
 	} else {
-		load_games();
-		n = games_nshown();
-		for (i = 0; folder[0] && i < n; i++) {
-			s = games_get(i);
-			if (s && !strcmp(s->folder, folder)) {
-				sel_sys = i;
-				scroll = scroll_target = (float)i;
-				break;
-			}
-		}
+		load_games_in(keep_page);
+		share_restore();
 	}
 	force_next_full = 1;
 	ui_seq++;
+}
+
+void share_back(int dirty)
+{
+	share_back_in(dirty, 0);
+}
+
+/* the idle remount finished while the Apps/Settings page is up: read the
+ * lists again under it without sending the user to Home */
+void share_back_keep(int dirty)
+{
+	share_back_in(dirty, 1);
 }
 
 /* the panel SELECT opens on the Games tab in child mode (docs/SECURITY.md
@@ -607,14 +771,35 @@ static void handle_key(int k)
 	if (repair_open) {
 		int rk = repair_key(k);
 
-		if (rk == 1)
+		if (rk == 1) {
+			int pct, charging, charger;
+
+			/* a check the battery cuts off leaves X7DATA worse */
+			if (battery_from_state(&pct, &charging, &charger) &&
+			    !charger && pct <= REPAIR_MIN_PCT) {
+				char msg[80];
+
+				snprintf(msg, sizeof(msg),
+					 T("Battery low: %d%%"), pct);
+				set_toast(msg);
+				return;	/* the question stays */
+			}
 			run_repair();
-		else if (rk == 2)
+			usbx_remount_reset();
+		} else if (rk == 2)
 			repair_open = 0;
 		/* now X7DATA may be read - unless the console is going
 		 * down (a SIGTERM during the repair's wait) */
-		if (!repair_open && !quit_sig)
-			load_games();
+		if (!repair_open && !quit_sig) {
+			/* at the start, the question may have waited past
+			 * x7-fe-start's 60 s: a crash in this first read must
+			 * still add up. Not after a transfer: an old count
+			 * would turn one crash into a safe start */
+			if (!share_was.live)
+				safestart_again();
+			load_games_in(share_was.live && share_was.keep_page);
+			share_restore();
+		}
 		return;
 	}
 
@@ -1022,10 +1207,12 @@ int main(void)
 	{
 		char path[600];
 
-		/* X7DATA was not closed cleanly: ask before reading it (as
-		 * x7-browser does); the games are read once it is answered */
+		/* X7DATA was not closed cleanly (or a boot-time stop left it
+		 * needing the repair): ask before reading it (as x7-browser
+		 * does); the games are read once it is answered */
 		path_of(path, sizeof(path), DIRTY_FILE);
-		if (!usbx_full() && !access(path, F_OK))
+		if (!usbx_full() &&
+		    (!access(path, F_OK) || repair_open))
 			repair_open = 1;
 		else if (!usbx_full())
 			load_games();
@@ -1081,5 +1268,6 @@ int main(void)
 	sec_play_flush();	/* the play counted since the last write */
 	sfx_release();
 	fb_close();
+	safestart_done();
 	return 0;
 }

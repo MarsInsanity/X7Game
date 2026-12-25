@@ -696,6 +696,16 @@ class StubConsoleTest(Base):
             r.launch("gba", "sport.gba", timeout=5)
         self.assertIn("launch failed", str(cm.exception))
 
+    def test_names_go_as_utf8(self):
+        # not \\u escapes: an emoji would go as two surrogate halves
+        r = x7remote._Session.__new__(x7remote._Session)
+        sent = []
+        r.sock = type("S", (), {"sendall": lambda _s, b: sent.append(b)})()
+        r._send_lock = threading.Lock()
+        r.send_json({"rom": "Pok\u00e9 \U0001F600.gba"})
+        self.assertIn("Pok\u00e9 \U0001F600.gba".encode(), sent[0])
+        self.assertNotIn(b"\\u", sent[0])
+
     def test_launch_is_never_retried(self):
         # a dropped connection must not send a second LAUNCH: that would
         # start the game twice

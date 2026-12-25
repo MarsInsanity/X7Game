@@ -13,6 +13,10 @@
  *   X              start with another emulator (systems that have several)
  *
  * The real X7 Game frontend replaces this once emulation is done.
+ *
+ * x7-browser --safe is the menu after the frontend crashed start after
+ * start (x7-fe-start): try again, save a bug report, restart, power off. It
+ * lists no game and no file: this program knows no PIN and no child mode.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -986,6 +990,23 @@ static void info(void)
 		free_line(label[i]);
 }
 
+/* a check the battery cuts off leaves X7DATA worse: at or below 10% off the
+ * charger (the frontend's rule), by x7-hwmon's state file */
+static int battery_too_low(void)
+{
+	char line[96];
+	int pct = -1, charger = -1;
+	FILE *f = fopen("/run/x7-battery.state", "re");
+
+	while (f && fgets(line, sizeof(line), f)) {
+		sscanf(line, "percent=%d", &pct);
+		sscanf(line, "charger=%d", &charger);
+	}
+	if (f)
+		fclose(f);
+	return pct >= 0 && pct <= 10 && charger == 0;
+}
+
 /*
  * X7DATA was not closed cleanly (S05x7data leaves /run/x7-data.dirty): ask
  * before showing any games whether to check and repair it. The real
@@ -1004,7 +1025,7 @@ static void repair_prompt(void)
 		"  B   not now (you will be asked again at the next start)",
 	};
 	char *label[8];
-	const char *attr[8];
+	const char *attr[8], *why = "";
 	pid_t pid;
 	int i, k, status = 0;
 
@@ -1014,12 +1035,17 @@ static void repair_prompt(void)
 		label[i] = (char *)text[i];
 		attr[i] = C_TEXT;
 	}
-	do {
-		draw("X7DATA check", "", label, attr, 8, -1, 0, " A repair   B not now");
+	for (;;) {
+		draw("X7DATA check", why, label, attr, 8, -1, 0, " A repair   B not now");
 		k = get_key(-1);
-	} while (k != K_A && k != K_B);
-	if (k == K_B)
-		return;
+		if (k == K_B)
+			return;
+		if (k != K_A)
+			continue;
+		if (!battery_too_low())
+			break;
+		why = " Battery low: plug in the charger first.";
+	}
 
 	/* let x7-datarepair print on the console as it goes */
 	put("\033[0m\033[2J\033[H\033[?7h");
@@ -1029,6 +1055,7 @@ static void repair_prompt(void)
 		signal(SIGPIPE, SIG_DFL);
 		signal(SIGINT, SIG_DFL);
 		signal(SIGQUIT, SIG_DFL);
+		dup2(1, 2);	/* not into the log in RAM (x7-fe-start) */
 		execl("/usr/sbin/x7-datarepair", "x7-datarepair", (char *)NULL);
 		_exit(127);
 	}
@@ -1046,7 +1073,85 @@ static void repair_prompt(void)
 		snprintf(msg, sizeof(msg), "X7DATA still has problems: check the card on a PC.");
 }
 
-int main(void)
+/* --------------------------------------------------------- the safe menu */
+
+/* x7-bugreport: it prints the report's path, under /boot */
+static void save_report(void)
+{
+	char line[256] = "", *p = line;
+	FILE *f = popen("/usr/sbin/x7-bugreport 2>/dev/null", "r");
+	int ok = f && fgets(line, sizeof(line), f) != NULL;
+
+	if (f && pclose(f))
+		ok = 0;
+	line[strcspn(line, "\n")] = 0;
+	if (!strncmp(p, "/boot/", 6))
+		p += 6;
+	if (ok)
+		snprintf(msg, sizeof(msg), "Saved on the X7GAME partition: %.100s", p);
+	else
+		snprintf(msg, sizeof(msg), "The bug report could not be saved.");
+}
+
+/* /sbin/reboot or /sbin/poweroff only ask init: 0 when they could */
+static int ask_init(const char *prog)
+{
+	int status = -1;
+	pid_t pid = fork();
+
+	if (pid == 0) {
+		execl(prog, prog, (char *)NULL);
+		_exit(127);
+	}
+	if (pid > 0)
+		while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+			;
+	return status;
+}
+
+/* returns for "Try again": init starts x7-fe-start again, its count clear */
+static int safe_menu(void)
+{
+	static char *label[] = {
+		"Try again", "Save bug report", "Restart", "Power off",
+	};
+	const char *attr[] = { C_TEXT, C_TEXT, C_TEXT, C_TEXT };
+	int sel = 0, top = 0;
+
+	for (;;) {
+		int k;
+
+		draw("safe menu",
+		     " X7 Game could not start. Your games and saves were not touched.",
+		     label, attr, 4, sel, top, " A choose   D-pad move");
+		k = get_key(-1);
+		if (move(k, 4, &sel, &top) || k != K_A)
+			continue;
+		msg[0] = 0;
+		if (sel == 0)
+			return 0;
+		if (sel == 1) {
+			snprintf(msg, sizeof(msg), "Saving the bug report...");
+			row(rows - 1, C_MSG, msg);
+			put("\033[0m");
+			flush_out();
+			save_report();
+		} else {
+			snprintf(msg, sizeof(msg), sel == 2 ? "Restarting..." :
+				 "Powering off...");
+			row(rows - 1, C_MSG, msg);
+			put("\033[0m");
+			flush_out();
+			if (!ask_init(sel == 2 ? "/sbin/reboot" : "/sbin/poweroff"))
+				sleep(30);	/* init ends us */
+			snprintf(msg, sizeof(msg), "That did not work: hold the power button.");
+		}
+		/* buttons pressed meanwhile are stale */
+		open_inputs(0);
+	}
+}
+
+int main(int argc, char **argv)
 {
 	char *label[MAX_SYSTEMS + 1], buf[MAX_SYSTEMS][128];
 	const char *attr[MAX_SYSTEMS + 1];
@@ -1057,7 +1162,11 @@ int main(void)
 	signal(SIGINT, SIG_IGN);
 	signal(SIGQUIT, SIG_IGN);
 	screen_setup();
+	/* after a frontend that crashed: 16 bits, or its second page */
+	console_depth();
 	open_inputs(3000);
+	if (argc > 1 && !strcmp(argv[1], "--safe"))
+		return safe_menu();
 	repair_prompt();
 	load_systems();
 	n = nsys + 1;

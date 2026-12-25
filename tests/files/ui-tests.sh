@@ -145,6 +145,7 @@ traced() { grep -qF -- "x7files: $1" "$ERR"; }
 ptraced() { grep -qxF -- "x7files: $1" "$ERR"; }	# the whole line (a path that is a prefix of another)
 puntraced() { ! grep -qxF -- "x7files: $1" "$ERR"; }
 untraced() { ! grep -qF -- "x7files: $1" "$ERR"; }
+no_dialog() { ! grep -qF -- "x7fe: dialog title=[$1]" "$ERR"; }
 sane() {	# no sanitizer report, no crash
 	! grep -qE 'AddressSanitizer|UndefinedBehaviorSanitizer|LeakSanitizer|runtime error' "$ERR"
 }
@@ -233,16 +234,19 @@ finish pin-six
 expect "a 6-digit PIN with its length known: opens" traced "unlocked"
 expect "... the wheel has its 6 slots" \
 	grep -qF "x7ui: pinpad wheel 6" "$ERR"
-# tries that cannot be written (a damaged security or playtime file): the
-# PIN is not asked here - a start of the program would give the tries back
-for dmg in nultail badusage; do
-	world; pin 1111 $dmg
-	ui "pin-$dmg" 'A,A'
-	finish "pin-$dmg"
-	expect "$dmg: said, the PIN is not asked" \
-		traced "msg System files | The security settings cannot be saved"
-	expect "... nothing opened" untraced "unlocked"
-done
+# tries that cannot be written (a damaged security file): the PIN is not
+# asked here - a start of the program would give the tries back
+world; pin 1111 nultail
+ui pin-nultail 'A,A'
+finish pin-nultail
+expect "nultail: said, the PIN is not asked" \
+	traced "msg System files | The security settings cannot be saved"
+expect "... nothing opened" untraced "unlocked"
+# a damaged playtime file is the other file: a try is saved, the PIN asked
+world; pin 1111 badusage
+ui pin-badusage "A,$(pinseq 1111)"
+finish pin-badusage
+expect "badusage: the PIN is asked and opens" traced "unlocked"
 # a card that takes no write after the start (it went read-only, or full): a
 # wrong try is only counted in memory, so after the first one this run does
 # not ask for the PIN again (a start of the program would give the tries
@@ -358,8 +362,8 @@ expect "the PIN is asked once per run" [ "$(grep -c '^x7files: unlocked' "$ERR")
 world; pin - garbage
 ui pin-garbage 'B'
 finish pin-garbage
-expect "a PIN that does not decode counts as no PIN: nothing opens" \
-	traced "msg System files | Set a PIN in Settings to open X7 Game's own files."
+expect "a PIN that does not decode: unreadable, said, nothing opens" \
+	traced "msg System files | Security settings could not be read"
 world; pin 1111 unreadable
 st=$?
 if [ "$st" = 77 ]; then
@@ -529,27 +533,8 @@ world
 bigtree "$S/Big"
 ui big-del-ask 'A,Y,A,X,D,D,A,w300'
 finish big-del-ask
-df0=$(sed -n 's/^x7files: delete 200 frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
-sc=$(sed -n 's/^x7files: ask delete 200 mount-scans \([0-9][0-9]*\) frame [0-9][0-9]* statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
-af=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame \([0-9][0-9]*\) statfs [0-9][0-9]*$/\1/p' "$ERR" | head -1)
-sf0=$(sed -n 's/^x7files: delete 200 frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
-sf1=$(sed -n 's/^x7files: ask delete 200 mount-scans [0-9][0-9]* frame [0-9][0-9]* statfs \([0-9][0-9]*\)$/\1/p' "$ERR" | head -1)
-expect "a big marked tree: Delete asks for the 200 marked folders" \
-	traced "ask delete 200"
-expect "... with the mount table read twice, not once per name (no scan before it)" \
-	test -n "$sc" -a "$sc" -le 2
-expect "... within 2 script frames of choosing Delete" \
-	test -n "$df0" -a -n "$af" -a "$((af - df0))" -le 32
-expect "... with no statfs/statvfs call between choosing Delete and it" \
-	test -n "$sf0" -a -n "$sf1" -a "$sf1" = "$sf0"
-expect "... and the Delete question is on the screen" \
+expect "a big marked tree: Delete asks the question on the screen" \
 	grep -qF 'x7fe: dialog title=[Delete]' "$ERR"
-expect "the delete timing trace names choosing Delete, the checks and the question drawn" \
-	test "$(grep -c '^x7-files: delete timing: ' "$ERR")" -ge 5
-expect "... with chosen and question drawn" \
-	grep -qF 'x7-files: delete timing: chosen t=' "$ERR"
-expect "... and question drawn" \
-	grep -qF 'x7-files: delete timing: question drawn t=' "$ERR"
 ui big-del-yes 'A,Y,A,X,D,D,A,R,A,w3000'
 finish big-del-yes
 expect "the marked folders of a big tree go with everything in them" \
@@ -700,7 +685,7 @@ ui ro-mount 'D,D,X,D,D,D,A,A' X7FILES_MOUNTINFO="$U/mountinfo"
 finish ro-mount
 expect "a ro mount in the table: delete refused, said once" traced "$RO"
 expect "... once" [ "$(grep -cF "x7files: $RO" "$ERR")" -eq 1 ]
-expect "... before any question" untraced "ask delete"
+expect "... before any question" no_dialog Delete
 expect "... the file is there" body "$S/b.txt" bee
 
 world

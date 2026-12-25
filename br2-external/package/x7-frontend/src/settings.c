@@ -155,13 +155,16 @@ void settings_init(void)
 		free(lines[i].raw);
 	nlines = 0;
 	loaded = 0;
+	if (getenv("X7FE_SAFE"))
+		return;		/* a safe start: the defaults, no writes */
 	path_of(path, sizeof(path), CFG_FILE);
 	f = fopen(path, "re");
 	if (!f) {
-		/* no file at all is an empty settings, safe to write;
+		/* no file at all is an empty settings, safe to write
+		 * (not with its folder gone too: X7DATA is away then);
 		 * any other failure means the file is there but could
 		 * not be read, and writing would throw it away */
-		loaded = errno == ENOENT;
+		loaded = errno == ENOENT && cfgwrite_folder(path);
 		return;
 	}
 	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) ||

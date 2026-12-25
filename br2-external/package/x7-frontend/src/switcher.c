@@ -665,27 +665,19 @@ static void flat_corner(const struct frame3d_cam *c, const struct x7_pose *po,
 }
 
 /* Neo Geo sets also live in the Arcade and FB Alpha folders (systems.txt):
- * ask the arcade table whether this game's set belongs to that core. The
- * folder the list had open is put back afterwards. */
+ * ask the arcade table whether this set belongs to that core. A retained
+ * position may no longer be in the Games tab's list (find_game() then left
+ * sys/game at -1), so go by the position's own folder and entry, not by a
+ * list lookup that would miss it. */
 static int pic_neogeo_game(const struct pic *p)
 {
-	const struct gsystem *s = p->sys >= 0 ? games_get(p->sys) : NULL;
-	const struct ggame *list;
 	struct arcade_info a;
-	char set[32], prev[G_KEY_MAX + 1];
-	int n, yes = 0;
+	char set[32];
 
-	if (!s || (strcmp(s->folder, "mame") && strcmp(s->folder, "fbneo")))
+	if (strcmp(p->pos.folder, "mame") && strcmp(p->pos.folder, "fbneo"))
 		return 0;
-	snprintf(prev, sizeof(prev), "%s", games_dir_path(p->sys));
-	pic_folder(p);
-	list = games_list(p->sys, &n);
-	if (list && p->game >= 0 && p->game < n &&
-	    !arcadedb_set_of(list[p->game].file, set, sizeof(set)) &&
-	    !arcadedb_find("fbalpha2012_neogeo", set, &a))
-		yes = 1;
-	games_dir_goto(p->sys, prev);
-	return yes;
+	return !arcadedb_set_of(p->pos.entry, set, sizeof(set)) &&
+	       !arcadedb_find("fbalpha2012_neogeo", set, &a);
 }
 
 /* Several classic systems render to pixels that are not square: PSX
@@ -693,7 +685,8 @@ static int pic_neogeo_game(const struct pic *p)
  * (256x224), Mega Drive / Genesis, PC Engine and Neo Geo (320x224) all
  * display as 4:3. Their frame is 4:3 and the whole raw picture is
  * stretched into it, not centre-cropped (docs/GAME-SWITCHER.md). Done
- * once per picture at open: the arcade lookup needs the game's list. */
+ * once per picture at open, from the position's folder and entry alone: a
+ * game no longer in the card's lists is still framed right. */
 static void pic_stretch_init(struct pic *p)
 {
 	static const char *const four3[] = {

@@ -8,6 +8,7 @@
  */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -415,7 +416,8 @@ static void accent_mirror_sync(void)
 {
 	char line[32];
 
-	if (accent_idx == mirror_accent)
+	/* a safe start writes nothing: the copy stays the setting's */
+	if (accent_idx == mirror_accent || getenv("X7FE_SAFE"))
 		return;
 	snprintf(line, sizeof(line), "%s\n", accents[accent_idx].id);
 	if (!bootfile_write(ACCENT_MIRROR, line))
@@ -457,7 +459,7 @@ static void mirror_sync(void)
 {
 	int dark = theme_is_dark();
 
-	if (dark == mirror_dark)
+	if (dark == mirror_dark || getenv("X7FE_SAFE"))
 		return;
 	if (!bootfile_write(THEME_MIRROR, dark ? "dark\n" : "light\n"))
 		mirror_dark = dark;

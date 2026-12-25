@@ -10,6 +10,7 @@
 "%s": its %d save state goes (%s). The game, its saves and child mode's saves stay.	"%s": briše se %d stanje igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju. | "%s": brišu se %d stanja igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju. | "%s": briše se %d stanja igre (%s). Igra, njena sačuvane igre i sačuvane igre dječjeg režima ostaju.
 "%s": the game file and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": datoteka igre i njena slika se uklanjaju iz X7DATA. Njena sačuvane igre i stanja igre ostaju, kao i ona iz dječjeg režima.
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": datoteka igre, njena slika i %d datoteka sačuvane igre ili stanje igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njena slika i %d datoteke sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": datoteka igre, njena slika i %d datoteka sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti.
+%d save file or save state stays: it may belong to another game.	%d sačuvana igra ili stanje igre ostaje: možda pripada drugoj igri. | %d sačuvane igre ili stanja igre ostaju: možda pripadaju drugoj igri. | %d sačuvanih igara ili stanja igre ostaje: možda pripadaju drugoj igri.
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	"%s": fascikla igre sa svim diskovima, njena slika i %d datoteka sačuvane igre ili stanje igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": fascikla igre sa svim diskovima, njena slika i %d datoteke sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti. | "%s": fascikla igre sa svim diskovima, njena slika i %d datoteka sačuvane igre ili stanja igre (%s) se uklanjaju iz X7DATA. Sačuvane igre dječjeg režima ostaju. Ovo se ne može poništiti.
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	"%s": fascikla igre, sa svim diskovima i datotekama, i njena slika se uklanjaju iz X7DATA. Njena sačuvane igre i stanja igre ostaju, kao i ona iz dječjeg režima.
 %d files	%d datoteka | %d datoteke | %d datoteka
@@ -196,6 +197,7 @@ Could not save (quick save)	Nije moguće sačuvati (brzo spremanje)
 Could not save the name	Nije moguće sačuvati ime
 Could not save the name.	Nije moguće sačuvati ime.
 Could not save the name: the card refused the write.	Nije moguće sačuvati ime: kartica je odbila upis.
+Could not save the position: the game goes on	Nije moguće sačuvati poziciju: igra se nastavlja
 Could not save the setting	Nije moguće sačuvati postavku
 Could not save the setting.	Nije moguće sačuvati postavku.
 Could not save to slot %d	Nije moguće sačuvati u slot %d
@@ -902,8 +904,10 @@ View	Prikaži
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	Ovo je sistem konzole koji je u radu, a ne sačuvane datoteke. Ovdje se ne može mijenjati, kopirati ni mjeriti.
 These files start the console. If you change them, it might not start any more. Go on?	Ove datoteke pokreću konzolu. Ako ih promijeniš, možda se više neće pokrenuti. Nastaviti?
 The security settings cannot be saved, so the PIN is not asked here.	Bezbjednosna podešavanja ne mogu da se sačuvaju, pa se PIN ovdje ne traži.
+This game cannot be deleted here. Delete it on a PC.	Ova igra se ne moze izbrisati ovdje. Izbrisite je na PC-u.
 This folder is read-only	Ova fascikla je samo za čitanje
 Ask	Pitaj
 When connected to a computer	Kada se poveze sa racunarom
 Connect the USB cable to a computer.	Povezi USB kabl sa racunarom.
 X7DATA will appear there as a USB drive.	X7DATA ce se tamo pojaviti kao USB disk.
+Safe start: settings and game positions are not saved	Sigurno pokretanje: postavke i pozicije u igrama se ne cuvaju

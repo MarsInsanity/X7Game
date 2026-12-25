@@ -1154,6 +1154,60 @@ saves:rw
 perm
 run.sh" && ok "in effect = asked AND granted (bad values are no grant)" ||
 	bad "grant intersection"
+# app= ties the grants to Name and Author: x7-launch and appperm.c hash the
+# same two lines (the Author's first 63 bytes)
+tag() {	# <Name> <Author>
+	printf '%s\n%s\n' "$1" "$(printf '%s' "$2" | head -c 63)" | sha256sum | cut -d' ' -f1
+}
+owned() {	# <id> <app= value>
+	printf 'app=%s\nstorage.saves=rw\ndisplay=1\n' "$2" > "$T/boot/x7game/apps/$1.perms"
+}
+granted() {	# <id>
+	args_are "--area
+saves:rw
+--display
+--
+$1
+run.sh"
+}
+ownapp() {	# <Name> <Author> <Version>
+	printf 'Id=own\nName=%s\nAuthor=%s\nVersion=%s\nEntry=run.sh\nPermissions=storage.saves,display\n' \
+		"$1" "$2" "$3" | mkapp own
+}
+long=$(printf 'Zo\303\253 %070d' 7)
+owned own "$(tag Notes Ann)"
+ownapp Notes Ann 1.0
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: the app that got them" || bad "own grants"
+ownapp Notes Ann 2.0
+echo new > "$T/share/apps/own/data.txt"
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: an update keeps them" || bad "update grants"
+for other in 'Notes|Eve' 'Notes|' 'Game|Ann'; do
+	ownapp "${other%|*}" "${other#*|}" 1.0
+	launch own
+	[ "$lrc" = 0 ] && args_are "--
+own
+run.sh" && ok "grants: none for another app ($other)" || bad "another app's grants ($other)"
+done
+ownapp Notes "$long  " 1.0
+owned own "$(tag Notes "$long")"
+launch own
+[ "$lrc" = 0 ] && granted own && ok "grants: a long Author is hashed by its first 63 bytes" ||
+	bad "long Author grants"
+owned own ''
+launch own
+[ "$lrc" = 0 ] && ! grep -qx -- --display "$T/args" &&
+	ok "grants: an empty app= is nobody's" || bad "empty app="
+# the app= line that cannot be read is not "no line": refused, as the grants
+mkdir -p "$T/awkfail"
+printf '#!/bin/sh\ncase "$*" in *"/^app=/"*) exit 1 ;; esac\nexec "%s/bin/awk" "$@"\n' \
+	"$T" > "$T/awkfail/awk"
+chmod +x "$T/awkfail/awk"
+owned own "$(tag Other Eve)"
+launch own PATH="$T/awkfail:$T/bin:$T/bb:/usr/bin:/bin"
+[ "$lrc" = 3 ] && [ ! -f "$T/args" ] && grep -q "cannot read" "$LOGF" &&
+	ok "grants: a failed read of app= refuses the start" || bad "app= read failure (rc $lrc)"
 ln -sf perm.perms "$T/boot/x7game/apps/permlink.perms"
 printf 'Id=permlink\nName=P\nEntry=run.sh\nPermissions=display\n' | mkapp permlink
 refused permlink "is a link" "a grants file that is a link refused"
@@ -1780,6 +1834,55 @@ launch_rom snes9x "$T/share/roms/snes/Once/Game.sfc"
 	[ ! -e "$NSV/.folders/snes/Once/Game.state" ] &&
 	ok "saves deleted in Storage do not come back from the old folder" ||
 	bad "the deleted saves came back (rc $lrc)"
+# the copies are on the card before the marker says they are: a sync runs
+# with the new save there and no marker yet
+mkdir -p "$T/share/roms/snes/Synced" "$NSV/Synced"
+: > "$T/share/roms/snes/Synced/G.sfc"
+printf 's' > "$NSV/Synced/G.srm"
+rm -f "$T/sync-log"
+cat > "$T/bin/sync" <<EOF
+#!/bin/sh
+d=$NSV/.folders/snes/Synced
+[ -e "\$d/G.srm" ] && [ ! -e "\$d/.x7-copied.G" ] && echo before-marker >> "$T/sync-log"
+exit 0
+EOF
+chmod +x "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Synced/G.sfc"
+rm -f "$T/bin/sync"
+[ "$lrc" = 0 ] && [ -e "$NSV/.folders/snes/Synced/.x7-copied.G" ] &&
+	grep -q before-marker "$T/sync-log" 2>/dev/null &&
+	ok "the copied saves are synced before the marker is written" ||
+	bad "the marker was written without a sync of the copies (rc $lrc)"
+# each copy is on the card before it gets the save's name: after a power
+# cut a half-written file under that name would be kept as the save
+mkdir -p "$T/share/roms/snes/Named" "$NSV/Named"
+: > "$T/share/roms/snes/Named/G.sfc"
+printf 's' > "$NSV/Named/G.srm"
+rm -f "$T/sync-log"
+cat > "$T/bin/sync" <<EOF
+#!/bin/sh
+d=$NSV/.folders/snes/Named
+ls "\$d"/.x7-copy.* >/dev/null 2>&1 && [ ! -e "\$d/G.srm" ] && echo before-rename >> "$T/sync-log"
+exit 0
+EOF
+chmod +x "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Named/G.sfc"
+[ "$lrc" = 0 ] && [ -e "$NSV/.folders/snes/Named/G.srm" ] &&
+	grep -q before-rename "$T/sync-log" 2>/dev/null &&
+	ok "a copied save is synced before it gets its name" ||
+	bad "a copy was renamed without a sync (rc $lrc)"
+# and a sync that fails: no save under its name, no marker, tried again
+mkdir -p "$T/share/roms/snes/Failed" "$NSV/Failed"
+: > "$T/share/roms/snes/Failed/G.sfc"
+printf 's' > "$NSV/Failed/G.srm"
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/sync"
+launch_rom snes9x "$T/share/roms/snes/Failed/G.sfc"
+rm -f "$T/bin/sync"
+d=$NSV/.folders/snes/Failed
+[ "$lrc" = 0 ] && [ ! -e "$d/G.srm" ] && [ ! -e "$d/.x7-copied.G" ] &&
+	! ls "$d"/.x7-copy.* >/dev/null 2>&1 &&
+	ok "a sync that fails: no copy under the save's name, no marker" ||
+	bad "a copy that was never synced was kept (rc $lrc)"
 # only a folder that sat at the top of the system's folder lends its saves:
 # Cat2/Sub2/Game must not take saves/Sub2/Game.* (another folder's)
 mkdir -p "$T/share/roms/snes/Cat2/Sub2" "$NSV/Sub2"

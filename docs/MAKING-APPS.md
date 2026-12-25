@@ -551,6 +551,13 @@ shell route shows.) In plain words:
 
 A storage permission is read-only unless the user picks read-write for it.
 
+The permissions belong to the app that got them, told apart by its `Name` and
+`Author` (not `Name.<lang>`). Keep both and an update keeps its permissions.
+Change either and the console treats it as another app: it forgets the old
+permissions, asks again, and takes the app off child mode's Allow list (a block
+stays). This is not proof of who wrote an app: one that copies another's
+`Id`, `Name` and `Author` gets that app's permissions.
+
 **Granted folders are shared.** All apps run as the same user (`apps`), so a folder
 given to two apps is open to both.
 
@@ -958,10 +965,15 @@ Anything else is your app's own exit code.
   `X7DATA/apps/hello/app.conf` exists. The Apps tab finds new folders there the next
   time it is opened.
 * **An update** replaces the folder. The app's data in `X7DATA/appdata/<id>/` stays.
-  The user's permissions stay too, but a root grant does not (section 7).
-* **Uninstalling** is deleting `X7DATA/apps/<id>/`. Settings > Apps >
-  Uninstall does it for you: the app folder and its `.perms` file go. The
-  confirmation has one checkbox, "Keep <size> of app data.", unchecked by
+  The user's permissions stay too while `Name` and `Author` stay the same, but a
+  root grant does not (section 7).
+* **Uninstalling** is Settings > Apps > Uninstall on the console: the app
+  folder, its permissions and its child-mode setting go. Deleting
+  `X7DATA/apps/<id>/` on a PC removes only the app; the console keeps the
+  permissions (they are on the boot partition) for when it comes back. The
+  data in `X7DATA/appdata/<id>/` stays too, and any app with that `Id` can
+  read it. The
+  console's confirmation has one checkbox, "Keep <size> of app data.", unchecked by
   default - unchecked deletes the data in `X7DATA/appdata/<id>/` too; tick
   it to keep the data. To clear only the data and keep the app, use
   Storage & cache > Clear data there instead.

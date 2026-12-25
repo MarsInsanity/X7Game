@@ -1225,7 +1225,7 @@ def main():
     b10err = perm("b10.err")
     ck("perm: Cancel writes asked=1, grants nothing and does not launch "
        "(%r)" % b10,
-       b10.strip() == "asked=1" and
+       re.fullmatch(r"app=[0-9a-f]{64}\nasked=1\n", b10) and
        perm("b10.args").count("--userapp") == 1 and
        b10err.count("x7fe: perm gate hello prompt") == 1 and
        "x7fe: perm cancel hello" in b10err and

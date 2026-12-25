@@ -22,6 +22,9 @@ void open_system(int i);
 /* the Game page's list is another folder's now (games_dir_open(),
  * games_dir_up(), games_reveal()): read it again, start on place sel */
 void list_folder_changed(int sel);
+/* the folder move's half way: called from the draw path, after the
+ * transition clock advances and before the list is rendered */
+void fold_apply(void);
 /* the Game page's list is the open folder's (a page that looked a game up
  * in its folder, as Storage does, left another one open): read it again,
  * the selection kept where it still is */
@@ -29,6 +32,9 @@ void list_resync(void);
 /* X7DATA is back from a computer (usbxfer.c): the lists and settings are
  * read again; dirty: the repair question comes first */
 void share_back(int dirty);
+/* the same when only the idle remount finished (no transfer screen is
+ * being left): an Apps/Settings page that is up stays up */
+void share_back_keep(int dirty);
 #ifdef X7_HEADLESS
 /* the test build's line "x7fe: view <why> ...": the folder the Game page
  * lists and its entries (tests/frontend/subfolders.sh reads them) */

@@ -4,9 +4,8 @@
  * docs/GAME-SWITCHER.md.
  *
  * x7-position writes a position; this module is the read side plus the
- * frontend's own ".stale" mark on a pick whose game ended without a fresh
- * save. Nothing here trusts what it finds on the card: a record is a small
- * regular file
+ * frontend's own ".stale" mark on a place that was loaded. Nothing here
+ * trusts what it finds on the card: a record is a small regular file
  * (no link followed, a bounded size), its lines are the three known keys
  * once each, and its name must be the key of what it says. A record that
  * fails any of it is skipped, never repaired: the state behind it belongs
@@ -349,17 +348,41 @@ static int put_small(const char *path, const char *text, size_t len)
 	return 0;
 }
 
+/* nothing at the name at all. A file that is there but cannot be read, or
+ * looked at (a card error, something else in its place), is not "no file" */
+static int no_file(const char *path)
+{
+	struct stat st;
+
+	return lstat(path, &st) && (errno == ENOENT || errno == ENOTDIR);
+}
+
 /* <key>.stale: the position is kept for the switcher but a plain start and
  * the boot resume must not load it. Anything at that name counts (a link
- * included): that fails closed, away from an old state. */
-static int is_stale(const char *dir, const char *key)
+ * included). When the card cannot say, each side takes the answer that
+ * cannot load an old state: a load asks may_be_marked() (then nothing is
+ * loaded), a drop asks mark_there() (then the record goes). */
+static void mark_path(char *path, size_t n, const char *dir, const char *key)
+{
+	/* i18n: no */
+	snprintf(path, n, "%s/%s.stale", dir, key);
+}
+
+static int mark_there(const char *dir, const char *key)
 {
 	char path[700];
 	struct stat st;
 
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
+	mark_path(path, sizeof(path), dir, key);
 	return !lstat(path, &st);
+}
+
+static int may_be_marked(const char *dir, const char *key)
+{
+	char path[700];
+
+	mark_path(path, sizeof(path), dir, key);
+	return !no_file(path);
 }
 
 static int has_exact(const char *folder, const char *entry)
@@ -371,7 +394,7 @@ static int has_exact(const char *folder, const char *entry)
 		return 0;
 	make_key(cur_profile(), folder, entry, key);
 	path_of(dir, sizeof(dir), POS_DIR);
-	if (rec_read(dir, key, &p) || is_stale(dir, key))
+	if (rec_read(dir, key, &p) || may_be_marked(dir, key))
 		return 0;
 	/* the stem already says it; compare them all the same */
 	return !strcmp(p.folder, folder) && !strcmp(p.entry, entry) &&
@@ -382,13 +405,15 @@ static int mark_key(const char *buf, int n, char *key);
 
 static void rec_id(const char *path, struct position_rec_id *id)
 {
+	char buf[REC_MAX + 1];
 	struct stat st;
+	int n;
 
 	memset(id, 0, sizeof(*id));
-	if (stat(path, &st) || !S_ISREG(st.st_mode))
+	n = read_small(path, buf, REC_MAX);
+	if (n < 0 || stat(path, &st))
 		return;
-	id->dev = st.st_dev;
-	id->ino = st.st_ino;
+	id->sum = fnv1a(FNV_OFFSET, buf, (size_t)n);
 	id->mtime = st.st_mtim.tv_sec;
 	id->mtime_ns = st.st_mtim.tv_nsec;
 	id->valid = 1;
@@ -427,42 +452,37 @@ int positions_record_id(const char *folder, const char *entry,
 	return -1;
 }
 
-/* Mark one key, unless a fresh save replaced its record while the game ran
- * or a boot marker already names it. 0: marked, skipped or no record;
- * -1: the mark could not be written. */
-static int mark_exact(const char *dir, const char *key,
-		      const struct position_id *ids, int slot)
+static int drop(const char *path);
+
+static int rec_same(const struct position_rec_id *a,
+		    const struct position_rec_id *b)
 {
-	const struct position_rec_id *id = ids ? &ids->key[slot] : NULL;
-	char path[700], stale[700], mark[700], buf[MARK_MAX + 1];
-	char named[KEY_LEN + 1];
-	struct stat st;
-	int fd, n, skip = 0, ok = 0;
+	return a->valid && b->valid && a->sum == b->sum &&
+	       a->mtime == b->mtime && a->mtime_ns == b->mtime_ns;
+}
+
+/* 0: the record is still the one the game started with, or cannot be read;
+ * 1: fresh (a save during the run) or a boot-resume written now names it;
+ * -1: no record */
+static int markable(const char *dir, const char *key,
+		    const struct position_id *ids, int slot)
+{
+	char path[700], mark[700], buf[MARK_MAX + 1], named[KEY_LEN + 1];
+	struct position_rec_id cur, boot;
+	int n;
 
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
-	/* O_NONBLOCK: a FIFO planted there must not hold the frontend */
-	fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	if (fd < 0)
-		return 0;		/* no record: nothing to mark */
-	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-		close(fd);
-		return 0;
-	}
-	/* x7-position renames its file (a new inode); mtime only backs up an
-	 * in-place rewrite by some other writer */
-	if (id && (!id->valid || st.st_dev != id->dev || st.st_ino != id->ino ||
-		   st.st_mtim.tv_sec != id->mtime ||
-		   st.st_mtim.tv_nsec != id->mtime_ns))
-		skip = 1;		/* fresh, not the pick's old place */
-	close(fd);
-	if (skip)
-		return 0;
+	rec_id(path, &cur);
+	if (!cur.valid && no_file(path))
+		return -1;		/* no record */
+	/* one that cannot be read cannot be shown to be fresh: only the boot
+	 * marker below can say that POWER has just written it */
+	if (ids && cur.valid && !rec_same(&cur, &ids->key[slot]))
+		return 1;		/* fresh, not the pick's old place */
 	/* POWER's boot resume wins, but a marker already here at launch is
 	 * from an earlier boot (power_resume off leaves it): not this run's */
 	if (ids) {
-		struct position_rec_id boot;
-
 		/* i18n: no */
 		snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
 		n = read_small(mark, buf, MARK_MAX);
@@ -470,53 +490,122 @@ static int mark_exact(const char *dir, const char *key,
 			/* i18n: no */
 			snprintf(path, sizeof(path), "%s/boot-resume", dir);
 			rec_id(path, &boot);
-			if (!ids->boot.valid || !boot.valid ||
-			    boot.dev != ids->boot.dev ||
-			    boot.ino != ids->boot.ino ||
-			    boot.mtime != ids->boot.mtime ||
-			    boot.mtime_ns != ids->boot.mtime_ns)
-				return 0;	/* written during this game */
+			if (!rec_same(&boot, &ids->boot))
+				return 1;	/* written during this game */
 		}
 	}
-	/* i18n: no */
-	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
-	if (!put_small(stale, "1\n", 2))
-		ok = 1;
-	return ok ? 0 : -1;
+	return 0;
 }
 
-/* A switcher pick's saved place stays on the card, but a game may have
- * left through its own menu (or crashed) with no fresh save to write a
- * newer position. Mark it older: the switcher still offers it, while a
- * plain start and the boot resume do not load its state 99 over saves the
- * player made in the game (whose states may carry SRAM). */
-int positions_mark_stale(const char *folder, const char *entry,
-			 const struct position_id *id)
+/* Mark one key, unless a fresh save replaced its record while the game ran
+ * or a boot marker already names it. 0: marked, skipped or no record;
+ * -1: the mark could not be written. */
+static int mark_exact(const char *dir, const char *key,
+		      const struct position_id *ids, int slot)
+{
+	char stale[700];
+
+	if (markable(dir, key, ids, slot))
+		return 0;		/* fresh or boot-named: leave it alone */
+	/* i18n: no */
+	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
+	return put_small(stale, "1\n", 2);
+}
+
+/* A mark could not be written: drop just this key's old record, never a
+ * fresh one, nor, with ids, one a boot-resume names. Without ids this is the
+ * load's own mark: nothing has been saved yet, so a marker naming the record
+ * is an old one and goes too. 0: dropped, skipped or no record; -1: the
+ * record could not be removed. */
+static int drop_mark_failed(const char *dir, const char *key,
+			    const struct position_id *ids, int slot)
+{
+	char path[700], stale[700], mark[700], buf[MARK_MAX + 1];
+	char named[KEY_LEN + 1];
+	int n;
+
+	if (markable(dir, key, ids, slot) != 0)
+		return 0;
+	/* this key's mark is on the card (the other key's is the one that
+	 * failed, or it was marked before): put_small() leaves it alone when
+	 * it fails, and nothing resumes a marked record */
+	if (mark_there(dir, key))
+		return 0;
+	/* i18n: no */
+	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
+	n = read_small(mark, buf, MARK_MAX);
+	if (!mark_key(buf, n, named) && !strcmp(named, key)) {
+		if (ids)
+			return 0;	/* the next start resumes it */
+		drop(mark);
+	}
+	/* the record first, and through to the card: one that stays keeps
+	 * whatever mark it has. A mark left alone is cleared by the next
+	 * save of this key (x7-position) */
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
+	if (drop(path))
+		return -1;
+	sync_parent(path);
+	/* i18n: no */
+	snprintf(stale, sizeof(stale), "%s/%s.stale", dir, key);
+	drop(stale);
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
+	drop(path);
+	return 0;
+}
+
+int positions_drop_unmarked(const char *folder, const char *entry,
+			    const struct position_id *id)
 {
 	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
 	int rc = 0;
 
 	if (!folder || !entry)
 		return -1;
-	/* only a position that is still there is marked: Exit Game's clear
-	 * must not bring an entry back */
-	{
-		struct position_id found;
-
-		if (positions_record_id(folder, entry, &found))
-			return -1;
-	}
 	path_of(dir, sizeof(dir), POS_DIR);
-	/* positions_has() resumes either key: mark both, each against the
-	 * identity it had at launch (exact -> key[0], legacy -> key[1]) */
 	make_key(cur_profile(), folder, entry, key);
-	if (mark_exact(dir, key, id, 0))
+	if (drop_mark_failed(dir, key, id, 0))
 		rc = -1;
 	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
 		make_key(cur_profile(), folder, old, key);
-		if (mark_exact(dir, key, id, 1))
+		if (drop_mark_failed(dir, key, id, 1))
 			rc = -1;
 	}
+	return rc;
+}
+
+/* A loaded place stays on the card, but the game may leave through its
+ * own menu (or crash) with no fresh save to write a newer position. Mark
+ * it older: the switcher still offers it, while a
+ * plain start and the boot resume do not load its state 99 over saves the
+ * player made in the game (whose states may carry SRAM). */
+int positions_mark_stale(const char *folder, const char *entry,
+			 const struct position_id *id)
+{
+	char dir[600], key[KEY_LEN + 1], old_key[KEY_LEN + 1];
+	char old[G_ENTRY_MAX];
+	int legacy, rc = 0;
+
+	if (!folder || !entry)
+		return -1;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	legacy = !games_legacy_key(folder, entry, old, sizeof(old));
+	if (legacy)
+		make_key(cur_profile(), folder, old, old_key);
+	/* only a position that is still there is marked: Exit Game's clear
+	 * must not bring an entry back */
+	if (markable(dir, key, NULL, 0) < 0 &&
+	    (!legacy || markable(dir, old_key, NULL, 1) < 0))
+		return -1;
+	/* positions_has() resumes either key: mark both, each against the
+	 * identity it had at launch (exact -> key[0], legacy -> key[1]) */
+	if (mark_exact(dir, key, id, 0))
+		rc = -1;
+	if (legacy && mark_exact(dir, old_key, id, 1))
+		rc = -1;
 	return rc;
 }
 
@@ -532,6 +621,58 @@ int positions_has(const char *folder, const char *entry)
 	return has_exact(folder, entry) ||
 	       (!games_legacy_key(folder, entry, old, sizeof(old)) &&
 		has_exact(folder, old));
+}
+
+/* a record of this key may still be resumed: something is at its name and
+ * no mark is certainly there */
+static int unmarked_exact(const char *folder, const char *entry)
+{
+	char dir[600], path[700], key[KEY_LEN + 1];
+
+	make_key(cur_profile(), folder, entry, key);
+	path_of(dir, sizeof(dir), POS_DIR);
+	/* i18n: no */
+	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
+	return !no_file(path) && !mark_there(dir, key);
+}
+
+int positions_unmarked(const char *folder, const char *entry)
+{
+	char old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return 0;
+	return unmarked_exact(folder, entry) ||
+	       (!games_legacy_key(folder, entry, old, sizeof(old)) &&
+		unmarked_exact(folder, old));
+}
+
+int positions_record_entry(const char *folder, const char *entry, char *dst,
+			   size_t n)
+{
+	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
+	struct position p;
+
+	if (!folder || !entry || !dst || !n)
+		return -1;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	if (!rec_read(dir, key, &p) && !strcmp(p.profile, cur_profile()) &&
+	    !strcmp(p.folder, folder) && !strcmp(p.entry, entry))
+		goto found;
+	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
+		make_key(cur_profile(), folder, old, key);
+		if (!rec_read(dir, key, &p) &&
+		    !strcmp(p.profile, cur_profile()) &&
+		    !strcmp(p.folder, folder) && !strcmp(p.entry, old))
+			goto found;
+	}
+	return -1;
+found:
+	if (strlen(p.entry) >= n)
+		return -1;
+	strcpy(dst, p.entry);
+	return 0;
 }
 
 /* unlink a file: 0 gone or was not there, -1 it is still there */
@@ -560,55 +701,99 @@ static int mark_key(const char *buf, int n, char *key)
 	return key_ok(key) ? 0 : -1;
 }
 
-static int clear_exact(const char *folder, const char *entry)
+/* a boot marker naming this key goes: 0 gone or not this one, -1 it is
+ * still there */
+static int drop_marker(const char *dir, const char *key)
 {
-	char dir[600], path[700], mark[700], key[KEY_LEN + 1];
-	char buf[MARK_MAX + 1], named[KEY_LEN + 1];
+	char mark[700], buf[MARK_MAX + 1], named[KEY_LEN + 1];
+	int n, rc = 0;
+
+	/* i18n: no */
+	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
+	n = read_small(mark, buf, MARK_MAX);
+	if (!mark_key(buf, n, named) && !strcmp(named, key) && drop(mark))
+		rc = -1;
+	/* a removal a power cut undoes would bring back an old place */
+	sync_parent(mark);
+	return rc;
+}
+
+void positions_boot_drop(const char *folder, const char *entry)
+{
+	char dir[600], key[KEY_LEN + 1], old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return;
+	path_of(dir, sizeof(dir), POS_DIR);
+	make_key(cur_profile(), folder, entry, key);
+	drop_marker(dir, key);
+	if (!games_legacy_key(folder, entry, old, sizeof(old))) {
+		make_key(cur_profile(), folder, old, key);
+		drop_marker(dir, key);
+	}
+}
+
+static int clear_exact(const char *profile, const char *folder,
+		       const char *entry)
+{
+	char dir[600], path[700], key[KEY_LEN + 1];
 	int rc = 0;
 
 	if (!folder || !entry)
 		return -1;
-	make_key(cur_profile(), folder, entry, key);
+	make_key(profile, folder, entry, key);
 	path_of(dir, sizeof(dir), POS_DIR);
+	/* the record first, and through to the card, as drop_mark_failed()
+	 * does: one that stays keeps its mark and picture */
 	/* i18n: no */
 	snprintf(path, sizeof(path), "%s/%s.pos", dir, key);
-	if (drop(path))
+	if (drop(path)) {
 		rc = -1;
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
-	if (drop(path))
-		rc = -1;
-	/* i18n: no */
-	snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
-	if (drop(path))
-		rc = -1;
-	/* a boot marker naming it: the next start must not resume a game
-	 * whose position is gone */
-	/* i18n: no */
-	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
-	{
-		int n = read_small(mark, buf, MARK_MAX);
-
-		if (!mark_key(buf, n, named) && !strcmp(named, key) &&
-		    drop(mark))
+	} else {
+		sync_parent(path);
+		/* i18n: no */
+		snprintf(path, sizeof(path), "%s/%s.x7th", dir, key);
+		if (drop(path))
+			rc = -1;
+		/* i18n: no */
+		snprintf(path, sizeof(path), "%s/%s.stale", dir, key);
+		if (drop(path))
 			rc = -1;
 	}
+	/* a boot marker naming it: the next start must not resume a game
+	 * whose position is gone */
+	if (drop_marker(dir, key))
+		rc = -1;
 	return rc;
 }
 
 /* the game's position, and the one it had under its folder's name */
-int positions_clear(const char *folder, const char *entry)
+static int clear_game(const char *profile, const char *folder,
+		      const char *entry)
 {
 	char old[G_ENTRY_MAX];
 	int rc;
 
 	if (!folder || !entry)
 		return -1;
-	rc = clear_exact(folder, entry);
+	rc = clear_exact(profile, folder, entry);
 	if (!games_legacy_key(folder, entry, old, sizeof(old)) &&
-	    clear_exact(folder, old))
+	    clear_exact(profile, folder, old))
 		rc = -1;
 	return rc;
+}
+
+int positions_clear(const char *folder, const char *entry)
+{
+	return clear_game(cur_profile(), folder, entry);
+}
+
+int positions_forget(const char *folder, const char *entry)
+{
+	int a = clear_game(POS_MAIN, folder, entry);
+	int b = clear_game(POS_CHILD, folder, entry);
+
+	return a || b ? -1 : 0;
 }
 
 int positions_boot_take(char *folder, size_t fn, char *entry, size_t en)
@@ -638,13 +823,35 @@ int positions_boot_take(char *folder, size_t fn, char *entry, size_t en)
 		return -1;
 	/* a position left by a game that quit itself is for the switcher only:
 	 * its state 99 may be older than the player's in-game saves */
-	if (is_stale(dir, key))
+	if (may_be_marked(dir, key))
 		return -1;
 	if (strlen(p.folder) >= fn || strlen(p.entry) >= en)
 		return -1;
 	strcpy(folder, p.folder);
 	strcpy(entry, p.entry);
 	return 0;
+}
+
+int positions_boot_mark(const char *folder, const char *entry)
+{
+	char dir[600], mark[700], key[KEY_LEN + 2], old[G_ENTRY_MAX];
+
+	if (!folder || !entry)
+		return -1;
+	/* the key positions_has() found it under */
+	if (!has_exact(folder, entry)) {
+		if (games_legacy_key(folder, entry, old, sizeof(old)) ||
+		    !has_exact(folder, old))
+			return -1;
+		entry = old;
+	}
+	make_key(cur_profile(), folder, entry, key);
+	key[KEY_LEN] = '\n';
+	key[KEY_LEN + 1] = 0;
+	path_of(dir, sizeof(dir), POS_DIR);
+	/* i18n: no */
+	snprintf(mark, sizeof(mark), "%s/boot-resume", dir);
+	return put_small(mark, key, KEY_LEN + 1);
 }
 
 void positions_thumb_path(const struct position *p, char *dst, size_t n)

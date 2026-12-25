@@ -38,10 +38,6 @@ static char written[64];
 static int writes, fail_write, short_write;
 
 #define RARCH_WARN(...) ((void)0)
-static bool string_is_equal(const char *a, const char *b)
-{
-	return !strcmp(a, b);
-}
 ssize_t pwrite(int fd, const void *buf, size_t n, off_t off)
 {
 	(void)fd; (void)off;

@@ -2033,6 +2033,842 @@ static const char *tmp_base(void)
 	return b;
 }
 
+/* a delete takes only what can be shown to be the chosen game's: a folder
+ * that has become one game still holds the saves of the game deleted from
+ * it, and two games may share one save name */
+static void test_kept(void)
+{
+	const struct stors_game *g;
+	struct stors_game c;
+	struct storscan *s;
+	struct stors_free f;
+
+	use_root("kept");
+	file("system/x7-settings.cfg", 1, 0);	/* the cache's folder */
+	/* snes/RPG/ had a.sfc and b.sfc, a was deleted (its saves stay) */
+	file("roms/snes/RPG/b.sfc", 5000, 0);
+	file("saves/.folders/snes/RPG/a.srm", 10, 0);
+	file("saves/.folders/snes/RPG/a.state", 11, 0);
+	file("saves/.folders/snes/RPG/b.srm", 12, 0);
+	file("saves/.folders/snes/RPG/b.state1", 13, 0);
+	file("saves/RPG/b.srm", 14, 0);	/* the layout of before */
+	file("saves/RPG/a.srm", 15, 0);
+	/* one save name, two games */
+	file("roms/snes/Zelda.sfc", 100, 0);
+	file("roms/snes/Zelda.zip", 100, 0);
+	file("saves/snes/Zelda.srm", 20, 0);
+	file("saves/snes/Zelda.state", 21, 0);
+	/* a soft patch and a read-me have rows, but are no games */
+	file("roms/snes/Hack.sfc", 100, 0);
+	file("roms/snes/Hack.ips", 5, 0);
+	file("roms/snes/Hack.md", 5, 0);
+	file("saves/snes/Hack.srm", 22, 0);
+	/* one folder name, two systems: saves/Same/ is both's */
+	file("roms/snes/Same/g.sfc", 100, 0);
+	file("roms/gb/Same/h.gb", 100, 0);
+	file("saves/Same/Same.srm", 30, 0);
+	file("saves/Same/g.srm", 31, 0);
+	file("saves/.folders/snes/Same/g.srm", 32, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("kept: scan");
+		storscan_close(s);
+		return;
+	}
+	/* rows read back from the cache carry no start, whatever the memory
+	 * they are read into held (here: a load over dirtied rows) */
+	{
+		struct storscan *c2 = storscan_open(root);
+		int i, clean = c2 && storscan_load_cache(c2) == 1 &&
+			       storscan_ngames(c2) > 0;
+
+		for (i = 0; clean && i < storscan_ngames(c2); i++)
+			((struct stors_game *)storscan_game(c2, i))->start =
+				"stale";
+		clean = clean && storscan_load_cache(c2) == 1;
+		for (i = 0; clean && i < storscan_ngames(c2); i++)
+			clean = !storscan_game(c2, i)->start;
+		ck_ok("kept: a cached row has no start", clean);
+		storscan_close(c2);
+	}
+	g = find_in(s, "snes", "RPG");
+	if (!g) {
+		fail("kept: the folder");
+		storscan_close(s);
+		return;
+	}
+	c = *g;
+	c.start = "b.sfc";
+	ck_ok("kept: a folder of one game: the dry run counts its saves only",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 1, &f) == 0 &&
+	      f.files == 3 && f.bytes == 12 + 13 + 14 && f.kept == 2);
+	ck_ok("kept: its states only: the other game's state stays",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 1 &&
+	      exists("saves/.folders/snes/RPG/a.state") &&
+	      !exists("saves/.folders/snes/RPG/b.state1"));
+	ck_ok("kept: all of its saves, never the deleted game's",
+	      storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      exists("saves/.folders/snes/RPG/a.srm") &&
+	      exists("saves/.folders/snes/RPG/a.state") &&
+	      exists("saves/RPG/a.srm") &&
+	      !exists("saves/.folders/snes/RPG/b.srm") &&
+	      !exists("saves/RPG/b.srm"));
+	g = find_game(s, "Zelda");
+	if (g) {
+		c = *g;
+		c.start = NULL;
+	}
+	ck_ok("kept: a save name two games share stays, and is said",
+	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES |
+					      STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 2 &&
+	      exists("saves/snes/Zelda.srm") &&
+	      exists("saves/snes/Zelda.state"));
+	{
+		int i;
+
+		g = NULL;
+		for (i = 0; i < storscan_ngames(s); i++)
+			if (!strcmp(storscan_game(s, i)->file,
+				    "roms/snes/Hack.sfc"))
+				g = storscan_game(s, i);
+		if (g)
+			c = *g;
+		ck_ok("kept: a patch or a read-me of the game's name shares "
+		      "nothing",
+		      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES,
+						      0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0 &&
+		      !exists("saves/snes/Hack.srm"));
+	}
+	g = find_in(s, "snes", "Same");
+	if (g) {
+		c = *g;
+		c.start = "g.sfc";
+	}
+	ck_ok("kept: saves/<folder>/ of two systems' folders stays, each one's "
+	      "own goes",
+	      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES, 0,
+					      &f) == 0 &&
+	      f.files == 1 && f.kept == 2 &&
+	      exists("saves/Same/Same.srm") && exists("saves/Same/g.srm") &&
+	      !exists("saves/.folders/snes/Same/g.srm"));
+	/* the twin is gone from the card: nothing shares the name any more */
+	{
+		char path[700];
+
+		snprintf(path, sizeof(path), "%s/roms/snes/Zelda.zip", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/snes/Zelda.sfc", root);
+		g = find_game(s, "Zelda");
+		if (g) {
+			c = *g;
+			c.start = NULL;
+			if (!strcmp(c.file, "roms/snes/Zelda.zip"))
+				unlink(path), file("roms/snes/Zelda.zip", 1, 0);
+		}
+		ck_ok("kept: a twin gone from the card holds nothing back",
+		      g && storscan_delete_game_saves(s, &c, STORS_DEL_SAVES,
+						      0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0 &&
+		      !exists("saves/snes/Zelda.srm"));
+	}
+	storscan_close(s);
+}
+
+/* the row of the file or folder <file>, its start as the panel would set it */
+static int row_of(struct storscan *s, const char *file, const char *start,
+		  struct stors_game *c)
+{
+	int i;
+
+	for (i = 0; i < storscan_ngames(s); i++)
+		if (!strcmp(storscan_game(s, i)->file, file)) {
+			*c = *storscan_game(s, i);
+			c->start = start;
+			return 1;
+		}
+	return 0;
+}
+
+/* what other_game() cannot see in the scan's rows, and what is below or
+ * beside a folder game but not its own */
+static void test_twins(void)
+{
+	struct stors_game c;
+	struct storscan *s;
+	struct stors_free f;
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES;
+
+	use_root("twins");
+	/* snes/RPG/Hacks/Zelda.sfc was deleted, its saves kept */
+	file("roms/snes/RPG/Zelda.sfc", 100, 0);
+	file("saves/.folders/snes/RPG/Zelda.srm", 10, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.srm", 11, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.state", 12, 0);
+	file("saves/.folders/snes/RPG/Hacks/Zelda.state.png", 12, 0);
+	/* snes/Act/Act.sfc was deleted, its saves kept */
+	file("roms/snes/Act/b.sfc", 100, 0);
+	file("saves/Act/Act.srm", 13, 0);
+	file("saves/Act/b.srm", 14, 0);
+	file("saves/.folders/snes/Act/Act.srm", 15, 0);
+	/* same-stem disc images a playlist takes the rows of: an image the
+	 * walk meets before the playlist still gets one (readdir's order), so
+	 * there are many and one without is picked. Five playlists of the
+	 * one list, and the first read takes the rows: a single one could
+	 * be listed after all twenty images (1 time in 21), five all but
+	 * never are (1 in 53,000). One is written before the images and
+	 * four after, so a listing by age, either way, has one first */
+	{
+		char m3u[400] = "";
+		int i;
+
+		for (i = 0; i < 20; i++)
+			snprintf(m3u + strlen(m3u), sizeof(m3u) - strlen(m3u),
+				 "T%d.iso\n", i);
+		sheet("roms/psx/Discs0.m3u", m3u, strlen(m3u));
+		for (i = 0; i < 20; i++) {
+			char path[64];
+
+			snprintf(path, sizeof(path), "roms/psx/T%d.pbp", i);
+			file(path, 100, 0);
+			snprintf(path, sizeof(path), "roms/psx/T%d.iso", i);
+			file(path, 100, 0);
+			snprintf(path, sizeof(path), "saves/psx/T%d.srm", i);
+			file(path, 16, 0);
+		}
+		for (i = 1; i < 5; i++) {
+			char path[64];
+
+			snprintf(path, sizeof(path), "roms/psx/Discs%d.m3u", i);
+			sheet(path, m3u, strlen(m3u));
+		}
+	}
+	/* the game's own disc files are not another game */
+	sheet("roms/psx/Own.m3u", "Own.cue\n",
+	      strlen("Own.cue\n"));
+	sheet("roms/psx/Own.cue", "FILE \"Own.bin\" BINARY\n",
+	      strlen("FILE \"Own.bin\" BINARY\n"));
+	file("roms/psx/Own.bin", 100, 0);
+	file("roms/psx/Own.sbi", 5, 0);
+	file("saves/psx/Own.srm", 17, 0);
+	sheet("roms/psx/Trk.cue", "FILE \"Trk.bin\" BINARY\n", 24);
+	file("roms/psx/Trk.bin", 100, 0);
+	file("roms/psx/Trk.sbi", 5, 0);
+	file("saves/psx/Trk.srm", 24, 0);
+	sheet("roms/psx/Dot.cue", "\xef\xbb\xbf" "FILE \".\\Dot.bin\" BINARY\n",
+	      29);
+	file("roms/psx/Dot.bin", 100, 0);
+	file("saves/psx/Dot.srm", 25, 0);
+	sheet("roms/psx/Iso.cue", "FILE \"Iso.iso\" BINARY\n", 23);
+	file("roms/psx/Iso.iso", 100, 0);
+	file("saves/psx/Iso.srm", 28, 0);
+	sheet("roms/psx/Bom.cue", "\xef\xbb\xbf" "FILE \"Bom.bin\" BINARY\n",
+	      27);
+	file("roms/psx/Bom.bin", 100, 0);
+	file("saves/psx/Bom.srm", 29, 0);
+	sheet("roms/psx/Shr.cue", "FILE \"Shr.bin\" BINARY\n", 23);
+	sheet("roms/psx/Oth.cue", "FILE \"Shr.bin\" BINARY\n", 23);
+	file("roms/psx/Shr.bin", 100, 0);
+	file("saves/psx/Shr.srm", 30, 0);
+	/* a folder game whose .cue still names its track's old name */
+	sheet("roms/psx/Ren/Ren.cue", "FILE \"Old.bin\" BINARY\n", 23);
+	file("roms/psx/Ren/Ren.bin", 100, 0);
+	file("saves/.folders/psx/Ren/Ren.srm", 31, 0);
+	/* another sheet names an image of the deleted game's name: Games
+	 * lists that image */
+	sheet("roms/psx/Two.cue", "FILE \"Two.bin\" BINARY\n", 23);
+	sheet("roms/psx/Oti.cue", "FILE \"Two.iso\" BINARY\n", 23);
+	file("roms/psx/Two.bin", 100, 0);
+	file("roms/psx/Two.iso", 100, 0);
+	file("saves/psx/Two.srm", 32, 0);
+	/* a line Games' delete does not read as a FILE line */
+	sheet("roms/psx/Rel.cue", "./FILE \"Rel.bin\" BINARY\n", 25);
+	file("roms/psx/Rel.bin", 100, 0);
+	file("saves/psx/Rel.srm", 33, 0);
+	sheet("roms/psx/Bare.cue", "REM nothing\n", 12);
+	file("roms/psx/Bare.bin", 100, 0);
+	file("saves/psx/Bare.srm", 26, 0);
+	sheet("roms/psx/Multi/Multi.m3u", "./Multi.ccd\n", 12);
+	file("roms/psx/Multi/Multi.ccd", 100, 0);
+	file("roms/psx/Multi/Multi.img", 100, 0);
+	file("roms/psx/Multi/Multi.sub", 10, 0);
+	file("saves/.folders/psx/Multi/Multi.srm", 27, 0);
+	sheet("roms/psx/Solo/Solo.cue", "FILE \"Solo.bin\" BINARY\n",
+	      strlen("FILE \"Solo.bin\" BINARY\n"));
+	file("roms/psx/Solo/Solo.bin", 100, 0);
+	file("saves/.folders/psx/Solo/Solo.srm", 18, 0);
+	file("saves/Solo/Solo.srm", 19, 0);
+	/* added since the scan */
+	file("roms/snes/Late.sfc", 100, 0);
+	file("saves/snes/Late.srm", 20, 0);
+	file("roms/snes/Deep/d.sfc", 100, 0);
+	file("saves/.folders/snes/Deep/d.srm", 21, 0);
+	file("roms/snes/Two/t.sfc", 100, 0);
+	file("saves/Two/t.srm", 22, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000)) {
+		fail("twins: scan");
+		storscan_close(s);
+		return;
+	}
+	ck_ok("twins: a folder game's saves are the files directly in its "
+	      ".folders/ folder",
+	      row_of(s, "roms/snes/RPG", "Zelda.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 2 &&
+	      !exists("saves/.folders/snes/RPG/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Zelda.state"));
+	ck_ok("twins: a folder game with a known start: never the folder's "
+	      "name",
+	      row_of(s, "roms/snes/Act", "b.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && exists("saves/Act/Act.srm") &&
+	      exists("saves/.folders/snes/Act/Act.srm") &&
+	      !exists("saves/Act/b.srm"));
+	{
+		char pbp[64], iso[64], name[32];
+		int i, found = 0;
+
+		for (i = 0; i < 20 && !found; i++) {
+			snprintf(iso, sizeof(iso), "roms/psx/T%d.iso", i);
+			snprintf(name, sizeof(name), "T%d.pbp", i);
+			snprintf(pbp, sizeof(pbp), "roms/psx/%s", name);
+			found = !row_of(s, iso, NULL, &c) &&
+				row_of(s, pbp, name, &c);
+		}
+		ck_ok("twins: a same-stem image without a row keeps the saves",
+		      found &&
+		      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+		      f.files == 0 && f.kept == 1);
+	}
+	ck_ok("twins: a delete of a top-level playlist takes no disc: a "
+	      "same-stem one is another game",
+	      row_of(s, "roms/psx/Own.m3u", "Own.m3u", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	ck_ok("twins: a cue's own track and sidecar are not another game",
+	      row_of(s, "roms/psx/Trk.cue", "Trk.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	/* the game stays: what its sheet names is hidden with it, no game */
+	ck_ok("twins: the game stays: a track named with .\\ is its own",
+	      row_of(s, "roms/psx/Dot.cue", "Dot.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: an image its cue names is listed by itself: its saves "
+	      "stay",
+	      row_of(s, "roms/psx/Iso.cue", "Iso.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 1, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	/* the game goes: what Games' delete does not take stays on the card
+	 * (games.c's track_add(): a bare name of a track's kind), a game of
+	 * its own from then on. The count before is the count after */
+	{
+		static const char *const n[] = { "Dot", "Iso", "Shr", "Two",
+						 "Rel" };
+		/* Shr.bin stays too, but another sheet names it: no game */
+		static const unsigned goes[] = { 0, 0, 1, 0, 0 };
+		int gone = all | STORS_DEL_GONE, i;
+
+		for (i = 0; i < 5; i++) {
+			char rel[64], cue[32], path[700], msg[100];
+			int ok;
+
+			snprintf(cue, sizeof(cue), "%s.cue", n[i]);
+			snprintf(rel, sizeof(rel), "roms/psx/%s", cue);
+			ok = row_of(s, rel, cue, &c) &&
+			     storscan_delete_game_saves(s, &c, gone, 1,
+							&f) == 0 &&
+			     f.files == goes[i] && f.kept == 1 - goes[i];
+			snprintf(path, sizeof(path), "%s/%s", root, rel);
+			unlink(path);
+			snprintf(msg, sizeof(msg), "twins: %s's game gone: "
+				 "counted and deleted the same", n[i]);
+			ck_ok(msg, ok &&
+			      storscan_delete_game_saves(s, &c, gone, 0,
+							 &f) == 0 &&
+			      f.files == goes[i] && f.kept == 1 - goes[i]);
+		}
+	}
+	{
+		char path[700];
+		int gone = all | STORS_DEL_GONE, ok;
+
+		ok = row_of(s, "roms/psx/Ren", "Ren.cue", &c) &&
+		     storscan_delete_game_saves(s, &c, gone, 1, &f) == 0 &&
+		     f.files == 1 && f.kept == 0;
+		ck_ok("twins: a folder that goes whole holds no other game", ok);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren/Ren.cue", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren/Ren.bin", root);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/psx/Ren", root);
+		rmdir(path);
+		ck_ok("twins: and the delete takes what was counted",
+		      ok &&
+		      storscan_delete_game_saves(s, &c, gone, 0, &f) == 0 &&
+		      f.files == 1 && f.kept == 0);
+	}
+	ck_ok("twins: a byte order mark hides no track",
+	      row_of(s, "roms/psx/Bom.cue", "Bom.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: a track the cue does not name stays on the card: "
+	      "another game",
+	      row_of(s, "roms/psx/Bare.cue", "Bare.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	ck_ok("twins: a folder game's playlist of a ccd, its image its own",
+	      row_of(s, "roms/psx/Multi", "Multi.m3u", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 1 && f.kept == 0);
+	ck_ok("twins: nor a folder game's",
+	      row_of(s, "roms/psx/Solo", "Solo.cue", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 2 && f.kept == 0);
+	file("roms/snes/Late.zip", 100, 0);
+	ck_ok("twins: a file added since the scan keeps the saves",
+	      row_of(s, "roms/snes/Late.sfc", "Late.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1 && exists("saves/snes/Late.srm"));
+	file("roms/snes/Deep/d.zip", 100, 0);
+	ck_ok("twins: in the game's folder too",
+	      row_of(s, "roms/snes/Deep", "d.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1);
+	file("roms/gb/Two/t.gb", 100, 0);
+	ck_ok("twins: and in another system's folder of the name",
+	      row_of(s, "roms/snes/Two", "t.sfc", &c) &&
+	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+	      f.files == 0 && f.kept == 1 && exists("saves/Two/t.srm"));
+	/* a folder that cannot be listed (not as root: it can) */
+	if (geteuid()) {
+		char path[700];
+
+		file("roms/gb/x.gb", 1, 0);
+		file("saves/snes/Late2.srm", 23, 0);
+		snprintf(path, sizeof(path), "%s/roms/snes", root);
+		chmod(path, 0300);
+		ck_ok("twins: a folder that cannot be read keeps the saves",
+		      row_of(s, "roms/snes/Late.sfc", "Late.sfc", &c) &&
+		      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
+		      f.files == 0 && exists("saves/snes/Late.srm"));
+		chmod(path, 0755);
+	}
+	storscan_close(s);
+}
+
+/* the card going away part-way: after card_left more removals every
+ * listing, look and removal fails as on a dead card (the Makefile's
+ * -Wl,--wrap) */
+static int card_left = -1;	/* -1: it stays */
+static const char *lstat_bad;	/* a path ending so cannot be looked at */
+static int lstat_skip;		/* ...after this many looks at it */
+static int lstat_err = EIO;	/* ...and this is why */
+
+DIR *__real_opendir(const char *path);
+DIR *__wrap_opendir(const char *path);
+struct dirent *__real_readdir(DIR *d);
+struct dirent *__wrap_readdir(DIR *d);
+int __real_lstat(const char *path, struct stat *st);
+int __wrap_lstat(const char *path, struct stat *st);
+int __real_unlink(const char *path);
+int __wrap_unlink(const char *path);
+
+DIR *__wrap_opendir(const char *path)
+{
+	if (!card_left) {
+		errno = EIO;
+		return NULL;
+	}
+	return __real_opendir(path);
+}
+
+struct dirent *__wrap_readdir(DIR *d)
+{
+	if (!card_left) {
+		errno = EIO;
+		return NULL;
+	}
+	return __real_readdir(d);
+}
+
+int __wrap_lstat(const char *path, struct stat *st)
+{
+	size_t l = strlen(path), n = lstat_bad ? strlen(lstat_bad) : 0;
+
+	if (!card_left || (n && l >= n && !strcmp(path + l - n, lstat_bad) &&
+			   lstat_skip-- <= 0)) {
+		errno = card_left ? lstat_err : EIO;
+		return -1;
+	}
+	return __real_lstat(path, st);
+}
+
+int __wrap_unlink(const char *path)
+{
+	if (!card_left) {
+		errno = EIO;
+		return -1;
+	}
+	if (card_left > 0)
+		card_left--;
+	return __real_unlink(path);
+}
+
+/* a delete the card leaves in the middle of is a failure, and counts only
+ * what was removed */
+static void test_card_gone(void)
+{
+	struct stors_game c, fc;
+	struct storscan *s;
+	struct stors_free f;
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES, rc;
+
+	use_root("gone");
+	file("roms/snes/Gone.sfc", 100, 0);
+	file("saves/snes/Gone.srm", 10, 0);
+	file("saves/snes/Gone.state", 10, 1);
+	file("saves/snes/Gone.state1", 10, 2);
+	file("saves/snes/Gone.state2", 10, 3);
+	file("roms/snes/Dir/g.sfc", 100, 0);
+	file("saves/.folders/snes/Dir/g.srm", 10, 0);
+	file("saves-child/snes/a.srm", 10, 0);
+	file("saves-child/snes/b.srm", 10, 0);
+	file("system/retroarch/cache/a.tmp", 10, 0);
+	file("system/retroarch/cache/b.tmp", 10, 0);
+	s = storscan_open(root);
+	if (!s || scan(s, 1000000) ||
+	    !row_of(s, "roms/snes/Gone.sfc", "Gone.sfc", &c) ||
+	    !row_of(s, "roms/snes/Dir", "g.sfc", &fc)) {
+		fail("gone: scan");
+		storscan_close(s);
+		return;
+	}
+	card_left = 0;
+	rc = storscan_delete_game_saves(s, &c, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before a game's delete: a failure, nothing counted",
+	      rc == -1 && f.files == 0 && f.bytes == 0);
+	card_left = 0;
+	rc = storscan_delete_game_saves(s, &fc, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before a folder game's: the same",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_delete_game_saves(s, &c, all, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of a game's delete: a failure, one file "
+	      "counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	lstat_bad = "/saves/.folders/snes/Dir";
+	rc = storscan_delete_game_saves(s, &fc, all, 1, &f);
+	ck_ok("gone: a game's save folder that cannot be looked at: a failure",
+	      rc == -1);
+	lstat_bad = NULL;
+	card_left = 0;
+	rc = storscan_delete_old_states(s, 0, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before the old states' delete: a failure",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_delete_old_states(s, 0, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of it: one counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	card_left = 1;
+	rc = storscan_delete_child_all(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of all child mode saves: the same",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	card_left = 0;
+	rc = storscan_clear_cache(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: before clearing the cache: a failure",
+	      rc == -1 && f.files == 0);
+	card_left = 1;
+	rc = storscan_clear_cache(s, 0, &f);
+	card_left = -1;
+	ck_ok("gone: in the middle of clearing the cache: the same",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+}
+
+/* an emptied folder of the cache that will not go is said */
+static void test_rmdir(void)
+{
+	struct storscan *s;
+	struct stors_free f;
+	char path[700];
+
+	use_root("rmdir");
+	file("system/retroarch/cache/empty/a", 1, 0);
+	snprintf(path, sizeof(path), "%s/system/retroarch/cache/empty/a", root);
+	unlink(path);
+	snprintf(path, sizeof(path), "%s/system/retroarch/cache", root);
+	chmod(path, 0555);
+	s = storscan_open(root);
+	ck_ok("rmdir: a folder that cannot be removed is a failure",
+	      s && storscan_clear_cache(s, 0, &f) == -1);
+	chmod(path, 0755);
+	ck_ok("rmdir: and with it removable, none",
+	      s && storscan_clear_cache(s, 0, &f) == 0);
+	storscan_close(s);
+}
+
+/* an old state's picture that cannot be looked for is not "no picture" */
+static void test_thumb_gone(void)
+{
+	struct storscan *s;
+	struct stors_free f;
+	int rc;
+
+	use_root("thumbgone");
+	file("saves/snes/Th.state1", 10, 1);
+	file("saves/snes/Th.state1.png", 5, 1);
+	s = storscan_open(root);
+	/* the walk looks at it first, then the delete */
+	lstat_bad = "/saves/snes/Th.state1.png";
+	lstat_skip = 1;
+	rc = s ? storscan_delete_old_states(s, 0, 0, &f) : 0;
+	lstat_bad = NULL;
+	ck_ok("thumb: a picture that cannot be looked for: a failure, the "
+	      "state alone counted",
+	      rc == -1 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+	/* a name ".png" does not fit on: there can be no picture. (The
+	 * list holds no path that long today, so the answer is injected) */
+	file("saves/snes/Th.state2", 10, 1);
+	s = storscan_open(root);
+	lstat_bad = "/saves/snes/Th.state2.png";
+	lstat_skip = 0;
+	lstat_err = ENAMETOOLONG;
+	rc = s ? storscan_delete_old_states(s, 0, 0, &f) : -1;
+	lstat_bad = NULL;
+	lstat_err = EIO;
+	ck_ok("thumb: a name too long for a picture: no failure",
+	      rc == 0 && f.files == 1 && f.bytes == 10);
+	storscan_close(s);
+}
+
+/* a name of STORS_KEY_MAX bytes or more has no key in a row: the card is
+ * still asked for the very name. fmt takes the stem */
+static const char *long_path(const char *fmt, const char *stem)
+{
+	static char p[4][400];
+	static int i;
+
+	i = (i + 1) % 4;
+	snprintf(p[i], sizeof(p[i]), fmt, stem);
+	return p[i];
+}
+
+static int dry_and_real(struct storscan *s, const struct stors_game *c,
+			int what, const char *gone, unsigned files,
+			unsigned kept);
+
+/* the folder game roms/nes/snes, started by <stem>.nes, and another game of
+ * the name at twin (a path with %s for other): the save stays. late: the
+ * other game comes after the scan, so only the card's own check knows it */
+static void long_twin(const char *msg, const char *dir, const char *stem,
+		      const char *twin, const char *other, int late)
+{
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES, ok;
+	struct stors_game c;
+	struct storscan *s;
+	char start[300];
+
+	snprintf(start, sizeof(start), "%s.nes", stem);
+	use_root(dir);
+	file(long_path("roms/nes/snes/%s.nes", stem), 100, 0);
+	if (!late)
+		file(long_path(twin, other), 100, 0);
+	file(long_path("saves/snes/%s.srm", stem), 10, 0);
+	s = storscan_open(root);
+	ok = s && !scan(s, 1000000) &&
+	     row_of(s, "roms/nes/snes", start, &c);
+	if (late)
+		file(long_path(twin, other), 100, 0);
+	ck_ok(msg, ok && dry_and_real(s, &c, all, NULL, 0, 1) &&
+		   exists(long_path("saves/snes/%s.srm", stem)));
+	storscan_close(s);
+}
+
+static void test_long_twins(void)
+{
+	char a[256], b[256];
+	int i;
+
+	for (i = 0; i < 150; i++) {
+		a[i] = i % 2 ? 'n' : 'N';
+		b[i] = i % 2 ? 'N' : 'n';
+	}
+	a[150] = b[150] = 0;
+	long_twin("long: names that differ only in case share the save",
+		  "long-case", a, "roms/snes/%s.smc", b, 0);
+	/* 255 bytes with the extension: no name of a file is longer */
+	memset(a, 'n', 251);
+	a[251] = 0;
+	long_twin("long 251: the longest name: the shared save stays",
+		  "long-max", a, "roms/snes/%s.smc", a, 0);
+	a[150] = 0;
+	long_twin("long: a twin in another system's folder of that name keeps "
+		  "the save", "long-sub", a, "roms/gb/snes/%s.gb", a, 1);
+}
+
+/* what a dry run counts is what the delete then removes and keeps */
+static int dry_and_real(struct storscan *s, const struct stors_game *c,
+			int what, const char *gone, unsigned files,
+			unsigned kept)
+{
+	struct stors_free f;
+	int ok = storscan_delete_game_saves(s, c, what, 1, &f) == 0 &&
+		 f.files == files && f.kept == kept;
+	char path[900];
+
+	if (gone) {
+		snprintf(path, sizeof(path), "%s/%s", root, gone);
+		unlink(path);
+		snprintf(path, sizeof(path), "%s/roms/nes/snes", root);
+		rmdir(path);
+	}
+	return storscan_delete_game_saves(s, c, what, 0, &f) == 0 &&
+	       f.files == files && f.kept == kept && ok;
+}
+
+static void test_long_start(void)
+{
+	static const int lens[] = { 127, 128, 129, 150 };
+	int all = STORS_DEL_SAVES | STORS_DEL_STATES, i, twin;
+
+	for (i = 0; i < 4; i++) {
+		char n[256], start[300], msg[160], dir[32];
+		struct stors_game c, p;
+		struct storscan *s;
+		struct stors_free f;
+		int len = lens[i], ok;
+		const char *nes = "roms/nes/snes/%s.nes";
+		const char *srm = "saves/snes/%s.srm";
+		const char *state = "saves/snes/%s.state1";
+		const char *child = "saves-child/snes/%s.srm";
+		const char *nest = "saves/.folders/nes/snes/%s.srm";
+
+		memset(n, 'n', (size_t)len);
+		n[len] = 0;
+		snprintf(start, sizeof(start), "%s.nes", n);
+		/* twin 1: a SNES game saves under the same name */
+		for (twin = 1; twin >= 0; twin--) {
+			snprintf(dir, sizeof(dir), "long%d-%d", len, twin);
+			use_root(dir);
+			file(long_path(nes, n), 100, 0);
+			if (twin)
+				file(long_path("roms/snes/%s.smc", n), 100, 0);
+			file(long_path(srm, n), 10, 0);
+			file(long_path(state, n), 10, 1);
+			file(long_path(child, n), 10, 0);
+			file(long_path(nest, n), 10, 0);
+			s = storscan_open(root);
+			if (!s || scan(s, 1000000) ||
+			    !row_of(s, "roms/nes/snes", start, &c)) {
+				fail("long: scan");
+				storscan_close(s);
+				return;
+			}
+			/* the states alone: the game stays */
+			ok = storscan_delete_game_saves(s, &c,
+					STORS_DEL_STATES, 1, &f) == 0 &&
+			     f.files == (unsigned)!twin &&
+			     f.kept == (unsigned)twin;
+			snprintf(msg, sizeof(msg), "long %d%s: its states "
+				 "alone", len, twin ? " shared" : "");
+			ck_ok(msg, ok);
+			ok = dry_and_real(s, &c, all | STORS_DEL_CHILD, NULL,
+					  !twin, twin);
+			snprintf(msg, sizeof(msg), "long %d%s: child mode's "
+				 "save", len, twin ? " shared" : "");
+			ck_ok(msg, ok && exists(long_path(child, n)) == twin);
+			ok = dry_and_real(s, &c, all | STORS_DEL_GONE,
+					  long_path(nes, n), twin ? 1 : 3,
+					  twin ? 2 : 0);
+			snprintf(msg, sizeof(msg), "long %d%s: the folder "
+				 "game with its saves", len,
+				 twin ? " shared" : "");
+			ck_ok(msg, ok && !exists(long_path(nest, n)) &&
+			      exists(long_path(srm, n)) == twin &&
+			      exists(long_path(state, n)) == twin);
+			storscan_close(s);
+		}
+		/* a plain game: from STORS_KEY_MAX on it has no key, and
+		 * the call says it did nothing */
+		snprintf(dir, sizeof(dir), "long%d-plain", len);
+		use_root(dir);
+		file(long_path("roms/snes/%s.smc", n), 100, 0);
+		file(long_path(srm, n), 10, 0);
+		s = storscan_open(root);
+		snprintf(start, sizeof(start), "roms/snes/%s.smc", n);
+		/* (a path too long for a row is cut: the only row then) */
+		ok = s && !scan(s, 1000000) && storscan_ngames(s) == 1;
+		if (ok) {
+			p = *storscan_game(s, 0);
+			ok = len < STORS_KEY_MAX ?
+				storscan_delete_game_saves(s, &p, all, 0,
+							   &f) == 0 &&
+				f.files == 1 && !exists(long_path(srm, n)) :
+				storscan_delete_game_saves(s, &p, all, 0,
+							   &f) == -1 &&
+				f.files == 0 && exists(long_path(srm, n));
+		}
+		snprintf(msg, sizeof(msg), "long %d: a plain game", len);
+		ck_ok(msg, ok);
+		storscan_close(s);
+		/* a disc names the folder's key, so the same: none */
+		snprintf(dir, sizeof(dir), "long%d-disc", len);
+		use_root(dir);
+		file(long_path("roms/psx/Disc/%s.chd", n), 100, 0);
+		file(long_path("saves/Disc/%s.srm", n), 10, 0);
+		s = storscan_open(root);
+		snprintf(start, sizeof(start), "%s.chd", n);
+		ok = s && !scan(s, 1000000) &&
+		     row_of(s, "roms/psx/Disc", start, &c) &&
+		     (len < STORS_KEY_MAX ?
+			dry_and_real(s, &c, all, NULL, 1, 0) &&
+			!exists(long_path("saves/Disc/%s.srm", n)) :
+			storscan_delete_game_saves(s, &c, all, 0, &f) == -1 &&
+			f.files == 0 &&
+			exists(long_path("saves/Disc/%s.srm", n)));
+		snprintf(msg, sizeof(msg), "long %d: a disc folder game", len);
+		ck_ok(msg, ok);
+		storscan_close(s);
+	}
+	/* game folders of one name in two systems: the other holds the
+	 * folder's saves back whatever the files are called */
+	{
+		char n[256], start[300];
+		struct stors_game c;
+		struct storscan *s;
+
+		memset(n, 'n', 150);
+		n[150] = 0;
+		snprintf(start, sizeof(start), "%s.nes", n);
+		use_root("long-folders");
+		file(long_path("roms/nes/RPG/%s.nes", n), 100, 0);
+		file(long_path("roms/snes/RPG/%s.smc", n), 100, 0);
+		file(long_path("saves/RPG/%s.srm", n), 10, 0);
+		s = storscan_open(root);
+		ck_ok("long: two folders of one name: its save stays",
+		      s && !scan(s, 1000000) &&
+		      row_of(s, "roms/nes/RPG", start, &c) &&
+		      dry_and_real(s, &c, all, NULL, 0, 1) &&
+		      exists(long_path("saves/RPG/%s.srm", n)));
+		storscan_close(s);
+	}
+}
+
 /* --fat: only the FAT alias test (the Makefile runs it as root) */
 int main(int argc, char **argv)
 {
@@ -2067,6 +2903,13 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_kept();
+	test_twins();
+	test_card_gone();
+	test_rmdir();
+	test_thumb_gone();
+	test_long_start();
+	test_long_twins();
 	test_named_root_files();
 	test_case_aliases();
 	{

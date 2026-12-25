@@ -14,6 +14,15 @@ try:
     fd = os.open(root + '/run/x7-emu.cmd', os.O_RDWR | os.O_NONBLOCK)
 except OSError:
     fd = -1
+# A real emulator describes itself once its start is over; the frontend
+# waits for that file before a boot resume sends its state load. A test that
+# removes the command pipe also leaves no description (X7FE_NO_INFO).
+if not os.environ.get('X7FE_NO_INFO'):
+    with open(root + '/run/x7-emu.info', 'w') as f:
+        f.write('emu=%s\nstate=%s\n' %
+                (os.environ.get('X7FE_EMU_NAME', 'retroarch'),
+                 os.environ.get('X7FE_STATE_PATTERN',
+                                '/share/saves/snes/Mario %d.state')))
 def drain():
     if fd >= 0 and select.select([fd], [], [], 0)[0]:
         for line in os.read(fd, 65536).decode().splitlines():

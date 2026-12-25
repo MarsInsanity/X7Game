@@ -76,6 +76,7 @@ sed \
 	-e "s|^#define EMU_APP[[:space:]].*|#define EMU_APP \"$T/x7-emu.app\"|" \
 	-e "s|^#define POWER_RESUME[[:space:]].*|#define POWER_RESUME \"$T/x7-power-resume\"|" \
 	-e "s|^#define POSITION_BIN[[:space:]].*|#define POSITION_BIN \"$T/x7-position\"|" \
+	-e "s|^#define POWER_OFF_MARK[[:space:]].*|#define POWER_OFF_MARK \"$T/x7-power-off\"|" \
 	-e "s|^#define POSITION_WAIT[[:space:]].*|#define POSITION_WAIT 1|" \
 	-e "s|^#define POWER_OFF_WATCH[[:space:]].*|#define POWER_OFF_WATCH 2|" \
 	-e "s|\"/sbin/poweroff\"|POWERED_OFF|" \
@@ -231,7 +232,8 @@ echo "== x7-position =="
 mkdir -p "$WORK/position"
 # the tests build it with -DX7P_TEST (the X7P_* overrides); the release
 # binary has none, and ignores them (checked below)
-if "${HOSTCC[@]}" -DX7P_TEST -o "$WORK/x7-position" "$POSITION"; then
+if "${HOSTCC[@]}" -DX7P_TEST -Wl,--wrap=rename -o "$WORK/x7-position" \
+	"$POSITION" "$HERE/position_wrap.c"; then
 	if "${HOSTCC[@]}" -o "$WORK/position_test" "$HERE/position_test.c"; then
 		run_checked "$WORK/position_test.log" "$WORK/position_test" \
 			"$WORK/x7-position" "$WORK/position" || rc=1
