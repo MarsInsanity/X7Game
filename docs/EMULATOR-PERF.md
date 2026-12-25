@@ -9,7 +9,7 @@ detailed write-ups have every measurement and how to check a port.
 
 | Change | Gain | Code | Details |
 |---|---|---|---|
-| PCSX4ALL: renderer, GTE, dynarec and output (patches 0010-0035, 0042-0044, 0049, 0050) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`, `0042-*.patch` to `0044-*.patch`, `0049-*.patch`, `0050-*.patch` | PCSX4ALL-PERF.md |
+| PCSX4ALL: renderer, GTE, dynarec and output (patches 0010-0035, 0042-0044, 0049, 0050) | +14% to +26% in 3D scenes; +50% and +63% in Tekken 3 and Bloody Roar II from half-line mode and the later renderer changes; +9.8% in Street Fighter Alpha 3 | [X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL), commits for patches 0010-0035, 0042-0044, 0049, 0050 | PCSX4ALL-PERF.md |
 | Kernel: 16 KB pages | PCSX4ALL +2.4% to +6.3%; RetroArch cores +1.8% to +15% (Neo Geo +15%, picodrive +12-14%, gpsp +10%, Yoshi's Island +12%) | `linux-x7.fragment`, X7Game `ad37164` | KERNEL-PERF.md |
 | System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
 | Snes9x 2005: nearly all of its inner loops, and a Super FX recompiler | 1.7 to 4.7 times as fast in 17 games, 2.6 times on average | [X7-Game/snes9x2005](https://github.com/X7-Game/snes9x2005), branch `master`, `fa75546` | SNES9X2005-PERF.md |

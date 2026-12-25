@@ -3,17 +3,15 @@
 Measured on the developer's R36SX with X7 Game 0.5.0-rc1 (kernel
 7.2.0-rc5-x7game), 2026-12-17. CPU: HiChip E3100, one MIPS 74Kc core at
 900 MHz (`nzclk=900`), 32 KB 4-way L1 caches with 32-byte lines, a 32-entry
-TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (gameblabla's
-pcsx4all_rs97_rg350 at 3fa93ee plus X7's patches 0001-0009) with the MIPS
-dynarec, gpu_unai through gpulib and the HLE BIOS.
+TLB, DSP ASE rev 2. The emulator is X7 Game's PCSX4ALL (a fork of
+gameblabla's pcsx4all_rs97_rg350 at 3fa93ee) with the MIPS dynarec,
+gpu_unai through gpulib and the HLE BIOS.
 
-The changes are patches 0010-0035, 0042-0044, 0049 and 0050 in X7 Game's
-`br2-external/package/pcsx4all/`, after X7's own 0001-0009 (0010-0035 in
-X7Game `main` since `958ae13`; 0036-0041 and 0045-0048 are the frontend's
-in-game commands, not speed work). They apply with `git am` to branch `x7` of the fork
-[X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL), which is upstream
-plus X7's nine patches. EMULATOR-PERF.md has the short version of this file
-and of the other emulator work (kernel, Neo Geo, PCSX-ReMIPSed).
+The changes are commits for patches 0010-0035, 0042-0044, 0049 and 0050 in
+[X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL) (the patch numbers
+up to 0.5.0-rc3; 0036-0041 and 0045-0048 are the frontend's in-game
+commands, not speed work). EMULATOR-PERF.md has the short version of this
+file and of the other emulator work (kernel, Neo Geo, PCSX-ReMIPSed).
 
 **Result:** +14.0% to +26.0% frames per second in the three test scenes,
 with the emulated machine's RAM and VRAM bit-for-bit the same as before
@@ -696,10 +694,8 @@ to be handled in place.
 
 ## 3. Taking these into another PCSX4ALL (or gpu_unai) build
 
-Apply X7's `br2-external/package/pcsx4all/0010-*.patch` to `0035-*.patch`,
-`0042-*.patch` to `0044-*.patch`, `0049-*.patch` and `0050-*.patch`
-with `git am` (or as Buildroot package patches) on top of X7's 0001-0009, or
-port by hand:
+Take the commits for patches 0010-0035, 0042-0044, 0049 and 0050 from
+[X7-Game/PCSX4ALL](https://github.com/X7-Game/PCSX4ALL), or port by hand:
 
 | Patch | Needs | Applies to |
 |---|---|---|

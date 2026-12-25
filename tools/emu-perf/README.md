@@ -12,9 +12,8 @@ What you need:
   shell and file copies, so it needs Python 3.8+ and pyserial.
 - An X7 Game Buildroot build, for its cross toolchain (`BR_OUT`, the
   build's output folder).
-- The emulator's source: X7-Game/PCSX4ALL (branch `x7` with X7's
-  `br2-external/package/pcsx4all/` patches), X7-Game/PCSX-ReMIPSed or
-  X7-Game/fbalpha2012_neogeo.
+- The emulator's source: a checkout of X7-Game/PCSX4ALL's `master`
+  (no patches), X7-Game/PCSX-ReMIPSed or X7-Game/fbalpha2012_neogeo.
 - `qemu-user-static` for the tests that run under qemu.
 
 Your own games, save states and BIOS stay on the console's card. Nothing
