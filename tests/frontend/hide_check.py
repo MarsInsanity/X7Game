@@ -180,7 +180,7 @@ ck('reset: the switches leave the settings file',
 ck('reset: snapshot', shot('HD-reset-home'))
 
 # the arcade names: fbneo has mslug and sf2ce (games the built-in names
-# know), neogeo (a BIOS) and pacman (no core here runs it: listed, not
+# know), neogeo (a BIOS) and redearth (no core here runs it: listed, not
 # hidden); Hide non-games off, then on again
 ck('arcade: the runs happened (hd_arc, hd_unl, hd_unc)',
    all(os.path.exists(os.path.join(LOG, t + '.err'))
