@@ -1,0 +1,74 @@
+Set up the sprites of skipped frames
+
+SetupOBJ() reads the snapshot of the registers that a span carries since the
+renderer was made to run on its own thread. A line of a skipped frame has no
+span: the first one to be skipped before anything was drawn read the sprites
+through a NULL pointer and crashed, which is every game with frame skip on,
+as the sound buffer starts empty. Later ones used the registers of the last
+span drawn. And as only recording a span cleared IPPU.OBJChanged, every line
+set all sprites up again.
+
+Take the snapshot, and apply the palette and sprite writes that wait for the
+next span, before setting up the sprites of a skipped frame. Apply them also
+when their queue is full and no span is left to draw: many skipped frames in
+a row overwrote the oldest.
+
+Upstream has the same fault at 7ed57361, its newest version.
+
+diff --git a/src/cpuexec.c b/src/cpuexec.c
+--- a/src/cpuexec.c
++++ b/src/cpuexec.c
+@@ -478,7 +478,7 @@
+ 		/* if we're not rendering this frame, we still need to update this
+ 		   XXX: Check ForceBlank? Or anything else? */
+ 		if (IPPU.OBJChanged)
+-			SetupOBJ();
++			S9xSetupSkippedOBJ();
+ 		PPU.RangeTimeOver |= GFX.OBJLines[C].RTOFlags;
+ 	}
+ }
+diff --git a/src/ppu.c b/src/ppu.c
+--- a/src/ppu.c
++++ b/src/ppu.c
+@@ -2182,6 +2182,8 @@
+    {
+       S9xRenderDrain();
+       rec = retro_atomic_load_relaxed_size(&upd_recorded);
++      /* Skipped frames have no spans to apply them with. */
++      S9xApplyRenderUpdates(rec);
+    }
+ 
+    return &upd_queue[rec % S9X_UPDATE_QUEUE];
+@@ -2925,6 +2927,21 @@
+    S9xCurRenderRegs = &S9xRenderRegs;
+ }
+ 
++/* For a line of a skipped frame, which no span will draw. The sprite
++ * lines are set up all the same: the range-over flags come from them, and
++ * the next span only sets them up again if something changed. SetupOBJ()
++ * reads the renderer's registers and tables, so with nothing left to draw
++ * they are brought up to date here. */
++void S9xSetupSkippedOBJ (void)
++{
++   S9xRenderDrain();
++   S9xSnapshotRenderRegs(&S9xRenderRegs);
++   S9xRenderRegs.InterlaceFrame = GFX.InterlaceFrame;
++   S9xApplyRenderUpdates(S9xRenderRegs.UpdateAt);
++   SetupOBJ();
++   IPPU.OBJChanged = FALSE;
++}
++
+ void S9xUpdateScreen (void)
+ {
+    /* Taken here for now, so the snapshot and the live registers are
+diff --git a/src/ppu.h b/src/ppu.h
+--- a/src/ppu.h
++++ b/src/ppu.h
+@@ -800,6 +800,7 @@
+ uint8_t S9xGraphicsInit (void);
+ void S9xGraphicsDeinit (void);
+ void SetupOBJ (void);
++void S9xSetupSkippedOBJ (void);
+ 
+ extern uint8_t coldata_update_screen;
+ 
