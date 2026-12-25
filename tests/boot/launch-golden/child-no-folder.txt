@@ -8,9 +8,9 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc (save profile child)
     | (the date)
-    | mkdir: cannot create directory '/share/saves-child': Not a directory
-    | mkdir: cannot create directory '/share/saves-child': Not a directory
-    | mkdir: cannot create directory '/share/saves-child': Not a directory
+    | mkdir: Not a directory
+    | mkdir: Not a directory
+    | mkdir: Not a directory
     | X7 Game: cannot create /share/saves-child: not starting with the parent's saves
 calls:
   pidof retroarch pcsx4all x7-files

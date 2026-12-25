@@ -48,7 +48,7 @@ files:
     | X7 Game: quicknes: /share/roms/nes/Favorites/Game.nes
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | mkdir: cannot create directory '/share/saves/.cores/quicknes/.folders': Not a directory
+    | mkdir: Not a directory
     | X7 Game: cannot create /share/saves/.cores/quicknes/.folders/nes/Favorites: starting with the saves of the folder's name
 calls:
   pidof retroarch pcsx4all x7-files

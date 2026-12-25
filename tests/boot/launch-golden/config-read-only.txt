@@ -44,8 +44,8 @@ files:
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | cp: cannot stat '/share/system/retroarch/retroarch-core-options.cfg': Not a directory
-    | mkdir: cannot create directory '/share/system/retroarch/PCSX-ReMIPSed': Not a directory
-    | mkdir: cannot create directory '/share/system/retroarch/remaps/DOSBox-pure': Not a directory
+    | mkdir: Not a directory
+    | mkdir: Not a directory
     | X7 Game: /share/system/retroarch/retroarch.cfg missing or damaged: copying the defaults
     | cp: cannot stat '/share/system/retroarch/retroarch.cfg.new': Not a directory
     | X7 Game: could not write /share/system/retroarch/retroarch.cfg: using /usr/share/x7game/retroarch.cfg, menu changes will not be kept
