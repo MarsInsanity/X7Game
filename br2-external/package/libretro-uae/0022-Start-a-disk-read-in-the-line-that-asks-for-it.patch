@@ -11,6 +11,9 @@ sync mark together. A real head gives no signal for a while after a change, so
 the bits of the track before are dropped. Without this Strider read one of its
 tracks from the wrong place and stopped.
 
+A state from the middle of a read keeps those bits: the track comes in while it
+is loaded. Else a data word would be half zeros, and Wild Cup Soccer crashed.
+
 DSKLEN has 14 bits for the length, the lowest one was dropped.
 diff --git a/src/custom.cpp b/src/custom.cpp
 --- a/src/custom.cpp
@@ -177,11 +180,20 @@ diff --git a/src/disk.cpp b/src/disk.cpp
      dskbytr_cycle[0] = 0;
      dskbytr_cycle[1] = 255;
      wordsync_cycle[0] = 255;
-@@ -1809,6 +1864,7 @@
+@@ -1809,6 +1864,16 @@
      dskbytr_cycle[1] = 255;
      wordsync_last = -1;
      wordsync_cycle[0] = 255;
 +    line_drv = 0;
++
++    /* The track comes in now and leaves the bits read last alone: the state may
++     * be from the middle of a read. */
++    for (dr = 0; dr < NUM_DRIVES; dr++)
++	if (!(selected & (1 << dr)) && !floppy[dr].motoroff) {
++	    uae_u32 last = word;
++	    drive_fill_bigbuf (floppy + dr);
++	    word = last;
++	}
  }
  
  void DISK_save_custom (uae_u32 *pdskpt, uae_u16 *pdsklength, uae_u16 *pdsksync, uae_u16 *pdskdatr, uae_u16 *pdskbytr)
