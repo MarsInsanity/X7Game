@@ -43,6 +43,7 @@ import os
 import re
 import sys
 import tarfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -191,18 +192,25 @@ def fetch(d, pkg, name, url, want):
     os.makedirs(os.path.join(d, pkg), exist_ok=True)
     path = os.path.join(d, pkg, name)
     part = path + ".part"
-    try:
-        with urllib.request.urlopen(url, timeout=120) as r, \
-                open(part, "wb") as f:
-            while True:
-                block = r.read(1 << 20)
-                if not block:
-                    break
-                f.write(block)
-    except OSError as e:
-        if os.path.exists(part):
-            os.unlink(part)
-        die("could not download %s: %s" % (url, e))
+    # a busy server (a 503, a lost connection) gets some patience: a failed
+    # download ends a whole release run
+    for wait in (2, 10, 30, 60, 120, 0):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r, \
+                    open(part, "wb") as f:
+                while True:
+                    block = r.read(1 << 20)
+                    if not block:
+                        break
+                    f.write(block)
+            break
+        except OSError as e:
+            if os.path.exists(part):
+                os.unlink(part)
+            code = getattr(e, "code", 503)
+            if not wait or (code < 500 and code != 429):
+                die("could not download %s: %s" % (url, e))
+            time.sleep(wait)
     got = sha256(part)
     if got != want:
         os.unlink(part)

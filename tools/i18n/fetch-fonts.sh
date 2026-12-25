@@ -16,7 +16,9 @@ while read -r name want url; do
 		continue
 	fi
 	rm -f "$f.part"
-	if ! curl -sSfL --retry 3 -o "$f.part" "$url"; then
+	# (a busy server, a 503: up to four minutes of patience, as a failed
+	# download ends a whole release run)
+	if ! curl -sSfL --retry 8 --retry-connrefused -o "$f.part" "$url"; then
 		echo "FAIL: could not download $url"
 		rm -f "$f.part"
 		rc=1
