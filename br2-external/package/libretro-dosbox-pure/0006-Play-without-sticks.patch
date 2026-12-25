@@ -1,0 +1,159 @@
+Play without sticks
+
+DOSBox Pure knows about 3500 games and brings a button layout for each. In 727
+of them only the left stick walks, and the D-pad has weapons, views or the
+map: Doom, Wolfenstein 3D, Lemmings. This console has no sticks, so one could
+not even move in the game's own menu.
+
+Change such a layout when it is loaded: the D-pad walks, and turns where the
+right stick has the keys for that. What was on it, and what the right stick
+and R3 do, goes to the action wheel (hold L, point with the D-pad, let go).
+
+The preset for games that need a mouse now works with the D-pad as well: A
+and B are the left and right mouse button, as in ScummVM, Y is Space, START
+is Enter and L2 moves faster.
+
+diff --git a/dosbox_pure_libretro.cpp b/dosbox_pure_libretro.cpp
+--- a/dosbox_pure_libretro.cpp
++++ b/dosbox_pure_libretro.cpp
+@@ -2671,6 +2671,7 @@
+ 
+ 			dbp_auto_mapping = buf + map_offset;
+ 			dbp_auto_mapping_names = (char*)buf + mappings_bk.mappings_action_offset;
++			dbp_auto_mapping = DBP_PadMapping::WithoutSticks(dbp_auto_mapping, dbp_auto_mapping_names);
+ 
+ 			if (dbp_auto_mapping_mode == 'n' && !dbp_custom_mapping.size()) //notify
+ 				retro_notify(0, RETRO_LOG_INFO, "Detected Automatic GamePad mappings for %s", static_title.c_str());
+diff --git a/dosbox_pure_pad.h b/dosbox_pure_pad.h
+--- a/dosbox_pure_pad.h
++++ b/dosbox_pure_pad.h
+@@ -148,7 +148,7 @@
+ 
+ 	static const char* GetPresetName(EPreset preset)
+ 	{
+-		static const char* presets[] = { "Generic Keyboard", "Mouse w/ Left Analog", "Mouse w/ Right Analog", "Gravis Gamepad (4 Buttons)", "First 2 Button Joystick", "Second 2 Button Joystick", "Thrustmaster Flight Stick", "Both DOS Joysticks", "Custom Mapping" };
++		static const char* presets[] = { "Generic Keyboard", "Mouse on the D-Pad", "Mouse w/ Right Analog", "Gravis Gamepad (4 Buttons)", "First 2 Button Joystick", "Second 2 Button Joystick", "Thrustmaster Flight Stick", "Both DOS Joysticks", "Custom Mapping" };
+ 		return (preset == PRESET_AUTOMAPPED ? dbp_auto_mapping_title : preset <= PRESET_CUSTOM ? presets[preset - 2] : NULL);
+ 	}
+ 
+@@ -369,8 +369,96 @@
+ 		if (dbp_yml_mapping) { dbp_auto_mapping = NULL; dbp_yml_mapping = false; }
+ 	}
+ 
++	// This console has a D-pad, but no sticks and no R3, and its R2 is Select. Most layouts for a game walk with the left
++	// stick and the D-pad, but one in five has something else on the D-pad. There, let it walk, and turn if the right stick
++	// has the keys for that (the left one then steps aside). All that can't be reached goes to the action wheel, up to the
++	// eight items the D-pad can point at.
++	static const Bit8u* WithoutSticks(const Bit8u* mapping, const char* names)
++	{
++		struct Bind
++		{
++			Bit8u count, keys[4]; bool named; Bit32u name;
++			bool operator==(const Bind& o) const { return count == o.count && !memcmp(keys, o.keys, count); }
++		};
++		struct Mapping : std::vector<Bit8u>
++		{
++			Mapping() : std::vector<Bit8u>(1, (Bit8u)0) { }
++			void Add(Bit8u btn, Bit8u count, const Bit8u* keys, bool named, Bit32u name)
++			{
++				(*this)[0]++;
++				push_back((Bit8u)(((count - 1) << 6) | (named ? 32 : 0) | btn));
++				if (named) for (int i = (name >= 2097152 ? 3 : name >= 16384 ? 2 : name >= 128 ? 1 : 0); i != -1; i--)
++					push_back((Bit8u)(((name >> (7 * i)) & 127) | (i ? 128 : 0)));
++				insert(end(), keys, keys + count * ((btn >> 2) == 4 ? 2 : 1));
++			}
++			void Add(Bit8u btn, const Bind& b) { Add(btn, b.count, b.keys, b.named, b.name); }
++		};
++		enum { UP, DOWN, LEFT, RIGHT };
++		static const Bit8u order[] = { UP, LEFT, DOWN, RIGHT }; // as the layouts number the things on a D-pad
++		Bind pad[4] = {}, left[4] = {}, right[4] = {}, r2 = {}, r3 = {};
++		std::vector<Bind> reached, lost;
++		Mapping res;
++		int wheelitems = 0;
++		bool wheel = false, button_l = false;
++		for (const BindDecoder& it : BindDecoder(mapping))
++		{
++			Bind b = { it.KeyCount, { 0 }, it.HasActionName, (it.HasActionName ? it.NameOffset : 0) };
++			if (it.IsAnalog)
++			{
++				for (int part = 0; part != 2; part++)
++				{
++					Bind& to = (it.BtnID < 18 ? left : right)[((it.BtnID & 1) ? UP : LEFT) + part];
++					(to = b).count = 0;
++					for (int i = 0; i != it.KeyCount; i++) if (it.P[i*2 + part]) to.keys[to.count++] = it.P[i*2 + part];
++				}
++				res.Add(it.BtnID, it.KeyCount, it.P, b.named, b.name);
++				continue;
++			}
++			memcpy(b.keys, it.P, it.KeyCount);
++			if (it.BtnID >= RETRO_DEVICE_ID_JOYPAD_UP && it.BtnID <= RETRO_DEVICE_ID_JOYPAD_RIGHT) { pad[it.BtnID - RETRO_DEVICE_ID_JOYPAD_UP] = b; continue; }
++			res.Add(it.BtnID, b);
++			if (it.BtnID == RETRO_DEVICE_ID_JOYPAD_R2) { r2 = b; continue; }
++			if (it.BtnID == RETRO_DEVICE_ID_JOYPAD_R3) { r3 = b; continue; }
++			if (it.BtnID == RETRO_DEVICE_ID_JOYPAD_L) button_l = true;
++			if (it.BtnID == WHEEL_ID) wheelitems++;
++			if (b.keys[0] == DBP_SPECIALMAPPINGS_ACTIONWHEEL) wheel = true;
++			reached.push_back(b);
++		}
++		for (int d = LEFT; d <= RIGHT; d++)
++			if (right[d].count == 1 && right[d].keys[0] == (d == LEFT ? KBD_left : KBD_right) && right[d].named && strstr(names + right[d].name, "Turn"))
++				left[d] = right[d];
++		for (Bit8u d : order)
++		{
++			if (left[d].count && !(left[d] == pad[d])) { lost.push_back(pad[d]); pad[d] = left[d]; }
++			if (!pad[d].count) continue;
++			res.Add((Bit8u)(RETRO_DEVICE_ID_JOYPAD_UP + d), pad[d]);
++			reached.push_back(pad[d]);
++		}
++		if (wheel || !button_l)
++		{
++			for (Bit8u d : order) lost.push_back(right[d]);
++			lost.push_back(r3);
++			lost.push_back(r2);
++			for (const Bind& b : lost)
++			{
++				bool have = (!b.count || wheelitems >= 8);
++				for (const Bind& r : reached) have |= (r == b);
++				if (have) continue;
++				static const Bit8u wheelkey = DBP_SPECIALMAPPINGS_ACTIONWHEEL;
++				if (!wheel) { res.Add(RETRO_DEVICE_ID_JOYPAD_L, 1, &wheelkey, false, 0); wheel = true; }
++				res.Add(WHEEL_ID, b);
++				reached.push_back(b);
++				wheelitems++;
++			}
++		}
++		static std::vector<Bit8u> static_res;
++		static_res.swap(res); // only now, mapping can point to the last one
++		return &static_res[0];
++	}
++
+ 	static void PostYML()
+ 	{
++		if (dbp_yml_mapping) dbp_auto_mapping = WithoutSticks(dbp_auto_mapping, dbp_auto_mapping_names);
+ 		if (dbp_yml_mousewheel || dbp_yml_directmouse || dbp_yml_mousespeed != 1 || dbp_yml_mousexfactor != 1 || dbp_yml_padmousespeed != 1 || dbp_yml_mapping)
+ 			CheckInputVariables();
+ 	}
+@@ -693,12 +781,19 @@
+ 	static const Bit8u* PresetBinds(EPreset preset, Bit8u port)
+ 	{
+ 		static const Bit8u
+-			arrPRESET_MOUSE_LEFT_ANALOG[]          = {  7,  // count --------------
+-				RETRO_DEVICE_ID_JOYPAD_B,           204,     //   Left Click
+-				RETRO_DEVICE_ID_JOYPAD_A,           205,     //   Right Click
++			arrPRESET_MOUSE_LEFT_ANALOG[]          = { 14,  // count --------------
++				RETRO_DEVICE_ID_JOYPAD_A,           204,     //   Left Click
++				RETRO_DEVICE_ID_JOYPAD_B,           205,     //   Right Click
+ 				RETRO_DEVICE_ID_JOYPAD_X,           206,     //   Middle Click
+ 				RETRO_DEVICE_ID_JOYPAD_L2,          207,     //   Speed Up
+-				RETRO_DEVICE_ID_JOYPAD_R2,          208,     //   Slow Down
++				RETRO_DEVICE_ID_JOYPAD_R,           208,     //   Slow Down
++				RETRO_DEVICE_ID_JOYPAD_UP,          200,     //   Move Up
++				RETRO_DEVICE_ID_JOYPAD_DOWN,        201,     //   Move Down
++				RETRO_DEVICE_ID_JOYPAD_LEFT,        202,     //   Move Left
++				RETRO_DEVICE_ID_JOYPAD_RIGHT,       203,     //   Move Right
++				RETRO_DEVICE_ID_JOYPAD_Y,           KBD_space,
++				RETRO_DEVICE_ID_JOYPAD_START,       KBD_enter,
++				RETRO_DEVICE_ID_JOYPAD_SELECT,      KBD_esc,
+ 				DBP_ANALOGBINDID(LEFT,X),           202,203, //   Move Left / Move Right
+ 				DBP_ANALOGBINDID(LEFT,Y),           200,201, //   Move Up / Move Down
+ 			}, arrPRESET_MOUSE_RIGHT_ANALOG[]       = {  7,  // count --------------
