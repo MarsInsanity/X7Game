@@ -1660,6 +1660,69 @@ static void test_nested(void)
 	storscan_close(s);
 }
 
+/* RetroArch makes a folder with the core's name in the one it is given, and
+ * the saves are in there: a game's own, as if they were right in its folder.
+ * Not those in a folder with the name of one of the game's own sub-folders
+ * (the cores' folders can be turned off), nor what is further down */
+static void test_core_folders(void)
+{
+	static const char *const go[] = {
+		"saves/.folders/psx/FF7/PCSX-ReMIPSed/FF7.srm",
+		"saves/.folders/psx/FF7/PCSX-ReMIPSed/FF7.state1",
+		"saves/.cores/pcsx_rearmed/.folders/psx/FF7/PCSX-ReARMed/FF7.srm",
+		"saves/FF7/PCSX-ReMIPSed/FF7.srm",
+	};
+	static const char *const stay[] = {
+		"saves/.folders/psx/FF7/PCSX-ReMIPSed/Other.srm",
+		"saves/.folders/psx/FF7/PCSX-ReMIPSed/.x7-copied.FF7",
+		"saves/.folders/psx/FF7/Extra/FF7.srm",
+		"saves/.folders/psx/FF7/Gone/PCSX-ReMIPSed/FF7.srm",
+		"saves/psx/PCSX-ReMIPSed/Top.srm",
+	};
+	const struct stors_game *g;
+	struct stors_game gg;
+	struct storscan *s;
+	struct stors_free f;
+	size_t i;
+
+	use_root("corefolders");
+	file("roms/psx/FF7/FF7.m3u", 10, 0);
+	file("roms/psx/FF7/Extra/readme.txt", 10, 0);
+	file("roms/psx/Top.cue", 10, 0);
+	for (i = 0; i < sizeof(go) / sizeof(go[0]); i++)
+		file(go[i], 100, 0);
+	for (i = 0; i < sizeof(stay) / sizeof(stay[0]); i++)
+		file(stay[i], 1000, 0);
+	s = storscan_open(root);
+	g = s && !scan(s, 1000000) ? find_game(s, "Top") : NULL;
+	ck_ok("core folders: a top-level game's save, one folder down",
+	      g && g->saves == 1 && g->save_bytes == 1000);
+	if (g) {
+		gg = *g;
+		ck_ok("core folders: its delete takes it",
+		      storscan_delete_game_saves(s, &gg, STORS_DEL_SAVES, 1,
+						 &f) == 0 && f.files == 1);
+	}
+	g = g ? find_in(s, "psx", "FF7") : NULL;
+	if (!g) {
+		fail("core folders: scan");
+		storscan_close(s);
+		return;
+	}
+	gg = *g;
+	gg.start = "FF7.m3u";
+	ck_ok("core folders: a folder game's delete takes its saves in them, "
+	      "and counts what it leaves",
+	      storscan_delete_game_saves(s, &gg, STORS_DEL_SAVES |
+					 STORS_DEL_STATES, 0, &f) == 0 &&
+	      f.files == 4 && f.bytes == 400 && f.kept == 3);
+	for (i = 0; i < sizeof(go) / sizeof(go[0]); i++)
+		ck_ok(go[i], !exists(go[i]));
+	for (i = 0; i < sizeof(stay) / sizeof(stay[0]); i++)
+		ck_ok(stay[i], exists(stay[i]));
+	storscan_close(s);
+}
+
 /* "states" is PCSX4All's folder of save states (saves/psx/states/), and it
  * can be the name of a game's folder or of a category too. What is in one of
  * those is a state only when it is called like one: a battery save is counted
@@ -2480,10 +2543,10 @@ static void test_twins(void)
 	use_root("twins");
 	/* snes/RPG/Hacks/Zelda.sfc was deleted, its saves kept */
 	file("roms/snes/RPG/Zelda.sfc", 100, 0);
-	file("saves/.folders/snes/RPG/Zelda.srm", 10, 0);
-	file("saves/.folders/snes/RPG/Hacks/Zelda.srm", 11, 0);
-	file("saves/.folders/snes/RPG/Hacks/Zelda.state", 12, 0);
-	file("saves/.folders/snes/RPG/Hacks/Zelda.state.png", 12, 0);
+	file("saves/.folders/snes/RPG/Snes9x 2005/Zelda.srm", 10, 0);
+	file("saves/.folders/snes/RPG/Hacks/Snes9x 2005/Zelda.srm", 11, 0);
+	file("saves/.folders/snes/RPG/Hacks/Snes9x 2005/Zelda.state", 12, 0);
+	file("saves/.folders/snes/RPG/Hacks/Snes9x 2005/Zelda.state.png", 12, 0);
 	/* snes/Act/Act.sfc was deleted, its saves kept */
 	file("roms/snes/Act/b.sfc", 100, 0);
 	file("saves/Act/Act.srm", 13, 0);
@@ -2589,14 +2652,14 @@ static void test_twins(void)
 		storscan_close(s);
 		return;
 	}
-	ck_ok("twins: a folder game's saves are the files directly in its "
-	      ".folders/ folder",
+	ck_ok("twins: a folder game's saves are not those below its core's "
+	      "folder",
 	      row_of(s, "roms/snes/RPG", "Zelda.sfc", &c) &&
 	      storscan_delete_game_saves(s, &c, all, 0, &f) == 0 &&
 	      f.files == 1 && f.kept == 2 &&
-	      !exists("saves/.folders/snes/RPG/Zelda.srm") &&
-	      exists("saves/.folders/snes/RPG/Hacks/Zelda.srm") &&
-	      exists("saves/.folders/snes/RPG/Hacks/Zelda.state"));
+	      !exists("saves/.folders/snes/RPG/Snes9x 2005/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Snes9x 2005/Zelda.srm") &&
+	      exists("saves/.folders/snes/RPG/Hacks/Snes9x 2005/Zelda.state"));
 	ck_ok("twins: a folder game with a known start: never the folder's "
 	      "name",
 	      row_of(s, "roms/snes/Act", "b.sfc", &c) &&
@@ -3177,6 +3240,7 @@ int main(int argc, char **argv)
 	test_delete();
 	test_child();
 	test_nested();
+	test_core_folders();
 	test_states_name();
 	test_cores();
 	test_there_games();

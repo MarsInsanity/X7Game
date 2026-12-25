@@ -388,12 +388,61 @@ lines.smc"
 lines/game.gba"
 }
 
+# RetroArch makes a folder with the core's name in the one it is given
+# (saves/gba/gpSP/): the saves are in there, unless the user turned that off
+# ("...-flat")
+lm_flat() { echo 'sort_savefiles_enable = "false"' >> "$RA_/retroarch.cfg"; }
+
 lm_nested() {
 	lm_case nested-new "a game in a sub-folder has saves of its own"
 	lm_run gpsp /share/roms/gba/Favorites/Game.v1.gba
 
 	lm_case nested-old-saves "saves from before its folder moved: copied once, own ones kept"
+	mkdir -p "$SH_/saves/Favorites/gpSP" "$SH_/saves/Favorites/FCEUmm" "$SH_/saves/.folders/gba/Favorites/gpSP"
+	echo old-save > "$SH_/saves/Favorites/gpSP/Game.srm"
+	echo old-state > "$SH_/saves/Favorites/gpSP/Game.state99"
+	echo another-game > "$SH_/saves/Favorites/gpSP/Game 2.srm"
+	echo another-game > "$SH_/saves/Favorites/gpSP/Game.v1.srm"
+	echo old-picture > "$SH_/saves/Favorites/gpSP/Game.state3.png"
+	echo another-systems > "$SH_/saves/Favorites/FCEUmm/Other.srm"
+	echo own-state > "$SH_/saves/.folders/gba/Favorites/gpSP/Game.state99"
+	# (v0.5.0-rc2 wrote this one and copied nothing)
+	: > "$SH_/saves/.folders/gba/Favorites/.x7-copied.Game"
+	lm_run gpsp /share/roms/gba/Favorites/Game.gba
+	rm -f "$SH_/saves/.folders/gba/Favorites/gpSP/Game.srm"
+	lm_run gpsp /share/roms/gba/Favorites/Game.gba
+
+	lm_case nested-old-saves-played "already played on in its folder: its save stays, and the old one's clock and automatic state are left out"
+	mkdir -p "$SH_/saves/Favorites/Gambatte" "$SH_/saves/.folders/gb/Favorites/Gambatte"
+	echo old-save > "$SH_/saves/Favorites/Gambatte/Game.srm"
+	echo old-clock > "$SH_/saves/Favorites/Gambatte/Game.rtc"
+	echo old-state > "$SH_/saves/Favorites/Gambatte/Game.state99"
+	echo old-picture > "$SH_/saves/Favorites/Gambatte/Game.state99.png"
+	echo old-state-1 > "$SH_/saves/Favorites/Gambatte/Game.state1"
+	echo own-save > "$SH_/saves/.folders/gb/Favorites/Gambatte/Game.srm"
+	lm_run gambatte /share/roms/gb/Favorites/Game.gb
+
+	lm_case nested-old-saves-clock "an empty save of its own: the old one comes with its clock"
+	mkdir -p "$SH_/saves/Favorites/Gambatte" "$SH_/saves/.folders/gb/Favorites/Gambatte"
+	echo old-save > "$SH_/saves/Favorites/Gambatte/Game.srm"
+	echo old-clock > "$SH_/saves/Favorites/Gambatte/Game.rtc"
+	head -c 512 /dev/zero | tr '\0' '\377' > "$SH_/saves/.folders/gb/Favorites/Gambatte/Game.srm"
+	echo own-clock > "$SH_/saves/.folders/gb/Favorites/Gambatte/Game.rtc"
+	lm_run gambatte /share/roms/gb/Favorites/Game.gb
+
+	lm_case nested-old-saves-empty "an empty save of its own does not count, whatever wrote it: the place loaded at a later start too"
+	mkdir -p "$SH_/saves/FF7/PCSX-ReMIPSed" "$SH_/saves/.folders/psx/FF7/PCSX-ReMIPSed"
+	echo old-card > "$SH_/saves/FF7/PCSX-ReMIPSed/Game.srm"
+	echo old-card-2 > "$SH_/saves/FF7/PCSX-ReMIPSed/pcsx-card2.mcd"
+	head -c 2048 /dev/zero > "$SH_/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm"
+	lm_run pcsx_remipsed /share/roms/psx/FF7/Game.m3u
+	head -c 2048 /dev/zero | tr '\0' '\377' > "$SH_/saves/.folders/psx/FF7/PCSX-ReMIPSed/Game.srm"
+	rm "$SH_/saves/.folders/psx/FF7/PCSX-ReMIPSed/pcsx-card2.mcd"
+	lm_run pcsx_remipsed /share/roms/psx/FF7/Game.m3u
+
+	lm_case nested-old-saves-flat "the same without the cores' folders"
 	mkdir -p "$SH_/saves/Favorites" "$SH_/saves/.folders/gba/Favorites"
+	lm_flat
 	echo old-save > "$SH_/saves/Favorites/Game.srm"
 	echo old-state > "$SH_/saves/Favorites/Game.state99"
 	echo another-game > "$SH_/saves/Favorites/Game 2.srm"
@@ -403,22 +452,22 @@ lm_nested() {
 	lm_run gpsp /share/roms/gba/Favorites/Game.gba
 
 	lm_case nested-copy-fails "a copy that fails leaves no marker: the next start tries again"
-	mkdir -p "$SH_/saves/Favorites"
-	echo old-save > "$SH_/saves/Favorites/Game.srm"
+	mkdir -p "$SH_/saves/Favorites/gpSP"
+	echo old-save > "$SH_/saves/Favorites/gpSP/Game.srm"
 	touch "$T/ro.share"
 	lm_run gpsp /share/roms/gba/Favorites/Game.gba
 	rm -f "$T/ro.share"
 	lm_run gpsp /share/roms/gba/Favorites/Game.gba
 
 	lm_case nested-deep "two folders down, spaces and a % in them: nothing is copied"
-	mkdir -p "$SH_/saves/Sonic 100%"
-	echo old-save > "$SH_/saves/Sonic 100%/Game.srm"
+	mkdir -p "$SH_/saves/Sonic 100%/PicoDrive"
+	echo old-save > "$SH_/saves/Sonic 100%/PicoDrive/Game.srm"
 	lm_run picodrive "/share/roms/megadrive/My Games/Sonic 100%/Game.md"
 
 	lm_case nested-profile "a sub-folder's game with a child's saves"
-	mkdir -p "$SH_/saves/Favorites" "$SH_/saves-child/Favorites"
-	echo parent-save > "$SH_/saves/Favorites/Game.srm"
-	echo child-save > "$SH_/saves-child/Favorites/Game.srm"
+	mkdir -p "$SH_/saves/Favorites/gpSP" "$SH_/saves-child/Favorites/gpSP"
+	echo parent-save > "$SH_/saves/Favorites/gpSP/Game.srm"
+	echo child-save > "$SH_/saves-child/Favorites/gpSP/Game.srm"
 	lm_run -e X7_SAVE_PROFILE=child gpsp /share/roms/gba/Favorites/Game.gba
 
 	lm_case nested-no-folder "its save folder cannot be made: it starts all the same"
@@ -438,61 +487,76 @@ lm_nested() {
 # --- a system's second emulators (ra_second) ------------------------------------
 lm_seconds() {
 	lm_case second-new "a second emulator's saves are apart; the first one's stay where they are (a pair that ra_srm_alike() has not)"
-	mkdir -p "$SH_/saves/lynx"
-	echo first-save > "$SH_/saves/lynx/Game.srm"
-	echo first-state > "$SH_/saves/lynx/Game.state99"
+	mkdir -p "$SH_/saves/lynx/Handy"
+	echo first-save > "$SH_/saves/lynx/Handy/Game.srm"
+	echo first-state > "$SH_/saves/lynx/Handy/Game.state99"
 	lm_run mednafen_lynx /share/roms/lynx/Game.lnx
 	lm_run handy /share/roms/lynx/Game.lnx
 
 	lm_case second-copy "the battery save is copied once, and only that: not the states, not the clock"
-	mkdir -p "$SH_/saves/nes"
-	echo first-save > "$SH_/saves/nes/Game.v1.srm"
-	echo first-state > "$SH_/saves/nes/Game.v1.state99"
-	echo first-clock > "$SH_/saves/nes/Game.v1.rtc"
-	echo another-game > "$SH_/saves/nes/Game.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm"
+	echo first-save > "$SH_/saves/nes/FCEUmm/Game.v1.srm"
+	echo first-state > "$SH_/saves/nes/FCEUmm/Game.v1.state99"
+	echo first-clock > "$SH_/saves/nes/FCEUmm/Game.v1.rtc"
+	echo another-game > "$SH_/saves/nes/FCEUmm/Game.srm"
 	lm_run quicknes /share/roms/nes/Game.v1.nes
-	echo own-save > "$SH_/saves/.cores/quicknes/nes/Game.v1.srm"
-	echo newer-first-save > "$SH_/saves/nes/Game.v1.srm"
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/QuickNES/Game.v1.srm"
+	echo newer-first-save > "$SH_/saves/nes/FCEUmm/Game.v1.srm"
 	lm_run quicknes /share/roms/nes/Game.v1.nes
-	rm "$SH_/saves/.cores/quicknes/nes/Game.v1.srm"
+	rm "$SH_/saves/.cores/quicknes/nes/QuickNES/Game.v1.srm"
 	lm_run quicknes /share/roms/nes/Game.v1.nes
 	lm_run nestopia /share/roms/nes/Game.v1.nes
 
+	lm_case second-copy-empty "an empty save of its own gives way at any start: with Snes9x's bytes, and what an older place left"
+	mkdir -p "$SH_/saves/snes/Snes9x 2005" "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010"
+	echo first-save > "$SH_/saves/snes/Snes9x 2005/Game.srm"
+	head -c 2048 /dev/zero | tr '\0' '\140' > "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm"
+	lm_run snes9x2010 /share/roms/snes/Game.smc
+	head -c 2048 /dev/zero > "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm"
+	lm_run snes9x2010 /share/roms/snes/Game.smc
+
+	lm_case second-copy-flat "the same without the cores' folders: right in saves/<system>/"
+	mkdir -p "$SH_/saves/nes/FCEUmm"
+	lm_flat
+	echo older-save > "$SH_/saves/nes/FCEUmm/Game.srm"
+	echo first-save > "$SH_/saves/nes/Game.srm"
+	lm_run quicknes /share/roms/nes/Game.nes
+
 	lm_case second-copy-later "no save to copy yet, an empty one: no marker, it comes over once there is one"
 	lm_run quicknes /share/roms/nes/Game.nes
-	mkdir -p "$SH_/saves/nes"
-	: > "$SH_/saves/nes/Game.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm"
+	: > "$SH_/saves/nes/FCEUmm/Game.srm"
 	lm_run quicknes /share/roms/nes/Game.nes
-	echo first-save > "$SH_/saves/nes/Game.srm"
+	echo first-save > "$SH_/saves/nes/FCEUmm/Game.srm"
 	lm_run quicknes /share/roms/nes/Game.nes
 
 	lm_case second-copy-own "its own save is there before the first one's: kept, and never copied over"
-	mkdir -p "$SH_/saves/nes" "$SH_/saves/.cores/quicknes/nes"
-	echo first-save > "$SH_/saves/nes/Game.srm"
-	echo own-save > "$SH_/saves/.cores/quicknes/nes/Game.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm" "$SH_/saves/.cores/quicknes/nes/QuickNES"
+	echo first-save > "$SH_/saves/nes/FCEUmm/Game.srm"
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/QuickNES/Game.srm"
 	lm_run quicknes /share/roms/nes/Game.nes
 
 	lm_case second-copy-fails "a full card: no marker, no half save, the game starts; the next start copies"
-	mkdir -p "$SH_/saves/nes"
-	echo first-save > "$SH_/saves/nes/Game.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm"
+	echo first-save > "$SH_/saves/nes/FCEUmm/Game.srm"
 	touch "$T/ro.share"
 	lm_run quicknes /share/roms/nes/Game.nes
 	rm -f "$T/ro.share"
 	lm_run quicknes /share/roms/nes/Game.nes
 
 	lm_case second-copy-cut "power cuts: half a copy is not a save, a copy without its marker stays"
-	mkdir -p "$SH_/saves/snes" "$SH_/saves/.cores/snes9x2010/snes"
-	echo first-save > "$SH_/saves/snes/Game.srm"
-	printf fir > "$SH_/saves/.cores/snes9x2010/snes/.x7-copy"
+	mkdir -p "$SH_/saves/snes/Snes9x 2005" "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010"
+	echo first-save > "$SH_/saves/snes/Snes9x 2005/Game.srm"
+	printf fir > "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010/.x7-copy"
 	lm_run snes9x2010 /share/roms/snes/Game.smc
-	rm "$SH_/saves/.cores/snes9x2010/snes/.x7-copied.Game"
-	echo newer-first-save > "$SH_/saves/snes/Game.srm"
+	rm "$SH_/saves/.cores/snes9x2010/snes/Snes9x 2010/.x7-copied.Game"
+	echo newer-first-save > "$SH_/saves/snes/Snes9x 2005/Game.srm"
 	lm_run snes9x2010 /share/roms/snes/Game.smc
 
 	lm_case second-read-only "a read-only card: with its folder it starts, without it does not (exit 3)"
-	mkdir -p "$SH_/saves/nes" "$SH_/saves/.cores/quicknes/nes"
-	echo first-save > "$SH_/saves/nes/Game.srm"
-	echo own-save > "$SH_/saves/.cores/quicknes/nes/Other.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm" "$SH_/saves/.cores/quicknes/nes/QuickNES"
+	echo first-save > "$SH_/saves/nes/FCEUmm/Game.srm"
+	echo own-save > "$SH_/saves/.cores/quicknes/nes/QuickNES/Other.srm"
 	chmod -R a-w "$SH_/saves"
 	lm_run quicknes /share/roms/nes/Game.nes
 	lm_run quicknes /share/roms/nes/Other.nes
@@ -501,51 +565,53 @@ lm_seconds() {
 	chmod -R u+w "$SH_/saves"
 
 	lm_case second-nested "in a sub-folder: the same layout below its own folder, the save of the game there"
-	mkdir -p "$SH_/saves/.folders/nes/Favorites" "$SH_/saves/Favorites" "$SH_/saves/.folders/nes/A/B" "$SH_/saves/B"
-	echo first-save > "$SH_/saves/.folders/nes/Favorites/Game.srm"
-	echo older-place > "$SH_/saves/Favorites/Game.srm"
-	echo older-place > "$SH_/saves/Favorites/Only.srm"
-	echo older-state > "$SH_/saves/Favorites/Only.state99"
-	echo another-folder > "$SH_/saves/B/Game.srm"
+	mkdir -p "$SH_/saves/.folders/nes/Favorites/FCEUmm" "$SH_/saves/Favorites/FCEUmm" "$SH_/saves/.folders/nes/A/B/FCEUmm" "$SH_/saves/B/FCEUmm"
+	echo first-save > "$SH_/saves/.folders/nes/Favorites/FCEUmm/Game.srm"
+	echo older-place > "$SH_/saves/Favorites/FCEUmm/Game.srm"
+	echo older-place > "$SH_/saves/Favorites/FCEUmm/Only.srm"
+	echo older-state > "$SH_/saves/Favorites/FCEUmm/Only.state99"
+	echo another-folder > "$SH_/saves/B/FCEUmm/Game.srm"
 	lm_run quicknes /share/roms/nes/Favorites/Game.nes
 	lm_run quicknes /share/roms/nes/Favorites/Only.nes
 	lm_run quicknes /share/roms/nes/A/B/Game.nes
 	lm_run quicknes /share/roms/nes/1942/Game.nes
 
 	lm_case second-nested-digits "the first emulator, a sub-folder with a number for a name: its old saves come over"
-	mkdir -p "$SH_/saves/1942"
-	echo old-save > "$SH_/saves/1942/Game.srm"
+	mkdir -p "$SH_/saves/1942/FCEUmm"
+	echo old-save > "$SH_/saves/1942/FCEUmm/Game.srm"
 	lm_run fceumm /share/roms/nes/1942/Game.nes
 
 	lm_case second-nested-read-only "the first emulator's marker cannot be written: the game starts"
-	mkdir -p "$SH_/saves/.folders/nes/Favorites"
-	chmod a-w "$SH_/saves/.folders/nes/Favorites"
+	mkdir -p "$SH_/saves/Favorites/FCEUmm" "$SH_/saves/.folders/nes/Favorites/FCEUmm"
+	echo old-save > "$SH_/saves/Favorites/FCEUmm/Game.srm"
+	echo own-save > "$SH_/saves/.folders/nes/Favorites/FCEUmm/Game.srm"
+	chmod a-w "$SH_/saves/.folders/nes/Favorites/FCEUmm"
 	lm_run fceumm /share/roms/nes/Favorites/Game.nes
-	chmod u+w "$SH_/saves/.folders/nes/Favorites"
+	chmod u+w "$SH_/saves/.folders/nes/Favorites/FCEUmm"
 
 	lm_case second-nested-deleted "a save deleted since the first emulator took the old ones over stays deleted"
-	mkdir -p "$SH_/saves/Favorites"
-	echo old-save > "$SH_/saves/Favorites/Game.srm"
+	mkdir -p "$SH_/saves/Favorites/FCEUmm"
+	echo old-save > "$SH_/saves/Favorites/FCEUmm/Game.srm"
 	lm_run fceumm /share/roms/nes/Favorites/Game.nes
-	rm "$SH_/saves/.folders/nes/Favorites/Game.srm"
+	rm "$SH_/saves/.folders/nes/Favorites/FCEUmm/Game.srm"
 	lm_run quicknes /share/roms/nes/Favorites/Game.nes
 
 	lm_case second-nested-system "a sub-folder named like a system: not the save of that system's own game"
-	mkdir -p "$SH_/saves/gbc" "$SH_/roms/gbc"
+	mkdir -p "$SH_/saves/gbc/Gambatte" "$SH_/roms/gbc"
 	echo game > "$SH_/roms/gbc/Own.gbc"
-	echo own-games-save > "$SH_/saves/gbc/Own.srm"
-	echo old-save > "$SH_/saves/gbc/Game.srm"
+	echo own-games-save > "$SH_/saves/gbc/Gambatte/Own.srm"
+	echo old-save > "$SH_/saves/gbc/Gambatte/Game.srm"
 	lm_run gearboy /share/roms/gb/gbc/Own.gbc
 	lm_run gearboy /share/roms/gb/gbc/Game.gbc
 	lm_run gambatte /share/roms/gb/gbc/Own.gbc
 	lm_run gambatte /share/roms/gb/gbc/Game.gbc
 
 	lm_case second-child "a child's second emulator: the child's saves, copied from the child's"
-	mkdir -p "$SH_/saves/nes" "$SH_/saves-child/nes" "$SH_/saves-child/.folders/nes/Favorites"
-	echo parent-save > "$SH_/saves/nes/Game.srm"
-	echo parent-save > "$SH_/saves/nes/Parents.srm"
-	echo child-save > "$SH_/saves-child/nes/Game.srm"
-	echo child-save > "$SH_/saves-child/.folders/nes/Favorites/Game.srm"
+	mkdir -p "$SH_/saves/nes/FCEUmm" "$SH_/saves-child/nes/FCEUmm" "$SH_/saves-child/.folders/nes/Favorites/FCEUmm"
+	echo parent-save > "$SH_/saves/nes/FCEUmm/Game.srm"
+	echo parent-save > "$SH_/saves/nes/FCEUmm/Parents.srm"
+	echo child-save > "$SH_/saves-child/nes/FCEUmm/Game.srm"
+	echo child-save > "$SH_/saves-child/.folders/nes/Favorites/FCEUmm/Game.srm"
 	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Game.nes
 	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Parents.nes
 	lm_run -e X7_SAVE_PROFILE=child quicknes /share/roms/nes/Favorites/Game.nes
@@ -575,8 +641,8 @@ lm_seconds() {
 	lm_full
 
 	lm_case second-nested-no-folder "its sub-folder cannot be made: no save is copied from a folder that another system's games may share"
-	mkdir -p "$SH_/saves/Favorites" "$SH_/saves/.cores/quicknes"
-	echo whose-save > "$SH_/saves/Favorites/Game.srm"
+	mkdir -p "$SH_/saves/Favorites/FCEUmm" "$SH_/saves/.cores/quicknes"
+	echo whose-save > "$SH_/saves/Favorites/FCEUmm/Game.srm"
 	echo a-file > "$SH_/saves/.cores/quicknes/.folders"
 	lm_run quicknes /share/roms/nes/Favorites/Game.nes
 }

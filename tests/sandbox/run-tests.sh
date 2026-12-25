@@ -1765,9 +1765,6 @@ launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
 	{ cat "$T/ra-nested" 2>/dev/null; bad "nested game saves, child profile (rc $lrc)"; }
 mkdir -p "$T/share/saves-kid/MGS"
 printf 'kidold' > "$T/share/saves-kid/MGS/Game.srm"
-# (the start above was the first one of this game, and its marker is there:
-# this is a first start again)
-rm -f "$T/share/saves-kid/.folders/snes/MGS/.x7-copied.Game"
 launch_rom snes9x "$T/share/roms/snes/MGS/Game.cue" X7_SAVE_PROFILE=kid
 [ "$lrc" = 0 ] &&
 	[ "$(cat "$T/share/saves-kid/.folders/snes/MGS/Game.srm")" = kidold ] &&
@@ -1835,7 +1832,7 @@ printf 'o2' > "$NSV/Once/Game.state"
 launch_rom snes9x "$T/share/roms/snes/Once/Game.sfc"
 [ "$lrc" = 0 ] && [ "$(cat "$NSV/.folders/snes/Once/Game.srm")" = o1 ] &&
 	[ -e "$NSV/.folders/snes/Once/.x7-copied.Game" ] &&
-	[ -z "$(ls -A "$NSV/.folders/snes/Once" | grep '^\.x7-copy\.')" ] &&
+	[ ! -e "$NSV/.folders/snes/Once/.x7-copy" ] &&
 	ok "the old saves are copied, a marker says so, no temporary file is left" ||
 	{ ls -la "$NSV/.folders/snes/Once"; bad "copy once: first launch (rc $lrc)"; }
 rm -f "$NSV/.folders/snes/Once/Game.srm" "$NSV/.folders/snes/Once/Game.state"
@@ -1872,7 +1869,7 @@ rm -f "$T/sync-log"
 cat > "$T/bin/sync" <<EOF
 #!/bin/sh
 d=$NSV/.folders/snes/Named
-ls "\$d"/.x7-copy.* >/dev/null 2>&1 && [ ! -e "\$d/G.srm" ] && echo before-rename >> "$T/sync-log"
+[ -e "\$d/.x7-copy" ] && [ ! -e "\$d/G.srm" ] && echo before-rename >> "$T/sync-log"
 exit 0
 EOF
 chmod +x "$T/bin/sync"
@@ -1890,7 +1887,7 @@ launch_rom snes9x "$T/share/roms/snes/Failed/G.sfc"
 rm -f "$T/bin/sync"
 d=$NSV/.folders/snes/Failed
 [ "$lrc" = 0 ] && [ ! -e "$d/G.srm" ] && [ ! -e "$d/.x7-copied.G" ] &&
-	! ls "$d"/.x7-copy.* >/dev/null 2>&1 &&
+	[ ! -e "$d/.x7-copy" ] &&
 	ok "a sync that fails: no copy under the save's name, no marker" ||
 	bad "a copy that was never synced was kept (rc $lrc)"
 # only a folder that sat at the top of the system's folder lends its saves:
@@ -1925,7 +1922,7 @@ if [ "$(id -u)" != 0 ]; then
 	chmod 600 "$NSV/Bad/G.srm"
 	[ "$lrc" = 0 ] && has_nested "$NSV/.folders/snes/Bad" &&
 		[ ! -e "$NSV/.folders/snes/Bad/G.srm" ] &&
-		[ -z "$(ls -A "$NSV/.folders/snes/Bad" | grep '^\.x7-copy\.')" ] &&
+		[ ! -e "$NSV/.folders/snes/Bad/.x7-copy" ] &&
 		ok "a save that cannot be read: not copied, no temporary file, the game starts" ||
 		{ ls -la "$NSV/.folders/snes/Bad"; bad "failed copy (rc $lrc)"; }
 	# and no marker, so the next start tries again (a full card)

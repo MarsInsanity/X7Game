@@ -1,0 +1,104 @@
+# second-copy-empty: an empty save of its own gives way at any start: with Snes9x's bytes, and what an older place left
+
+## 1: x7-launch snes9x2010 /share/roms/snes/Game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-cores.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2010_libretro.so]
+    [/share/roms/snes/Game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new file /run/x7-cores.cfg (644)
+    | # X7 Game: the saves of snes9x2010, made by x7-launch
+    | savefile_directory = "/share/saves/.cores/snes9x2010"
+    | savestate_directory = "/share/saves/.cores/snes9x2010"
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | snes9x2010
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: the saves of snes9x2010, made by x7-launch
+    | savefile_directory = "/share/saves/.cores/snes9x2010"
+    | savestate_directory = "/share/saves/.cores/snes9x2010"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /share/saves/.cores/snes9x2010/snes/Snes9x 2010/.x7-copied.Game (644)
+  changed file /share/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm (644)
+    | first-save
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2010: /share/roms/snes/Game.smc
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/snes/Snes9x 2005/Game.srm to /share/saves/.cores/snes9x2010/snes/Snes9x 2010
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [snes9x2010]
+  cmp -s -n 2048 - /dev/zero
+  cmp -s -n 11 - /dev/zero
+  sync
+  mv /share/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg
+
+## 2: x7-launch snes9x2010 /share/roms/snes/Game.smc
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-cores.cfg]
+    [-L]
+    [/usr/lib/libretro/snes9x2010_libretro.so]
+    [/share/roms/snes/Game.smc]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  written again, as it was: file /run/x7-cores.cfg (644)
+  written again, as it was: fifo /run/x7-emu.cmd (600)
+  written again, as it was: file /run/x7-emu.core (644)
+  written again, as it was: file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+  written again, as it was: file /share/saves/.cores/snes9x2010/snes/Snes9x 2010/.x7-copied.Game (644)
+  changed file /share/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm (644)
+    | first-save
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [snes9x2010]
+  cmp -s -n 2048 - /dev/zero
+  cmp -s -n 11 - /dev/zero
+  sync
+  mv /share/saves/.cores/snes9x2010/snes/Snes9x 2010/Game.srm
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

@@ -235,8 +235,8 @@ is RetroArch's `x7fb` driver, in
   `x7game/x7game.cfg` on the boot partition (mounted at `/boot`). Read
   settings from `/run/x7game.conf`. New frontend settings need the owner's
   OK.
-- **Saves and screenshots** go to `/share/saves/<system>/` and
-  `/share/screenshots/`. RetroArch's settings are in
+- **Saves and screenshots** go to `/share/saves/<system>/<the core's name>/`
+  and `/share/screenshots/`. RetroArch's settings are in
   `/share/system/retroarch/retroarch.cfg`.
 
 ## 7. Decided so far (by the owner)

@@ -204,7 +204,8 @@ are of another version, or when no emulator knows it.
 Slug 3 to 5, Garou, SNK vs. Capcom) don't fit in the console's memory as
 they are. The first time you start one, the emulator unpacks its graphics
 and sound into a file in the game's save folder (for a game in
-`roms/neogeo/`: `X7DATA/saves/neogeo/fbalpha2012_neogeo_cache/`), about
+`roms/neogeo/`:
+`X7DATA/saves/neogeo/FB Alpha 2012 Neo Geo/fbalpha2012_neogeo_cache/`), about
 85 MB, so keep room on the card. That takes from 20 seconds to over a
 minute, depending on the game and the card, and the screen says about how
 long ("Getting the game ready"); later starts take a few seconds. For the
@@ -338,9 +339,9 @@ wrong, runs slowly or doesn't start:
 **Each emulator keeps its own saves and save states**, because one can't read
 the other's states. Changing the emulator never overwrites anything: change
 back, and the old saves are there again. For most systems the game's own save
-is copied to the new emulator the first time you start the game there. A game
-you left with the Game Switcher or **POWER** goes on in the emulator you left
-it in.
+is copied to the new emulator the first time you start the game there, unless
+you've already saved in it. A game you left with the Game Switcher or
+**POWER** goes on in the emulator you left it in.
 
 **No save states** in these: MAME 2000, ScummVM, Frodo, GW, LowRes NX, TIC-80
 and FAKE-08. The FN menu then has no Save and Load, and the Game Switcher and
@@ -474,14 +475,23 @@ rename and delete. Two things to know:
   and save states in `saves/.folders/<system>/<folders>/` (child mode:
   `saves-<profile>/.folders/...`), so two games of the same name in
   different folders or systems never share them. A game at the top of its
-  system's folder keeps `saves/<system>/` as before. The first time a game
-  that used to sit in a folder of its own starts, its old saves are
-  **copied** (never moved) from `saves/<folder>/` into the new place, once
-  (a hidden marker file there says so, so saves you delete in Storage do not
-  come back) and only for a folder that sat at the top of its system's
-  folder. If the folder for the saves cannot be made (a card that is
-  read-only or full), the game starts as before, with the saves of the
-  folder's name, and `system/logs/last-game.log` says why.
+  system's folder keeps `saves/<system>/` as before. In both, RetroArch makes
+  a folder with the emulator's name, such as `gpSP`, and the files are in
+  there. The first time a game that used to sit in a folder of its own
+  starts, its old saves are **copied** (never moved) from
+  `saves/<folder>/<emulator>/` into the new place, once (a hidden marker file
+  there says so, so saves you delete in Storage do not come back) and only
+  for a folder that sat at the top of its system's folder. A save already in
+  the new place stays, unless it is empty. If the folder for the saves cannot
+  be made (a card that is read-only or full), the game starts as before, with
+  the saves of the folder's name, and `system/logs/last-game.log` says why.
+- **Coming from v0.5.0-rc2**: that version didn't find the old saves of games
+  in a folder, so such a game started without them. They were never deleted,
+  and this version copies them the next time you start the game. If you've
+  saved in the game since, that newer save stays (some games save by
+  themselves as soon as they start). To go back to the old one, copy it by
+  hand from `saves/<folder>/<emulator>/` to
+  `saves/.folders/<system>/<folder>/<emulator>/`.
 - **Soft patches** (`.ips`, `.bps`, `.ups`, `.xdelta` next to a game of the
   same name) are not games and do not turn a folder into a category.
 - **Folders that are links** (symbolic links) are never entered when they
@@ -507,7 +517,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | Folder | What's in it |
 |---|---|
 | `bios/` | BIOS files some systems need (table above) |
-| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; games in sub-folders: `saves/.folders/<system>/<folders>/`; the emulators that are not the system's first: `saves/.cores/<emulator>/`, but PCSX-ReMIPSed: `saves/psx/`) |
+| `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; the others: `saves/<system>/<emulator>/`; games in sub-folders: `saves/.folders/<system>/<folders>/<emulator>/`; the emulators that are not the system's first: the same below `saves/.cores/`, but PCSX-ReMIPSed: `saves/psx/`) |
 | `screenshots/` | Screenshots you take in a game |
 | `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |
@@ -734,10 +744,11 @@ shows only **Continue** and **Exit App**.
 - The **quick save** is slot 0, the emulator's own: RetroArch saves there
   with **FN + R1** (or the slot FN + left/right chose), and it can only be
   loaded, not overwritten from this menu.
-- Saves and save states go to `X7DATA/saves/<system>/`; those of a system's
-  other emulators to `X7DATA/saves/.cores/<emulator>/` (PCSX-ReMIPSed is the
-  exception: its saves are in `X7DATA/saves/psx/`, too). RetroArch also
-  writes in-game saves every 30 seconds when they change.
+- Saves and save states go to `X7DATA/saves/<system>/`, into a folder with
+  the emulator's name (`saves/gba/gpSP/`); those of a system's other emulators
+  to `X7DATA/saves/.cores/` (PCSX-ReMIPSed is the exception: its saves are in
+  `X7DATA/saves/psx/`, too). RetroArch also writes in-game saves every 30
+  seconds when they change.
 - A few emulators have no save states; the menu then has no Save and Load
   (see [More than one emulator](#more-than-one-emulator)).
 
@@ -1328,9 +1339,9 @@ console got that far, `x7game/logs/boot.log` from the card.
 ## 12. FAQ
 
 **Where do my saves go?**
-`X7DATA/saves/<system>/` — PlayStation memory cards in
-`saves/psx/memcards/`, save states in `saves/psx/states/`. They survive
-deleting a game and survive updates.
+`X7DATA/saves/<system>/`, in a folder with the emulator's name — PlayStation
+memory cards in `saves/psx/memcards/`, save states in `saves/psx/states/`.
+They survive deleting a game and survive updates.
 
 **Do zipped games work?**
 Yes. Copy the `.zip` into the system's folder; no unzipping needed.

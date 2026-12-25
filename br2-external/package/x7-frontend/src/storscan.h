@@ -193,9 +193,9 @@ int storscan_delete_old_states(struct storscan *s, int keep, int dry_run,
  * give them to the game. g is a game of this scan's result, start set by
  * the caller. Only what can be shown to be this game's goes: in a game
  * folder's saves those named as g->start (g->key when NULL), of its
- * .folders/ folder those directly in it, and nothing another game saves
- * under too, by the scan or by the card as it is now; the rest is counted
- * in kept.
+ * .folders/ folder those directly in it or in the core's folder there, and
+ * nothing another game saves under too, by the scan or by the card as it is
+ * now; the rest is counted in kept.
  * 0 done, -1 partly or not at all. */
 #define STORS_DEL_SAVES		1
 #define STORS_DEL_STATES	2

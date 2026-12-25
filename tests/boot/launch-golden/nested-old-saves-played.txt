@@ -1,0 +1,73 @@
+# nested-old-saves-played: already played on in its folder: its save stays, and the old one's clock and automatic state are left out
+
+## 1: x7-launch gambatte /share/roms/gb/Favorites/Game.gb
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+exec: /usr/bin/retroarch
+    [--verbose]
+    [--config]
+    [/share/system/retroarch/retroarch.cfg]
+    [--appendconfig]
+    [/usr/share/x7game/retroarch-fixed.cfg|/run/x7-scale.cfg|/run/x7-nested.cfg]
+    [-L]
+    [/usr/lib/libretro/gambatte_libretro.so]
+    [/share/roms/gb/Favorites/Game.gb]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+    XDG_CONFIG_HOME=/run/x7-retroarch
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new file /run/x7-emu.core (644)
+    | gambatte
+  new file /run/x7-nested.cfg (644)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/gb/Favorites"
+    | savestate_directory = "/share/saves/.folders/gb/Favorites"
+  new folder /run/x7-retroarch (755)
+  new folder /run/x7-retroarch/retroarch (755)
+  new file /run/x7-retroarch/retroarch/retroarch.cfg (600)
+    | # X7 Game: a game in a sub-folder, made by x7-launch
+    | sort_savefiles_by_content_enable = "false"
+    | sort_savestates_by_content_enable = "false"
+    | savefile_directory = "/share/saves/.folders/gb/Favorites"
+    | savestate_directory = "/share/saves/.folders/gb/Favorites"
+    | # X7 Game: sharp-bilinear scaling for gb (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+    | # the fixed settings
+    | savefile_directory = "/share/saves"
+    | stdin_cmd_enable = "true"
+    | audio_latency = "99"
+    | input_exit_emulator_btn = "9"
+    | input_player1_a_btn = "7"
+    | savefile_directory = "/elsewhere"
+    | video_vsync = "true"
+  new file /run/x7-scale.cfg (644)
+    | # X7 Game: sharp-bilinear scaling for gb (small screen), made by x7-launch
+    | video_scale_integer = "false"
+    | video_smooth = "true"
+  new file /share/saves/.folders/gb/Favorites/Gambatte/.x7-copied.Game (644)
+  new file /share/saves/.folders/gb/Favorites/Gambatte/Game.state1 (644)
+    | old-state-1
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: gambatte: /share/roms/gb/Favorites/Game.gb
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: copied /share/saves/Favorites/Gambatte/Game.state1 to /share/saves/.folders/gb/Favorites/Gambatte
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [Game] [gambatte]
+  cmp -s -n 9 - /dev/zero
+  sync
+  mv /share/saves/.folders/gb/Favorites/Gambatte/Game.state1
+  sync
+  mv /run/x7-retroarch/retroarch/retroarch.cfg

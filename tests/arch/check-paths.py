@@ -151,8 +151,8 @@ ELSEWHERE = {
         "*.x7-old, *.x7-old*, driver_sf3500.so, keymap.txt, "
         "x7-xdg/retroarch/retroarch.cfg",
     "x7-script.h": ".sh",			# a port's id, no file
-    "x7-launch":				# a save, copied to a second emulator
-        "*/*.srm, */.x7-copied.*, */.x7-copy",
+    "x7-launch":				# saves, copied to another save folder
+        "*/*.srm, */pcsx-card2.mcd, */.x7-copied.*, */.x7-copy",
     "pcsx4all patches":				# save states, a test's pictures
         "*/*.*.sav, .*.sav, ./shot-*.ppm",
 }
@@ -303,6 +303,7 @@ SH_WRITES = {
     "x7-lock.sh:x7_lock_take": "first", "x7-lock.sh:x7_lock_drop": "first",
     "x7-update:copy_checked": "second", "x7-update:put": "second",
     "x7-launch:ra_restart_config": "first", "x7-launch:ra_srm_copy": "second",
+    "x7-launch:ra_old_copy": "all",
     "x7-launch:ra_core_options": "second", "x7-launch:ra_core_file": "last",
     "S99x7done:scrub_report": "first",
 }
