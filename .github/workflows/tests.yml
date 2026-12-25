@@ -61,9 +61,11 @@ jobs:
           # tests' stubs would be bypassed (the console's looks on the
           # PATH first). python3-pil: the glyph tables re-baked.
           # python3-serial: pyserial, which tests/perf (the PC side of the
-          # performance harness) talks to its fake console with
+          # performance harness) talks to its fake console with. zlib1g-dev:
+          # tests/disks builds x7disks.c, which unpacks zip files
           sudo apt-get install -y --no-install-recommends \
-            gcc make python3 patch curl busybox python3-pil python3-serial
+            gcc make python3 patch curl busybox python3-pil python3-serial \
+            zlib1g-dev
           # the MIPS cross compiler, required where the matrix says so;
           # elsewhere the suites skip their MIPS passes with a message.
           # Its C library headers come separately: without recommends the
