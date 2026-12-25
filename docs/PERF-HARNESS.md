@@ -19,7 +19,7 @@ control over the same cable is docs/REMOTE.md.
 | `x7-perfstat` | `/usr/bin/x7-perfstat` (package `x7-hwmon`) | runs a command and reports MIPS 74K counters for it and its children, as JSON |
 | `x7-bench` | `/usr/bin/x7-bench` (overlay script, BusyBox `sh`) | runs RetroArch headless, unthrottled, with a core, a ROM and optionally a state; prints JSON lines |
 | USB network | `usb0`, console `10.77.0.2/24`, PC `10.77.0.1/24` | NCM (default), RNDIS or ECM next to the serial port; only while the USB debug shell is on |
-| `/share/bench/` | X7DATA | cores, ROMs, states and results; `/tmp/x7-bench/` when X7DATA is missing (`/tmp` is a 16 MiB tmpfs: a core fits, a big ROM may not; lookups use only the folder in use) |
+| `/share/bench/` | X7DATA | cores, ROMs, states and results; `/tmp/x7-bench/` when X7DATA is missing (`/tmp` is a 24 MiB tmpfs: a core fits, a big ROM may not; lookups use only the folder in use) |
 
 Nothing listens on the network by default. Every transfer starts from the
 serial shell (section 4) and ends with its own process.
