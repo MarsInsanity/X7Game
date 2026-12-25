@@ -36,7 +36,8 @@ jobs:
             # another Pillow may place a glyph pixel differently
             skip_ok: "other font library versions"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # rc2's suites took 45 of 60 minutes, and there are many more now
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
