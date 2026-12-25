@@ -30,6 +30,7 @@
  *                   of the pictures after it are those after the start
  *   -m FILE         load the battery save (the .srm) before the first frame
  *   -M FILE         write it at the end
+ *   -A FILE         write the sound: 16 bit, stereo, no header
  *   -z ARCHIVE      GAME came out of this archive: a core that takes the
  *                   file's contents is told "ARCHIVE#GAME", as RetroArch
  *                   does (try-core.sh unpacks a zip and says so); one that
@@ -37,8 +38,9 @@
  *   -I              only say what the core is and which files it takes
  *   -v              the core's own log too
  *
- * One line per fact, "name: value". Exit: 0 it ran, 1 it did not (the last
- * line says why), 2 usage.
+ * One line per fact, "name: value". "run" holds a sum of all pictures and one
+ * of all sound: two builds with the same line played the same. Exit: 0 it
+ * ran, 1 it did not (the last line says why), 2 usage.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -520,6 +522,7 @@ static unsigned pic_w, pic_h;
 static size_t pic_cap;
 static long drawn, dupes;
 static uint32_t pic_hash;	/* of the last picture */
+static uint32_t pic_sum = 2166136261u;	/* of all pictures shown */
 static unsigned size_changes;
 
 static uint32_t fnv(uint32_t h, const void *data, size_t n)
@@ -610,11 +613,18 @@ static int colours(void)
 
 static long snd_frames, snd_loud;
 static int snd_peak;
+static uint32_t snd_sum = 2166136261u;
+static FILE *snd_file;
 
 static void sound(int16_t l, int16_t r)
 {
 	int a = abs((int)l), b = abs((int)r);
+	int16_t both[2] = { l, r };
 
+	snd_sum = (snd_sum ^ (uint16_t)l) * 16777619u;
+	snd_sum = (snd_sum ^ (uint16_t)r) * 16777619u;
+	if (snd_file)
+		fwrite(both, sizeof(both), 1, snd_file);
 	if (b > a)
 		a = b;
 	if (a > snd_peak)
@@ -952,6 +962,7 @@ static void one_frame(void)
 	if (audio_cb.callback)
 		audio_cb.callback();
 	t = cpu_now() - t0;
+	pic_sum = (pic_sum ^ pic_hash) * 16777619u;
 	cpu_total += t;
 	cpu_frames++;
 	if (t > cpu_worst && cpu_frames > 10)
@@ -967,6 +978,20 @@ static int nshots;
 static long tell_at = -1, reset_at = -1;
 static uint32_t *since_start;	/* the pictures up to the reset */
 static long resets_same;
+
+static void save_state(void)
+{
+	size_t n = core.serialize_size();
+	void *p = calloc(1, n ? n : 1);
+
+	if (!p || !n || !core.serialize(p, n))
+		die("no state to write (size %zu)", n);
+	write_file(state_out.file, p, n);
+	printf("state file: wrote %zu bytes at frame %ld\n", n, frame);
+	state_out.at = -1;
+	tell_at = frame + REPLAY;
+	free(p);
+}
 
 /* one frame, with what the options ask for at it */
 static void step(void)
@@ -986,18 +1011,8 @@ static void step(void)
 		tell_at = frame + REPLAY;
 		free(p);
 	}
-	if (frame == state_out.at) {
-		n = core.serialize_size();
-		p = calloc(1, n ? n : 1);
-		if (!p || !n || !core.serialize(p, n))
-			die("no state to write (size %zu)", n);
-		write_file(state_out.file, p, n);
-		printf("state file: wrote %zu bytes at frame %ld\n", n,
-		       frame);
-		state_out.at = -1;
-		tell_at = frame + REPLAY;
-		free(p);
-	}
+	if (frame == state_out.at)
+		save_state();
 	if (frame == reset_at)
 		core.reset();
 	one_frame();
@@ -1108,7 +1123,7 @@ int main(int argc, char **argv)
 	int c, i, only_info = 0;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	while ((c = getopt(argc, argv, "+n:i:f:o:ls:w:p:t:S:L:r:m:M:z:Iv")) != -1)
+	while ((c = getopt(argc, argv, "+n:i:f:o:ls:w:p:t:S:L:r:m:M:A:z:Iv")) != -1)
 		switch (c) {
 		case 'n': nframes = atol(optarg); break;
 		case 'i': parse_input(optarg); break;
@@ -1137,6 +1152,11 @@ int main(int argc, char **argv)
 		case 'r': reset_at = atol(optarg); break;
 		case 'm': srm_in = optarg; break;
 		case 'M': srm_out = optarg; break;
+		case 'A':
+			snd_file = fopen(optarg, "wb");
+			if (!snd_file)
+				die("%s: %s", optarg, strerror(errno));
+			break;
 		case 'z': archive = optarg; break;
 		case 'I': only_info = 1; break;
 		case 'v': verbose = 1; break;
@@ -1223,6 +1243,13 @@ int main(int argc, char **argv)
 		}
 		step();
 	}
+	/* a state at the very end is what the console does on leaving a game:
+	 * RetroArch writes it, asks for the size once more (it keeps a copy of
+	 * the file it replaces) and then unloads the game */
+	if (frame == state_out.at) {
+		save_state();
+		core.serialize_size();
+	}
 	if (reset_at >= 0 && frame > reset_at)
 		printf("reset: at frame %ld; of the %ld pictures after it %ld are those after the start\n",
 		       reset_at, (frame < 2 * reset_at ? frame : 2 * reset_at) -
@@ -1235,6 +1262,9 @@ int main(int argc, char **argv)
 	printf("sound: %ld samples (%.0f a second), %ld loud, peak %d\n",
 	       snd_frames, cpu_frames ? snd_frames * fps / cpu_frames : 0,
 	       snd_loud, snd_peak);
+	printf("run: pictures %08x sound %08x\n", pic_sum, snd_sum);
+	if (snd_file)
+		fclose(snd_file);
 	if (cpu_frames && cpu_total > 0)
 		printf("cpu: %.2f ms a frame, worst %.1f ms: %.0f%% of full speed\n",
 		       cpu_total / cpu_frames, cpu_worst,
