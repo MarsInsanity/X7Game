@@ -536,7 +536,9 @@ which is to say the parent has already entered it):
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
   round's usage ("1 h 12 m of the 2 h allowance played"). Under it, always:
   "Only time in games and apps counts" (5.1; the lock screen's own line
-  asks a parent to unlock, 5.4).
+  asks a parent to unlock, 5.4). With the Developer options on the list
+  ends with **1 min**, to try the limit out; it stays listed while it is
+  the one set.
 - Two short lines at the bottom: "Forgot the PIN?" and "Delete the
   security files in X7GAME/x7game on a PC." (3.6).
 
@@ -695,7 +697,8 @@ two minutes (each once per round), and `SEC_OVER` at zero.
   draws a timer banner over the game for a few seconds and carries on;
   nothing is stopped, nothing is saved, and the game does not know it
   happened. `sec_play_banner()` builds the line from the tick's events
-  (`10`, `2`, and `0` at the limit), so the thresholds live in one place.
+  (`10`, `2` - or `1` when a game starts with a minute or less left - and
+  `0` at the limit), so the thresholds live in one place.
   A number of minutes is all the banner needs: no words to translate at
   the emulator.
 
@@ -735,7 +738,7 @@ a numbered slot is the way.
 1. write `X7_OSD timer 0` (5.4) - the timer banner;
 2. work out the state path for slot 10 from the emulator's `state=`
    pattern (`/run/x7-emu.info`; in child mode it is under
-   `/share/saves-child/...`, 6.2) with `sec_state_path(pattern, 10)`, and
+   `/share/saves-child/...`, 6.2) with `x7emu_state_path(pattern, 10)`, and
    `unlink()` that one file - it is the dedicated slot, so "a file is
    there" then means "this save wrote it", and no user state is touched;
 3. send `SAVE_STATE_SLOT 10` on the command FIFO;
@@ -803,7 +806,7 @@ parent cannot lose the child's progress by loading their own.
 ### 6.1 One switch, in the environment
 
 The frontend has one fact to pass down: `sec_save_profile()` returns
-`"child"` while child mode is on and `""` otherwise. `launch.c` puts it in
+`"child"` while child mode is on and `""` otherwise. `launch_play.c` puts it in
 the game's environment, next to the existing `X7_EXTERNAL_MENU=1`:
 
 ```c
@@ -998,7 +1001,7 @@ end=1
   the line is a count of 0. `fail_until` is a wall time and is written
   only when the clock is set.
 - `limit_min` is 0 (off) or 1..1440; the Settings page offers 0, 30, 60,
-  90, 120 and 180 minutes.
+  90, 120 and 180 minutes, and 1 with the Developer options on.
 
 `/boot/x7game/playtime`:
 
@@ -1046,9 +1049,10 @@ it:
   `sec_press()`, `sec_play_left_s()`,
   `sec_limit_locked()`, `sec_play_used_s()`,
   `sec_new_day()`, `sec_play_flush()`, `sec_play_banner()`
-- time's up (5.5): `sec_play_limit_slot()`, `sec_state_path()`,
-  `sec_wait_state()`, `sec_resume_note()`, `sec_resume_pending()`,
-  `sec_resume_state()`, `sec_resume_done()`
+- time's up (5.5; the slot and its file: `X7EMU_LIMIT_SLOT`,
+  `x7emu_state_path()` of `common/x7emu.h`): `sec_wait_state()`,
+  `sec_resume_note()`, `sec_resume_pending()`, `sec_resume_state()`,
+  `sec_resume_done()`
 - the KDF, exposed for the test vectors: `sec_sha256*()`,
   `sec_hmac_sha256()`, `sec_pbkdf2_sha256()`
 - the tests' clock and view: `sec_clock_override()`, `sec_test_writable()`
@@ -1115,7 +1119,8 @@ the mode hides when the lists are filled:
 		continue;
 ```
 
-`launch.c`: refuse to start a game or an app, and count the time. In
+`launch.c`: refuse to start a game or an app, and count the time
+(`launch_play.c`). In
 `exec_game()` and `exec_app()`, beside `X7_EXTERNAL_MENU=1`:
 
 ```c
@@ -1150,9 +1155,9 @@ same FIFO the in-game menu uses:
 		/* the resume needs content up (5.5) */
 		if (!resumed && emu_info_ready()) {
 			if (sec_resume_pending(folder, entry)) {
-				sec_state_path(line, sizeof(line),
-					       state_pattern,
-					       sec_play_limit_slot());
+				x7emu_state_path(line, sizeof(line),
+						 state_pattern,
+						 X7EMU_LIMIT_SLOT);
 				write_to_emu_fifo("LOAD_STATE_SLOT 10\n");
 			}
 			sec_resume_done(folder, entry);
@@ -1167,13 +1172,14 @@ same FIFO the in-game menu uses:
 ready" is just that file being there with a `state=` line. The load goes
 out once per launch.)
 
-`limit_save_and_exit()` (in `launch.c`, the 5.5 sequence) needs about this:
+The 5.5 sequence, `limit_save_and_exit()` in this sketch, is `limit_reached()`
+and `limit_wait()` in `launch_play.c`. It needs about this:
 
 ```c
 	static char path[RESUME_PATH_MAX];
 
-	sec_state_path(path, sizeof(path), state_pattern,
-		       sec_play_limit_slot());
+	x7emu_state_path(path, sizeof(path), state_pattern,
+			 X7EMU_LIMIT_SLOT);
 	unlink(path);				/* the dedicated slot only */
 	write_to_emu_fifo("SAVE_STATE_SLOT 10\n");
 	start = now_ms();
@@ -1206,7 +1212,7 @@ and in its Load page add the slot 10 row when that file exists:
 
 ```c
 	/* the time's-up state has its own row in Load */
-	if (m->page == PAGE_LOAD && state_file_ok(sec_play_limit_slot()))
+	if (m->page == PAGE_LOAD && state_file_ok(X7EMU_LIMIT_SLOT))
 		row with T("Time's up"), loading it as LOAD_STATE_SLOT 10
 ```
 

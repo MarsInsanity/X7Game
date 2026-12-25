@@ -1,0 +1,61 @@
+# Where x7_info_get() (ingame.c) and x7-position's info_read() answer
+# differently (golden/differences.txt), and why. All are on damaged
+# files: on every writer's own output the two agree. The other differences
+# there were: golden/reader-changed.tsv.
+# <input> TAB <field> TAB <reason>
+bad-binary.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-binary.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-binary.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-binary.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-fail-extra-text.info	verdict99	a damaged "fail" is a failure to x7-position, which must not say "saved" then; to the frontend it says nothing
+bad-last-fail-then-ok.info	last	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save
+bad-last-fail-then-ok.info	verdict99	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save
+bad-last-fail-two-spaces.info	verdict99	a damaged "fail" is a failure to x7-position, which must not say "saved" then; to the frontend it says nothing
+bad-last-ok-then-fail-long.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-long.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-long.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-long.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-nul.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-nul.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-nul.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail-nul.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-last-ok-then-fail.info	last	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save
+bad-last-ok-then-fail.info	verdict99	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save
+bad-line-1024.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-1024.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-1024.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-1024.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-too-long-first.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-too-long-first.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-too-long-first.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-line-too-long-first.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-first.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-first.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-first.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-first.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-in-state.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-in-state.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-in-state.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-in-state.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-own-line.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-own-line.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-own-line.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nul-own-line.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nuls.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nuls.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nuls.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-nuls.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-16k.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-16k.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-16k.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-16k.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-4k.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-4k.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-4k.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-past-4k.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-state-too-long.info	emu	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-state-too-long.info	last	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-state-too-long.info	state	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-state-too-long.info	verdict99	x7-position refuses the whole file, so that no "fail" is passed over; the frontend reads what it can
+bad-two-last.info	last	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save
+bad-two-last.info	verdict99	of two last= lines the frontend's x7_info_get() takes the first; x7-position takes the last: a "fail" after an "ok" must not pass for a save

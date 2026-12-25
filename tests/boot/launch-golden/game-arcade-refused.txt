@@ -1,0 +1,29 @@
+# game-arcade-refused: arcade: a set no core runs, or not the one given: exit 5
+
+## 1: x7-launch fbalpha2012_cps1,fbalpha2012_cps2 /share/roms/mame/pacman.zip
+called with: X7_EXTERNAL_MENU=1
+exit: 5
+stderr:
+    | X7 Game: pacman.zip: no arcade core of this console runs this set
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: pacman.zip: not started: no arcade core of this console runs this set
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [pacman] [fbalpha2012_cps1,fbalpha2012_cps2]
+
+## 2: x7-launch fbalpha2012_cps2 [/share/roms/mame/My Sets/sf2.zip]
+called with: X7_EXTERNAL_MENU=1
+exit: 5
+stderr:
+    | X7 Game: sf2.zip: this set needs another arcade core
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: sf2.zip: not started: this set needs another arcade core
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [sf2] [fbalpha2012_cps2]

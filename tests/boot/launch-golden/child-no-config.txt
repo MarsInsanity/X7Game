@@ -1,0 +1,23 @@
+# child-no-config: the child's config cannot be written: exit 3
+
+## 1: x7-launch snes9x2005 /share/roms/snes/game.smc
+called with: X7_EXTERNAL_MENU=1 X7_SAVE_PROFILE=child
+exit: 3
+stderr:
+    | shell: cannot create /run/x7-profile.cfg: Is a directory
+exec: nothing
+files:
+  new fifo /run/x7-emu.cmd (600)
+  new folder /share/saves-child (755)
+  new folder /share/saves-child/psx (755)
+  new folder /share/saves-child/psx/memcards (755)
+  new folder /share/saves-child/psx/states (755)
+  new folder /share/saves-child/screenshots (755)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: snes9x2005: /share/roms/snes/game.smc (save profile child)
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: cannot write /run/x7-profile.cfg: not starting with the parent's saves or open to the menu
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-arcadeset [game] [snes9x2005]

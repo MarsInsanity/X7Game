@@ -20,6 +20,7 @@ tests/hwmon/run-tests.sh     the x7-hwmon tests alone
 tests/boot/run-tests.sh      the boot, update and storage scripts
 tests/bootlogo/run-tests.sh  the power-on picture (mklogo.py)
 tests/osd/run-tests.sh       the emulators' X7_OSD patches (needs the archives)
+tests/session/run-tests.sh   the emulator session: x7-emu.info and its command FIFO
 tests/arcade/run-tests.sh    the built-in arcade names
 tests/security/run-tests.sh  the security.c tests alone
 tests/files/run-tests.sh     the File Manager: fileops.c (host tests, 843 checks) and
@@ -29,12 +30,14 @@ tests/ports/run-tests.sh     the ports' driver interface (x7-tfdriver.so) and cu
 tests/perf/run-tests.sh      the performance harness' PC side (tools/perf/), fake console
 tests/bench/run-tests.sh     the performance harness' console side (x7-perfstat, x7-bench), stub RetroArch
 tests/storscan               the storscan tests alone (make run)
+tests/arch/run-tests.sh      the structure checks: docs/CONTRACTS.md, copied constants, layers
 ```
 
 `tests/run.sh` first runs the suites that measure real time (hwmon,
 sandbox, boot, storscan: waits, timeouts, a step budget) one after another
 with nothing else going on; then the others, which only compile or count
-the frontend's virtual time, side by side. Each compiles in parallel
+the frontend's virtual time, side by side; last the structure checks
+(arch), two of which read what the builds left. Each compiles in parallel
 itself. A suite's log is shown whole when it ends. The exit status is
 non-zero when a suite failed; the summary at the end lists each suite's
 verdict and time, then every `SKIP` line any suite printed.
@@ -91,11 +94,29 @@ X7_DL_DIR        the emulators' and arcade cores' source archives
   that gains a zh-CN, ja, ar or th character needs its table baked again
   (docs/I18N.md).
 
+### saved positions, both programs (`tests/positions/`)
+
+The files of `system/positions` as they are on people's cards, for
+`tests/hwmon/position_test.c` (the real x7-position, with the frontend's
+`positions.c` linked into the test) and `positionstest.c`:
+
+- `names.tsv`, `written/`: records x7-position writes, byte for byte, with
+  names as FAT gives them; both programs' notes and marks for each.
+- `odd.tsv`, `odd/`: files that are no record (and the few odd ones that
+  are): skipped, never changed.
+- `notes.tsv`, `notes/`: odd boot notes, and what each program takes them for.
+- `sequence.txt`: a player's steps (save, pick, quit, POWER, boot, a save
+  over another, writes and removals that fail), each with what it returned,
+  what it changed in order - a power cut can come between any two - and the
+  files after it. `X7_GOLDEN_UPDATE=1 tests/hwmon/run-tests.sh` writes it
+  anew; read its diff as a change to people's saves.
+
 ### frontend (`tests/frontend/`)
 
 The frontend is built from the Makefile's own `SOURCES` list (via
 `mk_sources`, so a file in `src/` that is not wired in stays out, as the
-Buildroot build leaves it out), with `-DX7_HEADLESS`, ASan + UBSan and
+Buildroot build leaves it out) and `br2-external/common/`'s `x7pos.c` and
+`x7emu.c` (`X7_COMMON_DIR`), with `-DX7_HEADLESS`, ASan + UBSan and
 strict warning flags at zero warnings (`build_fe` in `common.sh`, objects
 compiled in parallel), outside the tree. The translation header is
 generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
@@ -228,7 +249,8 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   key of profile, folder and entry, the strict record - control
   characters, a signed saved= -, the current profile only, newest first,
   the 12 newest of 14, the boot marker taken once - with a NUL inside, of
-  the other profile -, the clear, no link or FIFO followed); FN held on
+  the other profile -, the clear, no link or FIFO followed; the golden records
+  and notes of `tests/positions/`, below); FN held on
   Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
   the same frame), FN + VOL (the brightness pill) or the hold under the
   X7DATA repair question do not; the newest focused, Left/Right (mirrored
@@ -359,10 +381,10 @@ mock-up), rounded corners, each triangle's ink, ◄► its own mirror image,
 
 ### hwmon (`tests/hwmon/`)
 
-Builds the real `x7-hwmon.c` with its runtime paths rewritten into the
-work directory (plus a test-only delay at the request-claim site, which
-the script grep-verifies in the source) and runs `harness.c` against it:
-the display channel contract, the battery states, the overlay states, the
+Builds the real `x7-hwmon.c` and `hwmon-*.c`, joined into one file, with
+their runtime paths rewritten into the work directory (plus a test-only
+delay at the request-claim site, which the script grep-verifies in the
+source) and runs `harness.c` against it: the display channel contract, the battery states, the overlay states, the
 poweroff path, and standby (real stand-in processes found through a fake
 proc directory are really stopped and continued; a fake `amixer` logs the
 stopped state and the backlight at each mixer change, which checks the
@@ -372,7 +394,10 @@ grab goes to a harness stub that can answer EBUSY, also grep-verified).
 from their real sources, `/dev/input` a scratch folder of fake button
 devices and the device ioctls the test's: held, not held, no device, a device
 that appears while it waits, bad use (`keyheld_test.c`).
-Then the MIPS cross compile, the init-script syntax check
+Then `x7-hwmon`'s files are compiled one by one and linked as on the
+console, where no file-scope `static` name may be in two of them (joined for
+the harness they would be one variable). Then the MIPS cross compile, the
+init-script syntax check
 (`sh -n`, `dash -n`, and BusyBox `sh -n` when a BusyBox is around), and
 the `S00x7boot` clock save/restore and stop-wait tests with fake
 `mount`/`umount`/`date` and a fake monitor process.
@@ -440,6 +465,31 @@ committed `arcade_db.h`; skipped when the archives are not there
 against the frontend's `security.c` with
 `SEC_FILE`/`SEC_USAGE_FILE`/`WORKDIR` pointed at the work directory; then
 MIPS at `-O2`/`-Os` and host at `-O0`, all zero-warning.
+
+`agree.sh`: some 300 security files (line ends, blanks, duplicate keys, NULs,
+the 1 MiB bound, cut files, links and folders in its place, only a
+`security.tmp`, the port lists) through the four readers of
+`/boot/x7game/security`: `security.c`, `x7-childmode`, `x7-remoted` and
+`x7-launch`'s `pt_child_allows`, the shell ones under sh, dash and BusyBox.
+The answers must be the ones in `readers.expected`; where the readers differ
+its last column names the reason (`agree.sh` explains each; a `finding-` one
+is a known difference still to be fixed). `X7AGREE_RECORD=<file>` writes a
+run's answers.
+
+### parsers (`tests/parsers/`)
+
+Differential tests for the formats and rules more than one program reads:
+the settings file and the boot copies of theme, language and accent, the
+developer options, a card app's manifest, grants and folder fingerprint,
+`up_cs()` and the running-app pid rule. One corpus per family goes to every
+reader (the C sources built for the PC; the shell functions taken out of
+their scripts, under sh, dash and BusyBox ash). Each difference is written
+beside its case with a reason tag: `I-...` intended, `F...` a difference the
+code gives no reason for, pinned as it is today. A change that makes readers
+agree again fails there too: take the entry out. The charge-unplug rule is in
+`tests/remote/test_gate.sh`. `f_helpers.sh`
+takes each sourced helper of these scripts away, or cuts it at every byte,
+and checks what each script does then.
 
 ### input (`tests/input/`)
 
@@ -523,6 +573,28 @@ in order before `kexec -e`; refused files (symlink, pipe, folder, empty,
 too big, a bad command line); B held; `kexec -l` failing; the boot page's
 last line.
 
+The launch matrix (`launch-matrix.sh`): some three hundred starts of
+`x7-launch` in about a hundred cases (games, disc and arcade systems, apps,
+user apps, ports, child mode, save profiles, refusals), each recorded whole:
+the program it becomes with its arguments and environment, the files it
+makes, changes or removes, messages, exit status, the order of `sync` and
+`mv`. The golden files are in `launch-golden/`; a difference fails with a
+diff, and so does a missing file. After a change that is meant, write them
+again and read the git diff:
+
+    X7_LAUNCH_GOLDEN=write X7BOOT_ONLY=t_launchmatrix tests/boot/run-tests.sh
+
+`launch-parts.sh` cuts each part of `x7-launch` (`/usr/libexec/x7-launch-*.sh`)
+short at many places, and removes it: the starts that need the part are refused
+(exit 3, the log names it), and all others start as before, with only the parts
+they need there. `X7_LAUNCH_CUTS=all` cuts at every line.
+
+The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
+`x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
+left nonsense on the card. The console still starts and switches off, and an
+update file is installed. `standins.sh` ends what a test starts on purpose
+to hang; use it for any new one.
+
 ### bootlogo (`tests/bootlogo/`)
 
 The power-on picture: `mklogo.py` run with Pillow and numpy made
@@ -545,6 +617,54 @@ on a rootfs doctored for exactly that one (`bad/`, one file per defect);
 the `.x7update` fixtures (`mkupdate_fixtures.py`, built the way
 mkupdate.py builds them) cover its manifest, SHA256SUMS, kernels and
 `--squashfs`. Seconds.
+
+`build-folder.sh` runs `scripts/build.sh` itself with a stand-in for
+Buildroot, which reads the real package `.mk` files and keeps Buildroot's
+rule that a step with a stamp is not done again: an output folder used
+before gets every package of ours (`SITE_METHOD = local`) built again and
+nothing else, a new one gets the same calls as ever.
+
+### arch (`tests/arch/`)
+
+The structure checks: they read the source (two of them a build the other
+suites made) and build nothing. `run-tests.sh` runs every `check-*.sh` and
+`check-*.py` in the folder, in the order of their names.
+
+- `check-paths.py`: every `/run`, `/boot/x7game` and `/share/system` path
+  the code names is a row of `docs/CONTRACTS.md`, with each file that names
+  it as its reader or writer. A new path or a new writer fails, and says
+  which row to add. A path with more than one writer has to be a named
+  exception, and that list can only get shorter. `self-paths.py` is its own
+  test: a small tree, and one mistake for each rule.
+- `check-lists.py`: the exception lists of `check-paths.py` have not grown
+  since the base branch (`X7_ARCH_BASE`, else `origin/main`; a SKIP where
+  there is none, or it has no lists). `self-lists.py` is its own test.
+- `check-constants.sh`: the constants copied between programs agree (the
+  save-state slots, `x7-launch`'s exit codes, the language ids and their
+  order, the file names and command words that C, shell and the emulators'
+  patches each spell out, and the lists of language ids written out in
+  documents and tests). A family with no copy found fails.
+- `check-sdk.sh`: `x7ui.h`'s prototypes, function-pointer typedefs,
+  structs, enum values and `#define` values match `sdk-api.txt`, and every
+  function the header names is declared, not only named in a comment.
+- `check-layers.py`: every file of the frontend has a layer in
+  `layers.map` (store, draw, widgets, services, pages, shell, with
+  `br2-external/common` below them), and a lower layer includes no higher
+  one, except the lines of `layers.allow`: today's list, which can only get
+  shorter. A `.c` file declares none of another's names by hand, a
+  program's parts (`docs/CONTRACTS.md`) count as one file, and draw and
+  widgets write the stored settings only where `STORE_WRITERS` says.
+  `self-layers.sh` is its own test.
+- `check-weak.sh`: on the built frontends (the work directory of
+  `builds.sh` or `pages.sh`, or `X7_ARCH_FE`): no weak reference left
+  unresolved, and the strong hooks win over the weak ones.
+- `check-size.sh`: the stripped MIPS programs against
+  `size-baseline.txt`; a `WARN` line above 3 %, which `tests/run.sh`
+  repeats under "warnings" and which fails nothing. A program missing
+  from the MIPS build fails. After `builds.sh`, `check-size.sh --update`
+  writes a new baseline.
+
+Seconds, apart from about 10 s each for the paths and the constants.
 
 ### storscan (`tests/storscan/`)
 

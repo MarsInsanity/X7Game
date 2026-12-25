@@ -52,7 +52,7 @@ else
 	}
 	[ -d "$MEMBASE" ] || { mktree "$MEMBASE"; chmod -R u+w "$MEMBASE"; }
 	MEM_GAME=0
-	grep -q 'mem_note_game' "$SRC/launch.c" && MEM_GAME=1
+	grep -q 'mem_note_game' "$SRC"/launch*.c && MEM_GAME=1
 	# Settings, then Memory: the third entry, right under Storage (the
 	# page slides in, 250 ms, then its bar grows, 760 ms at most)
 	MEMOPEN='w300,L1,w700,D,D,A,w1200'

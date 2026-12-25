@@ -1,0 +1,56 @@
+bad-binary.info emu | frontend - | x7-position refused
+bad-binary.info last | frontend - | x7-position refused
+bad-binary.info state | frontend - | x7-position refused
+bad-binary.info verdict99 | frontend -1 | x7-position refused
+bad-last-fail-extra-text.info verdict99 | frontend -1 | x7-position 0
+bad-last-fail-then-ok.info last | frontend "save 99 fail" | x7-position "save 99 ok"
+bad-last-fail-then-ok.info verdict99 | frontend 0 | x7-position 1
+bad-last-fail-two-spaces.info verdict99 | frontend -1 | x7-position 0
+bad-last-ok-then-fail-long.info emu | frontend "retroarch" | x7-position refused
+bad-last-ok-then-fail-long.info last | frontend "save 99 ok" | x7-position refused
+bad-last-ok-then-fail-long.info state | frontend "/share/saves/snes/Game.state%d" | x7-position refused
+bad-last-ok-then-fail-long.info verdict99 | frontend 1 | x7-position refused
+bad-last-ok-then-fail-nul.info emu | frontend "retroarch" | x7-position refused
+bad-last-ok-then-fail-nul.info last | frontend "save 99 ok" | x7-position refused
+bad-last-ok-then-fail-nul.info state | frontend "/share/saves/snes/Game.state%d" | x7-position refused
+bad-last-ok-then-fail-nul.info verdict99 | frontend 1 | x7-position refused
+bad-last-ok-then-fail.info last | frontend "save 99 ok" | x7-position "save 99 fail"
+bad-last-ok-then-fail.info verdict99 | frontend 1 | x7-position 0
+bad-line-1024.info emu | frontend - | x7-position refused
+bad-line-1024.info last | frontend - | x7-position refused
+bad-line-1024.info state | frontend "/share/saves/snes/Other.state%d" | x7-position refused
+bad-line-1024.info verdict99 | frontend -1 | x7-position refused
+bad-line-too-long-first.info emu | frontend "retroarch" | x7-position refused
+bad-line-too-long-first.info last | frontend "save 99 ok" | x7-position refused
+bad-line-too-long-first.info state | frontend "/share/saves/snes/Game.state%d" | x7-position refused
+bad-line-too-long-first.info verdict99 | frontend 1 | x7-position refused
+bad-nul-first.info emu | frontend - | x7-position refused
+bad-nul-first.info last | frontend "save 99 ok" | x7-position refused
+bad-nul-first.info state | frontend - | x7-position refused
+bad-nul-first.info verdict99 | frontend 1 | x7-position refused
+bad-nul-in-state.info emu | frontend "retroarch" | x7-position refused
+bad-nul-in-state.info last | frontend - | x7-position refused
+bad-nul-in-state.info state | frontend - | x7-position refused
+bad-nul-in-state.info verdict99 | frontend -1 | x7-position refused
+bad-nul-own-line.info emu | frontend - | x7-position refused
+bad-nul-own-line.info last | frontend "save 99 ok" | x7-position refused
+bad-nul-own-line.info state | frontend "/share/saves/snes/Game.state%d" | x7-position refused
+bad-nul-own-line.info verdict99 | frontend 1 | x7-position refused
+bad-nuls.info emu | frontend - | x7-position refused
+bad-nuls.info last | frontend - | x7-position refused
+bad-nuls.info state | frontend - | x7-position refused
+bad-nuls.info verdict99 | frontend -1 | x7-position refused
+bad-past-16k.info emu | frontend - | x7-position refused
+bad-past-16k.info last | frontend - | x7-position refused
+bad-past-16k.info state | frontend - | x7-position refused
+bad-past-16k.info verdict99 | frontend -1 | x7-position refused
+bad-past-4k.info emu | frontend "retroarch" | x7-position refused
+bad-past-4k.info last | frontend "save 99 ok" | x7-position refused
+bad-past-4k.info state | frontend "/share/saves/snes/Game.state%d" | x7-position refused
+bad-past-4k.info verdict99 | frontend 1 | x7-position refused
+bad-state-too-long.info emu | frontend - | x7-position refused
+bad-state-too-long.info last | frontend - | x7-position refused
+bad-state-too-long.info state | frontend "/share/saves/snes/Other.state%d" | x7-position refused
+bad-state-too-long.info verdict99 | frontend -1 | x7-position refused
+bad-two-last.info last | frontend "save 99 ok" | x7-position "save 1 fail"
+bad-two-last.info verdict99 | frontend 1 | x7-position -1

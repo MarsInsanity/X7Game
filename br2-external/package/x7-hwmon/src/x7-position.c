@@ -20,7 +20,9 @@
  *                a save clears it
  *   boot-resume  the key a start resumes into, written only by save --boot
  * Every file is written to a temporary name, fsynced and renamed, and the
- * record comes last: a record never names a state that was not saved.
+ * record comes last: a record never names a state that was not saved. The
+ * record, its key, the mark and boot-resume are common/x7pos.c's: the
+ * frontend (positions.c) reads, marks and removes the same files with it.
  *
  * The state is the emulator's slot 99 (never one the FN menu lists), asked
  * for through its command FIFO (/run/x7-emu.cmd) and waited for, 10 s at
@@ -73,14 +75,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "x7emu.h"
+#include "x7pos.h"
+
 #define DATA_DEFAULT	"/share"
 #define POS_DIR		"system/positions"
 #define FB_DEV		"/dev/fb0"
 #define SCALE_ATTR	"/sys/bus/platform/devices/1883a000.framebuffer/scale"
-#define EMU_CMD		"/run/x7-emu.cmd"	/* x7-launch made it */
-#define EMU_INFO	"/run/x7-emu.info"	/* written while a game runs */
-
-#define STATE_SLOT	99		/* ours; the FN menu stops at 9 */
 #define WAIT_MS		10000		/* the save's result, at most */
 
 #define PAGE_W		640		/* the panel, RGB565 */
@@ -228,9 +229,9 @@ static void plog(const char *fmt, ...)
 	close(fd);
 }
 
-/* out = dir "/" name, or out = path suffix: -1 when it does not fit, and
- * nothing usable written. Built by hand: a printf() form would make the
- * compiler warn about a cut that these checks prevent. */
+/* out = dir "/" name: -1 when it does not fit, and nothing usable written.
+ * Built by hand: a printf() form would make the compiler warn about a cut
+ * that these checks prevent. */
 static int path_join(char *out, size_t len, const char *dir, const char *name)
 {
 	size_t d = strlen(dir), n = strlen(name);
@@ -240,33 +241,6 @@ static int path_join(char *out, size_t len, const char *dir, const char *name)
 	memcpy(out, dir, d);
 	out[d] = '/';
 	memcpy(out + d + 1, name, n + 1);
-	return 0;
-}
-
-static int path_file(char *out, size_t len, const char *dir, const char *key,
-		     const char *ext)
-{
-	size_t d = strlen(dir), k = strlen(key), x = strlen(ext);
-
-	if (d + 1 + k + x + 1 > len)
-		return -1;
-	memcpy(out, dir, d);
-	out[d] = '/';
-	memcpy(out + d + 1, key, k);
-	memcpy(out + d + 1 + k, ext, x + 1);
-	return 0;
-}
-
-/* out = path suffix: -1 when it does not fit */
-static int path_suffix(char *out, size_t len, const char *path,
-		       const char *suffix)
-{
-	size_t p = strlen(path), s = strlen(suffix);
-
-	if (p + s + 1 > len)
-		return -1;
-	memcpy(out, path, p);
-	memcpy(out + p, suffix, s + 1);
 	return 0;
 }
 
@@ -304,26 +278,6 @@ static int positions_dir(char *out, size_t len, int make)
 	return make_dir(out);
 }
 
-/* FNV-1a 64 over profile, a newline, folder, a newline and entry: the
- * position's name. */
-static void position_key(const char *profile, const char *folder,
-			 const char *entry, char out[17])
-{
-	const char *const parts[3] = { profile, folder, entry };
-	uint64_t h = 0xcbf29ce484222325ULL;	/* the offset basis */
-	int i;
-
-	for (i = 0; i < 3; i++) {
-		const unsigned char *s = (const unsigned char *)parts[i];
-
-		for (; *s; s++)
-			h = (h ^ *s) * 0x100000001b3ULL;	/* times the prime */
-		if (i < 2)
-			h = (h ^ '\n') * 0x100000001b3ULL;
-	}
-	snprintf(out, 17, "%016llx", (unsigned long long)h);
-}
-
 /* A folder or entry that fits the record's lines and the files' sizes: not
  * empty, no control character (a newline would forge record lines), short.
  */
@@ -337,120 +291,6 @@ static int arg_ok(const char *s)
 		if ((unsigned char)*s < 0x20 || *s == 0x7f)
 			return 0;
 	return 1;
-}
-
-/* ----------------------------------------------------------------- files */
-
-static int write_all(int fd, const void *data, size_t len)
-{
-	const unsigned char *p = data;
-
-	while (len) {
-		ssize_t n = write(fd, p, len);
-
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n <= 0)
-			return -1;
-		p += n;
-		len -= (size_t)n;
-	}
-	return 0;
-}
-
-/* The folder of path, fsynced: the rename is what makes the new file
- * whole, but only a synced folder makes the name survive a power cut.
- * Best effort - the file itself is already complete. */
-static void sync_dir(const char *path)
-{
-	char dir[PATH_MAX_LEN];
-	char *slash;
-	int fd;
-
-	if (strlen(path) >= sizeof(dir))
-		return;
-	strcpy(dir, path);
-	slash = strrchr(dir, '/');
-	if (!slash)
-		return;
-	if (slash == dir)
-		slash[1] = 0;
-	else
-		*slash = 0;
-	fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-	if (fd >= 0) {
-		fsync(fd);
-		close(fd);
-	}
-}
-
-/* Write data through <path>.tmp: a reader - or a power cut - sees the old
- * file or the whole new one, never half of it. The temporary name is made
- * new (removed first, then O_EXCL, never through a link): a link planted
- * there is not followed to a file elsewhere. sync: 0 nothing is forced to
- * the card (the picture: the power-off and the next write do it, and a
- * record whose picture did not make it is skipped by the switcher), 1 the
- * file is fsynced, 2 its folder too (the boot marker: it must outlive the
- * power cut). Each forced write costs the card's latency, which the power
- * key waits for. 0 = written. */
-static int write_atomic(const char *path, const void *data, size_t len,
-			int sync)
-{
-	char tmp[PATH_MAX_LEN + 8];
-	int fd, err;
-
-	if (path_suffix(tmp, sizeof(tmp), path, ".tmp"))
-		return -1;
-	unlink(tmp);
-	fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-		  0644);
-	if (fd < 0)
-		return -1;
-	if (write_all(fd, data, len) || (sync && fsync(fd))) {
-		err = errno;
-		close(fd);
-		unlink(tmp);
-		errno = err;
-		return -1;
-	}
-	if (close(fd) || rename(tmp, path)) {
-		err = errno;
-		unlink(tmp);
-		errno = err;
-		return -1;
-	}
-	if (sync > 1)
-		sync_dir(path);
-	return 0;
-}
-
-/* The record, last of the three: it must not name a state or a picture
- * that failed. */
-static int save_record(const char *dir, const char *key, const char *profile,
-		       const char *folder, const char *entry)
-{
-	char path[PATH_MAX_LEN], text[2 * ARG_MAX_LEN + 96];
-	int n;
-
-	if (path_file(path, sizeof(path), dir, key, ".pos"))
-		return -1;
-	n = snprintf(text, sizeof(text),
-		     "profile=%s\nfolder=%s\nentry=%s\nsaved=%lld\n",
-		     profile, folder, entry, (long long)time(NULL));
-	if (n < 0 || (size_t)n >= sizeof(text))
-		return -1;
-	return write_atomic(path, text, (size_t)n, 1);
-}
-
-static int save_boot(const char *dir, const char *key)
-{
-	char path[PATH_MAX_LEN], text[24];
-	int n;
-
-	if (path_file(path, sizeof(path), dir, "boot-resume", ""))
-		return -1;
-	n = snprintf(text, sizeof(text), "%s\n", key);
-	return write_atomic(path, text, (size_t)n, 2);
 }
 
 /* --------------------------------------------------------------- picture */
@@ -586,7 +426,7 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 	size_t len = 8 + (size_t)w * (size_t)h * 2, i, o;
 	int ret;
 
-	if (path_file(path, sizeof(path), dir, key, ".x7th"))
+	if (x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 		return -1;
 	buf = malloc(len);
 	if (!buf)
@@ -602,7 +442,11 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 		buf[o] = (unsigned char)(pix[i] & 0xff);
 		buf[o + 1] = (unsigned char)(pix[i] >> 8);
 	}
-	ret = write_atomic(path, buf, len, 0);
+	/* nothing is forced to the card: the power-off and the next write do
+	 * it, and a record whose picture did not make it is skipped by the
+	 * switcher. Each forced write costs the card's latency, which the
+	 * power key waits for */
+	ret = x7pos_put(path, buf, len, 0);
 	free(buf);
 	return ret;
 }
@@ -610,107 +454,61 @@ static int save_picture(const char *dir, const char *key, const uint16_t *pix,
 /* ---------------------------------------------------------------- state */
 
 struct emu_info {
-	char emu[16];
-	char state[PATH_MAX_LEN];	/* the savestate pattern, %d the slot */
-	char last[64];			/* the last= line's value, "" none */
+	char emu[X7EMU_LINE_MAX];
+	char state[X7EMU_LINE_MAX];	/* the savestate pattern, %d the slot */
+	char last[X7EMU_LINE_MAX];	/* the last= line's value, "" none */
 };
 
-/* Read the info file the running emulator keeps. A line that is not one of
- * ours costs only itself. 0 = read. */
+#define INFO_MAX	4095	/* bytes: our emulators write a few hundred */
+#define INFO_DAMAGED	(-2)
+
+/* Read the info file the running emulator keeps, once: all of it is of one
+ * moment. What it does not say is "". Of two last= lines the last one counts,
+ * not the first as for the other keys: a "fail" after an "ok" must not pass
+ * for a save. For the same reason a file with something in it that x7emu.c's
+ * reader passes over (a NUL byte, a line that is too long), or that is too
+ * large, says nothing at all. 0 = read, -1 = no file, or INFO_DAMAGED */
 static int info_read(struct emu_info *e)
 {
-	char buf[4096], *line, *next;
-	size_t n;
-	FILE *f = fopen(path_env("X7P_EMU_INFO", EMU_INFO), "re");
+	char buf[INFO_MAX + 1], line[X7EMU_LINE_MAX];
+	size_t n, i, start = 0, left = X7EMU_INFO_BYTES;
+	FILE *f = fopen(path_env("X7P_EMU_INFO", X7EMU_INFO), "re");
 
 	memset(e, 0, sizeof(*e));
 	if (!f)
 		return -1;
-	n = fread(buf, 1, sizeof(buf) - 1, f);
+	n = fread(buf, 1, sizeof(buf), f);
 	fclose(f);
-	buf[n] = 0;
-	for (line = buf; line && *line; line = next) {
-		next = strchr(line, '\n');
-		if (next)
-			*next++ = 0;
-		if (!strncmp(line, "emu=", 4))
-			snprintf(e->emu, sizeof(e->emu), "%s", line + 4);
-		else if (!strncmp(line, "state=", 6))
-			snprintf(e->state, sizeof(e->state), "%s", line + 6);
-		else if (!strncmp(line, "last=", 5))
+	if (n > INFO_MAX || memchr(buf, 0, n))
+		return INFO_DAMAGED;
+	for (i = 0; i < n; i++) {
+		if (buf[i] == '\n')
+			start = i + 1;
+		else if (i - start >= X7EMU_LINE_MAX - 2)
+			return INFO_DAMAGED;
+	}
+	if (!n)
+		return 0;
+	f = fmemopen(buf, n, "r");
+	if (!f)
+		return -1;
+	x7emu_info_find(f, "emu=", e->emu, sizeof(e->emu));
+	rewind(f);
+	x7emu_info_find(f, "state=", e->state, sizeof(e->state));
+	rewind(f);
+	while (x7emu_next_line(line, sizeof(line), f, &left))
+		if (!strncmp(line, "last=", 5))
 			snprintf(e->last, sizeof(e->last), "%s", line + 5);
-	}
+	fclose(f);
 	return 0;
 }
 
-/* The state file's name from the info file's pattern. The pattern was
- * written for printf(): "%d" is the slot, "%%" a percent, anything else is
- * left as it is. 0 = it fits. */
-static int state_path(char *out, size_t len, const char *pattern, int slot)
-{
-	const char *s;
-	size_t o = 0;
-
-	for (s = pattern; *s; s++) {
-		char num[16];
-		const char *ins;
-		size_t n;
-
-		if (*s == '%' && s[1] == '%') {
-			ins = "%";
-			s++;
-		} else if (*s == '%' && s[1] == 'd') {
-			snprintf(num, sizeof(num), "%d", slot);
-			ins = num;
-			s++;
-		} else if (*s == '%') {
-			ins = "%";	/* the next character is a plain one */
-		} else {
-			if (o + 2 > len)
-				return -1;
-			out[o++] = *s;
-			continue;
-		}
-		n = strlen(ins);
-		if (o + n + 1 > len)
-			return -1;
-		memcpy(out + o, ins, n);
-		o += n;
-	}
-	out[o] = 0;
-	return 0;
-}
-
-/* One line to the running emulator's command FIFO, as x7-hwmon does it:
- * never created here, never blocking, and a planted file or link is not
- * written. 0 = sent. */
+/* One line to the running emulator's command FIFO; a full one is tried
+ * again for a second. 0 = sent. */
 static int emu_send(const char *line)
 {
-	struct stat st;
-	size_t len = strlen(line), done = 0;
-	int fd, tries;
-
-	fd = open(path_env("X7P_EMU_CMD", EMU_CMD),
-		  O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-	if (fd < 0)
-		return -1;
-	if (fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
-		close(fd);
-		return -1;
-	}
-	for (tries = 0; tries < 20 && done < len; tries++) {
-		ssize_t n = write(fd, line + done, len - done);
-
-		if (n > 0)
-			done += (size_t)n;
-		else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK &&
-			 errno != EINTR)
-			break;
-		else
-			usleep(50000);
-	}
-	close(fd);
-	return done == len ? 0 : -1;
+	return x7emu_send(path_env("X7P_EMU_CMD", X7EMU_CMD), line, 1000) ==
+	       X7EMU_SENT ? 0 : -1;
 }
 
 /* The state file as it was before the save. FAT keeps a coarse time, so
@@ -775,18 +573,18 @@ static int wait_ms(void)
 }
 
 /* What a last= line says about our slot: 1 saved, 0 failed, -1 another
- * slot's or no save at all. */
+ * slot's or no save at all. Only the emulator's exact line is a save; a
+ * failure is one in a damaged line too. */
 static int last_result(const char *last)
 {
 	char what[16];
-	int slot;
+	int slot, ok;
 
-	if (sscanf(last, "save %d %15s", &slot, what) != 2 || slot != STATE_SLOT)
-		return -1;
-	if (!strcmp(what, "ok"))
-		return 1;
-	if (!strcmp(what, "fail"))
+	if (sscanf(last, "save %d %15s", &slot, what) == 2 &&
+	    slot == X7EMU_POS_SLOT && !strcmp(what, "fail"))
 		return 0;
+	if (!x7emu_last_save(last, &slot, &ok) && slot == X7EMU_POS_SLOT && ok)
+		return 1;
 	return -1;
 }
 
@@ -811,25 +609,38 @@ static int save_state(void)
 {
 	struct emu_info before, now_info;
 	struct state_watch watch;
+	char cmd[32];
 	double until;
+	int rc = info_read(&before);
 
 	memset(&now_info, 0, sizeof(now_info));
-	if (info_read(&before))
+	if (rc == INFO_DAMAGED)
+		return why("%s is damaged: nothing is asked for",
+			   path_env("X7P_EMU_INFO", X7EMU_INFO));
+	if (rc)
 		return why("cannot read %s (the game quit?): %s",
-			   path_env("X7P_EMU_INFO", EMU_INFO), strerror(errno));
+			   path_env("X7P_EMU_INFO", X7EMU_INFO),
+			   strerror(errno));
 	/* No state= line: the emulator cannot save states for this game (a
 	 * core without serialization). Say so at once instead of asking and
 	 * waiting for an answer that never comes - the power key relies on it. */
 	if (!before.state[0])
 		return why("%s has no state= line (emulator '%s': it cannot "
 			   "save states for this game)",
-			   path_env("X7P_EMU_INFO", EMU_INFO), before.emu);
-	if (state_path(watch.path, sizeof(watch.path), before.state, STATE_SLOT))
+			   path_env("X7P_EMU_INFO", X7EMU_INFO), before.emu);
+	if (x7emu_state_path_lenient(watch.path, sizeof(watch.path),
+				     before.state, X7EMU_POS_SLOT))
 		return why("the state= pattern does not fit: %.100s", before.state);
 	watch_take(&watch);
-	if (emu_send("SAVE_STATE_SLOT 99\n"))
-		return why("could not send SAVE_STATE_SLOT 99 to %s: %s",
-			   path_env("X7P_EMU_CMD", EMU_CMD), strerror(errno));
+	/* (watch_take() ends with the stat()) an old state that cannot be seen
+	 * now would pass for a new one later */
+	if (!watch.exists && errno != ENOENT)
+		return why("cannot look at %s: %s", watch.path, strerror(errno));
+	snprintf(cmd, sizeof(cmd), "SAVE_STATE_SLOT %d\n", X7EMU_POS_SLOT);
+	if (emu_send(cmd))
+		return why("could not send SAVE_STATE_SLOT %d to %s: %s",
+			   X7EMU_POS_SLOT, path_env("X7P_EMU_CMD", X7EMU_CMD),
+			   strerror(errno));
 	until = now() + wait_ms() / 1000.0;
 	for (;;) {
 		int r;
@@ -840,7 +651,11 @@ static int save_state(void)
 				   watch.path, watch.exists ? "unchanged" :
 				   "not there");
 		usleep(20000);	/* the result is read soon after it is there */
-		if (info_read(&now_info))
+		rc = info_read(&now_info);
+		if (rc == INFO_DAMAGED)
+			return why("the info file is damaged now: whether the "
+				   "state was saved cannot be told");
+		if (rc)
 			return why("cannot read the info file any more (the game "
 				   "quit?)");
 		if (strcmp(now_info.last, before.last)) {
@@ -1054,19 +869,19 @@ static int save(const char *profile, const char *folder, const char *entry,
 static int save_inner(const char *profile, const char *folder,
 		      const char *entry, int boot, int *fw, int *fh)
 {
-	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN];
+	char dir[PATH_MAX_LEN], key[X7POS_KEY_LEN + 1], path[PATH_MAX_LEN];
 	uint16_t *pix;
 	size_t page, pitch;
 	int fd, sw, sh, dw, dh, ret;
 
 	double t0 = now();
 
-	position_key(profile, folder, entry, key);
+	x7pos_key(profile, folder, entry, key);
 	plog("save %s/%s profile=%s%s", folder, entry, profile,
 	     boot ? " --boot" : "");
-	if (access(path_env("X7P_EMU_INFO", EMU_INFO), F_OK)) {
+	if (access(path_env("X7P_EMU_INFO", X7EMU_INFO), F_OK)) {
 		plog("FAILED: no game is running (no %s)",
-		     path_env("X7P_EMU_INFO", EMU_INFO));
+		     path_env("X7P_EMU_INFO", X7EMU_INFO));
 		return 1;
 	}
 	fd = open(path_env("X7P_FB", FB_DEV),
@@ -1130,21 +945,24 @@ static int save_inner(const char *profile, const char *folder,
 	}
 	ret = save_picture(dir, key, pix, dw, dh);
 	free(pix);
+	/* the record, last of the three: it must not name a state or a
+	 * picture that failed */
 	if (!ret)
-		ret = save_record(dir, key, profile, folder, entry);
+		ret = x7pos_record_save(dir, profile, folder, entry,
+					(long long)time(NULL), X7POS_SYNC);
 	if (ret) {
 		plog("FAILED: could not write the position: %s", strerror(errno));
 		/* a picture with no record helps nobody */
-		if (!path_file(path, sizeof(path), dir, key, ".x7th"))
+		if (!x7pos_path(path, sizeof(path), dir, key, X7POS_PICTURE))
 			unlink(path);
 		return 1;
 	}
 	/* a fresh save is newer than anything the game did after its last
 	 * position: clear the older mark a self-exit or a crash left */
-	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
-	    unlink(path) && errno != ENOENT)
+	if (x7pos_mark_clear(dir, key))
 		plog("the older mark was left: %s", strerror(errno));
-	if (boot && save_boot(dir, key)) {
+	/* the marker's folder too: it must outlive the power cut */
+	if (boot && x7pos_note_save(dir, key, X7POS_SYNC | X7POS_SYNC_DIR)) {
 		plog("FAILED: could not write boot-resume: %s", strerror(errno));
 		return 1;
 	}
@@ -1154,48 +972,14 @@ static int save_inner(const char *profile, const char *folder,
 	return 0;
 }
 
-/* The first line of a small file, without its newline; 0 = read. */
-static int first_line(const char *path, char *out, size_t len)
-{
-	char buf[128];
-	ssize_t n;
-	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-
-	if (fd < 0)
-		return -1;
-	n = read(fd, buf, sizeof(buf) - 1);
-	close(fd);
-	if (n <= 0)
-		return -1;
-	buf[n] = 0;
-	buf[strcspn(buf, "\r\n")] = 0;
-	snprintf(out, len, "%s", buf);
-	return 0;
-}
-
 static int clear(const char *profile, const char *folder, const char *entry)
 {
-	char dir[PATH_MAX_LEN], key[17], path[PATH_MAX_LEN], line[128];
-	int ret = 0;
+	char dir[PATH_MAX_LEN], key[X7POS_KEY_LEN + 1];
 
-	position_key(profile, folder, entry, key);
+	x7pos_key(profile, folder, entry, key);
 	if (positions_dir(dir, sizeof(dir), 0))
 		return 0;	/* nowhere to keep one */
-	if (!path_file(path, sizeof(path), dir, key, ".pos") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	if (!path_file(path, sizeof(path), dir, key, ".x7th") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	if (!path_file(path, sizeof(path), dir, key, ".stale") &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	/* the boot marker only if it names this game */
-	if (!path_file(path, sizeof(path), dir, "boot-resume", "") &&
-	    !first_line(path, line, sizeof(line)) && !strcmp(line, key) &&
-	    unlink(path) && errno != ENOENT)
-		ret = 1;
-	return ret;
+	return x7pos_clear_line(dir, key) ? 1 : 0;
 }
 
 static int usage(void)

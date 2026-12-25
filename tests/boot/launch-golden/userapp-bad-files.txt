@@ -1,0 +1,92 @@
+# userapp-bad-files: a file that is refused: exit 3
+
+## 1: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: no /share/apps/demo/app.conf
+exec: nothing
+files:
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: no /share/apps/demo/app.conf
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --userapp files
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app files: the id is a built-in app's
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app files: not started: the id is a built-in app's
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf is larger than 8 KiB
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf is larger than 8 KiB
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 4: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: app.conf holds a NUL byte
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: app.conf holds a NUL byte
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: no /share/apps/demo/app.conf
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: no /share/apps/demo/app.conf
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 6: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: /boot/x7game/apps/demo.perms is a link
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: /boot/x7game/apps/demo.perms is a link
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 7: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 3
+stderr:
+    | X7 Game: user app demo: no /share/apps/demo/app.conf
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo: not started: no /share/apps/demo/app.conf
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files

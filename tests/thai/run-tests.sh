@@ -33,9 +33,10 @@ ck "gen.py --check: nothing left out" \
 # tables)
 
 echo "== drawing: the stack, the widths, the sheet =="
+# (hooktab.c: the table of hooks theme.c calls through, left empty)
 TT="$HERE/thaitest.c $SRC/gfx.c $SRC/cjkfont.c $SRC/textshape.c \
 $SRC/mirror.c $SRC/icons.c $SRC/theme.c $SRC/bootfile.c $SRC/sysconf.c \
-$SRC/cfgwrite.c"
+$SRC/cfgwrite.c $SRC/hooktab.c"
 TROOT=$TS/root
 mkdir -p "$TROOT/usr/share/x7game/frontend/fonts"
 cp "$REPO"/assets/i18n/fonts/*.x7f "$TROOT/usr/share/x7game/frontend/fonts/"

@@ -1,0 +1,120 @@
+child slot 0 strict=differs menu=differs menu-with-no-number=same
+child slot 1 strict=same menu=same
+child slot 10 strict=same menu=same
+child slot 99 strict=same menu=same
+child slot 0 strict=same menu=same menu-with-no-number=differs
+child slot 1 strict=same menu=same
+child slot 10 strict=same menu=same
+child slot 99 strict=same menu=same
+child slot 0 lenient=differs
+child slot 1 lenient=same
+child slot 10 lenient=same
+child slot 99 lenient=same
+child slot 0 lenient=same
+child slot 1 lenient=same
+child slot 10 lenient=same
+child slot 99 lenient=same
+deep slot 0 strict=refused menu=refused menu-with-no-number=refused
+deep slot 1 strict=refused menu=refused
+deep slot 10 strict=refused menu=refused
+deep slot 99 strict=refused menu=refused
+deep slot 0 lenient=differs
+deep slot 1 lenient=same
+deep slot 10 lenient=same
+deep slot 99 lenient=same
+del slot 0 strict=refused menu=refused menu-with-no-number=refused
+del slot 1 strict=refused menu=refused
+del slot 10 strict=refused menu=refused
+del slot 99 strict=refused menu=refused
+del slot 0 lenient=differs
+del slot 1 lenient=same
+del slot 10 lenient=same
+del slot 99 lenient=same
+nocheats slot 0 strict=differs menu=differs menu-with-no-number=same
+nocheats slot 1 strict=same menu=same
+nocheats slot 10 strict=same menu=same
+nocheats slot 99 strict=same menu=same
+nocheats slot 0 lenient=differs
+nocheats slot 1 lenient=same
+nocheats slot 10 lenient=same
+nocheats slot 99 lenient=same
+nodata slot 0 strict=differs menu=differs menu-with-no-number=same
+nodata slot 1 strict=same menu=same
+nodata slot 10 strict=same menu=same
+nodata slot 99 strict=same menu=same
+nodata slot 0 lenient=differs
+nodata slot 1 lenient=same
+nodata slot 10 lenient=same
+nodata slot 99 lenient=same
+noid slot 0 strict=same menu=same menu-with-no-number=differs
+noid slot 1 strict=same menu=same
+noid slot 10 strict=same menu=same
+noid slot 99 strict=same menu=same
+noid slot 0 lenient=same
+noid slot 1 lenient=same
+noid slot 10 lenient=same
+noid slot 99 lenient=same
+percent slot 0 strict=differs menu=differs menu-with-no-number=same
+percent slot 1 strict=same menu=same
+percent slot 10 strict=same menu=same
+percent slot 99 strict=same menu=same
+percent slot 0 strict=same menu=same menu-with-no-number=differs
+percent slot 1 strict=same menu=same
+percent slot 10 strict=same menu=same
+percent slot 99 strict=same menu=same
+percent slot 0 lenient=differs
+percent slot 1 lenient=same
+percent slot 10 lenient=same
+percent slot 99 lenient=same
+percent slot 0 lenient=same
+percent slot 1 lenient=same
+percent slot 10 lenient=same
+percent slot 99 lenient=same
+plain slot 0 strict=differs menu=differs menu-with-no-number=same
+plain slot 1 strict=same menu=same
+plain slot 10 strict=same menu=same
+plain slot 99 strict=same menu=same
+plain slot 0 strict=same menu=same menu-with-no-number=differs
+plain slot 1 strict=same menu=same
+plain slot 10 strict=same menu=same
+plain slot 99 strict=same menu=same
+plain slot 0 lenient=differs
+plain slot 1 lenient=same
+plain slot 10 lenient=same
+plain slot 99 lenient=same
+plain slot 0 lenient=same
+plain slot 1 lenient=same
+plain slot 10 lenient=same
+plain slot 99 lenient=same
+port slot 0 strict=differs menu=differs menu-with-no-number=same
+port slot 1 strict=same menu=same
+port slot 10 strict=same menu=same
+port slot 99 strict=same menu=same
+port slot 0 lenient=differs
+port slot 1 lenient=same
+port slot 10 lenient=same
+port slot 99 lenient=same
+portchild slot 0 strict=differs menu=differs menu-with-no-number=same
+portchild slot 1 strict=same menu=same
+portchild slot 10 strict=same menu=same
+portchild slot 99 strict=same menu=same
+portchild slot 0 lenient=differs
+portchild slot 1 lenient=same
+portchild slot 10 lenient=same
+portchild slot 99 lenient=same
+spaces slot 0 strict=differs menu=differs menu-with-no-number=same
+spaces slot 1 strict=same menu=same
+spaces slot 10 strict=same menu=same
+spaces slot 99 strict=same menu=same
+spaces slot 0 strict=same menu=same menu-with-no-number=differs
+spaces slot 1 strict=same menu=same
+spaces slot 10 strict=same menu=same
+spaces slot 99 strict=same menu=same
+spaces slot 0 lenient=differs
+spaces slot 1 lenient=same
+spaces slot 10 lenient=same
+spaces slot 99 lenient=same
+spaces slot 0 lenient=same
+spaces slot 1 lenient=same
+spaces slot 10 lenient=same
+spaces slot 99 lenient=same

@@ -21,15 +21,17 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include "hooktab.h"
 #include "input.h"
 
 static int failed;
 
-/* input.c calls security.c's sec_press() weakly (the play count's last
- * press); this build has no security.c, so the test's own counts them */
+/* input.c calls security.c's sec_press() through the table of hooks (the
+ * play count's last press); this build has no security.c, so main() puts
+ * the test's own there, which counts them */
 static int presses;
 
-void sec_press(long long mono_ms)
+static void sec_press(long long mono_ms)
 {
 	(void)mono_ms;
 	presses++;
@@ -545,6 +547,7 @@ static void test_axis_first_press(void)
 
 int main(void)
 {
+	x7ui__hooks.sec_press = sec_press;
 	test_pad_free();
 	test_pad_held_by_a_port();
 	test_no_pad();

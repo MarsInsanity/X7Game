@@ -1,0 +1,228 @@
+# port-invalid: a port that is refused: exit 7, the reason said
+
+## 1: x7-launch --port Upper
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port Upper: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  removed file /run/x7-emu.port
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: port Upper: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 2: x7-launch --port .dot
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port .dot: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port .dot: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 3: x7-launch --port -dash
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port -dash: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port -dash: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 4: x7-launch --port a..b
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port a..b: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port a..b: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 5: x7-launch --port dot.
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port dot.: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port dot.: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 6: x7-launch --port a/b
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port a/b: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port a/b: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 7: x7-launch --port [a b]
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port a b: the id is not 1-32 of a-z 0-9 . _ -
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port a b: not started: the id is not 1-32 of a-z 0-9 . _ -
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 8: x7-launch --port abcdefghijklmnopqrstuvwxyz1234567
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port abcdefghijklmnopqrstuvwxyz1234567: the id is longer than 32
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port abcdefghijklmnopqrstuvwxyz1234567: not started: the id is longer than 32
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+
+## 9: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: no "launch" in config.json
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: no "launch" in config.json
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 10: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: invalid config.json
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: invalid config.json
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 11: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: not a port for this console: x86
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: not a port for this console: x86
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 12: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: config.json could not be checked (x7-portcfg status 0)
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: config.json could not be checked (x7-portcfg status 0)
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 13: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: config.json could not be checked (x7-portcfg status 139)
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: config.json could not be checked (x7-portcfg status 139)
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 14: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: no launch type
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: no launch type
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 15: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: x7-portcfg's answer is not complete
+exec: nothing
+files:
+  changed file /share/system/logs/last-game.log (644)
+    | X7 Game: port p: not started: x7-portcfg's answer is not complete
+    | (the date)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 16: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: x7-portcfg's answer is not complete
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p
+
+## 17: x7-launch --port p
+called with: X7_EXTERNAL_MENU=1
+exit: 7
+stderr:
+    | X7 Game: port p: x7-portcfg's answer is not complete
+exec: nothing
+files:
+  written again, as it was: file /share/system/logs/last-game.log (644)
+calls:
+  pidof retroarch pcsx4all x7-files
+  x7-portcfg --root /share p

@@ -737,8 +737,11 @@ ap_x7launch() {
 		 "$apxT/share/system/logs" "$apxT/share/appdata" \
 		 "$apxT/boot/x7game/apps"
 	cp -a "$apxT/usr/share/x7game" "$apxT/usrshare/" 2>/dev/null
-	T="$apxT" perl -pe '
+	cp "$apxOVL/usr/bin/x7-launch" "$apxL"
+	cp "$apxOVL"/usr/libexec/x7-launch-*.sh "$apxT/libexec/"
+	T="$apxT" perl -pi -e '
 		BEGIN { $T = $ENV{T} }
+		s{/usr/libexec/x7-launch-}{$T/libexec/x7-launch-}g;
 		s{/usr/share/}{\@USRSHARE\@}g;
 		s{(?<![\w./-])/share}{$T/share}g;
 		s{\@USRSHARE\@}{$T/usrshare/}g;
@@ -746,8 +749,11 @@ ap_x7launch() {
 		s{^UA_BOOT=.*}{UA_BOOT=$T/boot/x7game};
 		s{^SANDBOX=.*}{SANDBOX=$T/bin/sandbox};
 		s{^CHILDMODE=.*}{CHILDMODE=$T/libexec/x7-childmode};
+		s{/usr/libexec/x7-apppid\.sh}{$T/libexec/x7-apppid.sh}g;
 		s{^RELEASE=.*}{RELEASE=$T/etc/x7game-release};
-	' "$apxOVL/usr/bin/x7-launch" >"$apxL"
+	' "$apxL" "$apxT"/libexec/x7-launch-*.sh
+	sed "s|/share|$apxT/share|g" "$apxOVL/usr/libexec/x7-apppid.sh" \
+		>"$apxT/libexec/x7-apppid.sh"
 	printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done > %s/launch-args\n' "$apxT" >"$apxT/bin/sandbox"
 	printf '#!/bin/sh\nexit 0\n' >"$apxT/bin/mountpoint"
 	printf '#!/bin/sh\nexit 1\n' >"$apxT/bin/pidof"

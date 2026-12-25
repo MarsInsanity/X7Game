@@ -67,20 +67,23 @@
 #include <unistd.h>
 
 #include "devopts.h"
+#include "hooktab.h"
 #include "security.h"
 
 /* The promise docs/SECURITY.md makes: setting a PIN or turning child mode
  * on closes the USB debug shell (a root shell on the cable). Best-effort -
  * the security file is what the scripts read, and x7-usb-shell and
  * x7-usb-gadget refuse the shell while child mode is on whatever this
- * write says. devopts_set() is weak: the security tests link security.c
- * alone, without devopts.c. */
-extern int devopts_set(enum devopt o, int on) __attribute__((weak));
-
+ * write says. devopts_set() is called through the table of hooks
+ * (hooktab.h): x7-files and the security tests link security.c without
+ * devopts.c. Without the hook nothing is written here, and what still
+ * refuses the shell is those two scripts alone: each asks x7-childmode,
+ * which reads the security file itself. That is for child mode; a PIN
+ * without child mode has no second lock in them. */
 static void usb_shell_off(void)
 {
-	if (devopts_set)
-		devopts_set(DEVOPT_USB_SHELL, 0);
+	if (x7ui__hooks.devopts_set)
+		x7ui__hooks.devopts_set(DEVOPT_USB_SHELL, 0);
 }
 
 #define FILE_MAX	(1024 * 1024)	/* the bound both read and save take:
@@ -115,13 +118,6 @@ static void usb_shell_off(void)
  * the UI thread, and a hand-edited file must not be able to freeze the
  * frontend for hours. The default rounds stand for such a file. */
 #define ITERS_MAX	(16 * SEC_KDF_ITERS)
-
-/* The save state a game gets when its time runs out. Slots 1..9 belong to
- * the in-game menu and 0 is its quick save, so the "Time's up" state has a
- * slot of its own above them: RetroArch takes 0..999, and PCSX4All's
- * channel takes the same number once its cap is raised from 9 (its file
- * names already take any number). */
-#define SEC_LIMIT_SLOT	10
 
 #define RESUME_PATH_MAX	512
 
@@ -2531,8 +2527,8 @@ int sec_play_banner(char *dst, size_t n, int events)
 
 	if (events & SEC_OVER)
 		minutes = 0;
-	else if (events & SEC_WARN_2)
-		minutes = 2;
+	else if (events & SEC_WARN_2)	/* a game can start with less left */
+		minutes = sec_play_left_s() > 60 ? 2 : 1;
 	else if (events & SEC_WARN_10)
 		minutes = 10;
 	else
@@ -2557,89 +2553,6 @@ void sec_clock_override(long long wall)
 }
 
 /* ------------------------------------------------- the time's-up state */
-
-int sec_play_limit_slot(void)
-{
-	return SEC_LIMIT_SLOT;
-}
-
-/* /run/x7-emu.info's state= comes from the emulator, and for a libretro
- * port from code on the card (x7-launch checks and copies it, but the
- * frontend runs as root and builds file names from it: it checks again). A
- * pattern is: at most SEC_PATTERN_MAX bytes; an absolute path on the data
- * partition (/share/, or x7-launch's /tmp/x7-system/ without one); no
- * control character; plain names (no empty, "." or ".." part); '%' only as
- * "%%" (a percent) or the one "%d" (the slot), which is in the file's name,
- * not in a folder's. It is never given to printf(). */
-int sec_state_pattern_ok(const char *p)
-{
-	const char *c, *d = NULL, *slash;
-	size_t n = p ? strlen(p) : 0;
-
-	if (!n || n > SEC_PATTERN_MAX ||
-	    (strncmp(p, "/share/", 7) && strncmp(p, "/tmp/x7-system/", 15)))
-		return 0;
-	for (c = p; *c; c++) {
-		if ((unsigned char)*c < 0x20 || *c == 0x7f)
-			return 0;
-		if (*c != '%')
-			continue;
-		if (c[1] == '%') {
-			c++;
-		} else if (c[1] == 'd' && !d) {
-			d = c++;
-		} else {
-			return 0;	/* another conversion, or a second %d */
-		}
-	}
-	slash = strrchr(p, '/');
-	if (!d || d < slash)
-		return 0;
-	for (c = p + 1;; c = slash + 1) {
-		size_t l;
-
-		slash = strchr(c, '/');
-		l = slash ? (size_t)(slash - c) : strlen(c);
-		if (!l || (l == 1 && c[0] == '.') ||
-		    (l == 2 && c[0] == '.' && c[1] == '.'))
-			return 0;
-		if (!slash)
-			return 1;
-	}
-}
-
-/* The emulator's state pattern ("%d" for the slot, "%%" for a percent, the
- * way /run/x7-emu.info gives it) with slot filled in. 0 ok, -1 it is not a
- * pattern sec_state_pattern_ok() takes, or it does not fit. */
-int sec_state_path(char *dst, size_t n, const char *pattern, int slot)
-{
-	char number[16];
-	size_t used = 0;
-
-	if (!dst || !n || !pattern || !sec_state_pattern_ok(pattern))
-		return -1;
-	snprintf(number, sizeof(number), "%d", slot);
-	for (; *pattern; pattern++) {
-		if (pattern[0] == '%' && pattern[1] == 'd') {
-			const char *s = number;
-
-			pattern++;
-			while (*s) {
-				if (used + 1 >= n)
-					return -1;
-				dst[used++] = *s++;
-			}
-			continue;
-		}
-		if (pattern[0] == '%' && pattern[1] == '%')
-			pattern++;	/* an escaped percent is one */
-		if (used + 1 >= n)
-			return -1;
-		dst[used++] = *pattern;
-	}
-	dst[used] = 0;
-	return 0;
-}
 
 /* The frontend's wait for the time's-up state: 0 keep waiting, 1 the file
  * is there, 2 the wait is over (SEC_STATE_WAIT_MS passed). The caller

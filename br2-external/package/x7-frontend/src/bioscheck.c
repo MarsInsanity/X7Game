@@ -17,7 +17,7 @@
 
 #include "bioscheck.h"
 #include "games.h"
-#include "main.h"
+#include "frameclock.h"
 
 #define BIOS_MAX_SIZE	(16ULL << 20)	/* no hash of a huge file */
 

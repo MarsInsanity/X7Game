@@ -1,0 +1,60 @@
+# userapp-full: every key of the manifest, every grant
+
+## 1: x7-launch --userapp demo
+called with: X7_EXTERNAL_MENU=1
+exit: 0
+stderr:
+    | shell: cannot open /share/system/x7-settings.cfg: No such file
+exec: /usr/bin/x7-sandbox
+    [--area]
+    [games:ro]
+    [--area]
+    [saves:rw]
+    [--area]
+    [photos:ro]
+    [--area]
+    [music:rw]
+    [--area]
+    [video:ro]
+    [--area]
+    [books:rw]
+    [--area]
+    [other:ro]
+    [--display]
+    [--input]
+    [--audio]
+    [--settings]
+    [--theme]
+    [light]
+    [--lang]
+    [en]
+    [--]
+    [demo]
+    [bin/run-1.sh]
+    [-a]
+    [two]
+    [*.x]
+    [--four]
+  process: x7-launch's own
+  stdin: /run/x7-emu.cmd (read and write)
+  stdout: /share/system/logs/last-game.log (write only, append)
+  stderr: /share/system/logs/last-game.log (write only, append)
+  folder: /  umask: 0022
+  environment:
+    HOME=/root
+    TERM=linux
+    X7_EXTERNAL_MENU=1
+files:
+  new file /run/x7-app.pid (644)
+    (x7-launch's own pid)
+  new file /run/x7-emu.app (644)
+    | demo
+  new fifo /run/x7-emu.cmd (600)
+  new file /share/system/logs/last-game.log (644)
+    | X7 Game: user app demo
+    | (the date)
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
+    | X7 Game: user app demo: My  Demo é 1.2-rc1, entry bin/run-1.sh
+    | X7 Game: user app demo: grants: --area games:ro --area saves:rw --area photos:ro --area music:rw --area video:ro --area books:rw --area other:ro --display --input --audio --settings
+calls:
+  pidof retroarch pcsx4all x7-files

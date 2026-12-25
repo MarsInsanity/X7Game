@@ -1,0 +1,658 @@
+bad-binary.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-binary.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-binary.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-binary.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-bom.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-bom.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-bom.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-bom.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-bom.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-bom.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-bom.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cr-only.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cr-only.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cr-only.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cr-only.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-crlf.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-crlf.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-crlf.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-before-d.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-before-d.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-before-d.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-before-d.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state%", refused
+bad-cut-in-emu.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-emu.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-emu.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-emu.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-cut-in-last.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-last.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-last.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-last.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-last.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-last.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-last.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-state.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info says-only: asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-cut-in-state.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-cut-in-state.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/sn", refused
+bad-cut-in-state.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-cut-in-state.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-cut-in-state.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-cut-in-state.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-cut-in-state.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-cut-in-state.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/sn", refused
+bad-empty.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-empty.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-empty.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-empty.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-emu-long.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-emu-long.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-emu-long.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-emu-long.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-emu-long.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-emu-long.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-emu-long.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-extra-text.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-extra-text.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-extra-text.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-extra-text.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-extra-text.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-extra-text.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-extra-text.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-extra-text.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-extra-text.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-then-ok.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-then-ok.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-two-spaces.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail-two-spaces.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail-two-spaces.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-fail.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-fail.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-glued.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-glued.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-glued.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-glued.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-glued.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-glued.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-load.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-load.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-load.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-load.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-load.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-load.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-long.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-long.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-long.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-long.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-long.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-long.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail-long.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail-long.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail-long.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-long.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail-nul.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail-nul.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail-nul.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-last-ok-then-fail.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-ok-then-fail.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-ok-then-fail.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-ok-then-fail.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-plus-sign.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-plus-sign.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-plus-sign.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-plus-sign.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-plus-sign.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-plus-sign.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-slot-1000.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-slot-1000.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-slot-1000.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-slot-1000.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-slot-1000.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-slot-1000.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-two-spaces.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-two-spaces.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-two-spaces.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-two-spaces.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-two-spaces.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-two-spaces.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-unknown-word.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-unknown-word.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-unknown-word.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-unknown-word.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-last-unknown-word.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-last-unknown-word.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-leading-space.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-leading-space.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-leading-space.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-leading-space.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-1023.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info says-only: asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1023.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info again-says-only: asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1023.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/a{1006}.99", refused
+bad-line-1023.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-line-1023.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-line-1023.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1023.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1023.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1023.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/a{1006}.99", refused
+bad-line-1024.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-line-1024.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-line-1024.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-1024.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-line-too-long-first.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-line-too-long-first.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-line-too-long-first.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-no-final-newline.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-final-newline.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-no-final-newline.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-no-state.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", saved
+bad-no-state.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-no-state.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-no-state.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-nul-first.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-nul-first.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-first.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-nul-in-state.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-nul-in-state.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-in-state.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-nul-own-line.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-nul-own-line.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nul-own-line.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-nuls.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-nuls.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-nuls.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-only-newlines.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-only-newlines.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-only-newlines.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-past-16k.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-past-16k.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-16k.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-past-4k.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-past-4k.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-past-4k.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-pattern-bad.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info says-only: asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-pattern-bad.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info again-says-only: asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-pattern-bad.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/etc/passwd", refused
+bad-pattern-bad.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-pattern-bad.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-pattern-bad.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-pattern-bad.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-pattern-bad.info card-error-says-only: not asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-pattern-bad.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/etc/passwd", refused
+bad-state-empty-first.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-first.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-first.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-first.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-first.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-first.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-first.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-last.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-last.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-last.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-last.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty-last.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty-last.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-empty.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-state-empty.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-empty.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-state-too-long.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", refused
+bad-state-too-long.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-state-too-long.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-emu.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-emu.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-two-emu.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-two-last.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-last.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-last.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-last.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-last.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-last.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-last.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-state.info writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-state.info again-writes-Game: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-state.info again-writes-Other: asked, emulator wrote /share/saves/snes/Other.state99, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info again-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info again-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-state.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-two-state.info card-error-writes-Game: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info card-error-writes-Other: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info card-error-says-only: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-two-state.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-upper-case.info writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info says-only: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info again-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info again-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info again-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info again-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info clean-says-only: asked, emulator wrote nothing, checked "/share/saves/snes/Game.state99", refused
+bad-upper-case.info clean-writes-Game-and-says: asked, emulator wrote /share/saves/snes/Game.state99, checked "/share/saves/snes/Game.state99", saved
+bad-upper-case.info card-error-writes-Game: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info card-error-writes-Other: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info card-error-says-only: not asked, emulator wrote nothing, checked "", refused
+bad-upper-case.info card-error-writes-Game-and-says: not asked, emulator wrote nothing, checked "", refused

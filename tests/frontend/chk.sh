@@ -27,12 +27,14 @@ python3 -B "$REPO/tools/i18n/gen.py" "$REPO/assets/i18n" "$G/i18n_data.h" || exi
 W="-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wstrict-prototypes -Wformat=2 -Werror"
 rc=0
 SRCS=$(make -s --no-print-directory -f Makefile -f <(printf 'print-sources:\n\t@echo $(SOURCES)\n') print-sources)
-for f in $SRCS; do
+C=$REPO/br2-external/common
+W="$W -I$C"
+for f in $SRCS "$C/x7pos.c" "$C/x7emu.c"; do
 	gcc -O2 -std=gnu11 -DX7_HEADLESS $W -I"$G" -c -o "$X7TEST_WORK/chk.o" "$f" 2>&1 || rc=1
 done
 echo "-- host done"
 if which mipsel-linux-gnu-gcc >/dev/null; then
-	for f in $SRCS; do
+	for f in $SRCS "$C/x7pos.c" "$C/x7emu.c"; do
 		mipsel-linux-gnu-gcc -march=mips32r2 -O2 -std=gnu11 -ffast-math -fno-finite-math-only $W -I"$G" -c -o "$X7TEST_WORK/chk.o" "$f" 2>&1 || rc=1
 	done
 	echo "-- mips done"

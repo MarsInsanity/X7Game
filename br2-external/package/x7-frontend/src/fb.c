@@ -27,7 +27,7 @@
 #include <unistd.h>
 
 #include "fb.h"
-#include "games.h"
+#include "pathof.h"
 #include "gfx.h"
 #include "movelog.h"
 #include "perf.h"

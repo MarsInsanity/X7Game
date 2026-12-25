@@ -218,7 +218,9 @@ game_running() {
 	# The file outlives a crash and its number may belong to another
 	# process by now (a daemon, say, which would refuse every benchmark
 	# until it ends): only x7-sandbox, or a process of the app's own under
-	# /share/apps, counts. The same rule as x7-launch's app_running().
+	# /share/apps, counts. x7-apppid.sh's rule, in a copy of its own on
+	# purpose (as the lock below: a benchmark works without /usr/libexec);
+	# change the two together.
 	first=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | head -n 1)
 	case "$first" in
 	*/x7-sandbox|/share/apps/*) ;;
