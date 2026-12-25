@@ -1,0 +1,130 @@
+GBA: a state goes on with the BIOS it was saved with
+
+A game mostly waits inside a BIOS function, and mGBA refuses such a state when
+the BIOS is another one than at the time it was saved: the built-in one then,
+the player's gba_bios.bin now, or the other way round. The state says which
+one it was, and both are there, so that one is used from the load on. A reset
+goes back to the player's file.
+
+diff --git a/include/mgba/internal/gba/gba.h b/include/mgba/internal/gba/gba.h
+index 65e994d..87aed1c 100644
+--- a/include/mgba/internal/gba/gba.h
++++ b/include/mgba/internal/gba/gba.h
+@@ -98,6 +98,7 @@ struct GBA {
+ 	uint32_t romCrc32;
+ 	struct VFile* romVf;
+ 	struct VFile* biosVf;
++	uint32_t* biosFile;
+ 	struct VFile* mbVf;
+ 
+ 	struct mAVStream* stream;
+@@ -177,6 +178,7 @@ bool GBALoadSave(struct GBA* gba, struct VFile* sav);
+ void GBAYankROM(struct GBA* gba);
+ void GBAUnloadROM(struct GBA* gba);
+ void GBALoadBIOS(struct GBA* gba, struct VFile* vf);
++void GBASelectBIOS(struct GBA* gba, uint32_t checksum);
+ void GBAApplyPatch(struct GBA* gba, struct Patch* patch);
+ 
+ bool GBALoadMB(struct GBA* gba, struct VFile* vf);
+diff --git a/src/gba/gba.c b/src/gba/gba.c
+index c30bd94..262fdae 100644
+--- a/src/gba/gba.c
++++ b/src/gba/gba.c
+@@ -21,6 +21,8 @@
+ #include <mgba-util/string.h>
+ #include <mgba-util/vfs.h>
+ 
++#include "gba/hle-bios.h"
++
+ #ifdef USE_ELF
+ #include <mgba-util/elf-read.h>
+ #endif
+@@ -182,7 +184,7 @@ void GBADestroy(struct GBA* gba) {
+ 	GBAUnloadMB(gba);
+ 
+ 	if (gba->biosVf) {
+-		gba->biosVf->unmap(gba->biosVf, gba->memory.bios, GBA_SIZE_BIOS);
++		gba->biosVf->unmap(gba->biosVf, gba->biosFile, GBA_SIZE_BIOS);
+ 		gba->biosVf->close(gba->biosVf);
+ 		gba->biosVf = 0;
+ 	}
+@@ -240,6 +242,9 @@ void GBAReset(struct ARMCore* cpu) {
+ 	cpu->gprs[ARM_SP] = GBA_SP_BASE_SYSTEM;
+ 
+ 	struct GBA* gba = (struct GBA*) cpu->master;
++	if (gba->biosVf) {
++		GBASelectBIOS(gba, GBAChecksum(gba->biosFile, GBA_SIZE_BIOS));
++	}
+ 	gba->memory.savedata.maskWriteback = false;
+ 	GBASavedataUnmask(&gba->memory.savedata);
+ 
+@@ -539,10 +544,11 @@ void GBALoadBIOS(struct GBA* gba, struct VFile* vf) {
+ 	}
+ 
+ 	if (gba->biosVf) {
+-		gba->biosVf->unmap(gba->biosVf, gba->memory.bios, GBA_SIZE_BIOS);
++		gba->biosVf->unmap(gba->biosVf, gba->biosFile, GBA_SIZE_BIOS);
+ 		gba->biosVf->close(gba->biosVf);
+ 	}
+ 	gba->biosVf = vf;
++	gba->biosFile = bios;
+ 	gba->memory.bios = bios;
+ 	gba->memory.fullBios = 1;
+ 	gba->biosChecksum = checksum;
+@@ -551,6 +557,28 @@ void GBALoadBIOS(struct GBA* gba, struct VFile* vf) {
+ 	}
+ }
+ 
++/* A state goes on only with the BIOS it was saved with, the built-in one or the
++ * player's file: the game mostly waits inside one of its functions. Without
++ * that BIOS nothing changes. */
++void GBASelectBIOS(struct GBA* gba, uint32_t checksum) {
++	uint32_t* builtin = (uint32_t*) hleBios;
++	if (checksum == gba->biosChecksum) {
++		return;
++	}
++	if (checksum == GBAChecksum(builtin, GBA_SIZE_BIOS)) {
++		gba->memory.bios = builtin;
++	} else if (gba->biosVf && checksum == GBAChecksum(gba->biosFile, GBA_SIZE_BIOS)) {
++		gba->memory.bios = gba->biosFile;
++	} else {
++		return;
++	}
++	gba->memory.fullBios = gba->memory.bios != builtin;
++	gba->biosChecksum = checksum;
++	if (gba->memory.activeRegion == GBA_REGION_BIOS) {
++		gba->cpu->memory.activeRegion = gba->memory.bios;
++	}
++}
++
+ void GBAApplyPatch(struct GBA* gba, struct Patch* patch) {
+ 	size_t patchedSize = patch->outputSize(patch, gba->memory.romSize);
+ 	if (!patchedSize || patchedSize > GBA_SIZE_ROM0) {
+diff --git a/src/gba/serialize.c b/src/gba/serialize.c
+index a307a51..03969dd 100644
+--- a/src/gba/serialize.c
++++ b/src/gba/serialize.c
+@@ -97,6 +97,7 @@ bool GBADeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 	bool error = false;
+ 	int32_t check;
+ 	uint32_t ucheck;
++	uint32_t oldBios = gba->biosChecksum;
+ 	LOAD_32(ucheck, 0, &state->versionMagic);
+ 	if (ucheck > GBASavestateMagic + GBASavestateVersion) {
+ 		mLOG(GBA_STATE, WARN, "Invalid or too new savestate: expected %08X, got %08X", GBASavestateMagic + GBASavestateVersion, ucheck);
+@@ -108,6 +109,7 @@ bool GBADeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		mLOG(GBA_STATE, WARN, "Old savestate: expected %08X, got %08X, continuing anyway", GBASavestateMagic + GBASavestateVersion, ucheck);
+ 	}
+ 	LOAD_32(ucheck, 0, &state->biosChecksum);
++	GBASelectBIOS(gba, ucheck);
+ 	if (ucheck != gba->biosChecksum) {
+ 		mLOG(GBA_STATE, WARN, "Savestate created using a different version of the BIOS: expected %08X, got %08X", gba->biosChecksum, ucheck);
+ 		uint32_t pc;
+@@ -156,6 +158,7 @@ bool GBADeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		error = true;
+ 	}
+ 	if (error) {
++		GBASelectBIOS(gba, oldBios);
+ 		return false;
+ 	}
+ 	mTimingClear(&gba->timing);
