@@ -1,0 +1,87 @@
+Show the drive lights only while a disk is read
+
+The lights and track numbers of the drives stood over the lower right of the
+picture all the time. Now they are there while a program reads a disk, and for
+a second after that. "B.Show LEDs" in the START menu still turns them off.
+diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
+--- a/libretro/core/libretro-core.cpp
++++ b/libretro/core/libretro-core.cpp
+@@ -113,6 +113,7 @@
+ extern int sf2000_y_offset;       // from core-mapper.cpp (-50 to +50)
+ extern int sf2000_pos_correction; // v101: from core-mapper.cpp (0=OFF, 1=ON)
+ extern int sf2000_v_stretch;      // from core-mapper.cpp (0 to 32)
++extern int disk_lights (void);    // disk.cpp
+ extern int sf2000_show_leds;      // v109: from core-mapper.cpp (0=OFF, 1=ON)
+ 
+ // v097: Global variable for Y-offset accessible from drawing.cpp
+@@ -843,7 +844,7 @@
+ 
+        // v109: Draw LEDs on stretch_buffer AFTER stretch (fixed position)
+        // Only draw if show_leds is ON
+-       if (sf2000_show_leds) {
++       if (sf2000_show_leds && disk_lights()) {
+            draw_leds_on_stretch_buffer();
+        }
+ 
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -1077,7 +1077,8 @@
+ 	}
+     }
+     for (dr = 0; dr < NUM_DRIVES; dr++) {
+-	floppy[dr].state = (!(selected & (1 << dr))) | !floppy[dr].motoroff;
++	/* X7 Game: a drive that is not there does not run */
++	floppy[dr].state = !(disabled & (1 << dr)) && (!(selected & (1 << dr)) || !floppy[dr].motoroff);
+ 	update_drive_gui (dr);
+     }
+     prevdata = data;
+@@ -1486,6 +1487,20 @@
+     return on;
+ }
+ 
++/* X7 Game: the lights cover a part of the picture, so they show only while a
++ * program reads a disk and for a second after that. The motor says little:
++ * many games leave it on. Asked once for each picture. */
++static int lights;
++
++int disk_lights (void)
++{
++    if (dskdmaen > 1)
++	lights = 50;
++    else if (lights)
++	lights--;
++    return lights;
++}
++
+ void DSKLEN (uae_u16 v, int hpos)
+ {
+ #ifdef DEBUG_DISK
+@@ -1502,6 +1517,7 @@
+     dsklength = v & 0x3ffe;
+     if (dskdmaen <= 1)
+ 	return;
++    lights = 50;
+     if (v & 0x4000)
+ 	dskdmaen = 3;
+ #ifdef DEBUG_DISK
+diff --git a/src/drawing.cpp b/src/drawing.cpp
+--- a/src/drawing.cpp
++++ b/src/drawing.cpp
+@@ -98,6 +98,7 @@
+ // When stretch is active, LEDs are drawn in libretro-core.cpp AFTER stretch operation
+ extern int sf2000_v_stretch;
+ // v109: Show LEDs option (0=OFF, 1=ON)
++extern int disk_lights (void); // disk.cpp
+ extern int sf2000_show_leds;
+ 
+ /* Lookup tables for dual playfields.  The dblpf_*1 versions are for the case
+@@ -2132,7 +2133,7 @@
+ #endif
+ 	back_powerled=gui_data.powerled;
+ 	// v109: Skip LED drawing when Y-Stretch is active OR show_leds is OFF
+-	if (sf2000_v_stretch == 0 && sf2000_show_leds) {
++	if (sf2000_v_stretch == 0 && sf2000_show_leds && disk_lights ()) {
+ 		// v102: Use uae_led_base_line for LED position (accounts for y_offset)
+ 		for (i = 0; i < TD_TOTAL_HEIGHT; i++) {
+ 			int line = uae_led_base_line - TD_TOTAL_HEIGHT + i;

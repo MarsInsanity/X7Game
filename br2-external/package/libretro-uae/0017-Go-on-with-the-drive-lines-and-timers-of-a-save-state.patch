@@ -1,0 +1,493 @@
+Go on with the drive lines and timers of a save state
+
+A loaded state went on with parts of the running session. Of 48 tries (16
+games, three moments each) 45 showed other pictures than the same game without
+a load, and some games stood still. What was wrong:
+
+- the copper ran for one picture from the address of the running session and
+  wrote into the memory that had just been loaded
+- the lines that choose a drive, its side and its motor were not set, and
+  every drive said that its disk had been changed
+- the timers of both CIA chips began at 0xFFFF
+- the sprites had no place, and a wrong count of them could hide them all
+- each line kept the length it had by chance, such as 188 cycles instead of
+  227: 17 % less time for the program, until the next reset
+- the sound ran up to 2.4 seconds ahead
+
+Now all events are made anew from the state. Three of its places that were not
+in use hold what was missing: how far the line is, the lines of the disk
+change, and the remainder of the timers. So older states load as well, and an
+older core loads the new ones.
+diff --git a/src/audio.cpp b/src/audio.cpp
+--- a/src/audio.cpp
++++ b/src/audio.cpp
+@@ -64,7 +64,9 @@
+  * This forces update_audio() to recalibrate timing from scratch. */
+ void audio_reset_last_cycles(void)
+ {
+-    last_cycles = 0;  /* v117: Use 0, not get_cycles()! */
++    /* X7 Game: the sound is at the start of the line. With 0 here it ran up
++     * to 2.4 seconds ahead, as long as this session's clock had gone. */
++    last_cycles = eventtab[ev_hsync].oldcycles;
+ }
+ 
+ void audio_reset_sample_evtime(void)
+diff --git a/src/cia.cpp b/src/cia.cpp
+--- a/src/cia.cpp
++++ b/src/cia.cpp
+@@ -57,6 +57,7 @@
+ unsigned long ciaata, ciaatb, ciabta, ciabtb;
+ /* Computed by compute_passed_time.  */
+ unsigned long ciaata_passed, ciaatb_passed, ciabta_passed, ciabtb_passed;
++static int div10_passed;
+ 
+ unsigned long ciaatod, ciabtod, ciaatol, ciabtol, ciaaalarm, ciabalarm;
+ int ciaatlatch, ciabtlatch;
+@@ -124,6 +125,7 @@
+     unsigned long int ciaclocks = ccount / DIV10;
+ 
+     ciaata_passed = ciaatb_passed = ciabta_passed = ciabtb_passed = 0;
++    div10_passed = ccount % DIV10;
+ 
+     /* CIA A timers */
+     if ((ciaacra & 0x21) == 0x01) {
+@@ -718,24 +720,19 @@
+ 
+ }
+ 
+-/* X7 Game: what is at address 0 after a state was loaded: the ROM as long as
++/* X7 Game: what the ports of the two CIAs hold, after a state was loaded: the
++ * power light, the drive lines, and what is at address 0: the ROM as long as
+  * the Kickstart starts, the chip memory from then on */
+-void CIA_restore_overlay (void)
++void CIA_restore_ports (void)
+ {
++    gui_data.powerled = (~ciaapra & 2) >> 1;
++    DISK_restore_finish (ciabprb);
+     if (ciaapra & 1)
+ 	map_banks (&kickmem_bank, 0, 32, 0x80000);
+     else
+ 	map_banks (&chipmem_bank, 0, 32, allocated_chipmem);
+ }
+ 
+-/* v115: Reset div10 for savestate restore
+- * div10 is static, so we need this helper function to reset it.
+- * Called from savestate.cpp after restore to ensure consistent state. */
+-void CIA_reset_div10(void)
+-{
+-    div10 = 0;
+-}
+-
+ /* CIA memory access */
+ 
+ static uae_u32 cia_lget (uaecptr) REGPARAM;
+@@ -1000,7 +997,9 @@
+     if (num) ciabtlatch = b & 1; else ciaatlatch = b & 1;	/* is TOD latched? */
+     if (num) ciabtodon = b & 2; else ciaatodon = b & 2;		/* is TOD stopped? */
+     if (num) {
+-	div10 = CYCLE_UNIT * restore_u8 ();
++	b = restore_u8 ();
++	/* X7 Game: with bit 7 in half colour clocks, as of the timers above */
++	div10 = b & 0x80 ? (b & 0x7f) * (CYCLE_UNIT / 2) : 0;
+     }
+     return src;
+ }
+@@ -1080,7 +1079,7 @@
+     save_u8 (b);
+     if (num) {
+ 	/* Save extra state with CIAB.  */
+-	save_u8 (div10 / CYCLE_UNIT);
++	save_u8 (0x80 | div10_passed / (CYCLE_UNIT / 2));
+     }
+     *len = dst - dstbak;
+     return dstbak;
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -4089,6 +4089,51 @@
+ #define RW restore_u16 ()
+ #define RL restore_u32 ()
+ 
++/* X7 Game: where in its line the beam was, in half colour clocks */
++static int restored_pos;
++
++/* X7 Game: after a state was loaded. It was saved in the first line of a
++ * frame, with the blitter idle. The beam and the copper go on from there.
++ * What this session was about to do with the blitter, the copper and the disk
++ * must not happen any more: it would write into the memory of the state. */
++void custom_restore_finish (void)
++{
++    int i;
++
++    for (i = 0; i < ev_max; i++) {
++	eventtab[i].active = 0;
++	eventtab[i].oldcycles = get_cycles ();
++    }
++    if (restored_pos >= maxhpos * 2)
++	restored_pos = 0;
++    eventtab[ev_hsync].active = 1;
++    eventtab[ev_hsync].oldcycles -= restored_pos * (CYCLE_UNIT / 2);
++    eventtab[ev_hsync].evtime = eventtab[ev_hsync].oldcycles + maxhpos * CYCLE_UNIT;
++    events_schedule ();
++    vpos = 0;
++    update_current_hpos ();
++
++    /* What the registers of the sprites say. A sprite whose registers a
++     * program writes once stays where it is, and a wrong count of the armed
++     * ones hides them all. */
++    nr_armed = 0;
++    for (i = 0; i < MAX_SPRITES; i++) {
++	spr[i].xpos = ((sprpos[i] & 0xFF) << 1) + (sprctl[i] & 1);
++	spr[i].vstart = (sprpos[i] >> 8) | ((sprctl[i] << 6) & 0x100);
++	spr[i].vstop = (sprctl[i] >> 8) | ((sprctl[i] << 7) & 0x100);
++	spr[i].state = SPR_waiting_start;
++	nr_armed += spr[i].armed;
++    }
++
++    bltstate = BLT_done;
++    cop_state.ip = cop1lc;
++    cop_state.state = COP_read1;
++    cop_state.vpos = 0;
++    cop_state.hpos = 0;
++    cop_state.ignore_next = 0;
++    compute_spcflag_copper ();
++}
++
+ uae_u8 *restore_custom (uae_u8 *src)
+ {
+     uae_u16 dsklen, dskbytr, dskdatr, u16;
+@@ -4102,7 +4147,7 @@
+     RW;				/* 000 ? */
+     RW;				/* 002 DMACONR */
+     RW;				/* 004 VPOSR */
+-    RW;				/* 006 VHPOSR */
++    restored_pos = (RW & 0xff) * 2; /* 006 VHPOSR */
+     dskdatr = RW;		/* 008 DSKDATR */
+     RW;				/* 00A JOY0DAT */
+     RW;				/* 00C JOY1DAT */
+@@ -4120,7 +4165,9 @@
+     RW;				/* 026 DSKDAT */
+     RW;				/* 028 REFPTR */
+     lof = RW;			/* 02A VPOSW */
+-    RW;				/* 02C VHPOSW */
++    u16=RW;			/* 02C VHPOSW */
++    if (u16 & 0x8000)
++	restored_pos = u16 & 0x7fff;
+     u16=RW; COPCON(u16);	/* 02E COPCON */
+     RW;				/* 030 SERDAT* */
+     RW;				/* 032 SERPER* */
+@@ -4274,7 +4321,8 @@
+     SW (0);			/* 026 DSKDAT */
+     SW (0);			/* 028 REFPTR */
+     SW (lof);			/* 02A VPOSW */
+-    SW (0);			/* 02C VHPOSW */
++    /* 02C VHPOSW. X7 Game: how far the line is, in half colour clocks */
++    SW (0x8000 | (get_cycles () - eventtab[ev_hsync].oldcycles) / (CYCLE_UNIT / 2));
+     SW (copcon);		/* 02E COPCON */
+     SW (0); //serper);		/* 030 SERDAT * */
+     SW (0); //serdat);		/* 032 SERPER * */
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -1031,12 +1031,24 @@
+ }
+ 
+ static int step;
++static uae_u8 prevdata;
++
++/* the lights */
++static void drives_show (void)
++{
++    int dr;
++
++    for (dr = 0; dr < NUM_DRIVES; dr++) {
++	/* X7 Game: a drive that is not there does not run */
++	floppy[dr].state = !(disabled & (1 << dr)) && (!(selected & (1 << dr)) || !floppy[dr].motoroff);
++	update_drive_gui (dr);
++    }
++}
+ 
+ void DISK_select (uae_u8 data)
+ {
+     int step_pulse, lastselected;
+     int dr;
+-    static uae_u8 prevdata;
+ 
+ #ifdef DEBUG_DISK
+     dbgf("disc.c : DISK_select 0x%X\n",data);
+@@ -1076,11 +1088,7 @@
+ 	    }
+ 	}
+     }
+-    for (dr = 0; dr < NUM_DRIVES; dr++) {
+-	/* X7 Game: a drive that is not there does not run */
+-	floppy[dr].state = !(disabled & (1 << dr)) && (!(selected & (1 << dr)) || !floppy[dr].motoroff);
+-	update_drive_gui (dr);
+-    }
++    drives_show ();
+     prevdata = data;
+ }
+ 
+@@ -1734,6 +1742,42 @@
+ 
+ /* Disk save/restore code */
+ 
++#define DISK_STATE_MORE 0x5837
++
++/* X7 Game: after a state was loaded: its disks are in at once, the drive lines
++ * are as the program set them last, and nothing is left of this line */
++void DISK_restore_finish (uae_u8 data)
++{
++    int dr;
++
++    for (dr = 0; dr < NUM_DRIVES; dr++) {
++	drive *drv = floppy + dr;
++	if (real_changed_df[dr] && strcmp (prefs_df[dr], changed_df[dr])) {
++	    int change = drv->dskchange, pos = drv->mfmpos;
++	    drive_eject (drv);
++	    strcpy (prefs_df[dr], changed_df[dr]);
++	    drive_insert (drv, dr, prefs_df[dr]);
++	    drv->dskchange = change;
++	    drv->mfmpos = pos;
++	}
++	real_changed_df[dr] = 0;
++	drv->dskchange_time = 0;
++	drv->steplimit = 0;
++    }
++    selected = ((data >> 3) & 15) | disabled;
++    side = 1 - ((data >> 2) & 1);
++    direction = (data >> 1) & 1;
++    step = data & 1;
++    prevdata = data;
++    drives_show ();
++
++    memset (disk_sync, 0, sizeof disk_sync);
++    dma_tab[0] = 0xffffffff;
++    dskbytr_cycle[0] = 0;
++    dskbytr_cycle[1] = 255;
++    wordsync_cycle[0] = 255;
++}
++
+ void DISK_save_custom (uae_u32 *pdskpt, uae_u16 *pdsklength, uae_u16 *pdsksync, uae_u16 *pdskdatr, uae_u16 *pdskbytr)
+ {
+     if(pdskpt) *pdskpt = dskpt;
+@@ -1753,7 +1797,7 @@
+ uae_u8 *restore_disk(int num,uae_u8 *src)
+ {
+     drive *drv;
+-    uae_u32 drive_id, mfmpos;
++    uae_u32 drive_id, mfmpos, more;
+     int state;
+     uae_u8 cyl, dskready, drive_id_scnt;
+ 
+@@ -1763,7 +1807,7 @@
+     dskready=restore_u8 ();
+     drive_id_scnt=restore_u8 ();
+     mfmpos = restore_u32 ();
+-    restore_u32 ();
++    more = restore_u32 ();
+ 
+     if (num<NUM_DRIVES)
+     {
+@@ -1776,6 +1820,16 @@
+        		drv->motoroff = (state & 1) ? 0 : 1;
+     	drv->cyl = cyl;
+     	drv->dskready = dskready;
++	/* X7 Game: a state of before says nothing about these three */
++	if ((more >> 16) == DISK_STATE_MORE) {
++	    drv->dskchange = more & 1;
++	    drv->dskready_time = (more >> 4) & 15;
++	    linecounter = (more >> 8) & 15;
++	} else {
++	    drv->dskchange = drive_empty (drv);
++	    drv->dskready_time = (state & 1) && !dskready ? 5 : 0;
++	    linecounter = 0;
++	}
+     	drv->drive_id_scnt = drive_id_scnt;
+     	drv->mfmpos = mfmpos;
+     	strncpy(changed_df[num],(char *)src,DISK_PATH_LEN-1);
+@@ -1843,7 +1897,8 @@
+     	save_u8 (drv->dskready);	    /* dskready */
+     	save_u8 (drv->drive_id_scnt);   /* id mode position */
+     	save_u32 (drv->mfmpos);	    /* disk position */
+-    	save_u32 (0);		    /* CRC of disk image */
++	/* CRC of disk image. X7 Game: what the program may be waiting for */
++	save_u32 (((uae_u32) DISK_STATE_MORE << 16) | linecounter << 8 | drv->dskready_time << 4 | (drv->dskchange != 0));
+     	strcpy ((char *)dst, prefs_df[num]);/* image name */
+     }
+     else
+diff --git a/src/include/cia.h b/src/include/cia.h
+--- a/src/include/cia.h
++++ b/src/include/cia.h
+@@ -11,8 +11,7 @@
+ extern void CIA_hsync_handler (void);
+ extern void CIA_handler (void);
+ extern void CIA_calctimers (void);   /* v115: needed for savestate restore */
+-extern void CIA_reset_div10 (void);  /* v115: reset static div10 variable */
+-extern void CIA_restore_overlay (void);
++extern void CIA_restore_ports (void);
+ 
+ extern void diskindex_handler (void);
+ 
+diff --git a/src/include/disk.h b/src/include/disk.h
+--- a/src/include/disk.h
++++ b/src/include/disk.h
+@@ -8,6 +8,7 @@
+ 
+ extern void DISK_init (void);
+ extern void DISK_select (uae_u8 data);
++extern void DISK_restore_finish (uae_u8 data);
+ extern uae_u8 DISK_status (void);
+ extern void disk_eject (int num);
+ extern int disk_empty (int num);
+diff --git a/src/m68k/fame/m68k_intrf.cpp b/src/m68k/fame/m68k_intrf.cpp
+--- a/src/m68k/fame/m68k_intrf.cpp
++++ b/src/m68k/fame/m68k_intrf.cpp
+@@ -893,6 +893,11 @@
+     _68k_mspreg = restore_u32 ();
+     /* uae_regs.isp = */ restore_u32 ();
+     _68k_sreg = restore_u16 ();
++    /* X7 Game: no interrupt of this session; restore_custom() sets the state's */
++#ifdef FAME_INTERRUPTS_PATCH
++    uae4all_go_interrupt=0;
++#endif
++    M68KCONTEXT.interrupts[0]=0;
+     l = restore_u32();
+     if (l & CPUMODE_HALT) {
+ 	M68KCONTEXT.execinfo|=0x0080;
+diff --git a/src/memory.cpp b/src/memory.cpp
+--- a/src/memory.cpp
++++ b/src/memory.cpp
+@@ -1425,7 +1425,7 @@
+ 	if (allocated_bogomem > 0)
+ 	    map_banks (&bogomem_bank, 0xC0, allocated_bogomem >> 16, allocated_bogomem);
+     }
+-    CIA_restore_overlay ();
++    CIA_restore_ports ();
+ 
+     /* Read chip RAM */
+     if (chipmemory && allocated_chipmem > 0 && chip_filepos > 0) {
+diff --git a/src/savestate.cpp b/src/savestate.cpp
+--- a/src/savestate.cpp
++++ b/src/savestate.cpp
+@@ -67,7 +67,7 @@
+ #include "savestate.h"
+ #include "sf2000_diag.h"
+ #include "events.h"  /* v113: For eventtab sync after restore */
+-#include "cia.h"     /* v115: For CIA_calctimers, CIA_reset_div10 */
++#include "cia.h"     /* v115: For CIA_calctimers */
+ 
+ /* v118: For reset_drawing() - fixes "kasza" bug
+  * Using extern instead of #include "drawing.h" to avoid xcolnr dependency issues */
+@@ -123,8 +123,8 @@
+ extern unsigned int ciaacra, ciaacrb, ciabcra, ciabcrb;  /* CIA control regs */
+ extern void CIA_calctimers(void);  /* Recalculates eventtab[ev_cia] */
+ 
+-/* v115: div10 is static in cia.cpp, so we need to reset it via function */
+-extern void CIA_reset_div10(void);
++/* X7 Game: the beam, the copper and the blitter after a state was loaded */
++extern void custom_restore_finish (void);
+ 
+ // SF2000 firmware file functions (exported by firmware)
+ extern "C" int fs_open(const char *path, int flags, int perms);
+@@ -1189,33 +1189,10 @@
+     savestate_state = 0;
+     write_log("v115: Step 1 - savestate_state = 0\n");
+ 
+-    /* STEP 2: DISABLE CIA event to prevent immediate trigger!
+-     * This is the CRITICAL fix - prevents do_cycles from calling CIA_handler
+-     * before we have a chance to properly reinitialize */
+-    eventtab[ev_cia].active = 0;
+-    write_log("v115: Step 2 - eventtab[ev_cia].active = 0 (disabled)\n");
+-
+-    /* STEP 3: Sync ALL event oldcycles to current cycles (v113 fix, kept) */
+-    {
+-        int i;
+-        unsigned long current_cycles = get_cycles();
+-        for (i = 0; i < ev_max; i++) {
+-            eventtab[i].oldcycles = current_cycles;
+-        }
+-        write_log("v115: Step 3 - All eventtab[].oldcycles synced to %lu\n", current_cycles);
+-    }
+-
+-    /* STEP 4: Reset div10 to 0 (NEW in v115!)
+-     * div10 is the fractional remainder in CIA clock calculation.
+-     * After restore, it's from a different context - reset it! */
+-    CIA_reset_div10();
+-    write_log("v115: Step 4 - div10 reset to 0\n");
+-
+-    /* STEP 5: Reset CIA timers to SAFE maximum values (like v092 fix in CIA_reset)
+-     * This prevents any timer boundary condition issues.
+-     * The game will reset timers to proper values as needed. */
+-    ciaata = ciaatb = ciabta = ciabtb = 0xFFFF;
+-    write_log("v115: Step 5 - CIA timers reset to 0xFFFF (safe max)\n");
++    /* X7 Game: the beam, the copper and the blitter as in the state. The
++     * timers of the CIAs stay as restore_cia() read them, too: all events are
++     * made anew from them, so none can lie in the past. */
++    custom_restore_finish ();
+ 
+     /* STEP 6: Call CIA_calctimers() to properly recalculate event timing!
+      * This is what was MISSING in v113/v114!
+@@ -1289,6 +1266,7 @@
+      * - eventtab[ev_audio].oldcycles = get_cycles()
+      * - eventtab[ev_audio].evtime = get_cycles() + best channel evtime */
+     schedule_audio();
++    events_schedule ();	/* X7 Game: an event that is passed over never comes */
+     write_log("v116: Step 4 - schedule_audio() called, ev_audio properly scheduled\n");
+ 
+     write_log("v116: ═══ AUDIO FIX COMPLETE ═══\n");
+@@ -1331,36 +1309,10 @@
+      * FIX: Call reset_drawing() after every restore!
+      * ═══════════════════════════════════════════════════════════════════════ */
+ 
+-    /* ═══════════════════════════════════════════════════════════════════════
+-     * v153: HYBRID APPROACH - Best of v140 + v145!
+-     * ═══════════════════════════════════════════════════════════════════════
+-     *
+-     * PROBLEM:
+-     * - v140: Multiple loads work (Benefactor), but 1st load fails for some games
+-     * - v145: 1st load works for ALL games, but 2nd/3rd loads fail
+-     *
+-     * SOLUTION:
+-     * - 1st load: Use v145 method (full reinit - BPLCON0, calcdiw, diwstate)
+-     * - 2nd+ load: Use v140 method (only reset_drawing - no extra reinits)
+-     *
+-     * Theory: On 1st load, the emulator needs full mode reinit to pick up
+-     * the correct display mode from saved state. On 2nd+ loads, the mode
+-     * is already correct but the extra reinits cause accumulated problems.
+-     * ═══════════════════════════════════════════════════════════════════════ */
+-
+-    static int load_count = 0;
+-    load_count++;
+-
+-    write_log("v153: HYBRID RESTORE - load #%d\n", load_count);
+-
+-    /* ALWAYS do reset_drawing() - this is common to both v140 and v145 */
++    /* X7 Game: the same at every load. A second load took the display mode of
++     * the picture before it. */
+     reset_drawing();
+-    write_log("v153: reset_drawing() called\n");
+-
+-    if (load_count == 1) {
+-        /* ═══ 1st LOAD: Use v145 method (full reinit) ═══ */
+-        write_log("v153: 1st load - using v145 FULL REINIT method\n");
+-
++    {
+         /* v145: init_hardware_frame - resets line tracking vars */
+         init_hardware_frame_wrapper();
+         write_log("v153: init_hardware_frame() called\n");
+@@ -1382,14 +1334,8 @@
+         expand_sprres_wrapper();
+         write_log("v153: expand_sprres() called\n");
+ 
+-    } else {
+-        /* ═══ 2nd+ LOAD: Use v140 method (minimal) ═══ */
+-        write_log("v153: load #%d - using v140 MINIMAL method (only reset_drawing)\n", load_count);
+-        /* Nothing else! Just reset_drawing() which was already called above */
+     }
+ 
+-    write_log("v153: ═══ RESTORE COMPLETE (load #%d) ═══\n", load_count);
+-
+     return true;
+ }
+ 
