@@ -33,11 +33,14 @@ static void cheat_load(void) {}
 
 /* the console */
 static struct { uint32_t cycle, io_cycle_counter; } psxRegs;
-static struct { int AnalogMode; } Config;
+static struct { int AnalogMode, HLE; } Config;
 static unsigned int x7_reset_pending;
 static int analog_at_start, emu_running;
 static int save_fails, load_fails, card_busy, ran;
 static int state_load(int slot) { (void)slot; ran++; return load_fails ? -1 : 0; }
+/* a load that waits until the CPU is left: tests/osd/test_reset.c has it */
+static int wait_slot = -1, hle_own = -1;
+static void load_outside(void) {}
 static int state_save(int slot) { (void)slot; ran++; return save_fails ? -1 : 0; }
 static void sioSyncMcds(void) {}
 static int sioMcdBusy(void) { return card_busy; }

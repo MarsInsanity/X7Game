@@ -1,13 +1,14 @@
 /* When a queued save/load may run, at the game's start and around the
  * deferred Reset. x7_cmd.c is the patched source itself, linked in;
- * cmd_reset(), x7_reset_perform(), run_state(), the state ops and the
- * emulator's menu (enter_menu()) are taken out of the patched port.c
- * (run-tests.sh makes pc_reset.h). The console is
+ * cmd_reset(), x7_reset_perform(), run_state(), state_load() with the loads
+ * that wait, the state ops and the emulator's menu (enter_menu()) are taken
+ * out of the patched port.c (run-tests.sh makes pc_reset.h). The console is
  * stubbed: psxReset() polls the pad as psxExecuteBios() does, and the
  * frontend's line arrives there. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "x7_cmd.h"
@@ -15,7 +16,7 @@
 #define CALLBACK
 
 static struct { uint32_t cycle, io_cycle_counter; } psxRegs;
-static struct { int AnalogMode; } Config;
+static struct { int AnalogMode, HLE; } Config;
 static unsigned int x7_reset_pending;
 static int analog_at_start, emu_running;
 
@@ -35,13 +36,41 @@ static void psxReset(void)
 	in_bios = 0;
 }
 
-static int state_load(int slot)
+/* the state files: slots 1 and 3 were saved with the built-in BIOS, the others
+ * with a real one; slot 50 is broken */
+enum { CHECKSTATE_SUCCESS, CHECKSTATE_BROKEN };
+static int last_load;
+static int in_handler;		/* the built-in BIOS waits for one */
+static int bios_inits, counters;
+static int state_name(char *out, size_t size, int slot)
 {
-	(void)slot;
+	snprintf(out, size, "%d", slot);
+	return 0;
+}
+static int FileExists(const char *name) { (void)name; return 1; }
+static int CheckState(const char *name, uint_fast8_t *hle, uint_fast8_t pic,
+		      void *mem)
+{
+	int slot = atoi(name);
+
+	(void)pic;
+	(void)mem;
+	*hle = slot == 1 || slot == 3;
+	return slot == 50 ? CHECKSTATE_BROKEN : CHECKSTATE_SUCCESS;
+}
+static int LoadState(const char *name)
+{
+	last_load = atoi(name);
+	if (last_load == 50)
+		return -1;
 	loads++;
 	bios_loads += in_bios;
 	return 0;
 }
+static int psxBiosInHandler(void) { return in_handler; }
+static void psxBiosInit(void) { bios_inits++; }
+static void psxRcntLoadedOutside(void) { counters++; }
+static int state_load(int slot);
 static int state_save(int slot)
 {
 	(void)slot;
@@ -100,6 +129,14 @@ static void pad_update(void)
 		during_bios = NULL;
 		send(l);
 	}
+	poll_waiting_load();
+}
+
+/* main()'s loop: the CPU was left because something is pending */
+static void cpu_left(void)
+{
+	if (x7_reset_pending)
+		x7_reset_perform();
 }
 
 static void bios_poll(void)
@@ -122,6 +159,8 @@ static int fails;
 
 int main(void)
 {
+	int i;
+
 	/* the start: the frontend's line comes while the BIOS boots */
 	during_bios = "LOAD_STATE_SLOT 99\n";
 	psxReset();
@@ -141,7 +180,7 @@ int main(void)
 	loads = bios_loads = 0;
 	send("RESET\n");
 	CHECK("RESET only asks", x7_reset_pending && !loads);
-	during_bios = "LOAD_STATE_SLOT 3\n";
+	during_bios = "LOAD_STATE_SLOT 4\n";
 	x7_reset_perform();
 	CHECK("a load sent during a Reset does not run in the BIOS",
 	      !bios_loads);
@@ -173,6 +212,67 @@ int main(void)
 	save_fails = 0;
 	send("LOAD_STATE_SLOT 2\n");
 	CHECK("after a cancelled Reset a load runs at once", loads == 1);
+
+	/* a state of the other BIOS: once the CPU is left, with that one */
+	loads = bios_runs = 0;
+	send("LOAD_STATE_SLOT 1\n");
+	CHECK("a state of the built-in BIOS waits with a real one in use",
+	      !loads && x7_reset_pending);
+	cpu_left();
+	CHECK("...and is loaded outside, the BIOS changed, no Reset",
+	      loads == 1 && last_load == 1 && Config.HLE == 1 && hle_own == 0 &&
+	      bios_inits == 1 && counters == 1 && !bios_runs && !x7_reset_pending);
+	send("LOAD_STATE_SLOT 3\n");
+	CHECK("the next one of that kind is loaded at once", loads == 2);
+	send("LOAD_STATE_SLOT 2\n");
+	cpu_left();
+	CHECK("back to one of a real BIOS: the player's own choice again",
+	      loads == 3 && last_load == 2 && !Config.HLE && hle_own < 0);
+
+	/* the built-in BIOS waits for a handler of the game */
+	Config.HLE = 1;
+	in_handler = 1;
+	loads = bios_inits = 0;
+	send("LOAD_STATE_SLOT 1\n");
+	CHECK("a load waits for the handler", !loads && x7_reset_pending);
+	send("LOAD_STATE_SLOT 3\n");
+	CHECK("a second one doesn't run inside it either", !loads);
+	in_handler = 0;
+	cpu_left();
+	CHECK("...it takes the place of the first, and runs once",
+	      loads == 1 && last_load == 3 && wait_slot < 0 && !bios_inits);
+	cpu_left();
+	pad_update();
+	CHECK("...with nothing left to do", loads == 1 && !x7_reset_pending);
+
+	in_handler = 1;
+	loads = bios_runs = 0;
+	send("LOAD_STATE_SLOT 1\n");
+	send("RESET\n");
+	cpu_left();
+	CHECK("a Reset wins over a load that waits",
+	      !loads && bios_runs == 1 && !x7_reset_pending && wait_slot < 0);
+
+	send("LOAD_STATE_SLOT 1\n");
+	for (i = 0; i < 60; i++)
+		pad_update();
+	CHECK("a handler that doesn't return: a second of patience", !loads);
+	pad_update();
+	CHECK("...then the state is loaded in it",
+	      loads == 1 && !x7_reset_pending && wait_slot < 0);
+
+	loads = 0;
+	send("LOAD_STATE_SLOT 2\n");
+	for (i = 0; i < 61; i++)
+		pad_update();
+	CHECK("...but not one of the other BIOS: that load fails",
+	      !loads && !x7_reset_pending && wait_slot < 0 && Config.HLE == 1);
+
+	in_handler = 0;
+	bios_runs = 0;
+	send("LOAD_STATE_SLOT 50\n");
+	CHECK("a broken file fails at once, the game goes on",
+	      !loads && !x7_reset_pending && !bios_runs);
 
 	printf("test_reset: %s\n", fails ? "FAIL" : "PASS");
 	return fails != 0;
