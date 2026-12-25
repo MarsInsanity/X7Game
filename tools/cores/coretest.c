@@ -25,12 +25,15 @@
  *   -S FRAME:FILE   write a save state there, and say the picture 60 frames
  *                   later
  *   -L FRAME:FILE   load that state at FRAME in a fresh run, and say the
- *                   picture 60 frames later: the start of a resumed game
+ *                   picture 60 frames later: the start of a resumed game.
+ *                   As often as needed: a player loads more than once
  *   -r FRAME        reset the game there, as FN > Reset does, and say how many
  *                   of the pictures after it are those after the start
  *   -m FILE         load the battery save (the .srm) before the first frame
  *   -M FILE         write it at the end
  *   -A FILE         write the sound: 16 bit, stereo, no header
+ *   -H FILE         write the sum of each picture, a line a frame: two runs
+ *                   that show the same, one of them later, have the same sums
  *   -z ARCHIVE      GAME came out of this archive: a core that takes the
  *                   file's contents is told "ARCHIVE#GAME", as RetroArch
  *                   does (try-core.sh unpacks a zip and says so); one that
@@ -65,6 +68,7 @@
 #define MAX_KEYS	8	/* in one press */
 #define MAX_SHOTS	32
 #define MAX_TYPES	16
+#define MAX_STATES	8	/* -L */
 #define REPLAY		60	/* frames compared after a state is loaded */
 
 static void die(const char *fmt, ...) __attribute__((format(printf, 1, 2), noreturn));
@@ -973,8 +977,9 @@ static void one_frame(void)
 static struct at_file {
 	long at;
 	const char *file;
-} shots[MAX_SHOTS], state_out = { -1, NULL }, state_in = { -1, NULL };
-static int nshots;
+} shots[MAX_SHOTS], states_in[MAX_STATES], state_out = { -1, NULL };
+static int nshots, nstates_in;
+static FILE *sum_file;
 static long tell_at = -1, reset_at = -1;
 static uint32_t *since_start;	/* the pictures up to the reset */
 static long resets_same;
@@ -1000,14 +1005,16 @@ static void step(void)
 	void *p;
 	int i;
 
-	if (frame == state_in.at) {
+	for (i = 0; i < nstates_in; i++) {
 		bool ok;
 
-		p = read_file(state_in.file, &n);
+		if (frame != states_in[i].at)
+			continue;
+		p = read_file(states_in[i].file, &n);
 		ok = core.unserialize(p, n);
 		printf("state file: loaded %zu bytes at frame %ld: %s\n",
 		       n, frame, ok ? "ok" : "REFUSED");
-		state_in.at = -1;
+		states_in[i].at = -1;
 		tell_at = frame + REPLAY;
 		free(p);
 	}
@@ -1016,6 +1023,8 @@ static void step(void)
 	if (frame == reset_at)
 		core.reset();
 	one_frame();
+	if (sum_file)
+		fprintf(sum_file, "%ld %08x\n", frame, pic_hash);
 	if (reset_at >= 0 && frame <= reset_at)
 		since_start[frame - 1] = pic_hash;
 	else if (reset_at >= 0 && frame <= 2 * reset_at)
@@ -1123,7 +1132,7 @@ int main(int argc, char **argv)
 	int c, i, only_info = 0;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	while ((c = getopt(argc, argv, "+n:i:f:o:ls:w:p:t:S:L:r:m:M:A:z:Iv")) != -1)
+	while ((c = getopt(argc, argv, "+n:i:f:o:ls:w:p:t:S:L:r:m:M:A:H:z:Iv")) != -1)
 		switch (c) {
 		case 'n': nframes = atol(optarg); break;
 		case 'i': parse_input(optarg); break;
@@ -1148,13 +1157,22 @@ int main(int argc, char **argv)
 			break;
 		case 't': state_at = atol(optarg); break;
 		case 'S': state_out = parse_at(optarg); break;
-		case 'L': state_in = parse_at(optarg); break;
+		case 'L':
+			if (nstates_in == MAX_STATES)
+				die("too many -L");
+			states_in[nstates_in++] = parse_at(optarg);
+			break;
 		case 'r': reset_at = atol(optarg); break;
 		case 'm': srm_in = optarg; break;
 		case 'M': srm_out = optarg; break;
 		case 'A':
 			snd_file = fopen(optarg, "wb");
 			if (!snd_file)
+				die("%s: %s", optarg, strerror(errno));
+			break;
+		case 'H':
+			sum_file = fopen(optarg, "w");
+			if (!sum_file)
 				die("%s: %s", optarg, strerror(errno));
 			break;
 		case 'z': archive = optarg; break;
@@ -1265,6 +1283,8 @@ int main(int argc, char **argv)
 	printf("run: pictures %08x sound %08x\n", pic_sum, snd_sum);
 	if (snd_file)
 		fclose(snd_file);
+	if (sum_file)
+		fclose(sum_file);
 	if (cpu_frames && cpu_total > 0)
 		printf("cpu: %.2f ms a frame, worst %.1f ms: %.0f%% of full speed\n",
 		       cpu_total / cpu_frames, cpu_worst,
