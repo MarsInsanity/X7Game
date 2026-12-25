@@ -105,7 +105,7 @@ files:
     | X7 Game: nestopia: /share/roms/nes/Game.nes
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | mkdir: cannot create directory '/share/saves/.cores/nestopia': Permission denied
+    | mkdir: Permission denied
     | X7 Game: cannot create /share/saves/.cores/nestopia: not starting with another emulator's saves
 calls:
   pidof retroarch pcsx4all x7-files

@@ -60,7 +60,8 @@ class Names:
         (r'(?<=: )no such file$', 'No such file'),
         (r'(?<=: )nonexistent directory$', 'Directory nonexistent'),
         (r'(?<=: )Path has non-directory component$', 'Not a directory'),
-        (r"^(mkdir: cannot create directory '.*)/'", r"\1'"),
+        # (Rust's mkdir, Ubuntu's since 26.04, doesn't name the folder)
+        (r"^mkdir: cannot create directory '.*': ", 'mkdir: '),
         (r"^rm: ('.*') is a directory$", r'rm: cannot remove \1: Is a directory'),
         (r"^cp: cannot create regular file '", "cp: cannot create '"),
         # GNU "cat: F: why", BusyBox "cat: can't open 'F': why"

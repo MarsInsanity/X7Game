@@ -16,7 +16,7 @@ files:
     | X7 Game: mgba: /share/roms/gba/Game.gba
     | (the date)
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
-    | mkdir: cannot create directory '/share/saves/.cores': Not a directory
+    | mkdir: Not a directory
     | X7 Game: cannot create /share/saves/.cores/mgba: not starting with another emulator's saves
 calls:
   pidof retroarch pcsx4all x7-files
