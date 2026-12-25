@@ -1,11 +1,11 @@
-# Snes9x 2005: two to four times as fast on the R36SX
+# Snes9x 2005: about 2.6 times as fast on the R36SX
 
 For CFW developers (and their agents) who ship `snes9x2005` on a slow
 handheld. Written for the R36SX: a MIPS 74Kc at 900 MHz, one core, DSP ASE
 rev 2, 32 KB of data cache and 32 KB of instruction cache with 32-byte
 lines, no second-level cache.
 
-- **Code:** <https://github.com/X7-Game/snes9x2005>, branch `x7`: X7 Game's
+- **Code:** <https://github.com/X7-Game/snes9x2005>, branch `master`: X7 Game's
   fork of `libretro/snes9x2005` at `a79dfe9`. Every change is one commit,
   and its message says what it does and why.
 - **Licence:** the Snes9x licence (file `copyright`), which doesn't allow
@@ -19,35 +19,33 @@ lines, no second-level cache.
 ## 1. Results
 
 Frames per second when nothing holds the core back: no frame limit, every
-frame drawn, no sound or picture going to the system. Each game was timed in
-a busy part.
+frame drawn, no sound or picture going to the system. The games are being
+played, from a save state and with scripted buttons. The two Kirby games run
+their own demo.
 
-| Game | Original, measured | Fork, measured | | Original, simulated | Fork now, simulated | |
-|---|---|---|---|---|---|---|
-| Doom | 49 | 169 | 3.4x | 50 | 223 | 4.4x |
-| Star Fox | 53 | 139 | 2.6x | 50 | 201 | 4.0x |
-| Star Fox 2 |  | 171 |  | 52 | 238 | 4.6x |
-| Stunt Race FX | 46 | 106 | 2.3x | 47 | 169 | 3.6x |
-| Vortex | 35 | 137 | 4.0x | 34 | 179 | 5.2x |
-| Winter Gold |  | 114 |  | 42 | 159 | 3.8x |
-| Yoshi's Island | 58 | 152 | 2.6x | 57 | 215 | 3.8x |
-| Kirby Super Star | 70 | 94 | 1.3x | 72 | 149 | 2.1x |
-| Kirby's Dream Land 3 | 72 | 100 | 1.4x | 70 | 171 | 2.4x |
-| Super Mario RPG | 84 | 131 | 1.6x | 85 | 183 | 2.2x |
-| Air Strike Patrol |  | 131 |  | 48 | 233 | 4.8x |
-| Chrono Trigger | 115 | 258 | 2.2x | 108 | 369 | 3.4x |
-| Final Fantasy VI | 76 | 177 | 2.3x | 70 | 258 | 3.7x |
-| Rock n' Roll Racing | 73 | 185 | 2.5x | 73 | 293 | 4.0x |
-| Super Mario Kart | 90 | 135 | 1.5x | 89 | 229 | 2.6x |
-| Super Mario World | 162 | 307 | 1.9x | 181 | 459 | 2.5x |
-| Trials of Mana | 94 | 160 | 1.7x | 95 | 232 | 2.4x |
-| **Average** | | | **2.1x** | | | **3.4x** |
+| Game | Original | Fork | |
+|---|---|---|---|
+| Doom | 49 | 157 | 3.2x |
+| Star Fox | 53 | 190 | 3.6x |
+| Star Fox 2 | 54 | 156 | 2.9x |
+| Stunt Race FX | 46 | 157 | 3.4x |
+| Vortex | 35 | 162 | 4.7x |
+| Winter Gold | 45 | 145 | 3.2x |
+| Yoshi's Island | 58 | 187 | 3.2x |
+| Kirby Super Star | 70 | 128 | 1.8x |
+| Kirby's Dream Land 3 | 72 | 153 | 2.1x |
+| Super Mario RPG | 112 | 197 | 1.8x |
+| Air Strike Patrol | 143 | 246 | 1.7x |
+| Chrono Trigger | 102 | 218 | 2.1x |
+| Final Fantasy VI | 97 | 210 | 2.2x |
+| Rendering Ranger R2 | 73 | 253 | 3.5x |
+| Super Mario Kart | 90 | 194 | 2.1x |
+| Super Mario Bros. (All-Stars + World) | 141 | 309 | 2.2x |
+| Trials of Mana | 73 | 209 | 2.9x |
+| **Average** | | | **2.6x** |
 
-- **Measured** is the console itself, with the last version that has run on it
-  (`cdaa0e9`, "Draw sprites up to 8 lines at a time").
-- **Simulated** is a simulator of the console's CPU on a PC (section 3). The
-  versions since then have only run there. For the original core it's within
-  7% of the console, except for Super Mario World (11%).
+- Both cores ran the same save states on the console, the fork at `fa75546`.
+  Game state and sound were the same in all 17.
 - Sound, the picture's way to the screen and RetroArch come on top. By
   estimate a game needs 75 to 80 in this table for a steady 60 on the
   console. The original core only managed that in 6 of the 17 games.
@@ -95,8 +93,9 @@ What else helped:
 Speed is easy to get by leaving something out. So a change was only kept if
 the games couldn't tell the difference:
 
-- **17 scenes** from save states, those of the table above, 1920 frames each: the SNES's memory, all of the sound and
-  every picture have the same checksums as with the original core.
+- **25 scenes** from save states, those of the table above among them, 1920
+  frames each or more: the SNES's memory, all of the sound and every picture
+  have the same checksums as with the original core.
 - **The first two minutes of 44 games**, with scripted buttons: the same
   checksums.
 - **Both again with frames skipped at random**, as RetroArch's automatic
@@ -238,7 +237,7 @@ later). That leaves out 19% of the cache's misses. Three things to know:
 ## 9. Still open
 
 - **The slowest games** are now Kirby Super Star, Winter Gold and Kirby's
-  Dream Land 3, at 150 to 170 frames per second in the simulator.
+  Dream Land 3, at 128 to 153 frames per second.
 - **The CPU fetches one more line on an instruction cache miss, and could
   fetch two** (`Config7`, field `PREF`, public 74K manual): about 2% more for
   every emulator in the simulator. It would take a kernel change, and hasn't
