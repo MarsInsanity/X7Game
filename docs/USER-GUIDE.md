@@ -291,11 +291,11 @@ scummvm/
 
 The short names are in ScummVM's list at
 [scummvm.org/compatibility](https://www.scummvm.org/compatibility). The D-pad
-moves the pointer (slower with **R2**), **L** is the left mouse button, **R**
-the right one, **START** opens ScummVM's menu. **Save there**: ScummVM has no
-save states. That menu also leads to ScummVM's list of the games started
-before, in child mode too: if one of them isn't for your child, switch off the
-whole system there.
+moves the pointer (slower with **R2**), **A** is the left mouse button, **B**
+the right one, **L** the space bar and **R** Return. **START** opens ScummVM's
+menu. **Save there**: ScummVM has no save states. That menu also leads to
+ScummVM's list of the games started before, in child mode too: if one of them
+isn't for your child, switch off the whole system there.
 
 **Game & Watch** (`gw`): **SELECT** shows the buttons of the unit (Game A, Game
 B, Time), **START** shows what each button does.
