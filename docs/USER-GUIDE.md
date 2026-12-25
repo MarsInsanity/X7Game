@@ -260,10 +260,21 @@ Return: many games ask for one of them on their title screen.
 
 **DOS** (`dos`): a game is one `.zip` (or `.dosz`) file with all its files
 inside. At the first start a list shows the programs in it: pick the game's
-`.exe`, `.com` or `.bat`, and press Right on it to start it by itself from then
-on. What the game saves goes to `X7DATA/saves/`; the zip stays as it is.
-**START** is Enter, **SELECT** opens the keyboard and the menu. Games up to
-about 1993 suit this console; later ones are too slow.
+`.exe`, `.com` or `.bat` and press **A**. Press Right on it first, and it starts
+by itself from then on. To get the list back, press **SELECT** in the game, go
+to **START MENU** with **L**, and press Left on that program. What the game
+saves goes to `X7DATA/saves/`; the zip stays as it is. Games up to about 1993
+suit this console; later ones are too slow.
+- **START** is Enter, **SELECT** opens the keyboard and the menu, and **R2** is
+  Esc in most games. Buttons are set up for many games: hold **L** and press a
+  direction for what is left over, such as weapons or the map.
+- For a game that needs a mouse, press **SELECT**, go to **CONTROLS** and choose
+  the preset **Mouse on the D-Pad**. **A** and **B** are the mouse buttons then.
+- If a game runs too fast, put its year at the end of the file's name, such as
+  `Game (1990).zip`: it then runs no faster than a PC of that year.
+- If a game has no sound or won't start, run its `SETUP` or `INSTALL` program
+  from the list first.
+- Save states and the Game Switcher work once a game runs, not in the list.
 
 **ScummVM** (`scummvm`): adventure games of LucasArts, Sierra, Revolution and
 others. Each game is a folder of its own with the game's files, plus a text
