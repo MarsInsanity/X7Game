@@ -12,6 +12,13 @@ LIBRETRO_ATARI800_SITE = $(call github,libretro,libretro-atari800,$(LIBRETRO_ATA
 LIBRETRO_ATARI800_LICENSE = GPL-2.0-or-later (core), Altirra ROMs (Avery Lee, permissive notice)
 LIBRETRO_ATARI800_LICENSE_FILES = atari800/COPYING atari800/src/roms/altirraos_800.c atari800/src/roms/altirraos_xl.c atari800/src/roms/altirra_basic.c atari800/src/roms/altirra_5200_os.c
 
+# libretro/core-mapper.c has CRLF line ends; the patch is LF (like the rest of
+# our files).
+define LIBRETRO_ATARI800_LF
+	$(SED) 's/\r$$//' $(@D)/libretro/core-mapper.c
+endef
+LIBRETRO_ATARI800_PRE_PATCH_HOOKS += LIBRETRO_ATARI800_LF
+
 # GIT_VERSION: git in the Buildroot source tree would report the X7 Game
 # checkout around output/; give the pinned commit's short hash by hand.
 LIBRETRO_ATARI800_MAKE_OPTS = \

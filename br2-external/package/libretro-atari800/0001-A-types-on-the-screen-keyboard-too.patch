@@ -1,0 +1,21 @@
+A types on the screen keyboard, too
+
+A chooses everywhere on this console, but here only B pressed a key.
+
+diff --git a/libretro/core-mapper.c b/libretro/core-mapper.c
+--- a/libretro/core-mapper.c
++++ b/libretro/core-mapper.c
+@@ -269,10 +269,10 @@
+ 
+       virtual_kdb(( char *)Retro_Screen,vkx,vky);
+ 
+-      i=0;  // swapped Button 1 and 2 definitions ( used to be 8 )
+-      if( (joypad_bits[0] & (1 << i)) && vkflag[4]==0 ) 	
++      i=(1 << RETRO_DEVICE_ID_JOYPAD_B) | (1 << RETRO_DEVICE_ID_JOYPAD_A);
++      if( (joypad_bits[0] & i) && vkflag[4]==0 )
+          vkflag[4]=1;
+-      else if( !(joypad_bits[0] & (1 << i)) && vkflag[4]==1 )
++      else if( !(joypad_bits[0] & i) && vkflag[4]==1 )
+       {
+          vkflag[4]=0;
+          i=check_vkey2(vkx,vky);
