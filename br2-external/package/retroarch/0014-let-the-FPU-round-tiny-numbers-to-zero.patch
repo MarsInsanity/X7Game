@@ -1,0 +1,32 @@
+RetroArch: let the FPU round tiny numbers to zero
+
+The 74Kf's FPU can't calculate with denormal numbers (below about 1e-38). It
+traps, and the kernel does each calculation by itself. A sound filter that
+fades out makes such numbers all the time: with Celeste the PICO-8 emulators
+spent more than half of the time in the kernel and ran at 10 to 35 % of full
+speed as soon as the level began.
+
+Set the FPU's flush-to-zero bit before anything else starts. It counts for
+every emulator and for the threads made later.
+
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -5984,6 +5984,18 @@
+    setrlimit(RLIMIT_CORE, &limit);
+ #endif
+ 
++#if defined(__mips__) && defined(__mips_hard_float)
++   {
++      /* Numbers too small for the FPU become 0 (its flush-to-zero bit). The
++       * kernel calculates each one by itself otherwise, and a sound filter
++       * that fades out makes thousands of them for every frame. */
++      unsigned fcr;
++      __asm__ __volatile__ ("cfc1 %0, $31" : "=r" (fcr));
++      fcr |= 1 << 24;
++      __asm__ __volatile__ ("ctc1 %0, $31" : : "r" (fcr));
++   }
++#endif
++
+    rtime_init();
+ 
+ #if defined(ANDROID)
