@@ -1152,20 +1152,27 @@ static int script_poll(int quiet)
 			continue;
 		}
 		if (t[0] == 'J') {
-			/* bounded real wait for a decoder released by Wstate=go:
-			 * thumb_job() is 0 once none is running. Fail the run
-			 * loudly at the cap rather than racing the snapshot */
-			int cap = 2000;		/* 2 ms each, 4 s of real time */
+			/* from here on the main loop waits for each picture
+			 * where it takes the decoder's answer, in real time
+			 * (X7FE_THUMB_WAIT): the script's own time is the same
+			 * on a slow PC. Goes on once no picture was being
+			 * decoded for 8 frames */
+			static int idle, n;
 
-			while (x7ui__hooks.thumb_job &&
-			       x7ui__hooks.thumb_job() && cap-- > 0)
-				usleep(2000);
+			setenv("X7FE_THUMB_WAIT", "1", 1);
 			if (x7ui__hooks.thumb_job &&
 			    x7ui__hooks.thumb_job()) {
+				idle = 0;
+			} else if (++idle >= 8) {
+				idle = n = 0;
+				continue;
+			}
+			if (++n > 500) {
 				fprintf(stderr, "FAIL: thumb wait timed out\n");
 				exit(1);
 			}
-			continue;
+			sidx--;		/* asked again in the next frame */
+			return rep;
 		}
 		if (t[0] == 'W') {
 			script_world(t + 1);

@@ -111,6 +111,7 @@ fa_other_key() {	# the next pick in this view
 }
 # The decoder waits until the script writes Wstate=go (10 ms of real time
 # each), so a cart's label job can still be in flight when its folder closes.
+# Then 0.1 s more, as on a slow PC: the script's J has to wait for it.
 fa_slow_thumb() {
 	local h=$PGROOT/usr/libexec
 	rm -f "$PGROOT/run/x7-display.state"
@@ -120,6 +121,7 @@ fa_slow_thumb() {
 d=$(dirname "$0")
 r=$(cd "$d/../.." && pwd)
 while [ ! -e "$r/run/x7-display.state" ]; do sleep 0.002; done
+sleep 0.1
 exec "$d/x7-thumb-real" "$@"
 SH
 	chmod +x "$h/x7-thumb"
