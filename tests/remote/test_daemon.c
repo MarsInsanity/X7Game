@@ -1920,7 +1920,9 @@ static void test_input(void)
 		n = drecv_msg(fd, &tag, buf, sizeof(buf), WAIT_MS);
 		check(n > 0 && jbool((const char *)buf, (size_t)n, "ok", 0) == 1,
 		      "INPUT tap: ok");
-		check(now_ms() - t0 < 400,
+		/* the button is held for 1000 ms: an answer before that did
+		 * not sleep through it, however busy the PC is */
+		check(now_ms() - t0 < 900,
 		      "INPUT tap answers at once (no sleep in the loop)");
 	}
 	{

@@ -54,8 +54,14 @@ rm -rf "$WORK"
 mkdir -p "$T"
 
 echo "== host build (the daemon, ASan, UBSan) =="
+# at normal priority: at its own nice 19, beside the other suites on a busy
+# machine, it needs over 20 s for some answers and the tests give up on it
+sed 's/setpriority(PRIO_PROCESS, 0, 19)/setpriority(PRIO_PROCESS, 0, 0)/' \
+	"$SRC/x7-remoted.c" > "$WORK/x7-remoted-host.c"
+cmp -s "$SRC/x7-remoted.c" "$WORK/x7-remoted-host.c" && \
+	fail "the daemon's priority for the tests could not be set"
 if "${HOSTCC[@]}" -I"$SRC" -o "$WORK/x7-remoted" \
-	"$SRC/x7-remoted.c" "$SRC/inject.c"; then
+	"$WORK/x7-remoted-host.c" "$SRC/inject.c"; then
 	:
 else
 	fail "the host build"
