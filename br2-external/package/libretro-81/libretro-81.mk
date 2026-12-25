@@ -12,6 +12,12 @@ LIBRETRO_81_SITE = $(call github,libretro,81-libretro,$(LIBRETRO_81_VERSION))
 LIBRETRO_81_LICENSE = GPL-3.0 (core), GPL-2.0-or-later (ZX81 ROM, Nine Tiles)
 LIBRETRO_81_LICENSE_FILES = LICENSE
 
+# src/eo.c has CRLF line ends; the patch is LF (like the rest of our files).
+define LIBRETRO_81_LF
+	$(SED) 's/\r$$//' $(@D)/src/eo.c
+endef
+LIBRETRO_81_PRE_PATCH_HOOKS += LIBRETRO_81_LF
+
 # The core also has dK'tronics' graphics ROM built in, which nobody has let
 # anybody pass on: it is taken out, with the choice that loads it.
 define LIBRETRO_81_NO_DKTRONICS_ROM

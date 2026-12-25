@@ -1,0 +1,89 @@
+Keep the colours and the sound in a save state
+
+A state held the RAM up to 48K. The Chroma 81 keeps its colours in the memory
+above, so after a load a colour game went on in black and white, or in the
+colours of the scene before, until it drew its next screen. The registers of
+the sound chip were missing, too. Both follow the RAM now. States without them
+still load, and the core without this patch loads the new ones.
+
+diff --git a/src/eo.c b/src/eo.c
+--- a/src/eo.c
++++ b/src/eo.c
+@@ -365,16 +365,27 @@ typedef struct
+ }
+ snapzx81_t;
+ 
++/* X7 Game: this comes behind the RAM: the colours of the Chroma 81, which are
++ * in the memory from 48K on, its mode, and what the sound chip plays. */
++typedef struct
++{
++  uint8_t colour, chromamode, border, ayreg, ay[ 14 ];
++  uint8_t high[ 0x4000 ];
++}
++snapmore_t;
++
+ size_t eo_snapsize( void )
+ {
+-  return sizeof( snapzx81_t ) + zx81.RAMTOP + 1;
++  return sizeof( snapzx81_t ) + zx81.RAMTOP + 1 + sizeof( snapmore_t );
+ }
+ 
+-extern int rowcounter;
++extern int rowcounter, border, SelectAYReg;
+ 
+ int eo_snapsave( void* data, size_t size )
+ {
+   snapzx81_t* snap = (snapzx81_t*)data;
++  snapmore_t* more;
++  int i;
+   
+   if ( size < eo_snapsize() )
+   {
+@@ -425,13 +436,22 @@ int eo_snapsave( void* data, size_t size )
+   snap->addr1h = zx81.RAMTOP >> 8;
+   snap->addr1l = zx81.RAMTOP & 255;
+   memcpy( (void*)snap->memory, (void*)memory, zx81.RAMTOP + 1 );
++  
++  more = (snapmore_t*)( snap->memory + zx81.RAMTOP + 1 );
++  more->colour = zx81.colour;
++  more->chromamode = zx81.chromamode;
++  more->border = border;
++  more->ayreg = SelectAYReg;
++  for ( i = 0; i < 14; i++ ) more->ay[ i ] = sound_ay_read( i );
++  memcpy( (void*)more->high, (void*)( memory + 0xc000 ), sizeof( more->high ) );
+   return 1;
+ }
+ 
+ int eo_snapload( const void* data, size_t size )
+ {
+   const snapzx81_t* snap = (snapzx81_t*)data;
+-  int addr0, addr1;
++  const snapmore_t* more;
++  int addr0, addr1, i;
+   
+   /* Check the header and the memory range it names before using either */
+   if ( size < sizeof( snapzx81_t ) )
+@@ -487,5 +507,23 @@ int eo_snapload( const void* data, size_t size )
+   rowcounter = snap->rowch << 8 | snap->rowcl;
+   
+   memcpy( (void*)( &memory[ addr0 ] ), (void*)snap->memory, addr1 - addr0 + 1 );
++  
++  /* A state of an older core ends here */
++  if ( size - sizeof( snapzx81_t ) - ( addr1 - addr0 + 1 ) < sizeof( snapmore_t ) )
++  {
++    return 1;
++  }
++  
++  more = (const snapmore_t*)( snap->memory + ( addr1 - addr0 + 1 ) );
++  SelectAYReg = more->ayreg & 15;
++  for ( i = 0; i < 14; i++ ) sound_ay_write( i, more->ay[ i ] );
++  
++  if ( zx81.Chroma81 )
++  {
++    zx81.colour = more->colour;
++    zx81.chromamode = more->chromamode;
++    border = more->border;
++    memcpy( (void*)( memory + 0xc000 ), (void*)more->high, sizeof( more->high ) );
++  }
+   return 1;
+ }
