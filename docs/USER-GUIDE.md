@@ -174,7 +174,7 @@ folder names are the same as RecalBox's:
 | `vaporspec` | VaporSpec | VaporSpec | — |
 | `psx` | PlayStation | PCSX4All; in RetroArch PCSX-ReMIPSed, PCSX ReARMed | one of the 24 names PCSX4All tries automatically (`scph1001.bin`, `scph5501.bin`, `scph7001.bin`, …), which PCSX-ReMIPSed finds too; without one a built-in BIOS is used |
 | `pocketstation` | PocketStation | Pokket | `pocketstation.bin` |
-| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo; Geolith | `neogeo.zip` next to the games, in `roms/neogeo/` |
+| `neogeo` | Neo Geo | FB Alpha 2012 Neo Geo | `neogeo.zip` next to the games, in `roms/neogeo/` |
 | `mame` | Arcade | FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2 or FB Alpha 2012 Neo Geo: the one that runs the game is picked by its zip's name; MAME 2000 for the games those don't know | FB Alpha 2012 romsets; `roms/mame/neogeo.zip` next to the Neo Geo games |
 | `fbneo` | FB Alpha (CPS-1, CPS-2, Neo Geo) | the same four as `mame`, picked the same way: FB Alpha 2012 CPS-1, FB Alpha 2012 CPS-2, FB Alpha 2012 Neo Geo; MAME 2000 | the same as `mame` (`roms/fbneo/neogeo.zip`) |
 
@@ -196,9 +196,8 @@ Neo Geo game with MAME's files starts in MAME 2000 by itself, and stays with it
 (**X** in the game list changes that). The console says so when a game's files
 are of another version, or when no emulator knows it.
 
-**Neo Geo** (`neogeo`): FB Alpha 2012 runs the usual `.zip` sets, Geolith runs
-`.neo` files. Both need `neogeo.zip`; Geolith also finds it in `bios/`. A
-`.neo` file is held in memory as a whole: up to about 50 MB works.
+**Neo Geo** (`neogeo`): the usual `.zip` sets, with `neogeo.zip` beside them.
+`.neo` files don't run.
 
 **The biggest Neo Geo games** (The King of Fighters '98 and later, Metal
 Slug 3 to 5, Garou, SNK vs. Capcom) don't fit in the console's memory as
@@ -333,7 +332,7 @@ wrong, runs slowly or doesn't start:
 | Commodore 64 | Frodo needs far less power, but has no save states and takes one disk |
 | Amstrad CPC | CrocoDS needs less power, but takes no tapes (`.cdt`), cartridges (`.cpr`) or disk lists (`.m3u`) |
 | PICO-8 | FAKE-08 is faster and draws some carts better, but has no save states |
-| Neo Geo, Arcade | Chosen by the game's file; see above |
+| Arcade | Chosen by the game's file; see above |
 | PlayStation | PCSX-ReMIPSed runs some games that PCSX4All doesn't, and has RetroArch's menus. PCSX ReARMed is the original it was made from, and slower |
 
 **Each emulator keeps its own saves and save states**, because one can't read
