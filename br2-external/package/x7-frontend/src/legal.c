@@ -244,11 +244,10 @@ static const struct para attribution[] = {
 		    "partition." },
 	{ P_BULLET, "ShallotsOS (CC BY-NC-SA 4.0): the idea and PC-side "
 		    "workflow of the USB serial shell." },
-	{ P_HEAD, "Stock board files" },
-	{ P_BODY, "Bubbles.scr and dtb.bin are the console manufacturer's "
-		  "own board description files from the stock V2.6 and V2.7 "
-		  "firmware, unmodified. The factory bootloader reads them "
-		  "at power-on. They remain the manufacturer's." },
+	{ P_HEAD, "Board files" },
+	{ P_BODY, "Bubbles.scr and dtb.bin tell the console's factory bootloader "
+		  "where things lie in the memory. They are X7 Game's own, made "
+		  "after NZEUS Deck's rescue-board.dts (GPL-2.0)." },
 	{ P_HEAD, "Software" },
 	{ P_BODY, "The licences of the software X7 Game is built from are "
 		  "under Third party licenses." },

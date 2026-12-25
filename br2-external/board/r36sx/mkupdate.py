@@ -12,7 +12,7 @@ the boot files and restarts. Contents (all under x7update/):
   boot/kernel-a.uImage  kernel that starts system slot A (root=/dev/mmcblk0p2)
   boot/kernel-b.uImage  kernel that starts system slot B (root=/dev/mmcblk0p3)
   boot/avp.uImage       AVP stand-in
-  boot/Bubbles.scr, boot/dtb.bin   stock board files
+  boot/Bubbles.scr, boot/dtb.bin   board files
   boot/xgame-logo.bmp   power-on picture
   boot/README.txt, boot/VERSION.txt   for x7game/ on X7GAME
   root/rootfs.squashfs  the system
@@ -28,7 +28,7 @@ from pathlib import Path
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ('out', 'kernel-a', 'kernel-b', 'avp', 'stock', 'logo', 'readme', 'version-txt', 'root'):
+    for name in ('out', 'kernel-a', 'kernel-b', 'avp', 'board-files', 'logo', 'readme', 'version-txt', 'root'):
         ap.add_argument('--' + name, type=Path, required=True)
     ap.add_argument('--version', required=True)
     ap.add_argument('--commit', default='unknown')
@@ -40,8 +40,8 @@ def main():
         'boot/kernel-a.uImage': a.kernel_a,
         'boot/kernel-b.uImage': a.kernel_b,
         'boot/avp.uImage': a.avp,
-        'boot/Bubbles.scr': a.stock / 'Bubbles.scr',
-        'boot/dtb.bin': a.stock / 'dtb.bin',
+        'boot/Bubbles.scr': a.board_files / 'Bubbles.scr',
+        'boot/dtb.bin': a.board_files / 'dtb.bin',
         'boot/xgame-logo.bmp': a.logo,
         'boot/README.txt': a.readme,
         'boot/VERSION.txt': a.version_txt,
