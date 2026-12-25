@@ -1,0 +1,21 @@
+X7 Game: Ardens: start a .hex file with a start address
+
+Some tools add the program's start address as a record of type 5. It means
+nothing to an Arduboy, which always starts at 0, like type 3 that was left out
+already. "Bounce!" was refused for it.
+
+diff --git a/src/absim_load_file.cpp b/src/absim_load_file.cpp
+--- a/src/absim_load_file.cpp
++++ b/src/absim_load_file.cpp
+@@ -281,9 +281,9 @@
+                 addr_upper |= data;
+             }
+         }
+-        else if(record.type == 3)
++        else if(record.type == 3 || record.type == 5)
+         {
+-            // ignore
++            // a start address: ignore
+         }
+         else
+         {
