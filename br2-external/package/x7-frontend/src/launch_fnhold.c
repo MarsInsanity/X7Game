@@ -339,9 +339,8 @@ int fe_log(const char *fmt, ...)
 
 /* ------------------------------------------------------------ FN, held */
 
-/* What the kernel's key bitmaps of the watched devices say, for the log (and
- * as a second opinion on "FN is down"): the device with BTN_MODE set, and
- * the first other key set anywhere. */
+/* What the kernel's key bitmaps of the watched devices say, for the log: the
+ * device with BTN_MODE set, and the first other key set anywhere. */
 #ifndef X7_HEADLESS
 struct fn_scan {
 	int fn;
@@ -363,7 +362,7 @@ static void fn_scan(struct fn_scan *s)
 			char name[64] = "?";
 
 			if (fds[i].fd < 0 ||
-			    ioctl(fds[i].fd, EVIOCGKEY(sizeof(keys)), keys))
+			    ioctl(fds[i].fd, EVIOCGKEY(sizeof(keys)), keys) < 0)
 				continue;
 			for (b = 0; b <= KEY_MAX; b++) {
 				if (!(keys[b / 8] & (1 << (b % 8))))
@@ -385,28 +384,25 @@ static void fn_scan(struct fn_scan *s)
 }
 #endif
 
-/* Is FN held right now, and is another button held with it?
- * The events say it (input.c reads them for the tap too, which is proven on
- * the console): FN went down and nothing else was pressed since. The key
- * bitmap (EVIOCGKEY) is only a second opinion for "FN is down" - it is
- * what a device rescan loses - and never says "another key": a bit stuck
- * on some device must not make the hold impossible. A button already held
- * when FN goes down is not seen, as a tap never saw it either. */
+/* Is FN held, and is another button held with it?
+ * The events read so far say it (input.c reads them for the tap too, which
+ * is proven on the console): FN went down and nothing else was pressed
+ * since. The key bitmap (EVIOCGKEY) is only for the log: a bit stuck on some
+ * device must neither end a game nor make the hold impossible. A button
+ * already held when FN goes down is not seen, as a tap never saw it
+ * either. */
 static int fn_held(int *other)
 {
 #ifdef X7_HEADLESS
 	*other = script_fn_other;
 	return script_fn;
 #else
-	struct fn_scan sc;
 	long long since;
-	int down, eother, code;
+	int down, code;
 	const char *dev;
 
-	fn_scan(&sc);
-	watch_fn_info(&down, &eother, &since, &code, &dev);
-	*other = eother;
-	return down || sc.fn;
+	watch_fn_info(&down, other, &since, &code, &dev);
+	return down;
 #endif
 }
 
@@ -469,9 +465,12 @@ void swlog_devices(void)
 /* One loop: FN held alone for the set time in a game saves the position,
  * ends the game as Exit Game does and opens the switcher on the way back.
  * A tap is input.c's (the menu); anything else held with FN cancels it, and
- * so does a failure: the game goes on. Every step is in the switcher log. */
+ * so does a failure: the game goes on. Every step is in the switcher log.
+ * read: the waiting events were read just now. A hold is complete only then:
+ * a busy game can keep us waiting for seconds, and a tap's let-go is still
+ * to be read after that. */
 void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
-			 const char *folder, const char *entry)
+			 const char *folder, const char *entry, int read)
 {
 	int other, held = fn_held(&other);
 	const char *why = NULL;
@@ -519,7 +518,7 @@ void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 			if (h->logged & HL_DOWN)
 				swlog("FN up after %lld ms%s", now_ms() - h->t_down,
 				      h->done ? " (the hold had acted)" :
-				      " (shorter than the hold time: no hold)");
+				      " (no hold)");
 			h->done = 0;
 			h->logged = 0;
 			h->voided = 0;
@@ -534,7 +533,7 @@ void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
 		return;
 	}
 	hold_ms = sysconf_gs_hold_ms();
-	if (now_ms() - h->since < hold_ms)
+	if (!read || now_ms() - h->since < hold_ms)
 		return;
 	h->done = 1;
 	swlog("FN held alone for %d ms: the hold is complete (game %s / %s, "

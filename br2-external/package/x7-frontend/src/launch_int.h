@@ -78,7 +78,7 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 	      const char *folder, const char *entry, int position);
 #ifdef X7_HEADLESS
 extern pid_t fake_pid;
-extern int script_fn, script_fn_other;
+extern int script_fn, script_fn_other, script_fn_late;
 #endif
 
 /* launch_fnhold.c */
@@ -92,7 +92,7 @@ void power_resume_clear(void);
 void swlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void swlog_devices(void);
 void fn_hold_tick(struct fn_hold *h, struct game *g, struct play *p,
-		  const char *folder, const char *entry);
+		  const char *folder, const char *entry, int read);
 void fn_hold_after_menu(struct fn_hold *h);
 
 /* launch_apps.c */

@@ -44,8 +44,9 @@
 pid_t fake_pid;		/* the stand-in game */
 /* the FN hold the script plays: !fnhold (FN down, alone), !fnother (a
  * button pressed with it), !fnclear (that button let go), !fnrelease
- * (fn_held() in launch_fnhold.c) */
-int script_fn, script_fn_other;
+ * (fn_held() in launch_fnhold.c), !fnlate (FN is let go, but the game takes
+ * all the time for 5 s: 1 it begins, 2 the let-go waits to be read) */
+int script_fn, script_fn_other, script_fn_late;
 
 /* the tokens the test script sends while it runs */
 void script_game(const char *token)
@@ -104,6 +105,8 @@ void script_game(const char *token)
 		script_fn_other = 0;
 	} else if (!strcmp(token, "!fnrelease")) {
 		script_fn = 0;
+	} else if (!strcmp(token, "!fnlate")) {
+		script_fn_late = 1;
 	}
 }
 #endif
@@ -554,6 +557,12 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 		struct timespec ts = { 0, 500 * 1000000L };
 		int n;
 
+#ifdef X7_HEADLESS
+		if (script_fn_late) {
+			vm_now += 5000;
+			script_fn_late = 2;
+		}
+#endif
 		game_check(&g);
 		if (g.exited)
 			break;
@@ -566,11 +575,9 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 		 * save): ended, or nothing could (SF1) */
 		game_reap(&g, now_ms());
 		mem_note_game(pid);	/* the Memory page: the game's peak */
-		/* the FN hold is timed from the kernel's key state, not
-		 * from an event: it is read before the wait, so that its
-		 * own 3 seconds start at once and the wait is short while
-		 * it runs */
-		fn_hold_tick(&hold, &g, &p, folder, entry);
+		/* before the wait too, so that the hold's own 3 seconds
+		 * start at once and the wait is short while it runs */
+		fn_hold_tick(&hold, &g, &p, folder, entry, 0);
 		n = watch_fds(fds, WATCH_MAX);
 #ifdef X7_HEADLESS
 		ts.tv_nsec = 16 * 1000000L;
@@ -588,6 +595,10 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 		 * no menu) - and the menu's own time does not (5.1): the
 		 * count is held while it is up */
 		fn = watch_read();
+#ifdef X7_HEADLESS
+		if (script_fn_late == 2)
+			script_fn = script_fn_late = 0;
+#endif
 		if (g.notice)		/* a refused hold */
 			fn = 1;
 		if (fn && !quit_sig && !p.over_at) {
@@ -614,7 +625,7 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 				fn_hold_after_menu(&hold);
 			}
 		} else {
-			fn_hold_tick(&hold, &g, &p, folder, entry);
+			fn_hold_tick(&hold, &g, &p, folder, entry, 1);
 		}
 #ifdef X7_HEADLESS
 		if (script_done())

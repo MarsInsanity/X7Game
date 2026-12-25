@@ -318,6 +318,15 @@ fl_ck "a tap of FN opens the in-game menu" \
 fl_ck "a tap of FN saves no position" \
 	test ! -e "$PGROOT/run/position.args"
 
+# ---- a tap whose let-go is read 5 s late (a game that takes all the time)
+fl_fresh; fl_game late
+fl_run flLate "$FLLAUNCH,!fnhold,w100,!fnlate,w500,q"
+fl_ck "a let-go read late is no hold: no save, no switcher" \
+	sh -c "test ! -e '$PGROOT/run/position.args' &&
+	       ! grep -q 'switcher requested' '$LOG/flLate.err'"
+fl_ck "the log: FN was up again, no hold" \
+	grep -q 'FN up after 5[0-9]* ms (no hold)' "$PGSHARE/system/logs/switcher.log"
+
 # ---- FN + another button: no hold
 fl_fresh; fl_game fnx
 fl_run flFnX "$FLLAUNCH,!fnhold,w500,!fnother,w3200,!fnrelease,w300,q"
@@ -565,7 +574,7 @@ fl_fresh; fl_game hs2
 fl_run flHoldShort "$FLLAUNCH,!fnhold,w1300,!fnrelease,w1500,q"
 fl_ck "the default 3 s: a hold of 1.3 s is no hold (no save, FN up says so)" \
 	sh -c "test ! -e '$PGROOT/run/position.args' &&
-	       grep -q 'shorter than the hold time' '$PGSHARE/system/logs/switcher.log'"
+	       grep -q 'FN up after .* (no hold)' '$PGSHARE/system/logs/switcher.log'"
 fl_fresh; fl_game hs3
 fl_cfg gs_hold_ms=100
 fl_run flHoldMin "$FLLAUNCH,!fnhold,w700,!fnrelease,w6000,q"
