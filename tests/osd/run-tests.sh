@@ -1,13 +1,13 @@
 #!/bin/bash
-# The emulators' X7_OSD command and pill (RetroArch 0003/0004, PCSX4All
-# 0006/0007), the atomic SRAM writer (RetroArch 0008) and the state= gate
-# (RetroArch 0002): the full patch series of both packages is applied, strictly
-# (no fuzz, as a release build must apply them), to fresh extracts of the
-# pinned source archives; then the parser and the pill's helpers are taken
-# out of the patched files and checked on the PC (test_osd.c), the SRAM
-# writer is run against a stubbed file layer (test_sram.c), and the command
-# channel (x7_cmd.c, x7_atomic.c) plus the emergency card flush are run for
-# real (test_x7cmd.c, test_mcd.c).
+# The emulators' X7_OSD command and pill (RetroArch 0003/0004, PCSX4All's
+# fork), the atomic SRAM writer (RetroArch 0008) and the state= gate
+# (RetroArch 0002): RetroArch's full patch series is applied, strictly
+# (no fuzz, as a release build must apply it), to a fresh extract of its
+# pinned source, and PCSX4All's fork is taken as it is; then the parser and
+# the pill's helpers are taken out of the sources and checked on the PC
+# (test_osd.c), the SRAM writer is run against a stubbed file layer
+# (test_sram.c), and the command channel (x7_cmd.c, x7_atomic.c) plus the
+# emergency card flush are run for real (test_x7cmd.c, test_mcd.c).
 #
 # The archives are the ones Buildroot downloads (versions from the .mk
 # files). They are looked for in $X7_DL_DIR, $BR2_DL_DIR and ~/.buildroot-dl,
@@ -25,7 +25,6 @@ mkvar() {	# mkvar <file.mk> <VARIABLE>
 }
 RA_VER=$(mkvar "$PKG/retroarch/retroarch.mk" RETROARCH_VERSION)
 PC_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_VERSION)
-CH_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_LIBCHDR_VERSION)
 
 find_dl() {	# find_dl <package> <file>
 	local d
@@ -39,12 +38,11 @@ find_dl() {	# find_dl <package> <file>
 }
 RA_TGZ=$(find_dl retroarch "retroarch-$RA_VER.tar.gz")
 PC_TGZ=$(find_dl pcsx4all "pcsx4all-$PC_VER.tar.gz")
-CH_TGZ=$(find_dl pcsx4all "libchdr-$CH_VER.tar.gz")
 if [ "${1:-}" = --check ]; then
-	[ -n "$RA_TGZ" ] && [ -n "$PC_TGZ" ] && [ -n "$CH_TGZ" ]
+	[ -n "$RA_TGZ" ] && [ -n "$PC_TGZ" ]
 	exit
 fi
-if [ -z "$RA_TGZ" ] || [ -z "$PC_TGZ" ] || [ -z "$CH_TGZ" ]; then
+if [ -z "$RA_TGZ" ] || [ -z "$PC_TGZ" ]; then
 	echo "SKIP: the pinned source archives are not here (set X7_DL_DIR," \
 		"or: tests/osd/fetch-archives.sh DIR)"
 	exit 0
@@ -98,7 +96,7 @@ FNR == 1 { chk(); next }
 /^-/ { del++; next }
 /^ / { ctx++; next }
 END { chk() }
-' "$PKG"/retroarch/0*.patch "$PKG"/pcsx4all/0*.patch 2>&1); then
+' "$PKG"/retroarch/0*.patch 2>&1); then
 	[ -z "$bad" ] || { echo "FAIL: bad hunk headers:"; echo "$bad"; rc=1; }
 else
 	echo "FAIL: hunk-count check"; echo "$bad"; rc=1
@@ -106,12 +104,10 @@ fi
 [ -z "$bad" ] && echo "ok: every patch hunk header matches its body"
 
 echo "== the patch series on the pinned sources =="
-mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
+mkdir -p "$WORK/ra" "$WORK/pc"
 tar xzf "$RA_TGZ" -C "$WORK/ra" --strip-components=1 || rc=1
 tar xzf "$PC_TGZ" -C "$WORK/pc" --strip-components=1 || rc=1
-tar xzf "$CH_TGZ" -C "$WORK/pc/src/libchdr" --strip-components=1 || rc=1
 series retroarch "$WORK/ra" || rc=1
-series pcsx4all "$WORK/pc" || rc=1
 [ "$rc" = 0 ] || exit 1
 
 RA_SAVE=$WORK/ra/save.c
@@ -516,11 +512,10 @@ else
 	rc=1
 fi
 
-# 0005's deferred save/load queue must not be lost on quit: quit_now()
+# PCSX4All's deferred save/load queue must not be lost on quit: quit_now()
 # drains it before exit, and the flush's write loop stops on a zero write
 # instead of spinning forever in a signal handler. The two off_t printf
-# formats (0009) print the right word on a 32-bit MIPS, and libchdr's
-# zlib_codec_init() no longer frees an interior pointer.
+# formats print the right word on a 32-bit MIPS.
 echo "== the quit path drains the deferred queue =="
 if order_ok "$WORK/pc/src/port/r36sx/port.c" quit_now \
 	'x7_cmd_drain_states()' \
@@ -536,7 +531,7 @@ else
 	echo "FAIL: sioEmergencyFlushMcds() spins forever if write() returns 0"
 	rc=1
 fi
-# 0005: a save/load queued behind a busy memory card before the menu opens
+# a save/load queued behind a busy memory card before the menu opens
 # is not thrown away by enter_menu(): state polls only run in pad_update(),
 # not while the menu is paused, so it waits for the card and runs after the
 # menu closes (and still has the busy grace and drop-with-log path).
@@ -554,20 +549,6 @@ if grep -q 'read error for block %d at %llx' "$WORK/pc/src/cdriso.c" &&
 else
 	echo "FAIL: an off_t is still printed with %lx/%lu (wrong value on 32-bit MIPS)"
 	rc=1
-fi
-if awk -v n="zlib_codec_init" '
-	# the definition, not the prototype at the top of the file
-	!on && $0 ~ "^(static )?[A-Za-z0-9_ ]+[ *]" n "\\(" && $0 !~ /;[ \t]*$/ { on = 1 }
-	on { sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
-	/^[ \t]*\*/ { next }
-	on && /free\(/ { found = 1 }
-	on && /^}/ { exit }
-	END { exit !found }' \
-	"$WORK/pc/src/libchdr/src/libchdr_chd.c"; then
-	echo "FAIL: zlib_codec_init() still calls free() on its embedded codec"
-	rc=1
-else
-	echo "ok: zlib_codec_init() leaves the freeing to the owner of the struct"
 fi
 
 RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c
@@ -610,15 +591,15 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 	done
 } > "$WORK/ra_sharp.h"
 {
-	echo "/* taken from the patched PCSX4All */"
+	echo "/* taken from PCSX4All's fork */"
 	grep -E '^#define X7_FB_[WH] ' "$WORK/pc/src/port/r36sx/x7_hw.h"
 	grep -E '^#define OSD_' "$PC_HW"
 	sed -n '/^struct x7_cmd_ops {/,/^};/p' "$WORK/pc/src/port/r36sx/x7_cmd.h"
-	# the channel's slot range (one constant since 0008)
+	# the channel's slot range (one constant)
 	grep -E '^#define X7_STATE_SLOT_MAX ' "$WORK/pc/src/port/r36sx/x7_cmd.h"
 	fn "$PC_CMD" skip_blank
 	fn "$PC_CMD" x7_osd_parse
-	# the command lines themselves (slots 0..99 since 0008)
+	# the command lines themselves (slots 0..99)
 	for f in parse_one parse_two match_cmd run_line; do
 		fn "$PC_CMD" "$f"
 	done
@@ -628,9 +609,9 @@ PC_HW=$WORK/pc/src/port/r36sx/x7_hw.c
 		fn "$PC_HW" "$f"
 	done
 } > "$WORK/pc_osd.h"
-# the deferred save/load queue (0005): drained on quit
+# the deferred save/load queue: drained on quit
 {
-	echo "/* taken from the patched PCSX4All: the deferred save/load queue */"
+	echo "/* taken from PCSX4All's fork: the deferred save/load queue */"
 	sed -n '/^struct x7_cmd_state_ops {/,/^};/p' "$WORK/pc/src/port/r36sx/x7_cmd.h"
 	sed -n '/^#define STATE_BUSY_GRACE_FRAMES/,/^#define STATE_QUEUE_MAX/p' "$PC_CMD"
 	sed -n '/^struct state_req {/,/^static int state_qn;/p' "$PC_CMD"
@@ -977,7 +958,7 @@ else
 	rc=1
 fi
 
-# 0005/0008: the info file keeps its state= line when only the cheat path
+# the info file keeps its state= line when only the cheat path
 # cannot be a line, the slot range is one constant, a cut state name fails
 # instead of naming another game's file, and x7_atomic.c's write runs. The
 # channel itself is linked in (x7_cmd.c, x7_atomic.c), with
@@ -986,7 +967,7 @@ fi
 echo "== the command channel: status files, slots, atomic write =="
 mkdir -p "$WORK/x7cmd/tmp"
 {
-	echo "/* taken from the patched PCSX4All */"
+	echo "/* taken from PCSX4All's fork */"
 	fn "$WORK/pc/src/port/r36sx/port.c" write_status_files
 	fn "$WORK/pc/src/port/r36sx/port.c" state_name
 } > "$WORK/pc_x7cmd.h"
@@ -1008,11 +989,11 @@ else
 	rc=1
 fi
 
-# 0047/0048: state requests around the game's start and the deferred Reset,
+# state requests around the game's start and the deferred Reset,
 # run as they are against a stubbed console
 echo "== state commands at the start and around a Reset =="
 {
-	echo "/* taken from the patched PCSX4All */"
+	echo "/* taken from PCSX4All's fork */"
 	sed -n '/^static const struct x7_cmd_state_ops state_ops = {/,/^};/p' \
 		"$PCPORT" > "$WORK/state_ops.h"
 	grep -E '^static (int|uint_fast8_t) (hle_own|wait_[a-z]+)[ ;]' "$PCPORT"
@@ -1042,13 +1023,13 @@ else
 	rc=1
 fi
 
-# 0037/0048: the dispatch loops' own asm, under qemu-mipsel user mode
+# the dispatch loops' own asm, under qemu-mipsel user mode
 echo "== the recompiler's Reset exit keeps the PC (MIPS, qemu) =="
 if ! have_mips || ! command -v qemu-mipsel-static >/dev/null 2>&1; then
 	echo "SKIP: the dispatch loops: no mipsel compiler and qemu-mipsel"
 else
 	{
-		echo "/* taken from the patched PCSX4All */"
+		echo "/* taken from PCSX4All's fork */"
 		for f in recExecute_indirect_return_lut \
 			 recExecute_indirect_return_mmap \
 			 recExecute_direct_return_lut \
@@ -1071,11 +1052,11 @@ else
 	fi
 fi
 
-# 0002: the emergency memory-card flush (a signal handler, so it can land
+# the emergency memory-card flush (a signal handler, so it can land
 # mid-memcpy) must skip a card whose sector is being copied
 echo "== the emergency memory-card flush skips a card mid-copy =="
 {
-	echo "/* taken from the patched PCSX4All */"
+	echo "/* taken from PCSX4All's fork */"
 	cat <<'EOF'
 #include <errno.h>
 #include <fcntl.h>

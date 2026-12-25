@@ -1,8 +1,8 @@
-# The source archives the osd suite applies the emulator patches to, as
-# Buildroot downloads them (the github helper's names). The packages have
-# no .hash file of their own; when one is added, fetch-archives.sh checks
-# against it instead. A version change in a .mk file needs its line here.
+# The source archives the osd suite reads: Buildroot's downloads (the github
+# helper's names), with RetroArch's patches applied to its pinned source and
+# PCSX4All taken from X7 Game's fork. The packages have no .hash file of their
+# own; when one is added, fetch-archives.sh checks against it instead. A
+# version change in a .mk file needs its line here.
 # Format: Buildroot's (<type> <hash> <file>).
 sha256  245ef18c8fa8fbd9fbb5eb25cf43e17c6aace2f95c1ed99873cbd794012bb232  retroarch-v1.22.2.tar.gz
-sha256  d505fe11c468c8553c12523cfca810309c3fe5a7ef656a3ba89e7b035e67a209  pcsx4all-3fa93ee29d22a2666ba1ec370a0dbd00583699d6.tar.gz
-sha256  4ee31f2b6bd5a9ddcfdc87c3aaca02e3ec7667684e1964784d1dacdb36495204  libchdr-15ff8d67554f8651f4c971f4d42176214b96ce7b.tar.gz
+sha256  1f8858e94023c37f03c81cdd169a5c4eddf77965a368cbfbbe71146f4e121f36  pcsx4all-bf6d7bc1db24e62cf54d60e67eaa64e5f1866a5a.tar.gz
