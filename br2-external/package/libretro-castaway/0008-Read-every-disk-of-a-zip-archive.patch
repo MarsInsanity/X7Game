@@ -99,10 +99,15 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
      DIAG("retro_load_game() - multidisk detection done");
  
      /* v022: Load per-game config (frameskip, input mode, etc.) */
-@@ -1247,6 +1273,8 @@
+@@ -1246,7 +1272,13 @@
+ 
  void retro_unload_game(void)
  {
++    extern void FDCeject(int num);
++
      emulating = 0;
++    FDCeject(0);
++    FDCeject(1);
 +    if (is_zip_name(disk_path))
 +        x7zip_remove(X7DISK_DIR);
  }
