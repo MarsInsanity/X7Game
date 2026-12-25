@@ -194,10 +194,10 @@ index 0000000..603eea8
 +.PHONY: all clean
 diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
 new file mode 100644
-index 0000000..7b225f7
+index 0000000..e069f26
 --- /dev/null
 +++ b/gfx/drivers/x7fb_gfx.c
-@@ -0,0 +1,1138 @@
+@@ -0,0 +1,1207 @@
 +/*  RetroArch - A frontend for libretro.
 + *  Copyright (C) 2026 - X7 Game
 + *
@@ -324,18 +324,95 @@ index 0000000..7b225f7
 +   return (uint16_t)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
 +}
 +
-+/* Write one output row (out_w pixels, 2 per 32-bit word) to the screen.
-+ * volatile: keep the stores sequential 32-bit stores (no memcpy, which
-+ * may prefetch or read on uncached memory). */
++/* Ask for the same place one row further down (ahead = the picture's pitch).
++ * The 74K never reads ahead by itself: it stopped at every cache line (32
++ * bytes) of the picture until the memory answered, which took longer than
++ * all the rest of the drawing. Below the last row the request does nothing. */
++static INLINE void x7fb_read_ahead(const void *p, unsigned ahead)
++{
++   __builtin_prefetch((const uint8_t*)p + ahead);
++}
++
++/* Two XRGB8888 pixels as one word of RGB565 */
++static INLINE uint32_t x7fb_two_to_rgb565(uint32_t a, uint32_t b)
++{
++#if defined(__mips_isa_rev) && __mips_isa_rev >= 2
++   uint32_t w, t;
++
++   /* 11 instructions, where GCC needs 18 for the C below */
++   __asm__("ext %0, %2,  3, 5\n\t"
++           "ext %1, %2, 10, 6\n\t"
++           "ins %0, %1,  5, 6\n\t"
++           "ext %1, %2, 19, 5\n\t"
++           "ins %0, %1, 11, 5\n\t"
++           "ext %1, %3,  3, 5\n\t"
++           "ins %0, %1, 16, 5\n\t"
++           "ext %1, %3, 10, 6\n\t"
++           "ins %0, %1, 21, 6\n\t"
++           "ext %1, %3, 19, 5\n\t"
++           "ins %0, %1, 27, 5"
++           : "=&r" (w), "=&r" (t) : "r" (a), "r" (b));
++   return w;
++#else
++   return x7fb_xrgb8888_to_rgb565(a) |
++         ((uint32_t)x7fb_xrgb8888_to_rgb565(b) << 16);
++#endif
++}
++
++/* Write one row (2 pixels per 32-bit word) to the screen. volatile: keep
++ * the stores sequential 32-bit stores (no memcpy, which may prefetch or read
++ * on uncached memory). The screen is mapped write-combined, so a row has to
++ * be written from left to right before the next one is begun. */
 +static INLINE void x7fb_put_row(x7fb_video_t *vid, unsigned y,
-+      unsigned x, const uint32_t *src, unsigned words)
++      unsigned x, const uint32_t *src, unsigned words, unsigned ahead)
 +{
 +   volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
 +         (size_t)y * vid->line_length + x * 2);
-+   unsigned i;
 +
-+   for (i = 0; i < words; i++)
-+      dst[i] = src[i];
++   for (; words >= 8; words -= 8, src += 8, dst += 8)
++   {
++      uint32_t a, b, c, d;
++
++      if (ahead)
++         x7fb_read_ahead(src, ahead);
++      a      = src[0];
++      b      = src[1];
++      c      = src[2];
++      d      = src[3];
++      dst[0] = a;
++      dst[1] = b;
++      dst[2] = c;
++      dst[3] = d;
++      a      = src[4];
++      b      = src[5];
++      c      = src[6];
++      d      = src[7];
++      dst[4] = a;
++      dst[5] = b;
++      dst[6] = c;
++      dst[7] = d;
++   }
++   for (; words; words--)
++      *dst++ = *src++;
++}
++
++/* The same for a row of the picture that is XRGB8888 */
++static INLINE void x7fb_put_row32(x7fb_video_t *vid, unsigned y,
++      const uint32_t *src, unsigned words, unsigned ahead)
++{
++   volatile uint32_t *dst = (volatile uint32_t*)(vid->draw +
++         (size_t)y * vid->line_length);
++
++   for (; words >= 4; words -= 4, src += 8, dst += 4)
++   {
++      x7fb_read_ahead(src, ahead);
++      dst[0] = x7fb_two_to_rgb565(src[0], src[1]);
++      dst[1] = x7fb_two_to_rgb565(src[2], src[3]);
++      dst[2] = x7fb_two_to_rgb565(src[4], src[5]);
++      dst[3] = x7fb_two_to_rgb565(src[6], src[7]);
++   }
++   for (; words; words--, src += 2)
++      *dst++ = x7fb_two_to_rgb565(src[0], src[1]);
 +}
 +
 +/* clear the page being drawn */
@@ -625,50 +702,18 @@ index 0000000..7b225f7
 +      {
 +         const uint8_t *row = (const uint8_t*)frame + (size_t)y * pitch;
 +
-+         if (s == 2)
-+         {
-+            /* 2x nearest: one source pixel is one 32-bit word of two
-+             * identical pixels, written to each of its two rows */
-+            volatile uint32_t *d0 = (volatile uint32_t*)(vid->draw +
-+                  (size_t)(2 * y) * vid->line_length);
-+            volatile uint32_t *d1 = (volatile uint32_t*)(vid->draw +
-+                  (size_t)(2 * y + 1) * vid->line_length);
-+
-+            if (rgb32)
-+            {
-+               const uint32_t *src = (const uint32_t*)row;
-+               for (x = 0; x < cols; x++)
-+               {
-+                  uint16_t p = x7fb_xrgb8888_to_rgb565(src[x]);
-+                  uint32_t w = (uint32_t)p | ((uint32_t)p << 16);
-+                  d0[x] = w;
-+                  d1[x] = w;
-+               }
-+            }
-+            else
-+            {
-+               const uint16_t *src = (const uint16_t*)row;
-+               for (x = 0; x < cols; x++)
-+               {
-+                  uint32_t w = (uint32_t)src[x] |
-+                        ((uint32_t)src[x] << 16);
-+                  d0[x] = w;
-+                  d1[x] = w;
-+               }
-+            }
-+            continue;
-+         }
 +         if (s == 1)
 +         {
 +            if (rgb32)
-+            {
-+               const uint32_t *src = (const uint32_t*)row;
-+               for (x = 0; x < vid->hw_w; x++)
-+                  line16[x] = x7fb_xrgb8888_to_rgb565(src[x]);
-+            }
++               x7fb_put_row32(vid, y, (const uint32_t*)row, hw_words, pitch);
++            else if (((uintptr_t)row & 3) == 0)
++               x7fb_put_row(vid, y, 0, (const uint32_t*)row, hw_words, pitch);
 +            else
++            {
++               /* a cropped picture can begin at an odd pixel */
 +               memcpy(line16, row, vid->hw_w * sizeof(uint16_t));
-+            x7fb_put_row(vid, y, 0, vid->line, hw_words);
++               x7fb_put_row(vid, y, 0, vid->line, hw_words, 0);
++            }
 +            continue;
 +         }
 +         if (rgb32)
@@ -678,8 +723,13 @@ index 0000000..7b225f7
 +            for (x = 0; x < cols; x++)
 +            {
 +               uint16_t p = x7fb_xrgb8888_to_rgb565(src[x]);
-+               for (k = 0; k < s; k++)
-+                  line16[o++] = p;
++               if (!(x & 7))
++                  x7fb_read_ahead(src + x, pitch);
++               if (s == 2)
++                  vid->line[x] = (uint32_t)p | ((uint32_t)p << 16);
++               else
++                  for (k = 0; k < s; k++)
++                     line16[o++] = p;
 +            }
 +         }
 +         else
@@ -689,12 +739,17 @@ index 0000000..7b225f7
 +            for (x = 0; x < cols; x++)
 +            {
 +               uint16_t p = src[x];
-+               for (k = 0; k < s; k++)
-+                  line16[o++] = p;
++               if (!(x & 15))
++                  x7fb_read_ahead(src + x, pitch);
++               if (s == 2)
++                  vid->line[x] = (uint32_t)p | ((uint32_t)p << 16);
++               else
++                  for (k = 0; k < s; k++)
++                     line16[o++] = p;
 +            }
 +         }
 +         for (k = 0; k < s; k++)
-+            x7fb_put_row(vid, y * s + k, 0, vid->line, hw_words);
++            x7fb_put_row(vid, y * s + k, 0, vid->line, hw_words, 0);
 +      }
 +      return;
 +   }
@@ -713,9 +768,13 @@ index 0000000..7b225f7
 +      {
 +         const uint16_t *src = (const uint16_t*)((const uint8_t*)frame + (size_t)y * pitch);
 +         for (x = 0; x < width; x++)
++         {
++            if (!(x & 15))
++               x7fb_read_ahead(src + x, pitch);
 +            vid->line[x] = (uint32_t)src[x] | ((uint32_t)src[x] << 16);
-+         x7fb_put_row(vid, vid->out_y + 2 * y,     vid->out_x, vid->line, words);
-+         x7fb_put_row(vid, vid->out_y + 2 * y + 1, vid->out_x, vid->line, words);
++         }
++         x7fb_put_row(vid, vid->out_y + 2 * y,     vid->out_x, vid->line, words, 0);
++         x7fb_put_row(vid, vid->out_y + 2 * y + 1, vid->out_x, vid->line, words, 0);
 +      }
 +      return;
 +   }
@@ -731,17 +790,27 @@ index 0000000..7b225f7
 +         {
 +            const uint32_t *src = (const uint32_t*)((const uint8_t*)frame + (size_t)sy * pitch);
 +            for (i = 0; i < vid->out_w; i++)
-+               line16[i] = x7fb_xrgb8888_to_rgb565(src[vid->xmap[i]]);
++            {
++               const uint32_t *px = src + vid->xmap[i];
++               if (!(i & 3))
++                  x7fb_read_ahead(px, pitch);
++               line16[i] = x7fb_xrgb8888_to_rgb565(*px);
++            }
 +         }
 +         else
 +         {
 +            const uint16_t *src = (const uint16_t*)((const uint8_t*)frame + (size_t)sy * pitch);
 +            for (i = 0; i < vid->out_w; i++)
-+               line16[i] = src[vid->xmap[i]];
++            {
++               const uint16_t *px = src + vid->xmap[i];
++               if (!(i & 3))
++                  x7fb_read_ahead(px, pitch);
++               line16[i] = *px;
++            }
 +         }
 +         last_sy = (int)sy;
 +      }
-+      x7fb_put_row(vid, vid->out_y + j, vid->out_x, vid->line, words);
++      x7fb_put_row(vid, vid->out_y + j, vid->out_x, vid->line, words, 0);
 +   }
 +}
 +
