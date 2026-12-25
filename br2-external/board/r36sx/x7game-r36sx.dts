@@ -3,7 +3,7 @@
  * X7 Game - R36SX / R36S V2.6 / V2.7 (HiChip E3100, board HC16E3100V20).
  *
  * The board description appended to OUR kernel (the factory bootloader keeps
- * using the stock cubegm/Bubbles.scr for itself). Based on NZEUS Deck's
+ * using cubegm/Bubbles.scr for itself). Based on NZEUS Deck's
  * linux-port/kernel-public/board.dts (GPL, https://github.com/nzeuslab/nzeus-deck),
  * which documents every pin below with hardware evidence. X7 Game changes:
  *   - no serial console: L12 is both the UART0 TX line and the Vol- button,

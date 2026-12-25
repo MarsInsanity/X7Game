@@ -21,6 +21,7 @@ ROOT=${X7BOOT_ROOT:-$REPO}
 OVL=$ROOT/br2-external/board/r36sx/overlay
 DATAPART_SRC=$ROOT/br2-external/package/x7-hwmon/src/x7-datapart.c
 MKUPDATE=$REPO/br2-external/board/r36sx/mkupdate.py
+BOARD_FILES=$ROOT/br2-external/board/r36sx/board-files
 if [ -z "${X7TEST_WORK:-}" ]; then
 	X7TEST_WORK=$(mktemp -d "${TMPDIR:-/tmp}/x7tests.XXXXXX")
 	export X7TEST_WORK
@@ -567,18 +568,18 @@ has() { grep -q -- "$1" "$EV"; }	# has <text>: the event log holds it
 mkpkg() {
 	local d=$WORK/pkgsrc.$$
 	rm -rf "$d"
-	mkdir -p "$d/stock"
+	mkdir -p "$d/board"
 	{ printf '\047\005\031\126'; echo "kernel a $2 ${4:-}"; } > "$d/ka"
 	{ printf '\047\005\031\126'; echo "kernel b $2 ${4:-}"; } > "$d/kb"
 	echo "avp $2" > "$d/avp"
-	echo "bubbles $2" > "$d/stock/Bubbles.scr"
-	echo "dtb $2" > "$d/stock/dtb.bin"
+	echo "bubbles $2" > "$d/board/Bubbles.scr"
+	echo "dtb $2" > "$d/board/dtb.bin"
 	echo "logo $2" > "$d/logo"
 	echo "readme $2" > "$d/readme"
 	echo "X7 Game $2" > "$d/ver"
 	{ printf 'hsqs'; head -c 100000 /dev/urandom; } > "$d/root"
 	python3 "$MKUPDATE" --out "$1" --kernel-a "$d/ka" --kernel-b "$d/kb" --avp "$d/avp" \
-		--stock "$d/stock" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
+		--board-files "$d/board" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
 		--root "$d/root" --version "$2" --commit "$3" --variant plain --layout 2 > /dev/null
 	rm -rf "$d"
 }
@@ -4532,33 +4533,61 @@ t_ports() {	# x7-launch --port: what reaches x7-sandbox, and the refusals
 		grep -qx 'roms/ports' "$OVL/usr/share/x7game/data-folders.txt"
 }
 
-# --- the stock support files (review A Low 4) ----------------------------------
-# x7-update writes the support boot files (dtb.bin, Bubbles.scr, avp.uImage)
-# before it switches the kernel, so power lost in between runs the OLD kernel
-# with the NEW board files. That is only safe while those files never differ
-# between versions. Bubbles.scr and dtb.bin come from the manufacturer and are
-# committed in stock/ (both firmware variants; stock/SHA256SUMS pins them).
-# These checks fail when an update package would carry anything else, or when
-# the committed files themselves are changed, so a change there is a conscious
-# decision, not a side effect of a build. The AVP stand-in has no committed
-# file to compare with: mkx7boot.py assembles it from a fixed source and
-# asserts the exact five instructions (and its uImage header has time 0), so
-# every build makes the same bytes.
-t_stock() {
-	local STOCK=$REPO/br2-external/board/r36sx/stock
-	local d=$WORK/stockpkg P v f
-	check "LOW4 the committed stock files match stock/SHA256SUMS" \
-		sh -c 'cd "$1" && sha256sum -c SHA256SUMS > /dev/null' sh "$STOCK"
-	# the builders must take the support files from these folders (a staged
-	# or generated copy would drift from what previous/ keeps)
-	check "LOW4 the image and update builders package the committed stock folders" \
-		sh -c 'for v in v2.6 v2.7; do grep -q "stock/$v\"" "$1" || exit 1; done' \
-		sh "$REPO/br2-external/board/r36sx/post-image.sh"
-	# a package built the way post-image.sh builds one (make_update passes
-	# the stock folder straight through, v2.6 plain and v2.7 v27protected;
-	# the variant changes the manifest only)
+# --- the board files (review A Low 4) -------------------------------------------
+# x7-update writes the support files (dtb.bin, Bubbles.scr, avp.uImage) before
+# it switches the kernel, so power lost in between runs the OLD kernel with the
+# NEW board files. That is safe: no kernel of X7 Game reads them (each has its
+# own description appended), and the numbers in them never change without a
+# test on consoles, which is why SHA256SUMS pins them. These checks fail when
+# the sources or the sums change without that test, or when a package carries
+# anything other than the two board files given to it. The AVP stand-in has no
+# committed file to compare with: mkx7boot.py assembles it from a fixed source
+# and asserts the exact five instructions (and its uImage header has time 0),
+# so every build makes the same bytes.
+t_boardfiles() {
+	local PI=$ROOT/br2-external/board/r36sx/post-image.sh
+	local d=$WORK/boardfiles-dtc P f variant src s e snippet
+	sums_names() {	# sums_names <SHA256SUMS>: exactly the two names, sha256sum's format
+		[ "$(wc -l < "$1")" = 2 ] || return 1
+		[ "$(awk '{print $2}' "$1" | sort | tr '\n' ' ')" = "Bubbles.scr dtb.bin " ] || return 1
+		! grep -qvE '^[0-9a-f]{64}  (Bubbles\.scr|dtb\.bin)$' "$1"
+	}
+	check "LOW4 SHA256SUMS names exactly Bubbles.scr and dtb.bin" \
+		sums_names "$BOARD_FILES/SHA256SUMS"
+	check "LOW4 post-image.sh checks SHA256SUMS in board-files" \
+		grep -qF 'sha256sum -c "$BOARD/board-files/SHA256SUMS"' "$PI"
+	if ! command -v dtc > /dev/null; then
+		echo "note: no dtc: the board-file build checks are skipped"
+	else
+		rm -rf "$d"
+		mkdir -p "$d"
+		for f in Bubbles.scr dtb.bin; do
+			dtc -q -I dts -O dtb -o "$d/$f" "$BOARD_FILES/${f%.*}.dts"
+		done
+		check "LOW4 both files built from the dts sources match SHA256SUMS" \
+			sh -c 'cd "$1" && sha256sum -c "$2" > /dev/null' sh "$d" "$BOARD_FILES/SHA256SUMS"
+		# The lines right after VERSION.txt build the two files and verify
+		# them; run just that piece with a fake HOST_DIR and OUT.
+		local p=$WORK/boardfiles-post
+		rm -rf "$p"
+		mkdir -p "$p/host/bin" "$p/out/boot-files"
+		ln -s "$(command -v dtc)" "$p/host/bin/dtc"
+		s=$(grep -n 'OUT/boot-files/VERSION.txt' "$PI" | head -n 1 | cut -d: -f1)
+		e=$(grep -n '^# make_card ' "$PI" | head -n 1 | cut -d: -f1)
+		if [ -n "$s" ] && [ -n "$e" ] && [ "$e" -gt "$s" ]; then
+			sed -n "$((s + 1)),$((e - 1))p" "$PI" > "$p/snippet"
+			snippet=$(cat "$p/snippet")
+			check "LOW4 post-image.sh builds both files from board-files and checks SHA256SUMS" \
+				env HOST_DIR="$p/host" BOARD="$ROOT/br2-external/board/r36sx" OUT="$p/out" \
+				bash -euo pipefail -c "$snippet > /dev/null"
+		else
+			bad "LOW4 post-image.sh board-file build lines are found"
+		fi
+	fi
+	# A package built the way post-image.sh builds one: each variant gets two
+	# distinct board files and must carry exactly those.
 	rm -rf "$d"
-	mkdir -p "$d"
+	mkdir -p "$d/first" "$d/second"
 	{ printf '\047\005\031\126'; echo kernel; } > "$d/ka"
 	{ printf '\047\005\031\126'; echo other; } > "$d/kb"
 	echo avp > "$d/avp"
@@ -4566,16 +4595,26 @@ t_stock() {
 	echo readme > "$d/readme"
 	echo ver > "$d/ver"
 	{ printf 'hsqs'; head -c 1000 /dev/zero; } > "$d/root"
-	for v in v2.6 v2.7; do
-		P=$WORK/stock-$v.x7update
+	echo 'bubbles first' > "$d/first/Bubbles.scr"
+	echo 'dtb first' > "$d/first/dtb.bin"
+	echo 'bubbles second' > "$d/second/Bubbles.scr"
+	echo 'dtb second' > "$d/second/dtb.bin"
+	for variant in plain v27protected; do
+		case $variant in
+		plain) src=$d/first ;;
+		v27protected) src=$d/second ;;
+		esac
+		P=$WORK/board-$variant.x7update
 		python3 "$MKUPDATE" --out "$P" --kernel-a "$d/ka" --kernel-b "$d/kb" --avp "$d/avp" \
-			--stock "$STOCK/$v" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
-			--root "$d/root" --version 0 --commit test --variant plain --layout 2 > /dev/null
+			--board-files "$src" --logo "$d/logo" --readme "$d/readme" --version-txt "$d/ver" \
+			--root "$d/root" --version 0 --commit test --variant "$variant" --layout 2 > /dev/null
 		for f in Bubbles.scr dtb.bin; do
 			tar -xOf "$P" "x7update/boot/$f" > "$d/got.$f"
-			check "LOW4 the package's $v boot/$f is the committed stock file" \
-				cmp -s "$d/got.$f" "$STOCK/$v/$f"
+			check "LOW4 the $variant package's boot/$f is the given board file" \
+				cmp -s "$d/got.$f" "$src/$f"
 		done
+		check "LOW4 the $variant package holds just those two board files" \
+			[ "$(tar -tf "$P" | grep -cE 'Bubbles\.scr|dtb\.bin')" = 2 ]
 	done
 	rm -rf "$d"
 }
@@ -5591,9 +5630,9 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 . "$HERE/recovery.sh"	# t_recovery
 
 # --- run everything under each shell ------------------------------------------
-# (the stock files are pinned once: nothing here depends on the shell)
+# (the board files are pinned once: nothing here depends on the shell)
 t_prepnames
-t_stock
+t_boardfiles
 t_dp_entry34
 SHN=host
 t_safemenu

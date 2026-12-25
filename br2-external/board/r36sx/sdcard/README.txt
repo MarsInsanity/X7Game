@@ -6,7 +6,7 @@ This drive (X7GAME) is the console's boot partition:
   cubegm\      the files the console's bootloader loads at power-on:
                the X7 Game kernel (advapi32.dll, vmlinux.uImage), a stand-in
                for the AVP co-processor firmware (ApplicationFrame.dll,
-               avp.uImage), the console's own board files (Bubbles.scr,
+               avp.uImage), two small board files (Bubbles.scr,
                dtb.bin) and the power-on picture (xgame-logo.bmp).
                Don't rename or delete them.
   x7game\      x7game.cfg  your settings (open it with Notepad)
