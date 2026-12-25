@@ -183,6 +183,7 @@ class Tree:
 
     def __init__(self):
         self.files = dict(TREE)
+        self.fork = {}
         self.lists = {k: type(v)(v) for k, v in LISTS.items()}
 
     def add(self, name, text):
@@ -659,6 +660,19 @@ def _(t):
           "tool-pic.c |")
 
 
+# ---------------------------------------------- PCSX4All's fork as one program
+@case("PCSX4All's fork: a path written in its port",
+      "writes (or removes) /run/x7-one.state",
+      "does not have PCSX4All among its writers")
+def _(t):
+    t.fork["src/port/r36sx/port.c"] = """#include <unistd.h>
+int main(void)
+{
+	return unlink("/run/x7-one.state");
+}
+"""
+
+
 def split_script(t, line=True):
     """x7-one in two files: the part writes a file of the script's own, by a
     variable that the script sets, and one of the exceptions."""
@@ -731,16 +745,20 @@ def _(t):
 def run(check, tree, top):
     """(exit code, what was said) of the check on this tree."""
     shutil.rmtree(top, ignore_errors=True)
-    for name, text in tree.files.items():
+    for name, text in list(tree.files.items()) + \
+            [("fork/" + n, t) for n, t in tree.fork.items()]:
         path = os.path.join(top, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
     for k, v in tree.lists.items():
         setattr(check, k, v)
+    os.environ["X7_PCSX4ALL_SRC"] = os.path.join(top, "fork") \
+        if tree.fork else ""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = check.main(["--repo", top])
+    os.environ.pop("X7_PCSX4ALL_SRC", None)
     return code, out.getvalue()
 
 

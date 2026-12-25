@@ -15,11 +15,12 @@ FROZEN below, with their writers: neither may get a path or a writer more.
 "My branch added a path, a writer, a file": the steps are in
 docs/CONTRACTS.md, "When a branch changes something".
 
-What is read (SOURCES below): the overlay's text files, our packages' src/,
-br2-external/common, post-image.sh, the tools whose commands run on the
-console, and the lines the patches of any package add. A package's patches
-count as one program ("pcsx4all patches"): the numbers of the patches change,
-the program does not. Comments do not count.
+What is read (SOURCES and FORK_SOURCES below): the overlay's text files, our
+packages' src/, br2-external/common, post-image.sh, the tools whose commands
+run on the console, the lines the patches of any package add, and our port in
+PCSX4All's fork (X7_PCSX4ALL_SRC, set by tests/lib/pcsx4all-src.sh). A
+package's patches count as one program ("retroarch patches"); so does
+PCSX4All, read from its fork. Comments do not count.
 
 What it follows: shell variables, also over ". /usr/libexec/x.sh" in both
 directions; C string macros, also of the headers next to the file and of the
@@ -40,10 +41,13 @@ it is seen. What is said there is compared with what the function does.
 self-paths.py is this test's own test: a case for each rule.
 """
 import ast
+import atexit
 import fnmatch
 import itertools
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 DOC = "docs/CONTRACTS.md"
@@ -60,9 +64,9 @@ FROZEN = {
     "/run/x7-emu.cmd":
         "x7-launch, ingame.c, launch.c, x7-hwmon.c, x7-position.c",
     "/run/x7-emu.info":
-        "retroarch patches, pcsx4all patches, x7-sandbox.c, x7-launch",
+        "retroarch patches, PCSX4All, x7-sandbox.c, x7-launch",
     "/run/x7-emu.cheats":
-        "retroarch patches, pcsx4all patches, x7-sandbox.c, x7-launch",
+        "retroarch patches, PCSX4All, x7-sandbox.c, x7-launch",
     "/run/x7-emu.app":
         "x7-launch, launch.c",
     "/run/x7-emu.port":
@@ -153,8 +157,8 @@ ELSEWHERE = {
     "x7-script.h": ".sh",			# a port's id, no file
     "x7-launch":				# saves, copied to another save folder
         "*/*.srm, */pcsx-card2.mcd, */.x7-copied.*, */.x7-copy",
-    "pcsx4all patches":				# save states, a test's pictures
-        "*/*.*.sav, .*.sav, ./shot-*.ppm",
+    "PCSX4All":				# save states, pictures, known_bios[]
+        ".*.sav, ./shot-*.ppm, *.bin",
 }
 
 OVERLAY = "br2-external/board/r36sx/overlay"
@@ -183,6 +187,12 @@ PRESET = {IMAGE: {"fs": "/boot"}}
 # folders of folders with patches, and the names that are not the folder's
 PATCHES = [PACKAGE, "br2-external/board/r36sx/patches"]
 PATCH_NAMES = {"linux": "kernel patches"}
+# our code in X7 Game's PCSX4ALL fork (root in X7_PCSX4ALL_SRC): the port our
+# commits added; no other file of 3fa93ee..bf6d7bc names a contract path
+FORK_SOURCES = [
+    ("src/port/r36sx", "*.c", "c"),
+    ("src/port/r36sx", "*.h", "c"),
+]
 
 # C functions that make, change, rename or remove the file an argument names:
 # which arguments (from 0). A static one is "file.c:name", with the program's
@@ -211,9 +221,9 @@ WRITES = {
     "x7-sandbox.c:put_real_run": (0,), "x7-sandbox.c:relay_emu_file": (0,),
     "x7-sandbox.c:mkdir_p": (0,),
     "retroarch patches:command_x7_close": (1, 2),
-    "pcsx4all patches:make_dirs": (0,),
-    "pcsx4all patches:x7_cmd_write_info": (0,),
-    "pcsx4all patches:x7_cmd_write_cheats": (0,),
+    "PCSX4All:make_dirs": (0,),
+    "PCSX4All:x7_cmd_write_info": (0,),
+    "PCSX4All:x7_cmd_write_cheats": (0,),
 }
 # ... that only look at it, or only want its name
 READS = {
@@ -270,6 +280,7 @@ FILLS = {
     "positions.c:pos_dir": (0, "/share/system/positions"),
     "positions_thumb_path": (1, "/share/system/positions/<key>.x7th"),
     "x7-position.c:positions_dir": (0, "/share/system/positions"),
+    "PCSX4All:config_path": (0, "/share/system/pcsx4all/pcsx4all.cfg"),
 }
 # ... that return one
 RETURNS = {
@@ -1432,29 +1443,33 @@ def link_scripts(scripts, seen, errors):
                     "SOURCE_ANY in %s" % (seen.where[s.name], n, arg, SELF))
 
 
-def scan(repo, program):
-    """program(file): its name in the table."""
+def scan(repo, program, fork=None):
+    """program(file): its name in the table; fork: unpacked PCSX4All source."""
     seen, errors, env = Seen(), [], {}
     makes = seen.makefiles
     done, scripts, python, c_files, headers = set(), {}, [], [], {}
-    for folder, pattern, kind in SOURCES:
-        for f in walk(repo, folder, pattern):
+    roots = [(repo, s, program) for s in SOURCES]
+    if fork:
+        roots += [(fork, s, lambda _: "PCSX4All") for s in FORK_SOURCES]
+    for root, (folder, pattern, kind), prog in roots:
+        for f in walk(root, folder, pattern):
             if f in done or f.endswith((".md", ".txt", ".png", ".o", ".d")):
                 continue
             base = os.path.basename(f)
             if base == "Makefile":
                 makes[os.path.dirname(f)] = Make(
-                    read(os.path.join(repo, f)),
-                    set(os.listdir(os.path.dirname(os.path.join(repo, f)))))
+                    read(os.path.join(root, f)),
+                    set(os.listdir(os.path.dirname(os.path.join(root, f)))))
             if kind == "script" and ("." in base and not base.endswith(".sh")
                                      or base == "Makefile"):
                 continue
-            if not is_text(os.path.join(repo, f)):
+            if not is_text(os.path.join(root, f)):
                 continue
             done.add(f)
-            text = read(os.path.join(repo, f))
+            text = read(os.path.join(root, f))
             if kind == "c":
-                c_files.append((f, base, text))
+                label = "PCSX4All" if fork and root == fork else base
+                c_files.append((f, base, text, prog, label))
                 if base.endswith(".h"):
                     headers.setdefault(os.path.dirname(f), {})[base] = (
                         c_macros(c_text(text)), INCLUDE_RE.findall(text))
@@ -1489,14 +1504,14 @@ def scan(repo, program):
     # what each library can be asked: the functions its header declares and
     # the ones its .c has for others
     asked = {}
-    for f, base, text in c_files:
+    for f, base, text, _, _ in c_files:
         if (os.path.dirname(f) + "/").startswith(COMMON + "/"):
             text = c_text(text)
             asked.setdefault(base[:-2] + ".h", set()).update(
                 CALL_RE.findall(text) if base.endswith(".h") else
                 [n for st, n in DEF_RE.findall(text) if "static" not in st])
     files, fields = [], {}
-    for f, base, text in c_files:
+    for f, base, text, prog, label in c_files:
         d = os.path.dirname(f)
         macros = {}
         # the common/ headers it includes, also through others, then its own
@@ -1518,11 +1533,12 @@ def scan(repo, program):
         for h in asked if not base.endswith(".h") else ():
             if h != base[:-2] + ".h" and (h in direct or asked[h] & calls):
                 lib = h[:-2] + ".c"
-                lib = lib if any(b == lib for _, b, _ in c_files) else h
+                lib = lib if any(b == lib for _, b, _, _, _ in c_files) else h
                 seen.users.setdefault(lib, set()).add(base)
         for h in sorted(headers.get(d, {})):
             macros.update(headers[d][h][0])
-        c = CFile(text, base, macros, env, program(base))
+        # the fork's whole port is one program in the table, like a patch series
+        c = CFile(text, label, macros, env, prog(base))
         c.walk(None)
         c.has = got | {base}
         files.append((f, base, c))
@@ -1557,8 +1573,8 @@ def scan(repo, program):
                 name = PATCH_NAMES.get(folder, folder + " patches")
                 seen.where[name] = f
                 scan_patches(repo, f, name, seen, env)
-    for f, base, text in c_files:
-        seen.names |= {(program(base), n) for n in named_in(text)}
+    for _, base, text, prog, _ in c_files:
+        seen.names |= {(prog(base), n) for n in named_in(text)}
     if not seen.by_path:
         errors.append("no paths found under %s: is --repo right?" % repo)
     return seen, errors
@@ -2055,7 +2071,20 @@ def main(argv):
         return next((c[0] for _, c in tables["parts"]
                      if any(fnmatch.fnmatch(f, p) for p in names(c[1]))), f)
 
-    seen, errors = scan(repo, program)
+    fork = os.environ.get("X7_PCSX4ALL_SRC")
+    if fork is None:
+        got = subprocess.run(
+            [os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "../lib/pcsx4all-src.sh")],
+            capture_output=True, text=True)
+        if got.returncode:
+            print(got.stdout.strip())
+            return 0
+        fork = got.stdout.strip()
+        atexit.register(shutil.rmtree, fork, ignore_errors=True)
+    seen, errors = scan(repo, program, fork)
+    if fork:
+        seen.where.setdefault("PCSX4All", "src/port/r36sx/port.c")
     errors += wrong
     if "--list" in argv:
         for p in sorted(seen.by_path):

@@ -79,8 +79,8 @@ file, the line and the cell. What to do:
   program that does both is a writer. Who only changes the mode or the time is
   no writer.
 - Files are named by their last part (`launch.c`), so two scanned files may not
-  have the same name. All patches of a package are one program: `retroarch
-  patches`, `pcsx4all patches`.
+  have the same name. All patches of a package are one program (`retroarch
+  patches`); so is PCSX4All, read from X7 Game's fork.
 - `post-image.sh` makes the image on the PC. The first copy of a file that it
   puts there does not count as a second writer.
 - Text in `( )` after a name is for people: the test skips it. Only
@@ -167,8 +167,8 @@ paths is not here: `x7-lock.sh`, `x7-apppid.sh` and `x7-uptime.sh` are under
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
 | `/run/x7-emu.cmd` | x7-launch | x7-launch (makes and removes it), ingame.c, launch.c, x7-hwmon.c, x7-position.c | - | FIFO, the emulator's standard input: it reads the lines without naming the file (RetroArch, PCSX4All, and x7-sandbox for a port). The four senders all open and write it with common/x7emu.c. See "The emulator's commands" | Missing, no FIFO, nobody reads it: nothing is sent. No sender makes it. A link or a plain file in its place: the same, `x7emu_open()` refuses it for all four |
-| `/run/x7-emu.info` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port: checked lines from the box), x7-launch (removes) | ingame.c, launch.c, x7-hwmon.c, x7-position.c, x7-remoted.c | Lines `emu=retroarch` or `emu=pcsx4all`, `state=<path with one %d>`, `cheats=<path>`, `last=<save or load> <slot> <ok or fail>`. x7-sandbox.c passes the first three only, never `last=` | Missing: the game takes no state command yet (launch.c waits), and for x7-hwmon.c no game runs. No `state=`: no save states (the FN menu then has no Save and no Load). Who reads what is in it does so with x7emu.c: the first line of a key counts, one over 1022 bytes (without its line end) is skipped, and so is one with no value. ingame.c reads the file itself (launch.c asks ingame.c). x7-position.c reads one copy of it, but takes the last `last=` line, and saves nothing when the file is over 4095 bytes or has a NUL byte or a line over 1022 bytes. The frontend checks the `state=` and `cheats=` paths before use, x7-position.c does not |
-| `/run/x7-emu.cheats` | unclear: retroarch patches, pcsx4all patches or x7-sandbox.c | retroarch patches, pcsx4all patches, x7-sandbox.c (for a libretro port), x7-launch (removes) | ingame.c | Lines `<index> TAB <0 or 1> TAB <text>` | Missing: no cheats. A bad line is skipped |
+| `/run/x7-emu.info` | unclear: retroarch patches, PCSX4All or x7-sandbox.c | retroarch patches, PCSX4All, x7-sandbox.c (for a libretro port: checked lines from the box), x7-launch (removes) | ingame.c, launch.c, x7-hwmon.c, x7-position.c, x7-remoted.c | Lines `emu=retroarch` or `emu=pcsx4all`, `state=<path with one %d>`, `cheats=<path>`, `last=<save or load> <slot> <ok or fail>`. x7-sandbox.c passes the first three only, never `last=` | Missing: the game takes no state command yet (launch.c waits), and for x7-hwmon.c no game runs. No `state=`: no save states (the FN menu then has no Save and no Load). Who reads what is in it does so with x7emu.c: the first line of a key counts, one over 1022 bytes (without its line end) is skipped, and so is one with no value. ingame.c reads the file itself (launch.c asks ingame.c). x7-position.c reads one copy of it, but takes the last `last=` line, and saves nothing when the file is over 4095 bytes or has a NUL byte or a line over 1022 bytes. The frontend checks the `state=` and `cheats=` paths before use, x7-position.c does not |
+| `/run/x7-emu.cheats` | unclear: retroarch patches, PCSX4All or x7-sandbox.c | retroarch patches, PCSX4All, x7-sandbox.c (for a libretro port), x7-launch (removes) | ingame.c | Lines `<index> TAB <0 or 1> TAB <text>` | Missing: no cheats. A bad line is skipped |
 | `/run/x7-emu.core` | x7-launch | x7-launch | x7-position.c | The name of the emulator the game was started in, one line (`emu=` in x7-emu.info is only `retroarch` or `pcsx4all`). x7-position writes it beside the place it saves (`<key>.emu`). For a system's second emulator it takes the name from the `state=` path instead | Missing, or no name: a place saved in a system's first emulator gets no `.emu` file |
 | `/run/x7-emu.app` | x7-launch | x7-launch, launch.c (removes it when the app has ended) | ingame.c, x7-hwmon.c | The app's id, one line | Missing: no app (a game or a port). x7-hwmon.c: a name it cannot use is not counted |
 | `/run/x7-emu.port` | x7-launch | x7-launch, launch.c (removes it when the port has ended) | - | `id=<id>`, `type=native` or `type=libretro` (a script is `native`). launch.c asks only whether it is there | Missing after a port's launch: x7-launch refused it, and its exit code is the reason |
@@ -238,7 +238,7 @@ real one.
 | `/share/system/retroarch/` | x7-launch | x7-launch | retroarch-fixed.cfg (tells RetroArch the folders), x7-bench, x7-bugreport, x7-sandbox.c | RetroArch's settings, logs and remaps. RetroArch writes them too: it gets the paths from x7-launch. `defaults.version` says which defaults were merged | Missing or cut short: x7-launch puts the image's defaults in. For a port with the user's settings: it does not start |
 | `/share/system/retroarch/cache` | x7-launch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg | RetroArch's unpacked files | Missing: made again |
 | `/share/system/retroarch/logs` | x7-launch | x7-launch (makes it), storscan.c (empties it) | retroarch-fixed.cfg, x7-bugreport | RetroArch's logs | Missing: made again |
-| `/share/system/pcsx4all/` | pcsx4all patches | pcsx4all patches | x7-bugreport, x7pcsx-bench | `pcsx4all.cfg`, `cheats/`, `patches/`: PCSX4All's own formats | Missing: its defaults |
+| `/share/system/pcsx4all/` | PCSX4All | PCSX4All | x7-bugreport, x7pcsx-bench | `pcsx4all.cfg`, `cheats/`, `patches/`: PCSX4All's own formats | Missing: its defaults |
 
 ### Screen, battery and standby (x7-hwmon)
 
@@ -273,7 +273,7 @@ real one.
 | `/run/x7-boot-console.log` | x7-initrun | x7-initrun, x7-say (adds lines) | x7-report, x7-bugreport | Text: what the start and stop scripts printed | Cannot be written: the scripts run without a log |
 | `/run/x7-kexec.state` | S07x7kexec | S07x7kexec | - | One word, why the other OS was not started: docs/OTHER-OS.md | Missing: there is no other OS. No program reads it |
 | `/run/x7-ram.state` | S40x7ram | S40x7ram | S41x7zram, x7-launch, launch.c | `none`, `pending`, `released` or `refused` | Missing: nobody waits. S41x7zram then takes the small swap |
-| `/run/x7-hwscale` | S32x7display | S32x7display | retroarch patches, pcsx4all patches, x7-bench | A mark, empty: the display hardware may scale | Missing: the emulators scale by themselves |
+| `/run/x7-hwscale` | S32x7display | S32x7display | retroarch patches, PCSX4All, x7-bench | A mark, empty: the display hardware may scale | Missing: the emulators scale by themselves |
 | `/run/x7-asound.conf` | S30x7audio | S30x7audio, audiomono.c | asound.conf (loads it), x7-sandbox.c (box copy) | ALSA config, one of two texts, mono or stereo. The texts are in both writers | Missing: mono |
 | `/run/x7-audio.mode` | S30x7audio | S30x7audio, audiomono.c | x7-soundtest | `mono` or `stereo` | Missing: mono |
 | `/run/x7-padd.log` | x7-padd-log | x7-padd-log (and x7-padd, as standard error) | x7-report, x7-bugreport | Text, cut at each start of x7-padd | Missing: left out |
@@ -347,7 +347,7 @@ real one.
 | `/tmp/x7-bench/` | x7-bench | x7-bench | - | Files sent from the PC, when there is no `/share/bench` | - |
 | `/tmp/x7-bench.<any>` | x7-bench | x7-bench | - | A benchmark's scratch folder | - |
 | `/tmp/x7pb.<any>` | x7pcsx-bench | x7pcsx-bench | - | A benchmark's scratch folder | - |
-| `/tmp/x7-gte-stats.txt` | pcsx4all patches | pcsx4all patches | - | The counts of the GTE's self-test, a line for each run. Only a build with `X7_GTE_SELFTEST` writes it, which the image's is not | Cannot be made: the counts are only in what the emulator prints |
+| `/tmp/x7-gte-stats.txt` | PCSX4All | PCSX4All | - | The counts of the GTE's self-test, a line for each run. Only a build with `X7_GTE_SELFTEST` writes it, which the image's is not | Cannot be made: the counts are only in what the emulator prints |
 | `/tmp/x7shot.raw` | x7shot.py | x7shot.py (its commands on the console) | - | A screen shot on its way to the PC | - |
 
 <!-- paths:end -->

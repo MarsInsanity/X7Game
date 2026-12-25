@@ -9,6 +9,8 @@ family (C-BIOS, PicoDrive's longer names, bios/fuse/) covers that family.
 """
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
@@ -169,15 +171,24 @@ for sid, (_, bios) in systems.items():
         errors.append('%s: the guide names a BIOS file but the data has no '
                       'row' % sid)
 
-# PCSX4All's auto-selected names come from patch 0004's known_bios[]; the
-# checklist must match that list exactly (other names can only be picked by
-# hand in its menu, so they must not say "OK" under the shipped defaults).
-patch = open(os.path.join(root, 'br2-external/package/pcsx4all',
-    '0004-Add-the-X7-Game-R36SX-port-and-Makefile.r36sx.patch'),
-    encoding='utf-8').read()
-m = re.search(r'known_bios\[\] = \{(.*?)\};', patch, re.S)
+# PCSX4All's auto-selected names come from known_bios[] in its fork's port;
+# the checklist must match that list exactly (other names can only be picked
+# by hand in its menu, so they must not say "OK" under the shipped defaults).
+src = subprocess.run(
+    ['bash', os.path.join(root, 'tests/lib/pcsx4all-src.sh')],
+    capture_output=True, text=True)
+if src.returncode:
+    print(src.stdout.strip())
+    sys.exit(0)
+pc_src = src.stdout.strip()
+try:
+    port = open(os.path.join(pc_src, 'src/port/r36sx/port.c'),
+                encoding='utf-8').read()
+finally:
+    shutil.rmtree(pc_src)
+m = re.search(r'known_bios\[\] = \{(.*?)\};', port, re.S)
 if not m:
-    errors.append('known_bios[] not found in the PCSX4All patch')
+    errors.append('known_bios[] not found in PCSX4All')
 else:
     known = set(re.findall(r'"([^"]+)"', m.group(1)))
     listed = {os.path.basename(p) for p in data['psx']['files']} \
