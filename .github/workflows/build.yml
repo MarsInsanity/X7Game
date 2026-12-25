@@ -24,10 +24,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # the whole test suite on this very commit first (tests.yml, both
-  # runners): an image, and above all a release, is only ever built from
-  # a commit whose tests pass - a tag may name a commit that never ran
-  # them, or one whose run failed
+  # the whole test suite on this very commit (tests.yml, both runners): a
+  # release is only ever published from a commit whose tests pass - a tag
+  # may name a commit that never ran them, or one whose run failed
   #
   # Only for a release (a pushed tag, or "release" ticked): a dev build
   # skips them to save CI minutes, its commit's suites having run in WSL
@@ -38,13 +37,13 @@ jobs:
     permissions:
       contents: read
 
+  # beside the tests, not after them: a release is out over half an hour
+  # earlier, and a test job that has to run again needs no second build
   build:
-    needs: tests
-    # a skipped tests job (a dev build) lets the build go on; a failed or
-    # cancelled one stops it
-    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     env:
       BR_VERSION: "2026.02.3"
     steps:
@@ -185,12 +184,30 @@ jobs:
             build.log
           if-no-files-found: warn
 
+  # publishes the build's files once the tests have passed, too
+  release:
+    needs: [tests, build]
+    # a manual run on a tag ref publishes only with "release" ticked
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (inputs.release && inputs.version != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # dist/, kexec-test/ and build.log
+      - name: Fetch the build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: x7game-${{ needs.build.outputs.version }}
+
       - name: Publish release
-        # a manual run on a tag ref publishes only with "release" ticked
-        if: (github.event_name == 'push' && github.ref_type == 'tag') || (inputs.release && inputs.version != '')
         env:
           GH_TOKEN: ${{ github.token }}
+          X7_VERSION: ${{ needs.build.outputs.version }}
         run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          X7_COMMIT="${GITHUB_SHA::7}"
           tag="v${X7_VERSION}"
           # a release must match the source at its tag: never attach this
           # build to a tag that names another commit (a reused version number;

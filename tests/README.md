@@ -736,7 +736,8 @@ build. It runs with `X7TEST_STRICT=1`: a skip off the allow list fails it
 (ubuntu-latest also allows the re-bake's "another Pillow/FreeType"). A
 failed run keeps the suites' logs as an artifact for 7 days.
 
-`.github/workflows/build.yml` (the SD card image) calls `tests.yml` first
-for a release (a pushed tag, or "release" ticked): a release is only built
-from a commit whose tests pass in CI. A dev build skips them and builds the
-image straight away.
+`.github/workflows/build.yml` (the SD card image) calls `tests.yml` for a
+release (a pushed tag, or "release" ticked), beside the build: a release is
+only published from a commit whose tests pass in CI. When one test job fails
+by chance, "Re-run failed jobs" repeats that job alone and then publishes the
+images already built. A dev build skips the tests.
