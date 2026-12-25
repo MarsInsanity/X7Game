@@ -1015,6 +1015,8 @@ echo "== state commands at the start and around a Reset =="
 	echo "/* taken from the patched PCSX4All */"
 	sed -n '/^static const struct x7_cmd_state_ops state_ops = {/,/^};/p' \
 		"$PCPORT" > "$WORK/state_ops.h"
+	grep -E '^static (int|uint_fast8_t) (hle_own|wait_[a-z]+)[ ;]' "$PCPORT"
+	fn "$PCPORT" state_load
 	fn "$PCPORT" run_state
 	fn "$PCPORT" state_busy
 	cat "$WORK/state_ops.h"
@@ -1022,6 +1024,9 @@ echo "== state commands at the start and around a Reset =="
 	fn "$PCPORT" cmd_state_load
 	grep -E '^static uint_fast8_t x7_reset_busy;' "$PCPORT"
 	fn "$PCPORT" cmd_reset
+	fn "$PCPORT" load_waiting
+	fn "$PCPORT" load_outside
+	fn "$PCPORT" poll_waiting_load
 	fn "$PCPORT" x7_reset_perform
 	fn "$PCPORT" enter_menu
 	fn "$PCPORT" cmd_menu_toggle
