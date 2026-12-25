@@ -1,0 +1,39 @@
+#!/bin/bash
+# x7disks (br2-external/package/x7-disks): a tiny .ipf written by the test and
+# read as the Atari ST's disk controller does, zips with up to 25 disks (their
+# names, order, the disk that boots, leftovers of a killed game) and broken
+# IPFs and zips. No game files, no network.
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+SRC=$REPO/br2-external/package/x7-disks
+. "$REPO/tests/lib/common.sh"
+x7_work_init
+WORK=$X7TEST_WORK/disks
+rm -rf "$WORK"
+mkdir -p "$WORK"
+rc=0
+
+echo "== build and run test_disks =="
+if gcc -std=gnu11 -O2 -Wall -Wextra -I"$SRC" \
+	-o "$WORK/test_disks" "$HERE/test_disks.c" "$SRC/x7disks.c" -lz; then
+	"$WORK/test_disks" "$WORK" || rc=1
+else
+	echo "FAIL: test_disks does not build"
+	rc=1
+fi
+
+# the same with the address and undefined behaviour checks
+echo "== ASan and UBSan =="
+if gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	-I"$SRC" -o "$WORK/test_disks_san" "$HERE/test_disks.c" "$SRC/x7disks.c" -lz; then
+	ASAN_OPTIONS=detect_leaks=1 "$WORK/test_disks_san" "$WORK" > "$WORK/san.out" 2>&1 \
+		|| rc=1
+	tail -n 3 "$WORK/san.out"
+else
+	echo "FAIL: test_disks does not build with sanitizers"
+	rc=1
+fi
+
+[ "$rc" = 0 ] && echo "ok: x7disks"
+exit "$rc"

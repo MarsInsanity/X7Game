@@ -746,6 +746,9 @@ ra_configure() {
 	# wins) is unaffected either way.
 	ra_dir=/run/x7-retroarch
 	rm -rf "$ra_dir"
+	# the disks of an Amiga or Atari ST game that was killed: up to 15 MB
+	# of memory (package/x7-disks; a game that ends removes them itself)
+	rm -rf /tmp/x7-disks
 	if mkdir -p "$ra_dir/retroarch" 2>> "$LOG" &&
 	   ra_restart_config "$ra_dir/retroarch/retroarch.cfg" "$CFG" "$APPEND"; then
 		XDG_CONFIG_HOME=$ra_dir
