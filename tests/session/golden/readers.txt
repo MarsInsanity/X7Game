@@ -1261,36 +1261,36 @@ ra-child-loaded.info relay "emu=retroarch\n"
 ra-child-saved-fail.info fe.emu "retroarch"
 ra-child-saved-fail.info fe.state "/share/saves-child/gba/Game.state%d"
 ra-child-saved-fail.info fe.cheats "/share/cheats/mGBA/Game.cht"
-ra-child-saved-fail.info fe.last -
+ra-child-saved-fail.info fe.last "save 99 fail"
 ra-child-saved-fail.info menu.states yes
 ra-child-saved-fail.info menu.cheat_file yes
-ra-child-saved-fail.info menu.last -
+ra-child-saved-fail.info menu.last 99 fail
 ra-child-saved-fail.info menu.reset_row yes
-ra-child-saved-fail.info fe.verdict99 -1
+ra-child-saved-fail.info fe.verdict99 0
 ra-child-saved-fail.info launch.ready yes
 ra-child-saved-fail.info launch.limit_path "/share/saves-child/gba/Game.state10"
 ra-child-saved-fail.info pos.emu "retroarch"
 ra-child-saved-fail.info pos.state "/share/saves-child/gba/Game.state%d"
-ra-child-saved-fail.info pos.last ""
-ra-child-saved-fail.info pos.verdict99 -1
+ra-child-saved-fail.info pos.last "save 99 fail"
+ra-child-saved-fail.info pos.verdict99 0
 ra-child-saved-fail.info hwmon.running yes
 ra-child-saved-fail.info remoted.running yes
 ra-child-saved-fail.info relay "emu=retroarch\n"
 ra-child-saved-ok.info fe.emu "retroarch"
 ra-child-saved-ok.info fe.state "/share/saves-child/gba/Game.state%d"
 ra-child-saved-ok.info fe.cheats "/share/cheats/mGBA/Game.cht"
-ra-child-saved-ok.info fe.last -
+ra-child-saved-ok.info fe.last "save 99 ok"
 ra-child-saved-ok.info menu.states yes
 ra-child-saved-ok.info menu.cheat_file yes
-ra-child-saved-ok.info menu.last -
+ra-child-saved-ok.info menu.last 99 ok
 ra-child-saved-ok.info menu.reset_row yes
-ra-child-saved-ok.info fe.verdict99 -1
+ra-child-saved-ok.info fe.verdict99 1
 ra-child-saved-ok.info launch.ready yes
 ra-child-saved-ok.info launch.limit_path "/share/saves-child/gba/Game.state10"
 ra-child-saved-ok.info pos.emu "retroarch"
 ra-child-saved-ok.info pos.state "/share/saves-child/gba/Game.state%d"
-ra-child-saved-ok.info pos.last ""
-ra-child-saved-ok.info pos.verdict99 -1
+ra-child-saved-ok.info pos.last "save 99 ok"
+ra-child-saved-ok.info pos.verdict99 1
 ra-child-saved-ok.info hwmon.running yes
 ra-child-saved-ok.info remoted.running yes
 ra-child-saved-ok.info relay "emu=retroarch\n"
@@ -1333,36 +1333,36 @@ ra-deep-loaded.info relay "emu=retroarch\n"
 ra-deep-saved-fail.info fe.emu "retroarch"
 ra-deep-saved-fail.info fe.state "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state%d"
 ra-deep-saved-fail.info fe.cheats "/share/cheats/Snes9x/Game.cht"
-ra-deep-saved-fail.info fe.last -
+ra-deep-saved-fail.info fe.last "save 99 fail"
 ra-deep-saved-fail.info menu.states no
 ra-deep-saved-fail.info menu.cheat_file yes
-ra-deep-saved-fail.info menu.last -
+ra-deep-saved-fail.info menu.last 99 fail
 ra-deep-saved-fail.info menu.reset_row yes
-ra-deep-saved-fail.info fe.verdict99 -1
+ra-deep-saved-fail.info fe.verdict99 0
 ra-deep-saved-fail.info launch.ready yes
 ra-deep-saved-fail.info launch.limit_path -
 ra-deep-saved-fail.info pos.emu "retroarch"
 ra-deep-saved-fail.info pos.state "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state%d"
-ra-deep-saved-fail.info pos.last ""
-ra-deep-saved-fail.info pos.verdict99 -1
+ra-deep-saved-fail.info pos.last "save 99 fail"
+ra-deep-saved-fail.info pos.verdict99 0
 ra-deep-saved-fail.info hwmon.running yes
 ra-deep-saved-fail.info remoted.running yes
 ra-deep-saved-fail.info relay "emu=retroarch\n"
 ra-deep-saved-ok.info fe.emu "retroarch"
 ra-deep-saved-ok.info fe.state "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state%d"
 ra-deep-saved-ok.info fe.cheats "/share/cheats/Snes9x/Game.cht"
-ra-deep-saved-ok.info fe.last -
+ra-deep-saved-ok.info fe.last "save 99 ok"
 ra-deep-saved-ok.info menu.states no
 ra-deep-saved-ok.info menu.cheat_file yes
-ra-deep-saved-ok.info menu.last -
+ra-deep-saved-ok.info menu.last 99 ok
 ra-deep-saved-ok.info menu.reset_row yes
-ra-deep-saved-ok.info fe.verdict99 -1
+ra-deep-saved-ok.info fe.verdict99 1
 ra-deep-saved-ok.info launch.ready yes
 ra-deep-saved-ok.info launch.limit_path -
 ra-deep-saved-ok.info pos.emu "retroarch"
 ra-deep-saved-ok.info pos.state "/share/saves/.folders/snes/f{100}/f{100}/f{100}/f{100}/f{100}/Game.state%d"
-ra-deep-saved-ok.info pos.last ""
-ra-deep-saved-ok.info pos.verdict99 -1
+ra-deep-saved-ok.info pos.last "save 99 ok"
+ra-deep-saved-ok.info pos.verdict99 1
 ra-deep-saved-ok.info hwmon.running yes
 ra-deep-saved-ok.info remoted.running yes
 ra-deep-saved-ok.info relay "emu=retroarch\n"
@@ -1405,36 +1405,36 @@ ra-del-loaded.info relay "emu=retroarch\n"
 ra-del-saved-fail.info fe.emu "retroarch"
 ra-del-saved-fail.info fe.state "/share/saves/nes/Odd\x7fName.state%d"
 ra-del-saved-fail.info fe.cheats -
-ra-del-saved-fail.info fe.last -
+ra-del-saved-fail.info fe.last "save 99 fail"
 ra-del-saved-fail.info menu.states no
 ra-del-saved-fail.info menu.cheat_file no
-ra-del-saved-fail.info menu.last -
+ra-del-saved-fail.info menu.last 99 fail
 ra-del-saved-fail.info menu.reset_row yes
-ra-del-saved-fail.info fe.verdict99 -1
+ra-del-saved-fail.info fe.verdict99 0
 ra-del-saved-fail.info launch.ready yes
 ra-del-saved-fail.info launch.limit_path -
 ra-del-saved-fail.info pos.emu "retroarch"
 ra-del-saved-fail.info pos.state "/share/saves/nes/Odd\x7fName.state%d"
-ra-del-saved-fail.info pos.last ""
-ra-del-saved-fail.info pos.verdict99 -1
+ra-del-saved-fail.info pos.last "save 99 fail"
+ra-del-saved-fail.info pos.verdict99 0
 ra-del-saved-fail.info hwmon.running yes
 ra-del-saved-fail.info remoted.running yes
 ra-del-saved-fail.info relay "emu=retroarch\n"
 ra-del-saved-ok.info fe.emu "retroarch"
 ra-del-saved-ok.info fe.state "/share/saves/nes/Odd\x7fName.state%d"
 ra-del-saved-ok.info fe.cheats -
-ra-del-saved-ok.info fe.last -
+ra-del-saved-ok.info fe.last "save 99 ok"
 ra-del-saved-ok.info menu.states no
 ra-del-saved-ok.info menu.cheat_file no
-ra-del-saved-ok.info menu.last -
+ra-del-saved-ok.info menu.last 99 ok
 ra-del-saved-ok.info menu.reset_row yes
-ra-del-saved-ok.info fe.verdict99 -1
+ra-del-saved-ok.info fe.verdict99 1
 ra-del-saved-ok.info launch.ready yes
 ra-del-saved-ok.info launch.limit_path -
 ra-del-saved-ok.info pos.emu "retroarch"
 ra-del-saved-ok.info pos.state "/share/saves/nes/Odd\x7fName.state%d"
-ra-del-saved-ok.info pos.last ""
-ra-del-saved-ok.info pos.verdict99 -1
+ra-del-saved-ok.info pos.last "save 99 ok"
+ra-del-saved-ok.info pos.verdict99 1
 ra-del-saved-ok.info hwmon.running yes
 ra-del-saved-ok.info remoted.running yes
 ra-del-saved-ok.info relay "emu=retroarch\n"
@@ -1477,36 +1477,36 @@ ra-nocheats-loaded.info relay "emu=retroarch\n"
 ra-nocheats-saved-fail.info fe.emu "retroarch"
 ra-nocheats-saved-fail.info fe.state "/share/saves/nes/Game.state%d"
 ra-nocheats-saved-fail.info fe.cheats -
-ra-nocheats-saved-fail.info fe.last -
+ra-nocheats-saved-fail.info fe.last "save 99 fail"
 ra-nocheats-saved-fail.info menu.states yes
 ra-nocheats-saved-fail.info menu.cheat_file no
-ra-nocheats-saved-fail.info menu.last -
+ra-nocheats-saved-fail.info menu.last 99 fail
 ra-nocheats-saved-fail.info menu.reset_row yes
-ra-nocheats-saved-fail.info fe.verdict99 -1
+ra-nocheats-saved-fail.info fe.verdict99 0
 ra-nocheats-saved-fail.info launch.ready yes
 ra-nocheats-saved-fail.info launch.limit_path "/share/saves/nes/Game.state10"
 ra-nocheats-saved-fail.info pos.emu "retroarch"
 ra-nocheats-saved-fail.info pos.state "/share/saves/nes/Game.state%d"
-ra-nocheats-saved-fail.info pos.last ""
-ra-nocheats-saved-fail.info pos.verdict99 -1
+ra-nocheats-saved-fail.info pos.last "save 99 fail"
+ra-nocheats-saved-fail.info pos.verdict99 0
 ra-nocheats-saved-fail.info hwmon.running yes
 ra-nocheats-saved-fail.info remoted.running yes
 ra-nocheats-saved-fail.info relay "emu=retroarch\n"
 ra-nocheats-saved-ok.info fe.emu "retroarch"
 ra-nocheats-saved-ok.info fe.state "/share/saves/nes/Game.state%d"
 ra-nocheats-saved-ok.info fe.cheats -
-ra-nocheats-saved-ok.info fe.last -
+ra-nocheats-saved-ok.info fe.last "save 99 ok"
 ra-nocheats-saved-ok.info menu.states yes
 ra-nocheats-saved-ok.info menu.cheat_file no
-ra-nocheats-saved-ok.info menu.last -
+ra-nocheats-saved-ok.info menu.last 99 ok
 ra-nocheats-saved-ok.info menu.reset_row yes
-ra-nocheats-saved-ok.info fe.verdict99 -1
+ra-nocheats-saved-ok.info fe.verdict99 1
 ra-nocheats-saved-ok.info launch.ready yes
 ra-nocheats-saved-ok.info launch.limit_path "/share/saves/nes/Game.state10"
 ra-nocheats-saved-ok.info pos.emu "retroarch"
 ra-nocheats-saved-ok.info pos.state "/share/saves/nes/Game.state%d"
-ra-nocheats-saved-ok.info pos.last ""
-ra-nocheats-saved-ok.info pos.verdict99 -1
+ra-nocheats-saved-ok.info pos.last "save 99 ok"
+ra-nocheats-saved-ok.info pos.verdict99 1
 ra-nocheats-saved-ok.info hwmon.running yes
 ra-nocheats-saved-ok.info remoted.running yes
 ra-nocheats-saved-ok.info relay "emu=retroarch\n"
@@ -1549,36 +1549,36 @@ ra-nodata-loaded.info relay "emu=retroarch\n"
 ra-nodata-saved-fail.info fe.emu "retroarch"
 ra-nodata-saved-fail.info fe.state "/tmp/x7-system/saves/nes/Game.state%d"
 ra-nodata-saved-fail.info fe.cheats -
-ra-nodata-saved-fail.info fe.last -
+ra-nodata-saved-fail.info fe.last "save 99 fail"
 ra-nodata-saved-fail.info menu.states yes
 ra-nodata-saved-fail.info menu.cheat_file no
-ra-nodata-saved-fail.info menu.last -
+ra-nodata-saved-fail.info menu.last 99 fail
 ra-nodata-saved-fail.info menu.reset_row yes
-ra-nodata-saved-fail.info fe.verdict99 -1
+ra-nodata-saved-fail.info fe.verdict99 0
 ra-nodata-saved-fail.info launch.ready yes
 ra-nodata-saved-fail.info launch.limit_path "/tmp/x7-system/saves/nes/Game.state10"
 ra-nodata-saved-fail.info pos.emu "retroarch"
 ra-nodata-saved-fail.info pos.state "/tmp/x7-system/saves/nes/Game.state%d"
-ra-nodata-saved-fail.info pos.last ""
-ra-nodata-saved-fail.info pos.verdict99 -1
+ra-nodata-saved-fail.info pos.last "save 99 fail"
+ra-nodata-saved-fail.info pos.verdict99 0
 ra-nodata-saved-fail.info hwmon.running yes
 ra-nodata-saved-fail.info remoted.running yes
 ra-nodata-saved-fail.info relay "emu=retroarch\n"
 ra-nodata-saved-ok.info fe.emu "retroarch"
 ra-nodata-saved-ok.info fe.state "/tmp/x7-system/saves/nes/Game.state%d"
 ra-nodata-saved-ok.info fe.cheats -
-ra-nodata-saved-ok.info fe.last -
+ra-nodata-saved-ok.info fe.last "save 99 ok"
 ra-nodata-saved-ok.info menu.states yes
 ra-nodata-saved-ok.info menu.cheat_file no
-ra-nodata-saved-ok.info menu.last -
+ra-nodata-saved-ok.info menu.last 99 ok
 ra-nodata-saved-ok.info menu.reset_row yes
-ra-nodata-saved-ok.info fe.verdict99 -1
+ra-nodata-saved-ok.info fe.verdict99 1
 ra-nodata-saved-ok.info launch.ready yes
 ra-nodata-saved-ok.info launch.limit_path "/tmp/x7-system/saves/nes/Game.state10"
 ra-nodata-saved-ok.info pos.emu "retroarch"
 ra-nodata-saved-ok.info pos.state "/tmp/x7-system/saves/nes/Game.state%d"
-ra-nodata-saved-ok.info pos.last ""
-ra-nodata-saved-ok.info pos.verdict99 -1
+ra-nodata-saved-ok.info pos.last "save 99 ok"
+ra-nodata-saved-ok.info pos.verdict99 1
 ra-nodata-saved-ok.info hwmon.running yes
 ra-nodata-saved-ok.info remoted.running yes
 ra-nodata-saved-ok.info relay "emu=retroarch\n"
@@ -1603,18 +1603,18 @@ ra-nodata-start.info relay "emu=retroarch\n"
 ra-nostates-saved-fail.info fe.emu "retroarch"
 ra-nostates-saved-fail.info fe.state -
 ra-nostates-saved-fail.info fe.cheats -
-ra-nostates-saved-fail.info fe.last -
+ra-nostates-saved-fail.info fe.last "save 99 fail"
 ra-nostates-saved-fail.info menu.states no
 ra-nostates-saved-fail.info menu.cheat_file no
-ra-nostates-saved-fail.info menu.last -
+ra-nostates-saved-fail.info menu.last 99 fail
 ra-nostates-saved-fail.info menu.reset_row yes
-ra-nostates-saved-fail.info fe.verdict99 -1
+ra-nostates-saved-fail.info fe.verdict99 0
 ra-nostates-saved-fail.info launch.ready yes
 ra-nostates-saved-fail.info launch.limit_path -
 ra-nostates-saved-fail.info pos.emu "retroarch"
 ra-nostates-saved-fail.info pos.state ""
-ra-nostates-saved-fail.info pos.last ""
-ra-nostates-saved-fail.info pos.verdict99 -1
+ra-nostates-saved-fail.info pos.last "save 99 fail"
+ra-nostates-saved-fail.info pos.verdict99 0
 ra-nostates-saved-fail.info hwmon.running yes
 ra-nostates-saved-fail.info remoted.running yes
 ra-nostates-saved-fail.info relay "emu=retroarch\n"
@@ -1657,36 +1657,36 @@ ra-percent-loaded.info relay "emu=retroarch\n"
 ra-percent-saved-fail.info fe.emu "retroarch"
 ra-percent-saved-fail.info fe.state "/share/saves/.folders/snes/100%% Fun/G %%d %%s.state%d"
 ra-percent-saved-fail.info fe.cheats "/share/cheats/Snes9x/G %d %s.cht"
-ra-percent-saved-fail.info fe.last -
+ra-percent-saved-fail.info fe.last "save 99 fail"
 ra-percent-saved-fail.info menu.states yes
 ra-percent-saved-fail.info menu.cheat_file yes
-ra-percent-saved-fail.info menu.last -
+ra-percent-saved-fail.info menu.last 99 fail
 ra-percent-saved-fail.info menu.reset_row yes
-ra-percent-saved-fail.info fe.verdict99 -1
+ra-percent-saved-fail.info fe.verdict99 0
 ra-percent-saved-fail.info launch.ready yes
 ra-percent-saved-fail.info launch.limit_path "/share/saves/.folders/snes/100% Fun/G %d %s.state10"
 ra-percent-saved-fail.info pos.emu "retroarch"
 ra-percent-saved-fail.info pos.state "/share/saves/.folders/snes/100%% Fun/G %%d %%s.state%d"
-ra-percent-saved-fail.info pos.last ""
-ra-percent-saved-fail.info pos.verdict99 -1
+ra-percent-saved-fail.info pos.last "save 99 fail"
+ra-percent-saved-fail.info pos.verdict99 0
 ra-percent-saved-fail.info hwmon.running yes
 ra-percent-saved-fail.info remoted.running yes
 ra-percent-saved-fail.info relay "emu=retroarch\n"
 ra-percent-saved-ok.info fe.emu "retroarch"
 ra-percent-saved-ok.info fe.state "/share/saves/.folders/snes/100%% Fun/G %%d %%s.state%d"
 ra-percent-saved-ok.info fe.cheats "/share/cheats/Snes9x/G %d %s.cht"
-ra-percent-saved-ok.info fe.last -
+ra-percent-saved-ok.info fe.last "save 99 ok"
 ra-percent-saved-ok.info menu.states yes
 ra-percent-saved-ok.info menu.cheat_file yes
-ra-percent-saved-ok.info menu.last -
+ra-percent-saved-ok.info menu.last 99 ok
 ra-percent-saved-ok.info menu.reset_row yes
-ra-percent-saved-ok.info fe.verdict99 -1
+ra-percent-saved-ok.info fe.verdict99 1
 ra-percent-saved-ok.info launch.ready yes
 ra-percent-saved-ok.info launch.limit_path "/share/saves/.folders/snes/100% Fun/G %d %s.state10"
 ra-percent-saved-ok.info pos.emu "retroarch"
 ra-percent-saved-ok.info pos.state "/share/saves/.folders/snes/100%% Fun/G %%d %%s.state%d"
-ra-percent-saved-ok.info pos.last ""
-ra-percent-saved-ok.info pos.verdict99 -1
+ra-percent-saved-ok.info pos.last "save 99 ok"
+ra-percent-saved-ok.info pos.verdict99 1
 ra-percent-saved-ok.info hwmon.running yes
 ra-percent-saved-ok.info remoted.running yes
 ra-percent-saved-ok.info relay "emu=retroarch\n"
@@ -1729,36 +1729,36 @@ ra-plain-loaded.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\
 ra-plain-saved-fail.info fe.emu "retroarch"
 ra-plain-saved-fail.info fe.state "/share/saves/snes/Game.state%d"
 ra-plain-saved-fail.info fe.cheats "/share/cheats/Snes9x/Game.cht"
-ra-plain-saved-fail.info fe.last -
+ra-plain-saved-fail.info fe.last "save 99 fail"
 ra-plain-saved-fail.info menu.states yes
 ra-plain-saved-fail.info menu.cheat_file yes
-ra-plain-saved-fail.info menu.last -
+ra-plain-saved-fail.info menu.last 99 fail
 ra-plain-saved-fail.info menu.reset_row yes
-ra-plain-saved-fail.info fe.verdict99 -1
+ra-plain-saved-fail.info fe.verdict99 0
 ra-plain-saved-fail.info launch.ready yes
 ra-plain-saved-fail.info launch.limit_path "/share/saves/snes/Game.state10"
 ra-plain-saved-fail.info pos.emu "retroarch"
 ra-plain-saved-fail.info pos.state "/share/saves/snes/Game.state%d"
-ra-plain-saved-fail.info pos.last ""
-ra-plain-saved-fail.info pos.verdict99 -1
+ra-plain-saved-fail.info pos.last "save 99 fail"
+ra-plain-saved-fail.info pos.verdict99 0
 ra-plain-saved-fail.info hwmon.running yes
 ra-plain-saved-fail.info remoted.running yes
 ra-plain-saved-fail.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
 ra-plain-saved-ok.info fe.emu "retroarch"
 ra-plain-saved-ok.info fe.state "/share/saves/snes/Game.state%d"
 ra-plain-saved-ok.info fe.cheats "/share/cheats/Snes9x/Game.cht"
-ra-plain-saved-ok.info fe.last -
+ra-plain-saved-ok.info fe.last "save 99 ok"
 ra-plain-saved-ok.info menu.states yes
 ra-plain-saved-ok.info menu.cheat_file yes
-ra-plain-saved-ok.info menu.last -
+ra-plain-saved-ok.info menu.last 99 ok
 ra-plain-saved-ok.info menu.reset_row yes
-ra-plain-saved-ok.info fe.verdict99 -1
+ra-plain-saved-ok.info fe.verdict99 1
 ra-plain-saved-ok.info launch.ready yes
 ra-plain-saved-ok.info launch.limit_path "/share/saves/snes/Game.state10"
 ra-plain-saved-ok.info pos.emu "retroarch"
 ra-plain-saved-ok.info pos.state "/share/saves/snes/Game.state%d"
-ra-plain-saved-ok.info pos.last ""
-ra-plain-saved-ok.info pos.verdict99 -1
+ra-plain-saved-ok.info pos.last "save 99 ok"
+ra-plain-saved-ok.info pos.verdict99 1
 ra-plain-saved-ok.info hwmon.running yes
 ra-plain-saved-ok.info remoted.running yes
 ra-plain-saved-ok.info relay "emu=retroarch\nstate=/share/saves/snes/Game.state%d\n"
@@ -1801,36 +1801,36 @@ ra-port-loaded.info relay "emu=retroarch\n"
 ra-port-saved-fail.info fe.emu "retroarch"
 ra-port-saved-fail.info fe.state "/share/saves/ports/demo/Game.state%d"
 ra-port-saved-fail.info fe.cheats "/share/saves/ports/demo/cheats/Core/Game.cht"
-ra-port-saved-fail.info fe.last -
+ra-port-saved-fail.info fe.last "save 99 fail"
 ra-port-saved-fail.info menu.states yes
 ra-port-saved-fail.info menu.cheat_file yes
-ra-port-saved-fail.info menu.last -
+ra-port-saved-fail.info menu.last 99 fail
 ra-port-saved-fail.info menu.reset_row yes
-ra-port-saved-fail.info fe.verdict99 -1
+ra-port-saved-fail.info fe.verdict99 0
 ra-port-saved-fail.info launch.ready yes
 ra-port-saved-fail.info launch.limit_path "/share/saves/ports/demo/Game.state10"
 ra-port-saved-fail.info pos.emu "retroarch"
 ra-port-saved-fail.info pos.state "/share/saves/ports/demo/Game.state%d"
-ra-port-saved-fail.info pos.last ""
-ra-port-saved-fail.info pos.verdict99 -1
+ra-port-saved-fail.info pos.last "save 99 fail"
+ra-port-saved-fail.info pos.verdict99 0
 ra-port-saved-fail.info hwmon.running yes
 ra-port-saved-fail.info remoted.running yes
 ra-port-saved-fail.info relay "emu=retroarch\n"
 ra-port-saved-ok.info fe.emu "retroarch"
 ra-port-saved-ok.info fe.state "/share/saves/ports/demo/Game.state%d"
 ra-port-saved-ok.info fe.cheats "/share/saves/ports/demo/cheats/Core/Game.cht"
-ra-port-saved-ok.info fe.last -
+ra-port-saved-ok.info fe.last "save 99 ok"
 ra-port-saved-ok.info menu.states yes
 ra-port-saved-ok.info menu.cheat_file yes
-ra-port-saved-ok.info menu.last -
+ra-port-saved-ok.info menu.last 99 ok
 ra-port-saved-ok.info menu.reset_row yes
-ra-port-saved-ok.info fe.verdict99 -1
+ra-port-saved-ok.info fe.verdict99 1
 ra-port-saved-ok.info launch.ready yes
 ra-port-saved-ok.info launch.limit_path "/share/saves/ports/demo/Game.state10"
 ra-port-saved-ok.info pos.emu "retroarch"
 ra-port-saved-ok.info pos.state "/share/saves/ports/demo/Game.state%d"
-ra-port-saved-ok.info pos.last ""
-ra-port-saved-ok.info pos.verdict99 -1
+ra-port-saved-ok.info pos.last "save 99 ok"
+ra-port-saved-ok.info pos.verdict99 1
 ra-port-saved-ok.info hwmon.running yes
 ra-port-saved-ok.info remoted.running yes
 ra-port-saved-ok.info relay "emu=retroarch\n"
@@ -1873,36 +1873,36 @@ ra-portchild-loaded.info relay "emu=retroarch\n"
 ra-portchild-saved-fail.info fe.emu "retroarch"
 ra-portchild-saved-fail.info fe.state "/share/saves-child/ports/demo/Game.state%d"
 ra-portchild-saved-fail.info fe.cheats -
-ra-portchild-saved-fail.info fe.last -
+ra-portchild-saved-fail.info fe.last "save 99 fail"
 ra-portchild-saved-fail.info menu.states yes
 ra-portchild-saved-fail.info menu.cheat_file no
-ra-portchild-saved-fail.info menu.last -
+ra-portchild-saved-fail.info menu.last 99 fail
 ra-portchild-saved-fail.info menu.reset_row yes
-ra-portchild-saved-fail.info fe.verdict99 -1
+ra-portchild-saved-fail.info fe.verdict99 0
 ra-portchild-saved-fail.info launch.ready yes
 ra-portchild-saved-fail.info launch.limit_path "/share/saves-child/ports/demo/Game.state10"
 ra-portchild-saved-fail.info pos.emu "retroarch"
 ra-portchild-saved-fail.info pos.state "/share/saves-child/ports/demo/Game.state%d"
-ra-portchild-saved-fail.info pos.last ""
-ra-portchild-saved-fail.info pos.verdict99 -1
+ra-portchild-saved-fail.info pos.last "save 99 fail"
+ra-portchild-saved-fail.info pos.verdict99 0
 ra-portchild-saved-fail.info hwmon.running yes
 ra-portchild-saved-fail.info remoted.running yes
 ra-portchild-saved-fail.info relay "emu=retroarch\n"
 ra-portchild-saved-ok.info fe.emu "retroarch"
 ra-portchild-saved-ok.info fe.state "/share/saves-child/ports/demo/Game.state%d"
 ra-portchild-saved-ok.info fe.cheats -
-ra-portchild-saved-ok.info fe.last -
+ra-portchild-saved-ok.info fe.last "save 99 ok"
 ra-portchild-saved-ok.info menu.states yes
 ra-portchild-saved-ok.info menu.cheat_file no
-ra-portchild-saved-ok.info menu.last -
+ra-portchild-saved-ok.info menu.last 99 ok
 ra-portchild-saved-ok.info menu.reset_row yes
-ra-portchild-saved-ok.info fe.verdict99 -1
+ra-portchild-saved-ok.info fe.verdict99 1
 ra-portchild-saved-ok.info launch.ready yes
 ra-portchild-saved-ok.info launch.limit_path "/share/saves-child/ports/demo/Game.state10"
 ra-portchild-saved-ok.info pos.emu "retroarch"
 ra-portchild-saved-ok.info pos.state "/share/saves-child/ports/demo/Game.state%d"
-ra-portchild-saved-ok.info pos.last ""
-ra-portchild-saved-ok.info pos.verdict99 -1
+ra-portchild-saved-ok.info pos.last "save 99 ok"
+ra-portchild-saved-ok.info pos.verdict99 1
 ra-portchild-saved-ok.info hwmon.running yes
 ra-portchild-saved-ok.info remoted.running yes
 ra-portchild-saved-ok.info relay "emu=retroarch\n"
@@ -1945,36 +1945,36 @@ ra-spaces-loaded.info relay "emu=retroarch\n"
 ra-spaces-saved-fail.info fe.emu "retroarch"
 ra-spaces-saved-fail.info fe.state "/share/saves/Super Nintendo/My Game (USA) [!].state%d"
 ra-spaces-saved-fail.info fe.cheats "/share/cheats/Snes9x/My Game (USA) [!].cht"
-ra-spaces-saved-fail.info fe.last -
+ra-spaces-saved-fail.info fe.last "save 99 fail"
 ra-spaces-saved-fail.info menu.states yes
 ra-spaces-saved-fail.info menu.cheat_file yes
-ra-spaces-saved-fail.info menu.last -
+ra-spaces-saved-fail.info menu.last 99 fail
 ra-spaces-saved-fail.info menu.reset_row yes
-ra-spaces-saved-fail.info fe.verdict99 -1
+ra-spaces-saved-fail.info fe.verdict99 0
 ra-spaces-saved-fail.info launch.ready yes
 ra-spaces-saved-fail.info launch.limit_path "/share/saves/Super Nintendo/My Game (USA) [!].state10"
 ra-spaces-saved-fail.info pos.emu "retroarch"
 ra-spaces-saved-fail.info pos.state "/share/saves/Super Nintendo/My Game (USA) [!].state%d"
-ra-spaces-saved-fail.info pos.last ""
-ra-spaces-saved-fail.info pos.verdict99 -1
+ra-spaces-saved-fail.info pos.last "save 99 fail"
+ra-spaces-saved-fail.info pos.verdict99 0
 ra-spaces-saved-fail.info hwmon.running yes
 ra-spaces-saved-fail.info remoted.running yes
 ra-spaces-saved-fail.info relay "emu=retroarch\n"
 ra-spaces-saved-ok.info fe.emu "retroarch"
 ra-spaces-saved-ok.info fe.state "/share/saves/Super Nintendo/My Game (USA) [!].state%d"
 ra-spaces-saved-ok.info fe.cheats "/share/cheats/Snes9x/My Game (USA) [!].cht"
-ra-spaces-saved-ok.info fe.last -
+ra-spaces-saved-ok.info fe.last "save 99 ok"
 ra-spaces-saved-ok.info menu.states yes
 ra-spaces-saved-ok.info menu.cheat_file yes
-ra-spaces-saved-ok.info menu.last -
+ra-spaces-saved-ok.info menu.last 99 ok
 ra-spaces-saved-ok.info menu.reset_row yes
-ra-spaces-saved-ok.info fe.verdict99 -1
+ra-spaces-saved-ok.info fe.verdict99 1
 ra-spaces-saved-ok.info launch.ready yes
 ra-spaces-saved-ok.info launch.limit_path "/share/saves/Super Nintendo/My Game (USA) [!].state10"
 ra-spaces-saved-ok.info pos.emu "retroarch"
 ra-spaces-saved-ok.info pos.state "/share/saves/Super Nintendo/My Game (USA) [!].state%d"
-ra-spaces-saved-ok.info pos.last ""
-ra-spaces-saved-ok.info pos.verdict99 -1
+ra-spaces-saved-ok.info pos.last "save 99 ok"
+ra-spaces-saved-ok.info pos.verdict99 1
 ra-spaces-saved-ok.info hwmon.running yes
 ra-spaces-saved-ok.info remoted.running yes
 ra-spaces-saved-ok.info relay "emu=retroarch\n"

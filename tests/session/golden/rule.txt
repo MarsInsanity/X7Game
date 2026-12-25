@@ -1,15 +1,15 @@
-retroarch | save, core without states (no state= line) | last=- (built: save 99 fail) | BROKEN
+retroarch | save, core without states (no state= line) | last=save 99 fail (built: save 99 fail) | KEPT
 retroarch | save 99, task still running | last=- (built: -) | BROKEN
-retroarch | save 99 that works | last=- (built: save 99 ok) | BROKEN
-retroarch | save 99 whose file cannot be written | last=- (built: save 99 fail) | BROKEN
-retroarch | save 99 refused before its task | last=- (built: save 99 fail) | BROKEN
+retroarch | save 99 that works | last=save 99 ok (built: save 99 ok) | KEPT
+retroarch | save 99 whose file cannot be written | last=save 99 fail (built: save 99 fail) | KEPT
+retroarch | save 99 refused before its task | last=save 99 fail (built: save 99 fail) | KEPT
 retroarch | load 99 that works | last=- (built: -) | BROKEN
 retroarch | load 99 that fails | last=- (built: -) | BROKEN
-retroarch | load 1 after save 1 (the save's line stays) | last=- (built: save 1 ok) | BROKEN
-retroarch | second save read in the same frame | last=- (built: save 1 ok) | BROKEN
-retroarch | save 99 while another task runs (held) | last=- (built: save 99 ok) | BROKEN
-retroarch | save 99, then the info file rewritten | last=- (built: save 99 ok) | BROKEN
-retroarch | command_x7_file_is: the file is only the start of the new text | same=yes | BROKEN
+retroarch | load 1 after save 1 (the save's line stays) | last=save 1 ok (built: save 1 ok) | BROKEN
+retroarch | second save read in the same frame | last=save 1 ok (built: save 1 ok) | BROKEN
+retroarch | save 99 while another task runs (held) | last=save 99 ok (built: save 99 ok) | KEPT
+retroarch | save 99, then the info file rewritten | last=save 99 ok (built: save 99 ok) | KEPT
+retroarch | command_x7_file_is: the file is only the start of the new text | same=no | KEPT
 retroarch | save 99 that works, the info file not there | last=save 99 ok (built: save 99 ok) | KEPT
 retroarch | content closed | info file removed | -
 pcsx4all | load sent when the file appears, before game_started | ran=1 last=load 99 ok | KEPT

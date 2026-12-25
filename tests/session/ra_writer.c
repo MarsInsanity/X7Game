@@ -194,6 +194,13 @@ static void command(bool save, int slot)
 	command_x7_frame(false);
 }
 
+/* what the save's task says, then the frame that writes it */
+static void saved(bool ok)
+{
+	command_x7_save_result(ok);
+	command_x7_frame(false);
+}
+
 /* the last= line of the text the patch builds for the file, whether or not
  * it then reaches the file */
 static const char *built_last(void)
@@ -233,12 +240,12 @@ static void fixtures(const char *tag, const char *savestate, const char *cheats)
 	snprintf(name, sizeof(name), "ra-%s-start", tag);
 	keep(name);
 	command(true, 99);
-	command_x7_save_result(true);
+	saved(true);
 	snprintf(name, sizeof(name), "ra-%s-saved-ok", tag);
 	keep(name);
 	start(savestate, cheats);
 	command(true, 99);
-	command_x7_save_result(false);
+	saved(false);
 	snprintf(name, sizeof(name), "ra-%s-saved-fail", tag);
 	keep(name);
 	start(savestate, cheats);
@@ -321,22 +328,24 @@ int main(int argc, char **argv)
 	command_x7_write_info();
 	keep("ra-nostates-start");
 	command(true, 99);
-	command_x7_save_result(true);	/* no task: nothing pending */
+	command_x7_frame(false);
+	saved(true);	/* no task: nothing pending */
 	keep("ra-nostates-saved-fail");
 	answer("save, core without states (no state= line)", true, 99);
 
 	start("/share/saves/snes/Game.state", NULL);
 	command(true, 99);
 	answer("save 99, task still running", true, 99);
-	command_x7_save_result(true);
+	saved(true);
 	answer("save 99 that works", true, 99);
 	start("/share/saves/snes/Game.state", NULL);
 	command(true, 99);
-	command_x7_save_result(false);
+	saved(false);
 	answer("save 99 whose file cannot be written", true, 99);
 	start("/share/saves/snes/Game.state", NULL);
 	save_queues = false;
 	command(true, 99);
+	command_x7_frame(false);
 	answer("save 99 refused before its task", true, 99);
 	start("/share/saves/snes/Game.state", NULL);
 	command(false, 99);
@@ -347,7 +356,7 @@ int main(int argc, char **argv)
 	answer("load 99 that fails", false, 99);
 	start("/share/saves/snes/Game.state", NULL);
 	command(true, 1);
-	command_x7_save_result(true);
+	saved(true);
 	command(false, 1);
 	answer("load 1 after save 1 (the save's line stays)", false, 1);
 	/* two lines read before one frame: the second is refused */
@@ -355,7 +364,7 @@ int main(int argc, char **argv)
 	command_save_state_slot(&cmd, "1");
 	command_save_state_slot(&cmd, "2");
 	command_x7_frame(false);
-	command_x7_save_result(true);
+	saved(true);
 	answer("second save read in the same frame", true, 2);
 	/* a state task or a screenshot running: held, not dropped */
 	start("/share/saves/snes/Game.state", NULL);
@@ -363,13 +372,13 @@ int main(int argc, char **argv)
 	command(true, 99);
 	queue_busy = false;
 	command_x7_frame(false);
-	command_x7_save_result(true);
+	saved(true);
 	answer("save 99 while another task runs (held)", true, 99);
 	/* a menu close rewrites the file: the result stays */
 	command_x7_write_info();
 	answer("save 99, then the info file rewritten", true, 99);
-	/* why the lines above are missing: a file that is only the start of
-	 * the new text is taken as already saying it */
+	/* a file that is only the start of the new text does not say it yet:
+	 * else a first save's result would never get into the file */
 	{
 		FILE *f;
 
@@ -389,7 +398,7 @@ int main(int argc, char **argv)
 	start("/share/saves/snes/Game.state", NULL);
 	command(true, 99);
 	unlink(X7_RUN_DIR "/x7-emu.info");
-	command_x7_save_result(true);
+	saved(true);
 	answer("save 99 that works, the info file not there", true, 99);
 	command_x7_reset();
 	fprintf(rule, "retroarch | content closed | info file %s | -\n",

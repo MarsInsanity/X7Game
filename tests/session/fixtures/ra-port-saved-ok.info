@@ -1,3 +1,4 @@
 emu=retroarch
 state=/share/saves/ports/demo/Game.state%d
 cheats=/share/saves/ports/demo/cheats/Core/Game.cht
+last=save 99 ok
