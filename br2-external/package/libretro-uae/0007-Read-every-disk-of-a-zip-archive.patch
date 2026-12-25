@@ -115,7 +115,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  char multidisk_paths[MAX_MULTIDISK][256];  // All detected disk paths
  int multidisk_count = 0;                    // Total number of disks found
  int multidisk_offset = 0;                   // Current rotation offset (which disk is in df0)
-@@ -1758,6 +1758,11 @@
+@@ -1788,6 +1788,11 @@
      	drv->mfmpos = mfmpos;
      	strncpy(changed_df[num],(char *)src,127);
      	changed_df[num][127] = 0;
@@ -127,7 +127,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  	{
  		FILE *f=fopen(changed_df[num],"rb");
  		extern char uae4all_image_file[];
-@@ -1780,6 +1785,10 @@
+@@ -1810,6 +1815,10 @@
  					strcpy(uae4all_image_file2,changed_df[1]);
  					real_changed_df[num] = 1;
  				}
@@ -138,7 +138,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  			}
  		}
  	}
-@@ -1884,7 +1893,10 @@
+@@ -1914,7 +1923,10 @@
      std::string constdisk="(Disk ";
      std::string constdiskof=" of ";
      std::size_t finiziodisk = fname.find(constdisk);
@@ -150,7 +150,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
      std::size_t finiziodiskof = fname.find(constdiskof,finiziodisk);
      if (finiziodiskof==std::string::npos)return;
      std::size_t ffinedisk = fname.find_last_of(")")+1;
-@@ -2241,6 +2253,15 @@
+@@ -2271,6 +2283,15 @@
      write_log("Shuffle: disabled mask reset to 0x%02X\n", disabled);
  }
  

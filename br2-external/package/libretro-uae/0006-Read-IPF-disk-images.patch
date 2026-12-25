@@ -1,12 +1,17 @@
-Read .ipf disk images in the Amiga core
+Read IPF disk images
 
-The owner's Amiga games are SPS/CAPS .ipf images. x7disks (copied into the
-source tree by the package) decodes one track of the image when the drive
-steps to it, into the drive's own MFM words, with weak-bit areas made new
-at every index pulse and density speed areas used once per scan line. A
-drive with a .ipf is read-only. The Makefile builds x7disks.o and links
-zlib.
+An .ipf is an exact copy of an original disk, with its copy protection.
+x7disks (copied into the source tree by the package) decodes one track of the
+image when the drive steps to it, into the drive's own MFM words. Weak bits
+come out differently at each turn, and the parts of a track with another
+density are used once per scan line. A drive with an .ipf is read-only. The
+Makefile builds x7disks.o and links zlib.
 
+What the Kickstart reads is copied at once. The disk has turned by the length
+of the read after that. It matters for the protected tracks with a long gap,
+as Sub Battle Simulator has one: the Kickstart gets their sectors only when it
+starts in the gap, and it tries 11 times. In QBall all these tries came at the
+same three places. The third one in a row starts in the gap now.
 diff --git a/Makefile.libretro b/Makefile.libretro
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
@@ -285,18 +290,47 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  		drv->tracklen = FLOPPY_WRITE_LEN * drv->ddhd * 8 * 2;
  		drv->trackspeed = floppy_speed;
  	    }
-@@ -1337,6 +1456,33 @@
+@@ -1337,6 +1456,63 @@
  }
  }
  
++/* The place on a track where its longest gap between two sectors begins */
++static int longest_gap (drive * drv)
++{
++    int i, last = -1, best = 0, start = 0;
++    uae_u32 w = 0;
++
++    for (i = 0; i < 2 * drv->tracklen; i++) {
++	w = getonebit (drv->bigmfmbuf, i % drv->tracklen, w);
++	if ((w & 0xffff) != 0x4489)
++	    continue;
++	if (last >= 0 && i - last > best) {
++	    best = i - last;
++	    start = last + 544 * 16;
++	}
++	last = i;
++    }
++    return start % drv->tracklen;
++}
++
 +/* The whole read at once, for the Kickstart (below). The sectors of an .ipf
 + * start at any bit, so the words are taken as the controller takes them: it
 + * begins a new word behind each sync mark. 0: there is no sync mark. */
 +static int ipf_read_now (drive * drv)
 +{
++    static int track, reads;
++    int now = drv->cyl * 8 + side * 4 + (int)(drv - floppy);
 +    int sync = (adkcon & 0x400) != 0, on = !sync, bits = 0;
 +    int pos = drv->mfmpos % drv->tracklen, wait = drv->tracklen + 16;
 +    uae_u32 w = 0;
++
++    /* The Kickstart gets the sectors of a track with a long gap only when it
++     * starts in that gap. It tries 11 times, and on a real drive one of them
++     * does. Here they can come at the same three places again and again. */
++    reads = now == track ? reads + 1 : 1;
++    track = now;
++    if (reads > 2 && drv->tracklen > 104000)
++	pos = longest_gap (drv);
 +
 +    while (on ? dsklength > 0 : wait-- > 0) {
 +	w = getonebit (drv->bigmfmbuf, pos, w);
@@ -313,13 +347,14 @@ diff --git a/src/disk.cpp b/src/disk.cpp
 +	    bits = 0;
 +	}
 +    }
++    drv->mfmpos = pos;	/* the disk has turned meanwhile */
 +    return on;
 +}
 +
  void DSKLEN (uae_u16 v, int hpos)
  {
  #ifdef DEBUG_DISK
-@@ -1395,6 +1541,10 @@
+@@ -1395,6 +1571,10 @@
  		int i;
  
  		drive_fill_bigbuf (drv);
@@ -330,7 +365,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  		if (adkcon & 0x400) {
  		    for (i = 0; i < drv->tracklen; i += 16) {
  			pos += 16;
-@@ -1409,7 +1559,7 @@
+@@ -1409,7 +1589,7 @@
  		    if (i >= drv->tracklen)
  			return;
  		}
