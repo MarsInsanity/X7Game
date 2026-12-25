@@ -1,0 +1,65 @@
+RetroArch x7fb: draw a frame the core repeats again when it has to be
+
+A core that has nothing new to show passes no frame, and the driver leaves
+the screen as it is. Two things stayed on it until the game drew again, which
+on a still picture (a DOS prompt, an adventure game) can take minutes: the
+text of a message that was over, and RetroArch's own menu after it was
+closed. Draw the last frame again then, as is done for the volume display.
+
+diff --git a/gfx/drivers/x7fb_gfx.c b/gfx/drivers/x7fb_gfx.c
+--- a/gfx/drivers/x7fb_gfx.c
++++ b/gfx/drivers/x7fb_gfx.c
+@@ -167,6 +167,7 @@
+    /* the last game frame written to the screen, to skip redrawing it
+     * while the game is paused */
+    const void *last_frame;
++   const void *menu_over;            /* the one the menu was opened over */
+    unsigned last_w, last_h, last_pitch;
+    uint32_t last_hash;
+    char last_msg[256];               /* the on-screen message now shown */
+@@ -2070,21 +2071,33 @@
+ 
+    if (likely(!vid->menu_active))
+    {
++      /* Back from the menu, and the core only repeats its frame: a still
++       * picture can do so for minutes. Draw the one the menu covered. */
++      if (unlikely(vid->was_in_menu && !frame && vid->menu_over))
++      {
++         frame  = vid->menu_over;
++         width  = vid->last_w;
++         height = vid->last_h;
++         pitch  = vid->last_pitch;
++      }
++
+       if (unlikely(vid->was_in_menu ||
+             width != vid->src_w || height != vid->src_h ||
+             vid->rgb32 != vid->src_rgb32))
+          x7fb_set_output(vid, width, height, vid->rgb32, false);
+       vid->was_in_menu = false;
+ 
+-      /* The first pill frame with nothing to put it on (the core repeated
+-       * its frame): draw the last game frame again to capture its pixels.
++      /* The first pill frame with nothing to put it on, or a message that
++       * has to go (the core repeated its frame): draw the last game frame
++       * again to capture its pixels, or to erase the text.
+        * A core that repeats a frame often passes no frame at all and some
+        * pass 0x0 and a zero pitch with it; then the last size is the one to
+        * draw. Only a size the core did give has to match, so a window
+        * change still stops the reuse. */
+       if (unlikely(!frame &&
+             ((pill_page_needed && !vid->pill_back_valid) ||
+-             (timer_page_needed && !vid->timer_back_valid)) &&
++             (timer_page_needed && !vid->timer_back_valid) ||
++             (msg_changed && *vid->last_msg)) &&
+             vid->last_frame &&
+             (width  == 0 || width  == vid->last_w) &&
+             (height == 0 || height == vid->last_h)))
+@@ -2152,6 +2165,8 @@
+          x7fb_blit(vid, vid->menu_texture, vid->menu_w, vid->menu_h,
+                vid->menu_w * sizeof(uint16_t), false);
+          vid->menu_dirty = false;
++         if (vid->last_frame)
++            vid->menu_over = vid->last_frame;
+          vid->last_frame = NULL;     /* the game frame is gone from the screen */
+          drawn           = true;
+       }
