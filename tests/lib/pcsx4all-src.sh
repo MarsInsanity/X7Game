@@ -4,7 +4,7 @@
 # comes from pcsx4all.mk, and the archive is looked for as in
 # tests/osd/run-tests.sh: $X7_DL_DIR, $BR2_DL_DIR and ~/.buildroot-dl, in
 # Buildroot's <dir>/<package>/<file> layout or flat. Without it, print one
-# skip line and exit 1.
+# skip line and exit 1; a damaged archive prints FAIL and exits 2.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -13,8 +13,8 @@ VER=$(sed -n 's/^PCSX4ALL_VERSION[[:space:]]*=[[:space:]]*//p' \
 FILE=pcsx4all-$VER.tar.gz
 
 skip() {
-	echo "skip: PCSX4All's source archive is missing (the check-constants," \
-		"check-paths and bios data_check checks are left out; run" \
+	echo "skip: PCSX4All's comparisons in check-constants, check-paths" \
+		"and data_check are left out (no source archive; run" \
 		"tests/osd/fetch-archives.sh DIR, then X7_DL_DIR=DIR)"
 	exit 1
 }
@@ -28,7 +28,7 @@ for d in ${X7_DL_DIR:-} ${BR2_DL_DIR:-} "$HOME/.buildroot-dl"; do
 		if ! tar xzf "$f" -C "$tmp" --strip-components=1; then
 			rm -rf "$tmp"
 			echo "FAIL: could not unpack $f"
-			exit 1
+			exit 2
 		fi
 		echo "$tmp"
 		exit 0

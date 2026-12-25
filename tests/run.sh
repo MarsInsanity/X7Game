@@ -234,7 +234,8 @@ suite_bg arabic bash "$HERE/arabic/run-tests.sh"
 suite_bg thai bash "$HERE/thai/run-tests.sh"
 suite_bg i18n i18n
 suite_bg hints bash "$HERE/hints/run-tests.sh"
-# RetroArch's patches and PCSX4All's fork on their pinned sources (needs the archives)
+# RetroArch's patches and PCSX4All's fork on their pinned sources
+# (needs the archives)
 if bash "$HERE/osd/run-tests.sh" --check; then
 	suite_bg osd bash "$HERE/osd/run-tests.sh"
 else

@@ -160,9 +160,9 @@ BR2_PACKAGE_LIBRETRO_ARDENS=y
 BR2_PACKAGE_LIBRETRO_JAXE=y
 BR2_PACKAGE_LIBRETRO_VAPORSPEC=y
 BR2_PACKAGE_LIBRETRO_POKKET=y
-# PlayStation: standalone PCSX4All (X7 Game's fork of gameblabla's RG350 version),
-# and in RetroArch PCSX-ReMIPSed (PCSX-ReARMed with PCSX4All's recompiler)
-# and PCSX-ReARMed itself
+# PlayStation: standalone PCSX4All (X7 Game's fork of gameblabla's
+# RG350 version), and in RetroArch PCSX-ReMIPSed (PCSX-ReARMed with
+# PCSX4All's recompiler) and PCSX-ReARMed itself
 BR2_PACKAGE_PCSX4ALL=y
 BR2_PACKAGE_LIBRETRO_PCSX_REMIPSED=y
 BR2_PACKAGE_LIBRETRO_PCSX_REARMED=y

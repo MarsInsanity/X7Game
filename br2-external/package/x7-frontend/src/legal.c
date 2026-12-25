@@ -157,7 +157,8 @@ static const struct para licenses[] = {
 		    "licence (n-c); zlib and minizip Zlib; Neo Geo also LZMA "
 		    "SDK public domain, un7z BSD-3-Clause" },
 	{ P_BULLET, "MAME 2000 (MAME 0.37b5): MAME licence (n-c); zlib Zlib" },
-	{ P_BULLET, "PCSX4All, X7 Game's fork of gameblabla's RG350 version (from PCSX / "
+	{ P_BULLET, "PCSX4All, X7 Game's fork of gameblabla's RG350 "
+		    "version (from PCSX / "
 		    "PCSX-df / PCSX-R, with work by Franxis & Chui, Unai, "
 		    "Ulrich Hecht, notaz (PCSX ReARMed), Dmitry Smagin, "
 		    "senquack and gameblabla), GPL-2.0-or-later, its MIPS "

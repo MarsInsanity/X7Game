@@ -147,7 +147,15 @@ def main(argv):
         print(SKIP + "%s has no lists yet" % base)
         return 0
     cp = check_paths()
-    said = compare(cp, lists(cp.read(os.path.join(repo, LISTS))), lists(old),
+    old = lists(old)
+    # the base branch called the program "pcsx4all patches": that is a rename
+    old = {k: {p.replace("pcsx4all patches", "PCSX4All"):
+               (w.replace("pcsx4all patches", "PCSX4All")
+                if isinstance(w, str) else w) for p, w in v.items()}
+           if isinstance(v, dict) else
+           (v.replace("pcsx4all patches", "PCSX4All")
+            if isinstance(v, str) else v) for k, v in old.items()}
+    said = compare(cp, lists(cp.read(os.path.join(repo, LISTS))), old,
                    writers(cp, doc),
                    writers(cp, cp.read(os.path.join(repo, DOC))))
     for line in said:

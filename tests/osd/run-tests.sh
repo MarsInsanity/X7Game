@@ -515,7 +515,8 @@ fi
 # PCSX4All's deferred save/load queue must not be lost on quit: quit_now()
 # drains it before exit, and the flush's write loop stops on a zero write
 # instead of spinning forever in a signal handler. The two off_t printf
-# formats print the right word on a 32-bit MIPS.
+# formats print the right word on a 32-bit MIPS, and libchdr's
+# zlib_codec_init() no longer frees an interior pointer.
 echo "== the quit path drains the deferred queue =="
 if order_ok "$WORK/pc/src/port/r36sx/port.c" quit_now \
 	'x7_cmd_drain_states()' \
@@ -549,6 +550,20 @@ if grep -q 'read error for block %d at %llx' "$WORK/pc/src/cdriso.c" &&
 else
 	echo "FAIL: an off_t is still printed with %lx/%lu (wrong value on 32-bit MIPS)"
 	rc=1
+fi
+if awk -v n="zlib_codec_init" '
+	# the definition, not the prototype at the top of the file
+	!on && $0 ~ "^(static )?[A-Za-z0-9_ ]+[ *]" n "\\(" && $0 !~ /;[ \t]*$/ { on = 1 }
+	on { sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
+	/^[ \t]*\*/ { next }
+	on && /free\(/ { found = 1 }
+	on && /^}/ { exit }
+	END { exit !found }' \
+	"$WORK/pc/src/libchdr/src/libchdr_chd.c"; then
+	echo "FAIL: zlib_codec_init() still calls free() on its embedded codec"
+	rc=1
+else
+	echo "ok: zlib_codec_init() leaves the freeing to the owner of the struct"
 fi
 
 RA_FB=$WORK/ra/gfx/drivers/x7fb_gfx.c

@@ -177,26 +177,28 @@ for sid, (_, bios) in systems.items():
 src = subprocess.run(
     ['bash', os.path.join(root, 'tests/lib/pcsx4all-src.sh')],
     capture_output=True, text=True)
-if src.returncode:
+if src.returncode == 2:
+    errors.append(src.stdout.strip().replace('FAIL: ', '', 1))
+elif src.returncode:
     print(src.stdout.strip())
-    sys.exit(0)
-pc_src = src.stdout.strip()
-try:
-    port = open(os.path.join(pc_src, 'src/port/r36sx/port.c'),
-                encoding='utf-8').read()
-finally:
-    shutil.rmtree(pc_src)
-m = re.search(r'known_bios\[\] = \{(.*?)\};', port, re.S)
-if not m:
-    errors.append('known_bios[] not found in PCSX4All')
 else:
-    known = set(re.findall(r'"([^"]+)"', m.group(1)))
-    listed = {os.path.basename(p) for p in data['psx']['files']} \
-        if 'psx' in data else set()
-    if known != listed:
-        errors.append('PCSX4All known_bios[] differs from the PS1 rows: '
-                      'missing %s, extra %s' %
-                      (sorted(known - listed), sorted(listed - known)))
+    pc_src = src.stdout.strip()
+    try:
+        port = open(os.path.join(pc_src, 'src/port/r36sx/port.c'),
+                    encoding='utf-8').read()
+    finally:
+        shutil.rmtree(pc_src)
+    m = re.search(r'known_bios\[\] = \{(.*?)\};', port, re.S)
+    if not m:
+        errors.append('known_bios[] not found in PCSX4All')
+    else:
+        known = set(re.findall(r'"([^"]+)"', m.group(1)))
+        listed = {os.path.basename(p) for p in data['psx']['files']} \
+            if 'psx' in data else set()
+        if known != listed:
+            errors.append('PCSX4All known_bios[] differs from the PS1 rows: '
+                          'missing %s, extra %s' %
+                          (sorted(known - listed), sorted(listed - known)))
 
 if errors:
     for e in errors:

@@ -1837,7 +1837,7 @@ def follow(seen):
                     break
 
 
-def check_functions(seen, parts, tail_of, at, errors):
+def check_functions(seen, parts, tail_of, at, errors, fork=None):
     """What somebody has said about a function, against what it does."""
     def key(prog, func, table):
         return prog + ":" + func if prog + ":" + func in table else func
@@ -1872,6 +1872,8 @@ def check_functions(seen, parts, tail_of, at, errors):
     for table, what in ((WRITES, "WRITES"), (READS, "READS"), (INTO, "INTO"),
                         (GIVES, "GIVES")):
         for k in sorted(table):
+            if not fork and k.startswith("PCSX4All:"):
+                continue
             if tuple(k.split(":")) not in there if ":" in k else \
                     k not in ours and k not in NOT_OURS:
                 errors.append("%s in %s has %s, and there is no such function "
@@ -1906,12 +1908,14 @@ def check_functions(seen, parts, tail_of, at, errors):
                    else ""))
     for table, what in ((FILLS, "FILLS"), (RETURNS, "RETURNS")):
         for k in sorted(table):
+            if not fork and k.startswith("PCSX4All:"):
+                continue
             if (what, k) not in done:
                 errors.append("%s in %s has %s, which puts no path anywhere "
                               "(any more): take it out" % (what, SELF, k))
 
 
-def check_tails(lost, seen, parts, at, errors):
+def check_tails(lost, seen, parts, at, errors, fork=None):
     """A file that is written, given to a function nobody has looked at, or
     put into a caller's buffer, in a folder the test does not know, and that
     is no row: it may be a new one."""
@@ -1950,6 +1954,8 @@ def check_tails(lost, seen, parts, at, errors):
                 "add it to ELSEWHERE in %s."
                 % (at(lines), t[2:], DOC, SELF))
     for f in sorted(ELSEWHERE):
+        if not fork and f == "PCSX4All":
+            continue
         for p in names(ELSEWHERE[f]):
             if (f, p) not in used:
                 errors.append("ELSEWHERE in %s has %s for %s, which does not "
@@ -2079,7 +2085,7 @@ def main(argv):
             capture_output=True, text=True)
         if got.returncode:
             print(got.stdout.strip())
-            return 0
+            return 1 if got.returncode == 2 else 0
         fork = got.stdout.strip()
         atexit.register(shutil.rmtree, fork, ignore_errors=True)
     seen, errors = scan(repo, program, fork)
@@ -2208,8 +2214,8 @@ def main(argv):
                     % (at(u["lines"]), p, DOC, row.line, f, row.owner))
 
     follow(seen)
-    check_tails(lost, seen, parts, at, errors)
-    check_functions(seen, parts, tail_of, at, errors)
+    check_tails(lost, seen, parts, at, errors, fork)
+    check_functions(seen, parts, tail_of, at, errors, fork)
 
     # a function that is given a path, and nobody has said what it does
     told = set()
@@ -2243,7 +2249,8 @@ def main(argv):
         return False
 
     for r in rows:
-        left = [f for f in r.files if not named(f, r)]
+        left = [f for f in r.files
+                if (fork or f != "PCSX4All") and not named(f, r)]
         if r.soon and not left:
             errors.append("%s:%d: %s is marked \"soon:\", but it is there: "
                           "take the mark away, and its line in SOON in %s"
