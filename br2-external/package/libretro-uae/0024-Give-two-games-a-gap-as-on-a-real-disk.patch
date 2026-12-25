@@ -1,0 +1,68 @@
+Give two games a gap as on a real disk
+
+On a real disk the sectors behind the gap of a track are out of step with
+those before it by some bits. An .ipf counts the tracks of Titan and Crazy
+Cars II in whole words, so all their sectors are in step. The first of the two
+sync marks behind the gap then lands in memory too, and the loader of these
+games does not expect it.
+
+They get three more bits in the gap by their name (gap_games). With these bits
+in every track Test Drive and Blockbuster stop at their copy protection.
+diff --git a/libretro/core/core-mapper.cpp b/libretro/core/core-mapper.cpp
+--- a/libretro/core/core-mapper.cpp
++++ b/libretro/core/core-mapper.cpp
+@@ -155,6 +155,7 @@
+ static const unsigned int chipram_values[] = {0x80000, 0x100000, 0x200000};  // 512KB, 1MB, 2MB
+ extern unsigned prefs_chipmem_size;  // From memory.cpp
+ int sf2000_ntsc = 0;       // X7 Game: 1 = an American Amiga with 60 Hz
++int sf2000_gap = 0;        // X7 Game: 1 = some odd bits in the gap of a track
+ // v074: Settings menu items and scrolling (added Save/Load State)
+ // v091: Removed Save/Load State from menu (use Y button instead)
+ // v111: Added Chip RAM option
+@@ -392,6 +393,10 @@
+     " airsupport atomino battlesquadron carthage leander lemmings nightdawn "
+     "ork robocop3d shadowofbeastiii ";
+ 
++// X7 Game: games whose loader must not find the sectors behind the gap of a
++// track in step with those before it (disk.cpp)
++static const char gap_games[] = " crazycarsii titan ";
++
+ static void sf2000_memory_for_game(void) {
+     const char* p = strrchr(RPATH, '/');
+     p = p ? p + 1 : RPATH;
+@@ -422,6 +427,7 @@
+             sf2000_slowram = memory_games[i].slowram;
+         }
+     if (strstr(start, "(USA") && strstr(ntsc_games, title)) sf2000_ntsc = 1;
++    if (strstr(gap_games, title)) sf2000_gap = 1;
+ }
+ 
+ // v067: Initialize config at startup (called from retro_load_game)
+diff --git a/src/disk.cpp b/src/disk.cpp
+--- a/src/disk.cpp
++++ b/src/disk.cpp
+@@ -35,6 +35,8 @@
+ #include "execlib.h"
+ #include "savestate.h"
+ #include "x7disks.h"
++
++extern int sf2000_gap; /* core-mapper.cpp */
+ #ifdef __LIBRETRO__
+ #include <string>
+ #include <sstream>
+@@ -555,6 +557,15 @@
+ 	    out.tracklen) {
+ 	    uint32_t r;
+ 
++	    /* X7 Game: an .ipf counts these tracks in whole words, so the
++	     * sectors behind the gap are in step with those before it, and
++	     * the loader of two games finds two sync marks there where a
++	     * real disk shows it only one. */
++	    if (sf2000_gap && !(out.tracklen & 15) &&
++		out.tracklen < X7IPF_MAX_CELLS - 16) {
++		out.cells[out.tracklen >> 4] = 0xaaaa;
++		out.tracklen += 3;
++	    }
+ 	    drv->tracklen = out.tracklen;
+ 	    drv->trackspeed = floppy_speed * drv->tracklen /
+ 		(2 * 8 * FLOPPY_WRITE_LEN);

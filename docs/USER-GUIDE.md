@@ -244,6 +244,13 @@ game goes in first, whatever its name is.
   Some games get another size by themselves. If a game doesn't start, try more
   or less **Slow RAM** and **Chip RAM** in **START** > **Settings**, then choose
   **Reset Machine**. **Save Config** keeps the choice for this game.
+- If you see a blue desktop with the picture of a disk instead of the game, as
+  with some American games, press **L + R** for the mouse. Move the arrow onto
+  the picture with the D-pad and press **A** twice, then do the same with the
+  game's picture in the window that opens.
+- The American versions of ten games, such as Lemmings, Leander and Battle
+  Squadron, need an Amiga with 60 Hz. They get it when `(USA)` is in the file's
+  name.
 - Games for newer Amigas (A1200, CD32, often marked AGA) don't run.
 - When a game is too much for the console, it leaves out pictures, so the sound
   stays whole.

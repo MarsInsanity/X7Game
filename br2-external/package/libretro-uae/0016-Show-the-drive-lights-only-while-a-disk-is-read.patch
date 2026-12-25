@@ -10,7 +10,7 @@ diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
  extern int sf2000_y_offset;       // from core-mapper.cpp (-50 to +50)
  extern int sf2000_pos_correction; // v101: from core-mapper.cpp (0=OFF, 1=ON)
  extern int sf2000_v_stretch;      // from core-mapper.cpp (0 to 32)
-+extern int disk_lights (void);    // disk.cpp
++extern int disk_lights;           // disk.cpp
  extern int sf2000_show_leds;      // v109: from core-mapper.cpp (0=OFF, 1=ON)
  
  // v097: Global variable for Y-offset accessible from drawing.cpp
@@ -19,9 +19,20 @@ diff --git a/libretro/core/libretro-core.cpp b/libretro/core/libretro-core.cpp
         // v109: Draw LEDs on stretch_buffer AFTER stretch (fixed position)
         // Only draw if show_leds is ON
 -       if (sf2000_show_leds) {
-+       if (sf2000_show_leds && disk_lights()) {
++       if (sf2000_show_leds && disk_lights) {
             draw_leds_on_stretch_buffer();
         }
+ 
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -3378,6 +3378,7 @@
+     if (ievent_alive > 0)
+ 	ievent_alive--;
+     CIA_vsync_handler ();
++    DISK_vsync ();
+     uae4all_prof_end(7);
+ }
  
 diff --git a/src/disk.cpp b/src/disk.cpp
 --- a/src/disk.cpp
@@ -36,32 +47,31 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  	update_drive_gui (dr);
      }
      prevdata = data;
-@@ -1486,6 +1487,20 @@
+@@ -1516,6 +1517,19 @@
      return on;
  }
  
 +/* X7 Game: the lights cover a part of the picture, so they show only while a
 + * program reads a disk and for a second after that. The motor says little:
-+ * many games leave it on. Asked once for each picture. */
-+static int lights;
++ * many games leave it on. */
++int disk_lights;
 +
-+int disk_lights (void)
++void DISK_vsync (void)
 +{
 +    if (dskdmaen > 1)
-+	lights = 50;
-+    else if (lights)
-+	lights--;
-+    return lights;
++	disk_lights = 50;
++    else if (disk_lights)
++	disk_lights--;
 +}
 +
  void DSKLEN (uae_u16 v, int hpos)
  {
  #ifdef DEBUG_DISK
-@@ -1502,6 +1517,7 @@
+@@ -1532,6 +1546,7 @@
      dsklength = v & 0x3ffe;
      if (dskdmaen <= 1)
  	return;
-+    lights = 50;
++    disk_lights = 50;
      if (v & 0x4000)
  	dskdmaen = 3;
  #ifdef DEBUG_DISK
@@ -72,7 +82,7 @@ diff --git a/src/drawing.cpp b/src/drawing.cpp
  // When stretch is active, LEDs are drawn in libretro-core.cpp AFTER stretch operation
  extern int sf2000_v_stretch;
  // v109: Show LEDs option (0=OFF, 1=ON)
-+extern int disk_lights (void); // disk.cpp
++extern int disk_lights; // disk.cpp
  extern int sf2000_show_leds;
  
  /* Lookup tables for dual playfields.  The dblpf_*1 versions are for the case
@@ -81,7 +91,18 @@ diff --git a/src/drawing.cpp b/src/drawing.cpp
  	back_powerled=gui_data.powerled;
  	// v109: Skip LED drawing when Y-Stretch is active OR show_leds is OFF
 -	if (sf2000_v_stretch == 0 && sf2000_show_leds) {
-+	if (sf2000_v_stretch == 0 && sf2000_show_leds && disk_lights ()) {
++	if (sf2000_v_stretch == 0 && sf2000_show_leds && disk_lights) {
  		// v102: Use uae_led_base_line for LED position (accounts for y_offset)
  		for (i = 0; i < TD_TOTAL_HEIGHT; i++) {
  			int line = uae_led_base_line - TD_TOTAL_HEIGHT + i;
+diff --git a/src/include/disk.h b/src/include/disk.h
+--- a/src/include/disk.h
++++ b/src/include/disk.h
+@@ -18,6 +18,7 @@
+ extern const char* disk_get_name (int drive, char* buf, int max_len);
+ extern int disk_get_multidisk_count (void);
+ extern void DISK_check_change (void);
++extern void DISK_vsync (void);
+ extern FILE *DISK_validate_filename (const char *, int, int *);
+ extern void DISK_handler (void);
+ extern void DISK_update (int vpos);

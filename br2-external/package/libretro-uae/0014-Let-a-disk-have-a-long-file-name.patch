@@ -96,7 +96,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  
      uae4all_fread (buffer, sizeof (char), 8, drv->diskfile);
      if (strncmp ((char *) buffer, "UAE-1ADF", 8) == 0) {
-@@ -1759,8 +1762,8 @@
+@@ -1789,8 +1792,8 @@
      	drv->dskready = dskready;
      	drv->drive_id_scnt = drive_id_scnt;
      	drv->mfmpos = mfmpos;
@@ -107,7 +107,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  	/* X7 Game: the shuffler goes on from the disk in DF0 */
  	if (!num)
  	    for (int i = 0; i < multidisk_count; i++)
-@@ -1814,7 +1817,7 @@
+@@ -1844,7 +1847,7 @@
      drive *drv;
  
      /* v088: Use arena allocator if available */
@@ -116,7 +116,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
      if (num<NUM_DRIVES)
      {
      	drv = &floppy[num];
-@@ -1998,7 +2001,7 @@
+@@ -2028,7 +2031,7 @@
      if (dot_pos < 2) return -1;  /* need at least "x1.ext" */
  
      /* Copy extension */
@@ -125,7 +125,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  
      /* Find the number before the dot */
      int num_end = dot_pos;
-@@ -2038,8 +2041,8 @@
+@@ -2068,8 +2071,8 @@
   */
  void disk_insert_multidisk(const char* name)
  {
@@ -136,7 +136,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  
      int disk_num = parse_multidisk_name(name, base, ext);
      if (disk_num < 0) {
-@@ -2061,7 +2064,7 @@
+@@ -2091,7 +2094,7 @@
          strncpy(path_prefix, name, last_sep + 1);
          path_prefix[last_sep + 1] = '\0';
          /* Adjust base to be just filename part */
@@ -145,7 +145,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
          parse_multidisk_name(name + last_sep + 1, temp_base, ext);
          snprintf(base, sizeof(base), "%s%s", path_prefix, temp_base);
      }
-@@ -2069,11 +2072,11 @@
+@@ -2099,11 +2102,11 @@
      write_log("Multidisk: base='%s' ext='%s' detected_num=%d\n", base, ext, disk_num);
  
      /* Find all numbered disks from 0-9 */
@@ -159,7 +159,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
          snprintf(try_path, sizeof(try_path), "%s%d%s", base, i, ext);
          if (file_exists(try_path)) {
              strcpy(found_disks[i], try_path);
-@@ -2089,16 +2092,16 @@
+@@ -2119,16 +2122,16 @@
      /* First add disks 1-9 in order */
      for (int i = 1; i <= 9 && multidisk_count < MAX_MULTIDISK; i++) {
          if (disk_exists[i]) {
@@ -180,7 +180,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
          write_log("Multidisk: disk 0 placed at position %d (autosave)\n", multidisk_count);
          multidisk_count++;
      }
-@@ -2126,8 +2129,8 @@
+@@ -2156,8 +2159,8 @@
          /* Single disk = disable df1, df2, df3 */
          disabled = 0x0E;  /* bits 1,2,3 = drives df1,df2,df3 disabled */
          multidisk_count = 1;
@@ -191,7 +191,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
          write_log("Multidisk: single disk, disabled mask = 0x%02X\n", disabled);
      }
  }
-@@ -2144,8 +2147,8 @@
+@@ -2174,8 +2177,8 @@
      /* First sync existing 4 drives from prefs_df */
      for (int i = 0; i < NUM_DRIVES; i++) {
          if (prefs_df[i][0] != '\0') {
@@ -202,7 +202,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
              multidisk_count++;
              write_log("disk_sync: DF%d = %s\n", i, prefs_df[i]);
          }
-@@ -2165,7 +2168,7 @@
+@@ -2195,7 +2198,7 @@
              }
          }
  
@@ -211,7 +211,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
          const char* filename = full_path;
          if (last_sep >= 0) {
              strncpy(path_prefix, full_path, last_sep + 1);
-@@ -2174,23 +2177,23 @@
+@@ -2204,23 +2207,23 @@
          }
  
          /* Parse filename for disk pattern */

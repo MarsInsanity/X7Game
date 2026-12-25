@@ -1,0 +1,121 @@
+Let the copper go on where it was
+
+When a program switched the copper's DMA off and on again, the core began its
+list anew, in the middle of the picture. The copper of an Amiga stops where it
+is and goes on from there. Count Duckula 2 does that while the list of the
+Workbench still runs: the list ran a second time and switched off the picture
+that the game had just set up.
+
+A jump to a list, or the start of a picture, that comes while the DMA is off
+waits for the DMA, and takes the address that the register has by then.
+diff --git a/src/custom.cpp b/src/custom.cpp
+--- a/src/custom.cpp
++++ b/src/custom.cpp
+@@ -292,6 +292,10 @@
+ 
+ static struct copper cop_state;
+ static int copper_enabled_thisline;
++/* A jump to list 1 or 2, or a new picture (list 1), that came while the copper's
++ * DMA was off. The copper begins that list when the DMA comes back. */
++static int cop_start;
++static _INLINE_ void compute_spcflag_copper (void);
+ static int cop_min_waittime;
+ 
+ /*
+@@ -1823,7 +1827,7 @@
+ #define COP2LCH(V) cop2lc = (cop2lc & 0xffff) | ((uae_u32)V << 16)
+ #define COP2LCL(V) cop2lc = (cop2lc & ~0xffff) | (V & 0xfffe)
+ 
+-static _INLINE_ void start_copper (void)
++static _INLINE_ void start_copper (int list)
+ {
+     int was_active = eventtab[ev_copper].active;
+     eventtab[ev_copper].active = 0;
+@@ -1835,7 +1839,9 @@
+     cop_state.vpos = vpos;
+     cop_state.hpos = current_hpos () & ~1;
+ 
++    cop_start = list;
+     if (dmaen (DMA_COPPER)) {
++	cop_start = 0;
+ 	copper_enabled_thisline = 1;
+ 	setcopper();
+     }
+@@ -1844,13 +1850,13 @@
+ static _INLINE_ void COPJMP1 (uae_u16 a)
+ {
+     cop_state.ip = cop1lc;
+-    start_copper ();
++    start_copper (1);
+ }
+ 
+ static _INLINE_ void COPJMP2 (uae_u16 a)
+ {
+     cop_state.ip = cop2lc;
+-    start_copper ();
++    start_copper (2);
+ }
+ 
+ static __inline__ void COPCON (uae_u16 a)
+@@ -1870,24 +1876,20 @@
+     setclr (&dmacon, v);
+     dmacon &= 0x1FFF;
+ 
+-    /* FIXME? Maybe we need to think a bit more about the master DMA enable
+-     * bit in these cases. */
+-    if ((dmacon & DMA_COPPER) != (oldcon & DMA_COPPER)) {
++    /* The copper stops where it is without its DMA, and goes on from there. */
++    if (dmaen (DMA_COPPER) != ((oldcon & DMA_COPPER) && (oldcon & DMA_MASTER))) {
+ 	eventtab[ev_copper].active = 0;
+-    }
+-    if ((dmacon & DMA_COPPER) > (oldcon & DMA_COPPER)) {
+-	cop_state.ip = cop1lc;
+-	cop_state.ignore_next = 0;
+-	cop_state.state = COP_read1;
+-	cop_state.vpos = vpos;
+-	cop_state.hpos = hpos & ~1;
+-	copper_enabled_thisline = 1;
+-	setcopper();
+-    }
+-    if (! (dmacon & DMA_COPPER)) {
+-	copper_enabled_thisline = 0;
+-	unset_special (SPCFLAG_COPPER);
+-	cop_state.state = COP_stop;
++	if (dmaen (DMA_COPPER)) {
++	    if (cop_start)
++		cop_state.ip = cop_start == 1 ? cop1lc : cop2lc;
++	    cop_start = 0;
++	    cop_state.vpos = vpos;
++	    cop_state.hpos = hpos & ~1;
++	    compute_spcflag_copper ();
++	} else {
++	    copper_enabled_thisline = 0;
++	    unset_special (SPCFLAG_COPPER);
++	}
+     }
+ 
+     if ((dmacon & DMA_BLITPRI) > (oldcon & DMA_BLITPRI) && bltstate != BLT_done) {
+@@ -3391,6 +3393,7 @@
+     cop_state.vpos = 0;
+     cop_state.hpos = 0;
+     cop_state.ignore_next = 0;
++    cop_start = ! dmaen (DMA_COPPER);
+ 
+     init_hardware_frame ();
+ 
+@@ -3613,6 +3616,7 @@
+ 
+     bltstate = BLT_done;
+     cop_state.state = COP_stop;
++    cop_start = 0;
+     diwstate = DIW_waiting_start;
+     hdiwstate = DIW_waiting_start;
+     currcycle = 0;
+@@ -4153,6 +4157,7 @@
+     cop_state.vpos = 0;
+     cop_state.hpos = 0;
+     cop_state.ignore_next = 0;
++    cop_start = ! dmaen (DMA_COPPER);
+     compute_spcflag_copper ();
+ }
+ 

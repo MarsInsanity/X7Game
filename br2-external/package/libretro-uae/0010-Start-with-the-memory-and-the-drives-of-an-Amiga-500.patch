@@ -5,7 +5,7 @@ of that time had. It has the memory now that most games were made for, 512 KB
 of chip memory and 512 KB of slow memory, and only the drives with a disk in
 them: each takes memory, too.
 
-Of the 2,497 .ipf games tried 54 want other memory. They get it by their name
+Of the 2,497 .ipf games tried 57 want other memory. They get it by their name
 (memory_games). What the player sets in the START menu is kept in the game's
 .cfg and goes before that.
 
@@ -63,7 +63,7 @@ diff --git a/libretro/core/core-mapper.cpp b/libretro/core/core-mapper.cpp
 +        " conan dicktracy northsouth purplesaturnday spacerogue "
 +        "totalcarnage unreal "},
 +    {1, 1, " crazycarsii "},
-+    {1, 0, " warlock "},
++    {1, 0, " crazycars lancaster lollypop warlock "},
 +};
 +
 +static void sf2000_memory_for_game(void) {
@@ -119,7 +119,7 @@ diff --git a/libretro/core/core-mapper.cpp b/libretro/core/core-mapper.cpp
 diff --git a/src/disk.cpp b/src/disk.cpp
 --- a/src/disk.cpp
 +++ b/src/disk.cpp
-@@ -1692,9 +1692,12 @@
+@@ -1722,9 +1722,12 @@
  
      disk_hpos = 0;
      disk_data_used = 0;

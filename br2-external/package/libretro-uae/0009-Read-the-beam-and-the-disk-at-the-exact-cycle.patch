@@ -92,7 +92,7 @@ diff --git a/src/disk.cpp b/src/disk.cpp
  	    drv->mfmpos %= drv->tracklen;
  	    continue;
  	}
-@@ -1594,9 +1594,9 @@
+@@ -1624,9 +1624,9 @@
      dskbytr_tab[i] &= ~0x8000;
      if (wordsync_cycle[0] != 255) {
  	i = 0;
