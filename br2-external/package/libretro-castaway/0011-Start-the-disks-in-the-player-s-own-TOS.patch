@@ -7,7 +7,8 @@ x7fdc_open()) runs in EmuTOS all the same.
 
 A TOS of any country runs at 50 Hz: the core makes 50 pictures a second, and
 some games wait until the picture is a European one. A save state goes on in
-the TOS it was made in.
+the TOS it was made in. When that file is gone, it is refused before anything
+of the running game is lost.
 diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
 --- a/libretro/libretro-castaway.cpp
 +++ b/libretro/libretro-castaway.cpp
@@ -107,52 +108,61 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
      if (dcastaway_image_file) {
          strcpy(dcastaway_image_file, is_zip_name(disk_path) ? multidisk_paths[0] : disk_path);
          changed_fdc0 = 1;
-@@ -2064,10 +2098,12 @@
+@@ -1943,7 +1977,8 @@
+     size_t pos = 0;
+     size_t max_size = size;
+     uint32_t magic = SAVESTATE_MAGIC;
+-    uint32_t version = SAVESTATE_VERSION;
++    /* X7 Game: and the TOS that the game runs in: 1 EmuTOS, 2 the player's */
++    uint32_t version = SAVESTATE_VERSION | (own_tos_runs + 1) << 16;
+     uint32_t ram_size = (uint32_t)MEMSIZE;  /* From config.h */
+ 
+     if (!data || size < CASTAWAY_STATE_SIZE)
+@@ -2064,7 +2099,7 @@
          pos += MEMSIZE;
      }
  
 -    /* X7 Game: which disk is in drive A and where the drives' heads are */
--    uint32_t disk_state[4] = { DISK_STATE_MAGIC, (uint32_t)multidisk_current,
--                               (uint32_t)disk[0].head, (uint32_t)disk[1].head };
--    SAVE_ARRAY(disk_state, 4);
-+    /* X7 Game: which disk is in drive A, where the drives' heads are, and the
-+     * TOS that the game runs in */
-+    uint32_t disk_state[5] = { DISK_STATE_MAGIC, (uint32_t)multidisk_current,
-+                               (uint32_t)disk[0].head, (uint32_t)disk[1].head,
-+                               (uint32_t)own_tos_runs };
-+    SAVE_ARRAY(disk_state, 5);
++    /* X7 Game: which disk is in drive A, and where the drives' heads are */
+     uint32_t disk_state[4] = { DISK_STATE_MAGIC, (uint32_t)multidisk_current,
+                                (uint32_t)disk[0].head, (uint32_t)disk[1].head };
+     SAVE_ARRAY(disk_state, 4);
+@@ -2089,11 +2124,24 @@
+     /* Validate */
+     if (magic != SAVESTATE_MAGIC)
+         return 0;
+-    if (version != SAVESTATE_VERSION)
++    if ((version & 0xffff) != SAVESTATE_VERSION)
+         return 0;
+     if (ram_size != (uint32_t)MEMSIZE)
+         return 0;
  
-     return 1;  /* Success */
- }
-@@ -2206,9 +2242,9 @@
- 
++    /* X7 Game: the game goes on in the TOS that it was started with. Before
++     * 0011 that was tos.rom, if there was one, and EmuTOS otherwise. Without
++     * its file the running game goes on. */
++    int own = version >> 16 ? version >> 16 == 2 : access(tos_rom_path, R_OK) == 0;
++    if (own != own_tos_runs) {
++        choose_tos(own);
++        if (own != own_tos_runs || MemLoadRom()) {
++            choose_tos(!own);
++            MemLoadRom();
++            return 0;
++        }
++    }
++
+     /* 68000 CPU (FAME) */
+     LOAD_ARRAY(M68KCONTEXT.dreg, 8);
+     LOAD_ARRAY(M68KCONTEXT.areg, 8);
+@@ -2207,8 +2255,7 @@
      /* X7 Game: a state from before 0009 ends here. Its game goes on with the
       * disk that is in the drive, and the heads are where the chip has them. */
--    uint32_t disk_state[4] = { 0, 0, 0, 0 };
-+    uint32_t disk_state[5] = { 0, 0, 0, 0, 0 };
-     if (pos + sizeof(disk_state) <= size)
+     uint32_t disk_state[4] = { 0, 0, 0, 0 };
+-    if (pos + sizeof(disk_state) <= size)
 -        LOAD_ARRAY(disk_state, 4);
-+        LOAD_ARRAY(disk_state, 5);
++    LOAD_ARRAY(disk_state, 4);
      if (disk_state[0] == DISK_STATE_MAGIC) {
          if (disk_state[1] != (uint32_t)multidisk_current && disk_state[1] < (uint32_t)multidisk_count) {
              unsigned char track = fdc_track, status = fdc_status;
-@@ -2225,6 +2261,16 @@
-     FDCdmareset();
-     FDCstop();
- 
-+    /* X7 Game: the game goes on in the TOS that it was started with. Before
-+     * 0011 that was tos.rom, if there was one, and EmuTOS otherwise. */
-+    int own = disk_state[0] == DISK_STATE_MAGIC ? disk_state[4] == 1
-+                                                : access(tos_rom_path, R_OK) == 0;
-+    if (own != own_tos_runs) {
-+        choose_tos(own);
-+        if (own != own_tos_runs || MemLoadRom())
-+            return 0;
-+    }
-+
-     /* Force video refresh after restore */
-     vid_flag = 1;
- 
 diff --git a/src/st/mem.cpp b/src/st/mem.cpp
 --- a/src/st/mem.cpp
 +++ b/src/st/mem.cpp
