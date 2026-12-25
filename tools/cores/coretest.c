@@ -998,6 +998,18 @@ static void save_state(void)
 	free(p);
 }
 
+/* RetroArch keeps the state of now before it loads one, to undo the load. FB
+ * Alpha counts on it: it refuses a state while nobody has asked for the size */
+static void keep_state(void)
+{
+	size_t n = core.serialize_size();
+	void *p = malloc(n ? n : 1);
+
+	if (p && n)
+		core.serialize(p, n);
+	free(p);
+}
+
 /* one frame, with what the options ask for at it */
 static void step(void)
 {
@@ -1011,6 +1023,7 @@ static void step(void)
 		if (frame != states_in[i].at)
 			continue;
 		p = read_file(states_in[i].file, &n);
+		keep_state();
 		ok = core.unserialize(p, n);
 		printf("state file: loaded %zu bytes at frame %ld: %s\n",
 		       n, frame, ok ? "ok" : "REFUSED");
