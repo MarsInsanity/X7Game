@@ -307,9 +307,9 @@ needed, and its own menu comes first.
 **TIC-80, Arduboy, LowRes NX, CHIP-8 and VaporSpec** are small game systems
 made for home-made games: `.tic`; `.hex` and `.arduboy`; `.nx`; `.ch8`, `.sc8`
 and `.xo8`; `.vaporbin`. An Arduboy FX game that comes as a `.hex` with an
-`fxdata.bin` needs both in one `.zip`. VaporSpec has no sound. For a TIC-80 game that is
-played with a mouse, set **Pointer Device** to **D-Pad** (**FN + X**, **Quick
-Menu** > **Core Options**).
+`fxdata.bin` needs both in one `.zip`. VaporSpec has no sound. For a TIC-80
+game that is played with a mouse, set **Pointer Device** to **D-Pad** (**FN +
+X**, **Quick Menu** > **Core Options**).
 
 ### More than one emulator
 

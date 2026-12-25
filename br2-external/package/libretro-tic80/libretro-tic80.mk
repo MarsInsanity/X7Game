@@ -58,6 +58,8 @@ LIBRETRO_TIC80_BUILD_OPTS = --target tic80_libretro
 
 define LIBRETRO_TIC80_INSTALL_TARGET_CMDS
 	$(call X7_LIBRETRO_INSTALL,$(@D)/bin/tic80_libretro.so,tic80)
+	$(INSTALL) -D -m 0644 $(LIBRETRO_TIC80_PKGDIR)/TIC-80.rmp \
+		$(TARGET_DIR)/usr/share/x7game/retroarch-remaps/TIC-80.rmp
 endef
 
 $(eval $(cmake-package))
