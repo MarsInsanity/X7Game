@@ -53,6 +53,17 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
      info->need_fullpath    = 1;  /* We need the disk image path */
      info->block_extract    = 0;
  }
+diff --git a/src/dcastaway.cpp b/src/dcastaway.cpp
+--- a/src/dcastaway.cpp
++++ b/src/dcastaway.cpp
+@@ -892,6 +892,7 @@
+         emu_hsync -= emu_cycleco;
+ 
+         if (emu_hsync <= 0) {
++            FDCline();
+             emu_hbl++;
+             emu_hsync += emu_hsync_add;
+ 
 diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 --- a/src/st/fdc.cpp
 +++ b/src/st/fdc.cpp
@@ -64,7 +75,7 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
  
  #define DISKNULL \
  	"\0\0\0\0\0\0\0\0\0\0" \
-@@ -245,30 +246,148 @@
+@@ -245,30 +246,173 @@
  char *dcastaway_image_file=(char *)&disk[0].name[0];
  char *dcastaway_image_file2=(char *)&disk[1].name[0];
  
@@ -75,6 +86,8 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 +static unsigned char dma_fifo[16];
 +static int dma_fill;
 +int dma_part;           /* bytes of the 512-byte block that is under way */
++static unsigned char track[8192];
++static uint32_t track_pos, track_len;   /* READ TRACK is at work: pos < len */
 +
 +void FDCdmareset(void)
 +{
@@ -82,19 +95,17 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 +}
 +
 +/* The DMA chip writes 16 bytes at a time into memory, until its count of
-+ * 512-byte blocks is used up. */
++ * 512-byte blocks is used up. After that it takes nothing more. */
 +static void ipf_dma(const unsigned char *p, uint32_t n)
 +{
 +    long address = (dma_adrh << 16) + (dma_adrm << 8) + dma_adrl;
 +    int i;
 +
-+    while (n--) {
++    while (n-- && dma_scr) {
 +        dma_fifo[dma_fill++] = *p++;
 +        if (dma_fill < 16)
 +            continue;
 +        dma_fill = 0;
-+        if (!dma_scr)
-+            continue;
 +        if (address + 16 <= MEMSIZE)
 +            for (i = 0; i < 16; i++)
 +#ifdef BYTES_SWAP
@@ -114,10 +125,31 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 +    dma_adrh = (address >> 16) & 0xff;
 +}
 +
++static void track_done(void)
++{
++    track_pos = track_len = 0;
++    fdc_status &= ~0x01;
++    mfp_iprb |= (0x80 & mfp_ierb);
++    mfp_gpip &= ~0x20;
++}
++
++/* A track comes in at the disk's own speed, two bytes in the time of a line:
++ * a copy protection stops READ TRACK when it has seen enough of it, and has
++ * its own code right behind that. */
++void FDCline(void)
++{
++    if (track_pos >= track_len)
++        return;
++    ipf_dma(track + track_pos, 2);
++    track_pos += 2;
++    if (track_pos >= track_len)
++        track_done();
++}
++
 +/* The read and write commands, with the chip's own answers */
 +static void ipf_command(int drv, int side)
 +{
-+    static unsigned char buf[8192];
++    static unsigned char buf[X7FDC_MAX_SECTOR];
 +    unsigned char id[6];
 +    uint32_t len;
 +    int st;
@@ -146,8 +178,10 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 +        }
 +        break;
 +    case 0xe0:                  /* READ TRACK */
-+        ipf_dma(buf, x7fdc_read_track(ipf[drv], disk[drv].head, side, buf,
-+                                      sizeof(buf)));
++        track_len = x7fdc_read_track(ipf[drv], disk[drv].head, side, track,
++                                     sizeof(track)) & ~1;
++        fdc_status |= 0x01;
++        mfp_gpip |= 0x20;
 +        break;
 +    default:                    /* the writes: the disk is protected */
 +        fdc_status |= 0x40;
@@ -186,6 +220,8 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
 +		disk_changed[i] = 1;
 +		fdc_status |= 0x40;
 +		fdc_track = 0;
++		/* the changes of a disk before this one are not this one's */
++		dcastaway_disc_initsave(i);
 +		return 0;
 +	}
  	if (NULL != (disk[i].file = fopen (disk[i].name, "rb"))) {
@@ -224,7 +260,7 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
  		len2=MSA_UnCompress(buf);
  		if (len2) len=len2;
  		
-@@ -323,6 +442,8 @@
+@@ -323,6 +467,8 @@
  
  void FDCeject(int num){
  	int i;
@@ -233,7 +269,27 @@ diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
  	for (i=0;i<1050*1024;i++) disc[num][i]=0;
  	disk[num].file = NULL;
  	sprintf(disk[num].name,"disk%01d",num);
-@@ -431,7 +552,9 @@
+@@ -378,6 +524,7 @@
+         break;
+     }
+     fdc_status = 0;             /* clear fdc status */
++    track_pos = track_len = 0;
+     if (fdc_command < 0x80) {   /* TYPE-I fdc commands */
+         if (drives >= 0) {      /* drive selected */
+             switch (fdc_command & 0xf0) {
+@@ -412,6 +559,11 @@
+                 fdcdir = -1;
+                 break;
+             }
++            /* the drive's own stops */
++            if (disk[drives].head < 0)
++                disk[drives].head = 0;
++            if (disk[drives].head > 89)
++                disk[drives].head = 89;
+             if (disk[drives].head == 0) {
+                 fdc_status |= 0x4;
+             }
+@@ -431,7 +583,9 @@
              fdc_int = 0;
          }
      } else {                    /* OTHERS */
@@ -268,12 +324,13 @@ diff --git a/src/st/st.cpp b/src/st/st.cpp
 diff --git a/src/st/st.h b/src/st/st.h
 --- a/src/st/st.h
 +++ b/src/st/st.h
-@@ -212,6 +212,8 @@
+@@ -212,6 +212,9 @@
  extern struct Disk disk[2];
  extern int      FDCInit(int i);
  extern void     FDCCommand(void);
 +extern int      dma_part;
 +extern void     FDCdmareset(void);
++extern void     FDCline(void);
  void FDCeject(int num);
  int unzipdisk(unsigned char *RomPath,unsigned char *buf);
  

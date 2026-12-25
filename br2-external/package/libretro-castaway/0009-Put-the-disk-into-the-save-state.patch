@@ -41,7 +41,7 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
  /* Get filename part of current disk path
   * v020: Returns shorter name suitable for "(X/Y) name" format
   */
-@@ -1885,6 +1890,8 @@
+@@ -1889,6 +1894,8 @@
  /* Magic header for save state validation */
  #define SAVESTATE_MAGIC 0x43415354  /* "CAST" */
  #define SAVESTATE_VERSION 1
@@ -50,7 +50,7 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
  
  /* Helper macros for buffer I/O */
  #define SAVE_VAR(var) do { \
-@@ -2053,6 +2060,11 @@
+@@ -2057,6 +2064,11 @@
          pos += MEMSIZE;
      }
  
@@ -62,7 +62,7 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
      return 1;  /* Success */
  }
  
-@@ -2188,6 +2200,25 @@
+@@ -2192,6 +2204,27 @@
          pos += MEMSIZE;
      }
  
@@ -80,11 +80,42 @@ diff --git a/libretro/libretro-castaway.cpp b/libretro/libretro-castaway.cpp
 +            fdc_track = track;
 +            fdc_status = status;
 +        }
-+        disk[0].head = disk_state[2] < 90 ? disk_state[2] : 0;
-+        disk[1].head = disk_state[3] < 90 ? disk_state[3] : 0;
++        disk[0].head = disk_state[2] < (uint32_t)disk[0].tracks ? disk_state[2] : 0;
++        disk[1].head = disk_state[3] < (uint32_t)disk[1].tracks ? disk_state[3] : 0;
 +    } else
-+        disk[0].head = disk[1].head = fdc_track < 90 ? fdc_track : 0;
++        disk[0].head = disk[1].head = fdc_track < disk[0].tracks ? fdc_track : 0;
++    FDCdmareset();
++    FDCstop();
 +
      /* Force video refresh after restore */
      vid_flag = 1;
+ 
+diff --git a/src/st/fdc.cpp b/src/st/fdc.cpp
+--- a/src/st/fdc.cpp
++++ b/src/st/fdc.cpp
+@@ -313,6 +313,14 @@
+         track_done();
+ }
+ 
++/* A state that was saved while a track came in: the command ends here */
++void FDCstop(void)
++{
++    if (fdc_status & 0x01)
++        track_done();
++    track_pos = track_len = 0;
++}
++
+ /* The read and write commands, with the chip's own answers */
+ static void ipf_command(int drv, int side)
+ {
+diff --git a/src/st/st.h b/src/st/st.h
+--- a/src/st/st.h
++++ b/src/st/st.h
+@@ -215,6 +215,7 @@
+ extern int      dma_part;
+ extern void     FDCdmareset(void);
+ extern void     FDCline(void);
++extern void     FDCstop(void);
+ void FDCeject(int num);
+ int unzipdisk(unsigned char *RomPath,unsigned char *buf);
  
