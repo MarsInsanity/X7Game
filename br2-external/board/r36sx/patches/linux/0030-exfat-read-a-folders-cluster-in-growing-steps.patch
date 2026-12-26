@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] exfat: read a folder's cluster in growing steps (X7 Game)
+
+A look at the first entry of a folder read its whole first cluster ahead: 128
+KB on a big card, 14 ms at the speed of the console's card reader. Most
+folders have a few entries, and a lookup counts the subfolders of each folder
+it finds, so that even a stat() cost this once per folder.
+
+Read two pages first, then each time as much again as was read so far, never
+beyond the cluster's end. A long folder still gets its cluster in five reads.
+---
+ fs/exfat/dir.c | 20 ++++++++++++++++----
+ 1 file changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/fs/exfat/dir.c b/fs/exfat/dir.c
+index 4fd4ec5..72bc7d3 100644
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -648,11 +648,23 @@ struct exfat_dentry *exfat_get_dentry(struct super_block *sb,
+ 	    (entry & (dentries_per_page - 1)) == 0) {
+ 		sector_t ra = sec;
+ 		blkcnt_t cnt = 0;
+-		unsigned int ra_count = sect_per_clus;
++		unsigned int page_sects = PAGE_SIZE >> sb->s_blocksize_bits;
++		unsigned int off = (sec - sbi->data_start_sector) &
++				   (sect_per_clus - 1);
++		unsigned int ra_count = page_sects;
+ 
+-		/* Not sector aligned with ra_count, resize ra_count to page size */
+-		if ((sec - sbi->data_start_sector) & (ra_count - 1))
+-			ra_count = PAGE_SIZE >> sb->s_blocksize_bits;
++		/*
++		 * A look at a folder read its whole first cluster: 128 KiB on
++		 * a big card, for the few entries most folders have (every
++		 * lookup of a folder counts its subfolders, so this was once
++		 * per folder, even for a stat()). Two pages first, then as
++		 * much again as was read so far: a long folder still gets its
++		 * cluster in five reads.
++		 */
++		if (!off)
++			ra_count = min(2 * page_sects, sect_per_clus);
++		else if (off > page_sects && is_power_of_2(off))
++			ra_count = off;
+ 
+ 		exfat_blk_readahead(sb, sec, &ra, &cnt, sec + ra_count - 1);
+ 	}
