@@ -62,6 +62,22 @@ int volume_percent(void)
 	return volume < 0 ? -1 : (volume * 100 + 127) / 255;
 }
 
+/* The volume the console starts with: volume_percent in x7game.cfg, 0 to
+ * 100; without one, or with nonsense, VOLUME_DEFAULT. (Only for the
+ * monitor's first start: after a crash the level is the user's.) */
+void volume_start(void)
+{
+	char value[32];
+	long pct;
+
+	if (conf_get("volume_percent", value, sizeof(value)) || parse_num(value, &pct) || pct < 0)
+		pct = VOLUME_DEFAULT;
+	if (pct > 100)
+		pct = 100;
+	if (mixer_set((int)(pct * 255 / 100)))
+		say(C_AUDIO, "Volume: the sound card did not take %ld%% (%s)", pct, strerror(errno));
+}
+
 void volume_step(int up)
 {
 	/* from the card's level, not ours: a boxed app with "settings"

@@ -1,0 +1,68 @@
+#!/bin/sh
+# X7 Game: the second half of the start. Init runs it once, beside the game
+# list (/etc/inittab): every start script that rcS left out - the AVP's
+# memory, the sound's settings, X7DATA's folders, the USB cable, swap, the
+# system log, the report. The list's first picture needs none of them, and
+# each of them held it up.
+#
+# It waits for that picture (the frontend makes /run/x7-menu-up then, or when
+# it goes straight into the game that POWER left), but for 15 s at most: a
+# start without a picture still gets its USB shell and its report. The memory
+# comes first: its script only starts a job, and games wait for that job, so
+# nothing that gets stuck may stand before it. Then the sound, before the
+# list's first click.
+#
+# /run/x7-late.done says that all of them ran, and only the report is left:
+# x7-after holds the USB shell and the remote back until then. rcK ends this
+# script, with everything its scripts started, by /run/x7-late.pid: switched
+# off in the first seconds, nothing may start what rcK has just stopped. An
+# rcK that came before there was a pid to find has left /run/x7-stopping.
+DONE=/run/x7-late.done
+PIDFILE=/run/x7-late.pid
+STOPPING=/run/x7-stopping
+MENU=/run/x7-menu-up
+AHEAD="S40x7ram S30x7audio"
+REPORT=S99x7done
+
+# without x7-initrun, rcS ran every script itself
+if ! test -r /usr/libexec/x7-initrun; then
+	echo done 2>/dev/null > "$DONE"
+	exit 0
+fi
+. /usr/libexec/x7-initrun
+# (the pid first, then the look for rcK's mark: rcK does it the other way
+# round, so one of the two always sees the other)
+echo $$ 2>/dev/null > "$PIDFILE"
+initrun_log late
+# the screen is the list's: the scripts' text goes to the log alone
+console_on() {
+	return 1
+}
+
+n=0
+while ! test -e "$MENU" && ! test -e "$STOPPING" && test $n -lt 75; do
+	sleep 0.2 2>/dev/null || sleep 1
+	n=$((n + 1))
+done
+
+late() {	# late SCRIPT: start it, unless the console is being switched off
+	if test -e "$STOPPING"; then
+		rm -f "$PIDFILE"
+		exit 0
+	fi
+	run_one start "$INITRUN_DIR/$1"
+}
+
+for i in $AHEAD; do
+	late "$i"
+done
+for i in "$INITRUN_DIR"/S??*; do
+	case " $INITRUN_FIRST $AHEAD $REPORT " in
+	*" ${i##*/} "*) ;;
+	*) late "${i##*/}" ;;
+	esac
+done
+echo done 2>/dev/null > "$DONE"
+late "$REPORT"
+rm -f "$PIDFILE"
+exit 0

@@ -39,9 +39,6 @@ esac
 # x7-datapart writes, so compare with that.
 entry_is_short() {
 	test "$entry2" = ours || return 1
-	entry2_sectors=$(probe_get entry2_sectors)
-	fs_sectors=$(probe_get fs_sectors)
-	card_sectors=$(probe_get card_sectors)
 	test $((fs_sectors <= card_sectors - START)) = 1 || return 1
 	cap=$((4294967295 - START))
 	test $(((fs_sectors < cap ? fs_sectors : cap) > entry2_sectors)) = 1
@@ -57,12 +54,7 @@ start)
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	# A failed probe includes an unreadable boot sector: never format then.
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
-	too_small=$(probe_get too_small)
-	entry1=$(probe_get entry1)
-	entry2=$(probe_get entry2)
-	fs=$(probe_get fs)
-	dirty=$(probe_get dirty)
-	data_sectors=$(probe_get data_sectors)
+	probe_read
 	if test "$too_small" = 1; then
 		say "the card is too small for a data partition (needs more than 1.1 GB)"
 		exit 0
@@ -116,7 +108,7 @@ start)
 			# alone (above). Without partition 2 the next start
 			# tries again.
 			probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START")
-			fs=$(probe_get fs)
+			probe_read
 			test "$fs" = exfat ||
 				msg="this SD card does not keep what is written to it, so X7DATA could not be made. The card is probably fake or worn out: please use another one"
 		fi
@@ -174,7 +166,13 @@ start)
 	if test -n "$dirty_now"; then
 		echo "<4>x7game: X7DATA ($fs) was not closed cleanly" > /dev/kmsg
 	fi
-	make_folders
+	# Every folder in the list is a look at the card, 80 of them, and the
+	# game list only needs these two: one for its settings, one for the
+	# games. On a card that has them the rest waits for the second half of
+	# the start (S10x7folders).
+	if test -n "$created" || ! test -d "$MNT/system" || ! test -d "$MNT/roms"; then
+		make_folders
+	fi
 	if test -n "$created"; then
 		say "X7DATA created ($fs, $gib GiB), mounted at $MNT"
 	else

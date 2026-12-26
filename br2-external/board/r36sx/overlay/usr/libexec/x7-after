@@ -1,0 +1,20 @@
+#!/bin/sh
+# X7 Game: x7-after [-q] PROGRAM [ARGS]: PROGRAM, once the second half of the
+# start is through (rcL). -q: what it prints is thrown away (for a line with
+# "> /dev/null" init would start one more shell).
+#
+# /etc/inittab uses it for the two services on the USB cable: init starts
+# everything in its table at the same moment, the moment the game list needs
+# the console's one core for its first picture, and neither service has
+# anything to do before the cable is set up (S20x7usb). 40 s at most: a start
+# whose second half got stuck keeps its USB shell.
+if test "$1" = -q; then
+	shift
+	exec > /dev/null 2>&1
+fi
+n=0
+while ! test -e /run/x7-late.done && test $n -lt 40; do
+	sleep 1
+	n=$((n + 1))
+done
+exec "$@"

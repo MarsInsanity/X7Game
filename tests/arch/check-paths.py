@@ -136,8 +136,8 @@ SOON = set([
 # its users writes. A program more here is one more writer.
 LIBRARIES = {
     "x7-bootpage": "S07x7kexec, rcS",
-    "x7-data.sh": "S05x7data, x7-datarepair, x7-usb-transfer",
-    "x7-initrun": "rcK, rcS",
+    "x7-data.sh": "S05x7data, S10x7folders, x7-datarepair, x7-usb-transfer",
+    "x7-initrun": "rcK, rcL, rcS",
     "x7pos.c": "positions.c, x7-position.c",
 }
 # What a program writes in a folder the test does not know, and that is no

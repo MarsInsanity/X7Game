@@ -391,6 +391,11 @@ grep -vx "$1" "$T/mounted" > "$T/mounted.new"; mv "$T/mounted.new" "$T/mounted"'
 	stub reboot 'echo "reboot $*" >> "$EV"; test -e "$T/reboot.dies" && kill -9 $PPID; true'
 	stub poweroff 'echo "poweroff $*" >> "$EV"'
 	stub usleep 'echo "usleep $*" >> "$EV"'
+	# (never the clock of the machine the tests run on)
+	stub date 'case "$1" in
+-s) echo "date $*" >> "$EV" ;;
+*) exec "$REAL/date" "$@" ;;
+esac'
 	# (block.sleep: S07x7kexec's last loop must really wait; 3 s, then the test ends it)
 	stub sleep 'test -e "$T/block.sleep" && exec "$REAL/sleep" 3
 echo "sleep $*" >> "$EV"'
@@ -454,6 +459,7 @@ prep() {	# prep <source> <dest>
 		s{(?<![\w./-])/usr/share/x7game/}{$T/usrshare/x7game/}g;
 		s{(?<![\w./-])/etc/x7game}{$T/etc/x7game}g;
 		s{(?<![\w./-])/proc/(cmdline|meminfo)}{$T/proc/$1}g;
+		s{(?<![\w./-])/proc/sys/kernel/printk}{$T/printk}g;
 		s{(?<![\w./-])/sys/}{$T/sys/}g;
 		s{(?<![\w./-])/dev/(mmcblk0|kmsg)}{$T/dev/$1}g;
 		s{(?<![\w./-])/tmp/x7}{$T/tmp/x7}g;
@@ -968,15 +974,19 @@ t_keyscrub() {	# a bug report never gives the PIN away
 
 	# the report an older system left on the boot partition
 	old_pin_log > "$L/last-session.log"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
-	check "PIN the start takes the presses out of an old last-session.log" eval \
+	prep "$OVL/etc/init.d/S20x7usb" "$T/initd/S20x7usb"
+	# (the port opens in x7-usb-gadget: the report must be clean by then)
+	printf '#!/bin/sh\ncp "%s" "%s"\n' "$L/last-session.log" "$T/at.open" > "$T/sbin/x7-usb-gadget"
+	chmod +x "$T/sbin/x7-usb-gadget"
+	run "$T/initd/S20x7usb" start
+	check "PIN S20x7usb: before the port opens, the presses are out of an old last-session.log" \
+		eval 'no_presses "$T/at.open" && diag_kept "$T/at.open"'
+	check "PIN ...and it stays that way" eval \
 		'no_presses "$L/last-session.log" && diag_kept "$L/last-session.log" &&
 		[ ! -e "$L/last-session.log.x7new" ]'
 	cp "$L/last-session.log" "$T/scrubbed"
-	: > "$T/mounted"
 	: > "$EV"
-	run "$T/initd/S00x7boot" start
+	run "$T/initd/S20x7usb" start
 	check "PIN ...and leaves a clean one unwritten" eval \
 		'cmp -s "$T/scrubbed" "$L/last-session.log" && ! grep -q "mv .*last-session" "$EV" &&
 		[ ! -e "$L/last-session.log.x7new" ] && [ ! -e "$T/tmp/x7-last-session" ]'
@@ -984,15 +994,13 @@ t_keyscrub() {	# a bug report never gives the PIN away
 	# it cannot be cleaned (the copy back, then the filter): deleted
 	old_pin_log > "$L/last-session.log"
 	stub cp 'exit 1'
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
+	run "$T/initd/S20x7usb" start
 	check "PIN a report that cannot be written clean is deleted, the start goes on" eval \
 		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ] && [ ! -e "$L/last-session.log.x7new" ]'
 	make_stubs
 	old_pin_log > "$L/last-session.log"
 	echo 'exit 1' > "$T/libexec/x7-keyscrub"
-	: > "$T/mounted"
-	run "$T/initd/S00x7boot" start
+	run "$T/initd/S20x7usb" start
 	check "PIN ...and so is one the filter fails on" eval \
 		'[ "$lrc" = 0 ] && [ ! -e "$L/last-session.log" ]'
 }
@@ -1738,7 +1746,7 @@ EOF
 	# last start script stopped first, S00x7boot (which unmounts the
 	# card) last
 	local order
-	order=$(sed -n 's/^== \(S[0-9][0-9][^ ]*\) ==$/\1/p' \
+	order=$(sed -n 's/^== \(S[0-9][0-9][^ ]*\) == [0-9.]* s$/\1/p' \
 		"$T/run/x7-boot-console.log" | tr '\n' ' ')
 	# (S07x7kexec only acts on start: its stop is a no-op, but rcK runs it)
 	check "POFF rcK runs the stop scripts backwards (S90 before S05x7data)" \
@@ -2076,10 +2084,33 @@ t_sys11() {	# SYS-11: the time is kept across an update's restart
 		has "mv $T/boot/x7game/clock"
 }
 
-t_sys12() {	# SYS-12: the battery read 8 times, 50 ms apart
+t_sys12() {	# SYS-12: a battery near the limit is read 8 times, 50 ms apart
 	new_env sys12
+	local l P=$T/sys/bus/platform/devices/x.power/stock_levels
 	echo 0 > "$T/sys/class/power_supply/charger/online"
-	echo "battery=120 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	# 12 steps and more above the limit (132): one reading, no wait
+	for l in 145 160 255; do
+		: > "$EV"
+		echo "battery=$l charger=0" > "$P"
+		run "$T/initd/S01x7power" start
+		check "SYS-12 level $l at power-on: one reading, the start goes on" \
+			eval '! has "^usleep" && ! has "^poweroff" && [ "$(cat "$T/run/x7-boot-battery")" = "$l" ]'
+	done
+	for l in 144 133; do
+		: > "$EV"
+		echo "battery=$l charger=0" > "$P"
+		run "$T/initd/S01x7power" start
+		check "SYS-12 level $l, near the limit: the average decides, the start goes on" \
+			eval '[ "$(grep -c "^usleep 50000" "$EV")" = 7 ] && ! has "^poweroff"'
+	done
+	: > "$EV"
+	rm -f "$T/run/x7-boot-battery"
+	echo "garbage" > "$P"
+	run "$T/initd/S01x7power" start
+	check "SYS-12 no reading at all: the start goes on, no level is noted" \
+		eval '[ "$lrc" = 0 ] && ! has "^poweroff" && [ ! -e "$T/run/x7-boot-battery" ]'
+	: > "$EV"
+	echo "battery=120 charger=0" > "$P"
 	run "$T/initd/S01x7power" start
 	check "SYS-12 a low battery at power-on switches off" has "^poweroff"
 	check "SYS-12 ...after reads 50 ms apart" [ "$(grep -c '^usleep 50000' "$EV")" = 7 ]
@@ -4122,39 +4153,40 @@ bp_after S05x7data
 bp_end
 EOF
 	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="${1:-$TTY}" \
-		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/drive.sh" > "$T/out" 2>&1
+		$SHC "$T/drive.sh" > "$T/out" 2>&1
 	lrc=$?
 }
 bp_text() { python3 "$TERM_PY" "$TTY" --text; }
 bp_row() { bp_text | sed -n "$(($1 + 1))p"; }	# bp_row ROW: that row's text
 
 # rcS with its paths under $T: start scripts that only say they ran, the
-# page with this shell, tty1 a file
+# page with this shell, tty1 a file. (late.sh has the order and the second
+# half, rcL.)
 bp_rcs() {
+	local s
 	mkdir -p "$T/rcsinit"
-	printf '#!/bin/sh\necho "S00 ran"; echo S00 >> %s/ran\n' "$T" > "$T/rcsinit/S00x7boot"
-	printf '#!/bin/sh\necho "S01 ran"; echo S01 >> %s/ran\n' "$T" > "$T/rcsinit/S01x7power"
-	printf '#!/bin/sh\necho "S05 ran"; echo S05 >> %s/ran\n' "$T" > "$T/rcsinit/S05x7data"
-	printf '#!/bin/sh\necho "S99 ran"; echo S99 >> %s/ran\n' "$T" > "$T/rcsinit/S99x7done"
+	for s in S00x7boot S01x7power S05x7data S99x7done; do
+		printf '#!/bin/sh\necho "%s ran"; echo %s >> %s/ran\n' "${s%%x7*}" "${s%%x7*}" "$T" > "$T/rcsinit/$s"
+	done
+	# (the real one looks at the option; this one leaves its mark)
+	printf 'test ! -e %s/console || echo on > %s/run/x7-boot-console.on\n' "$T" "$T" >> "$T/rcsinit/S00x7boot"
 	chmod +x "$T"/rcsinit/S*
 	export T EV SH="$SHC"
-	perl -pe '
-		BEGIN { ($T, $SH, $BP, $TTY) = map "\x01$_", qw(T S B Y) }	# (markers, as in prep)
-		s{/etc/init.d/S\?\?\*}{$T/rcsinit/S??*}g;
-		s{/usr/libexec/x7-initrun}{$T/libexec/x7-initrun}g;
-		s{/usr/libexec/x7-bootpage}{$BP}g;
-		s{/usr/libexec/x7-devopts}{$SH $T/libexec/x7-devopts}g;
-		s{/dev/tty1}{$TTY}g;
-		s{(?<![\w./-])/run/}{$T/run/}g;
-		s{\x01T}{$ENV{T}}g; s{\x01S}{$ENV{SH}}g; s{\x01B}{$ENV{BOOTPAGE}}g; s{\x01Y}{$ENV{TTY}}g;
-	' "$OVL/etc/init.d/rcS" > "$T/rcS"
-	grep -q "$T/rcsinit/S" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS" &&
-		grep -q "$T/libexec/x7-initrun" "$T/rcS"
+	for s in "$OVL/etc/init.d/rcS" "$OVL/usr/libexec/x7-initrun"; do
+		prep "$s" "$T/${s##*/}"
+		perl -pi -e '
+			s{(?<![\w./-])/etc/init\.d(?![\w.-])}{$ENV{T}/rcsinit}g;
+			s{(?<![\w./-])/usr/libexec/x7-initrun}{$ENV{T}/x7-initrun}g;
+			s{(?<![\w./-])/dev/tty1}{$ENV{TTY}}g;
+		' "$T/${s##*/}"
+	done
+	grep -q "$T/rcsinit" "$T/rcS" && grep -q "$BOOTPAGE" "$T/rcS" &&
+		grep -q "$T/x7-initrun" "$T/rcS" && grep -q "$T/rcsinit" "$T/x7-initrun"
 }
 bp_run_rcs() {
-	rm -f "$T/ran"
+	rm -f "$T/ran" "$T/run/x7-boot-console.on"
 	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$TTY" \
-		INITRUN_TTY="$TTY" BP_HWMON="$WORK/x7-hwmon" $SHC "$T/rcS" > "$T/out" 2>&1
+		INITRUN_TTY="$TTY" $SHC "$T/rcS" > "$T/out" 2>&1
 	lrc=$?
 }
 
@@ -4181,21 +4213,29 @@ t_bootpage() {
 			"$(printf '.4..44.44.4.4.4.a...9..4......f...ff...f...........f...f\n.88888888.fff.fff.ffffffff')"
 	fi
 
-	# the percentage is x7-hwmon's, and what x7-hwmon's formula gives
+	# the percentage is worked out in the page (a program would cost 20 ms):
+	# at every level it is what x7-hwmon says. (The page's line for a few.)
+	cat > "$T/drive.sh" <<EOF
+. "$BOOTPAGE"
+bp_kv() { echo "\$n \$3"; }
+n=1
+while test \$n -le 300; do
+	echo \$n > "$T/run/x7-boot-battery"
+	bp_battery
+	n=\$((n + 1))
+done
+EOF
+	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" $SHC "$T/drive.sh" > "$T/pct.page" 2>&1
+	for l in $(seq 300); do echo "$l $("$WORK/x7-hwmon" --battery-percent "$l")% (on battery)"; done > "$T/pct.hwmon"
+	check "boot page: the battery percentage is x7-hwmon's at every level" \
+		eval '[ "$(wc -l < "$T/pct.page")" = 300 ] && cmp -s "$T/pct.page" "$T/pct.hwmon"'
 	fails=
-	for l in 1 120 128 129 135 140 150 160 174 175 176 200 255; do
+	for l in 1 128 129 150 175 255; do
 		echo "$l" > "$T/run/x7-boot-battery"
 		bp_drive
-		want=$(( (l * 10 - 1280) * 100 / 47 ))
-		[ "$want" -lt 0 ] && want=0
-		[ "$want" -gt 1000 ] && want=1000
-		want=$(( (want + 5) / 10 ))
-		got=$(bp_row 27)
-		[ "$got" = " Battery: $want% (on battery)" ] &&
-			[ "$("$WORK/x7-hwmon" --battery-percent "$l")" = "$want" ] ||
-			fails="$fails $l:'$got'/$want"
+		[ "$(bp_row 27)" = " Battery: $("$WORK/x7-hwmon" --battery-percent "$l")% (on battery)" ] || fails="$fails $l"
 	done
-	check "boot page: the battery percentage agrees with x7-hwmon${fails:+ ($fails)}" test -z "$fails"
+	check "boot page: ...in its line${fails:+ (not at$fails)}" test -z "$fails"
 
 	# no level: no battery line; on the charger: one reading, "(charging)"
 	rm -f "$T/run/x7-boot-battery"
@@ -4241,28 +4281,28 @@ t_bootpage() {
 	bp_env
 	if bp_rcs; then
 		bp_run_rcs
-		check "rcS: boot_console off: the page, every script ran" \
-			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+		check "rcS: boot_console off: the page, every script of the first half ran" \
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 "
 		check "rcS: boot_console off: the page is the screen (no script text)" \
 			cmp -s "$TTY" "$HERE/bootpage.expected"
 		grep -q "S05 ran" "$T/run/x7-boot-console.log" &&
 			ok "rcS: the scripts' text still in the boot log" || bad "rcS: boot log"
-		echo "boot_console=on" > "$T/boot/x7game/devopts"
+		: > "$T/console"
 		rm -f "$TTY"
 		bp_run_rcs
 		check "rcS: boot_console on: no page, the scripts' text as before" \
-			test "$lrc" = 0 -a "$(cat "$TTY")" = "$(printf 'S01 ran\nS05 ran\nS99 ran')"
-		rm -f "$T/boot/x7game/devopts" "$TTY"
+			test "$lrc" = 0 -a "$(cat "$TTY")" = "$(printf 'S01 ran\nS05 ran')"
+		rm -f "$T/console" "$TTY"
 		mkdir -p "$TTY"
 		bp_run_rcs
 		check "rcS: tty1 unwritable: every script still ran, exit 0" \
-			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 "
 		rmdir "$TTY"
 		# no page library at all (an old image): the start goes on
 		sed -i "s|$BOOTPAGE|$T/none|" "$T/rcS"
 		bp_run_rcs
 		check "rcS: without x7-bootpage: every script ran" \
-			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 S99 "
+			test "$lrc" = 0 -a "$(tr '\n' ' ' < "$T/ran")" = "S00 S01 S05 "
 	else
 		bad "rcS: could not move its paths for the test"
 	fi
@@ -4281,7 +4321,7 @@ bp_after S05x7data
 bp_end
 EOF
 	env -i PATH="$T/stub:$T/real" BP_ROOT="$T" BP_TTY="$TTY" \
-		BP_HWMON="$WORK/x7-hwmon" $SHC "$T/drive.sh" > "$T/out" 2>&1
+		$SHC "$T/drive.sh" > "$T/out" 2>&1
 	if command -v python3 > /dev/null; then
 		check "x7-say: the page gives way, the message alone on a clear screen" \
 			test "$(bp_text | grep -c .)" = 1 -a \
@@ -4692,23 +4732,27 @@ t_bootlevel() {	# V8: battery_boot_level must be a valid number in range
 	echo 0 > "$T/sys/class/power_supply/charger/online"
 	printf '#!/bin/sh\ncat %s/batt.level\n' "$T" > "$T/libexec/x7-battery"
 	chmod +x "$T/libexec/x7-battery"
+	batt() {	# batt <level>: the one reading and the average
+		echo "$1" > "$T/batt.level"
+		echo "battery=$1 charger=0" > "$T/sys/bus/platform/devices/x.power/stock_levels"
+	}
 	# a non-number falls back to 132, so a low battery is still refused
 	echo battery_boot_level=abc > "$T/run/x7game.conf"
-	echo 120 > "$T/batt.level"
+	batt 120
 	: > "$EV"
 	run "$T/initd/S01x7power" start
 	check "V8 a non-numeric battery_boot_level: the default still stops a low battery" \
 		has "poweroff"
 	# a huge number falls back too, so a normal charge is not refused
 	echo battery_boot_level=999 > "$T/run/x7game.conf"
-	echo 150 > "$T/batt.level"
+	batt 150
 	: > "$EV"
 	run "$T/initd/S01x7power" start
 	check "V8 a huge battery_boot_level: a normal charge is not refused" \
 		eval '! has "poweroff"'
 	# the full reading itself as the cutoff would refuse a full battery
 	echo battery_boot_level=175 > "$T/run/x7game.conf"
-	echo 175 > "$T/batt.level"
+	batt 175
 	: > "$EV"
 	run "$T/initd/S01x7power" start
 	check "V8 battery_boot_level at the full reading: a full battery is not refused" \
@@ -4990,18 +5034,33 @@ t_status_pair() {	# V9: --status warns when the two kernel files disagree
 	check "V9 ...the same with a file waiting, with no promise that a reboot installs it" \
 		eval 'grep -q "differ.*the next completed update writes both" "$T/out" &&
 		! grep -q "reboot installs" "$T/out"'
+	# the report at every start only looks at the start of the two, where a
+	# kernel file has its checksum
+	run "$T/sbin/x7-update" --status quick
+	check "V9 --status quick: two kernels that differ from the start: the same warning" \
+		grep -q "advapi32.dll and cubegm/vmlinux.uImage differ" "$T/out"
+	head -c 9000 /dev/zero > "$T/boot/cubegm/vmlinux.uImage"
+	cp "$T/boot/cubegm/vmlinux.uImage" "$T/boot/cubegm/advapi32.dll"
+	run "$T/sbin/x7-update" --status quick
+	check "V9 ...none for two that are the same" eval '[ "$lrc" = 0 ] && ! grep -q WARNING "$T/out"'
+	printf x >> "$T/boot/cubegm/advapi32.dll"
+	run "$T/sbin/x7-update" --status quick
+	check "V9 ...it reads 4 KiB of each: the end of a file is the full look's" \
+		eval '! grep -q WARNING "$T/out" && run "$T/sbin/x7-update" --status && grep -q WARNING "$T/out"'
+	check "V9 the start's report asks for the quick look, every other one for the full one" \
+		eval 'grep -qx "test \"\$kind\" = boot && quick=quick" "$OVL/usr/sbin/x7-report"'
 }
 
 t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	local W=$WORK/pbremote f
 	rm -rf "$W"
 	mkdir -p "$W/etc/init.d" "$W/usr/bin" "$W/usr/sbin" "$W/usr/libexec" "$W/usr/share/x7game"
-	: > "$W/etc/init.d/rcS"; : > "$W/etc/init.d/rcK"; : > "$W/etc/init.d/S01x7test"
+	: > "$W/etc/init.d/rcS"; : > "$W/etc/init.d/rcL"; : > "$W/etc/init.d/rcK"; : > "$W/etc/init.d/S01x7test"
 	: > "$W/usr/bin/x7-test"
 	for f in x7-usb-gadget x7-report x7-update x7-datarepair x7-bugreport; do
 		: > "$W/usr/sbin/$f"
 	done
-	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-keyscrub x7-childmode \
+	for f in x7-usb-shell x7-devopts x7-say x7-clock x7-battery x7-padd-log x7-fe-start x7-after x7-keyscrub x7-childmode \
 		x7-apppid.sh x7-uptime.sh x7-launch-userapp.sh x7-launch-port.sh x7-launch-retroarch.sh; do
 		: > "$W/usr/libexec/$f"
 	done
@@ -5010,14 +5069,16 @@ t_postbuild_remote() {	# G8 F2: post-build drops the respawn with no daemon
 	cp "$OVL/etc/inittab" "$W/etc/inittab"
 	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
 	check "G8F2 post-build removes the x7-remoted respawn when the binary is absent" \
-		eval '! grep -q "respawn:/usr/sbin/x7-remoted" "$W/etc/inittab"'
+		eval '! grep -q "respawn:.*/usr/sbin/x7-remoted" "$W/etc/inittab"'
 	check "post-build makes x7-childmode executable (else: child mode, and no port starts)" \
 		[ -x "$W/usr/libexec/x7-childmode" ]
 	: > "$W/usr/sbin/x7-remoted"
 	cp "$OVL/etc/inittab" "$W/etc/inittab"
 	env -i PATH="/usr/bin:/bin" sh "$ROOT/br2-external/board/r36sx/post-build.sh" "$W" > "$W/out" 2>&1
 	check "G8F2 ...and keeps it when the binary is present" \
-		grep -q "respawn:/usr/sbin/x7-remoted" "$W/etc/inittab"
+		grep -qx "::respawn:/usr/libexec/x7-after -q /usr/sbin/x7-remoted" "$W/etc/inittab"
+	check "post-build makes rcL and x7-after executable (else: no second half of the start)" \
+		eval '[ -x "$W/etc/init.d/rcL" ] && [ -x "$W/usr/libexec/x7-after" ]'
 }
 
 t_dp_entry34() {	# V4: write-entry refuses a PC-made partition 3 or 4
@@ -5431,10 +5492,11 @@ t_kexec() {
 	check "KX x7-keyheld runs under timeout 3" \
 		eval 'grep -q "^timeout 3 /usr/libexec/x7-keyheld B" "$OVL/etc/init.d/S07x7kexec"'
 
-	# where it runs in the start: after the update, before USB, sound, screen, RAM
-	order=$(cd "$OVL/etc/init.d" && ls S??* | tr '\n' ' ')
-	check "KX S07x7kexec starts after S06x7update and before S20, S30, S32 and S40" \
-		eval 'case "$order" in *S06x7update\ S07x7kexec\ S20x7usb*S30x7audio*S32x7display*S40x7ram*) true ;; *) false ;; esac'
+	# where it runs in the start: after the update, before the screen's
+	# settings, and before all of the second half (USB, sound, RAM)
+	order=$(sed -n 's/^INITRUN_FIRST="\(.*\)"$/\1/p' "$OVL/usr/libexec/x7-initrun")
+	check "KX S07x7kexec starts after S06x7update and before S32, in the first half of the start" \
+		eval 'case "$order" in *S06x7update\ S07x7kexec\ S32x7display) true ;; *) false ;; esac'
 	check "KX S07x7kexec is an init script with a shebang" eval 'head -n 1 "$OVL/etc/init.d/S07x7kexec" | grep -qx "#!/bin/sh"'
 }
 
@@ -5460,8 +5522,8 @@ t_audio_mono() {	# S30x7audio: the /run ALSA override from audio_mono
 		      [ "$(cat "$T/run/x7-audio.mode")" = stereo ]'
 	check "AUD ...with no temp file left behind" \
 		eval '[ ! -e "$T/run/x7-asound.conf.x7new" ] && [ ! -e "$T/run/x7-audio.mode.x7new" ]'
-	check "AUD ...and the volume is still set" \
-		has 'Master Playback Volume 102'
+	check "AUD ...and the start volume is left to x7-hwmon, without a program started here" \
+		eval '! has amixer && grep -q "volume_start();" "$ROOT/br2-external/package/x7-hwmon/src/x7-hwmon.c"'
 
 	new_env audiomono1
 	printf 'audio_mono=1\n' > "$T/run/x7game.conf"
@@ -5670,6 +5732,7 @@ t_zram() {	# S41x7zram: 128 MiB default, config override and the clamps
 . "$HERE/launch-matrix.sh"	# t_launchmatrix
 . "$HERE/launch-parts.sh"	# t_launchparts
 . "$HERE/recovery.sh"	# t_recovery
+. "$HERE/late.sh"	# t_late, t_settings, t_folders, t_updatelook
 
 # --- run everything under each shell ------------------------------------------
 # (the board files are pinned once: nothing here depends on the shell)
@@ -5746,6 +5809,10 @@ for SHN in $SHELLS; do
 	t_ra_app
 	t_launchmatrix
 	t_launchparts
+	t_late
+	t_settings
+	t_folders
+	t_updatelook
 	t_recovery
 done
 [ -n "$BB" ] || echo "note: no busybox here (set X7_BUSYBOX): dash stood in for BusyBox ash"

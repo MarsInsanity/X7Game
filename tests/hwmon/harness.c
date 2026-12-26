@@ -4521,6 +4521,107 @@ static void test_pin_presses_unlogged(void)
 	unlink(TROOT "/events.log");
 }
 
+/* how many lines of the event log hold <text>; the log is emptied */
+static int event_lines(const char *text)
+{
+	char line[256];
+	int n = 0;
+
+	fflush(event_log);
+	rewind(event_log);
+	while (fgets(line, sizeof(line), event_log))
+		n += strstr(line, text) != NULL;
+	CHECK(ftruncate(fileno(event_log), 0) == 0);
+	return n;
+}
+
+/* the start took what the frontend writes with its first picture, not what
+ * this program needed for its own */
+static void test_menu_line(void)
+{
+	FILE *f;
+
+	unlink(MENU_UP);
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	CHECK(event_log != NULL);
+	if (!event_log)
+		return;
+	menu_due = 0;
+	status_lines(1);
+	CHECK(menu_due == 1);
+	CHECK(event_lines("Started in") == 0);
+	menu_tick(2.0);
+	menu_tick(59.9);
+	CHECK(event_lines("") == 0);
+	f = fopen(MENU_UP, "we");
+	if (f) {
+		fputs("3.21\n", f);
+		fclose(f);
+	}
+	menu_tick(4.0);
+	menu_tick(5.0);		/* once */
+	CHECK(event_lines("Started in 3.2 s") == 1);
+	/* a file that says nothing (yet) is looked at again */
+	menu_due = 1;
+	f = fopen(MENU_UP, "we");
+	if (f)
+		fclose(f);
+	menu_tick(4.0);
+	CHECK(menu_due == 1);
+	/* no menu within a minute is said, once */
+	unlink(MENU_UP);
+	menu_tick(60.0);
+	menu_tick(61.0);
+	CHECK(event_lines("did not come up") == 1);
+	/* started again by init: that is no start of the console */
+	status_lines(2);
+	CHECK(menu_due == 0);
+	fclose(event_log);
+	event_log = NULL;
+	unlink(TROOT "/events.log");
+}
+
+/* the start volume is volume_percent in x7game.cfg, and is there before the
+ * first line about it and the first display state */
+static void test_volume_start(void)
+{
+	static const struct { const char *conf; int level; } t[] = {
+		{ "volume_percent=25\n", 63 },
+		{ "volume_percent=25\nvolume_percent=40\n", 102 },	/* the last one wins */
+		{ "volume_percent=0\n", 0 },
+		{ "volume_percent=100\n", 255 },
+		{ "volume_percent=101\n", 255 },
+		{ "", 63 },
+		{ "volume_percent=\n", 63 },
+		{ "volume_percent=-5\n", 63 },
+		{ "volume_percent=loud\n", 63 },
+		{ "volume_percent=30%\n", 63 },
+		{ "volume_percent=99999999999999999999999\n", 63 },
+	};
+	size_t i;
+
+	clean_files();
+	reset_state();
+	for (i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+		write_text(CONF, t[i].conf);
+		set_volume(77);
+		volume_start();
+		if (fake_vol != t[i].level) {
+			printf("FAIL line %d: \"%s\" gives %d\n", __LINE__, t[i].conf, fake_vol);
+			fails++;
+		}
+	}
+	/* a card that refuses is no reason to stop */
+	write_text(CONF, "volume_percent=40\n");
+	set_volume(77);
+	fake_fail = 1;
+	volume_start();
+	fake_fail = 0;
+	CHECK(fake_vol == 77);
+	write_text(CONF, "");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -4605,6 +4706,7 @@ int main(void)
 	test_power_off_not_done();
 	test_power_off_undo_continues();
 	test_mixer_control();
+	test_volume_start();
 	test_fn_console_keys_only();
 	test_app_pid_rule();
 	test_save_atomic();
@@ -4612,6 +4714,7 @@ int main(void)
 	test_bad_args();
 	test_saved_bad_lines();
 	test_battery_percent_cli();
+	test_menu_line();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

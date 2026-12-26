@@ -1,11 +1,12 @@
 #!/bin/sh
-# X7 Game: what rcS and rcK share - the boot log and the runner that starts
-# or stops one script with its output in it.
+# X7 Game: what rcS, rcL and rcK share - the list of the scripts that come
+# first, the boot log, and the runner that starts or stops one script with
+# its output in it.
 #
-# rcS and rcK source this file; each keeps what is its own: the order (rcS
-# forwards, rcK backwards), the console switch (rcS reads boot_console once
-# /boot is mounted and latches it, rcK reads it for every script while the
-# card is still there) and rcS's boot page.
+# They source this file; each keeps what is its own: the order (rcS and rcL
+# forwards, rcK backwards), the console switch (rcS reads S00x7boot's mark
+# once, rcK asks for every script while the card is still there, rcL never
+# writes on the game list's screen) and rcS's boot page.
 #
 # Their output goes to /run/x7-boot-console.log, which x7-report puts in
 # boot.log and last-session.log, so a bug report always has it. On screen it
@@ -21,12 +22,20 @@
 
 BOOTLOG=/run/x7-boot-console.log
 
+# The start has two halves. The game list waits for the first one (rcS), so
+# only what it needs is in there: the card, the battery check, X7DATA, an
+# update, another system, the screen's settings - in this order. Every other
+# start script, also one that a package brings (syslogd's), runs in the second
+# half (rcL), beside the list. The stop scripts are one row (rcK).
+INITRUN_DIR=/etc/init.d
+INITRUN_FIRST="S00x7boot S01x7power S05x7data S06x7update S07x7kexec S32x7display"
+
 # where the scripts' text is copied while the console switch says on (a test
 # can point it elsewhere)
 INITRUN_TTY=${INITRUN_TTY:-/dev/tty1}
 
-# initrun_log start|stop: make the log writable. "start" truncates it (a
-# fresh log for this start), "stop" appends to the start's own. A failed
+# initrun_log start|late|stop: make the log writable. "start" truncates it (a
+# fresh log for this start), the others append to the start's own. A failed
 # redirection would end the shell, not just the line: the tries are in a
 # subshell (as they always were in rcS). No log (a read-only or full /run):
 # the scripts run uncaptured, as in Buildroot.
@@ -37,9 +46,10 @@ initrun_log() {
 	esac || BOOTLOG=
 }
 
-# run_one start|stop FILE: one init script, named in the log, its output
-# thrown into the log and, while the console switch says on, copied to the
-# screen as it comes. console_on() is the caller's.
+# run_one start|stop FILE: one init script, named in the log with the time it
+# began (seconds since the kernel's start), its output thrown into the log and,
+# while the console switch says on, copied to the screen as it comes.
+# console_on() is the caller's.
 run_one() {
 	initrun_act=$1
 	initrun_i=$2
@@ -49,7 +59,9 @@ run_one() {
 		run_script "$initrun_act" "$initrun_i"
 		return
 	fi
-	printf '== %s ==\n' "${initrun_i##*/}" >> "$BOOTLOG"
+	initrun_up=
+	read -r initrun_up _ 2>/dev/null < /proc/uptime
+	printf '== %s == %s s\n' "${initrun_i##*/}" "$initrun_up" >> "$BOOTLOG"
 	if console_on; then
 		run_script "$initrun_act" "$initrun_i" 2>&1 |
 			while IFS= read -r line || test -n "$line"; do

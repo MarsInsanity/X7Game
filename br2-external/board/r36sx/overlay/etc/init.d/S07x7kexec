@@ -41,8 +41,14 @@
 #                (x7game/kexec-skip-once on X7GAME is the marker)
 test "$1" = start || exit 0
 
+# X7DATA must be there, and have an os/kernel: otherwise nothing at all (no
+# log, no state, no wait). Before anything else in here, as every start of
+# every console comes this way.
 OSDIR=/share/os
 KERNEL=$OSDIR/kernel
+test -e "$KERNEL" || test -L "$KERNEL" || exit 0
+mountpoint -q /share || exit 0
+
 DTB=$OSDIR/board.dtb
 CMDFILE=$OSDIR/cmdline.txt
 LOGDIR=/boot/x7game/logs
@@ -116,11 +122,6 @@ check_file() {
 		fail bad-files "$1 is larger than $(human "$3"): refused"
 	fi
 }
-
-# X7DATA must be there, and have an os/kernel: otherwise nothing at all (no
-# log, no state, no wait)
-mountpoint -q /share || exit 0
-test -e "$KERNEL" || test -L "$KERNEL" || exit 0
 
 # a log of its own, the last one kept as kexec-previous.log
 bootok=

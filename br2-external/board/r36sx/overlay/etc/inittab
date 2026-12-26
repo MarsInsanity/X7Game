@@ -9,22 +9,19 @@
 ::sysinit:/bin/hostname -F /etc/hostname
 ::sysinit:/etc/init.d/rcS
 
-# The hardware monitor (power button, volume keys, charger, headphones, TF2)
-# and the virtual gamepad the emulators use (x7-padd, "X7 Game Gamepad").
-# The monitor's output is the event log, /run/x7-events.log; what it prints
-# is thrown away (the screen belongs to the game list). x7-padd's messages
-# go to /run/x7-padd.log through x7-padd-log, which caps it: a respawn loop
-# must not fill the 4 MiB /run tmpfs that holds state files and locks.
-::respawn:/usr/bin/x7-hwmon > /dev/null 2>&1
-::respawn:/usr/libexec/x7-padd-log
+# The second half of the start, beside the game list: sound, the USB cable,
+# the AVP's memory, the report. It waits for the list's first picture, and it
+# is nice: the list and a game that is started early come first.
+::once:/bin/nice -n 10 /etc/init.d/rcL
 
-# PC remote view and control over the USB cable (docs/REMOTE-PLAN.md): the
-# screen and the buttons again, in a window on the PC. Init respawns it
-# whatever the switch says: it gates itself on the same developer option
-# and child mode as the shell below, and while they say no it sleeps. Its
-# log is thrown away (its state is /run/x7-remote.state; the frontend's
-# corner dot reads it).
-::respawn:/usr/sbin/x7-remoted > /dev/null 2>&1
+# What comes up beside it, in this order: init starts everything below at the
+# same moment, and the first ones get the console's one core first.
+
+# The virtual gamepad the emulators and the menu use (x7-padd, "X7 Game
+# Gamepad"). Its messages go to /run/x7-padd.log through x7-padd-log, which
+# caps it: a respawn loop must not fill the 4 MiB /run tmpfs that holds state
+# files and locks.
+::respawn:/usr/libexec/x7-padd-log
 
 # The screen: the X7 Game frontend (the Games page and its 3D carousels),
 # which starts the emulators with x7-launch. If the screen can't be used it
@@ -34,11 +31,27 @@
 # in a row starts it without the settings, then the safe menu instead.
 tty1::respawn:/bin/sh /usr/libexec/x7-fe-start
 
+# The hardware monitor (power button, volume keys, charger, headphones, TF2).
+# Its output is the event log, /run/x7-events.log; what it prints is thrown
+# away (the screen belongs to the game list).
+::respawn:/usr/bin/x7-hwmon > /dev/null 2>&1
+
+# PC remote view and control over the USB cable (docs/REMOTE-PLAN.md): the
+# screen and the buttons again, in a window on the PC. Init respawns it
+# whatever the switch says: it gates itself on the same developer option
+# and child mode as the shell below, and while they say no it sleeps. Its
+# log is thrown away (its state is /run/x7-remote.state; the frontend's
+# corner dot reads it). x7-after: not before the USB cable is set up (rcL).
+::respawn:/usr/libexec/x7-after -q /usr/sbin/x7-remoted
+
 # A root shell on the USB cable (OTG port -> PuTTY, Serial, any speed, then
 # press Enter). It is off unless the developer option usb_shell is switched on
 # (Settings > System > Developer options): x7-usb-shell then idles without a
-# shell; the serial gadget itself stays (see x7-usb-shell).
-ttyGS0::respawn:/usr/libexec/x7-usb-shell
+# shell; the serial gadget itself stays (see x7-usb-shell). x7-after as above:
+# /dev/ttyGS0 comes with the cable, so the shell opens it itself (with
+# ttyGS0 in front here, init would write an error on the screen every second
+# until then).
+::respawn:/usr/libexec/x7-after /usr/libexec/x7-usb-shell
 
 ::ctrlaltdel:/sbin/reboot
 

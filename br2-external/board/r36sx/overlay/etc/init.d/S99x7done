@@ -1,15 +1,11 @@
 #!/bin/sh
 # X7 Game: end of start-up. Save a report to the SD card
 # (x7game/logs/boot.log, readable on a PC; the previous one is kept as
-# boot-previous.log) and keep kernel messages off the console from now on,
-# so they don't draw over the game list on tty1. This stays off even with
-# boot_console=on: that setting is about start-up and shutdown only.
+# boot-previous.log).
 test "$1" = start || exit 0
-dmesg -n 1
-# The report runs in the background: init starts the game list, the power
-# button (x7-hwmon) and the gamepad only once start-up is finished, so they
-# don't wait for it and the SD card writes. It is written under a new name
-# first, so a power-off in between leaves the last complete boot.log.
+# The last script of rcL, beside the game list: nothing waits for it. rcK ends
+# it when the console is switched off meanwhile. It is written under a new
+# name first, so a power-off in between leaves the last complete boot.log.
 L=/boot/x7game/logs
 # Bug reports an older system wrote hold every button press, which gives the
 # PIN away. Take those lines out of the reports on this partition: a clean
@@ -51,19 +47,17 @@ scrub_reports() {	# stdout: a line for each report that still holds presses
 	sync
 }
 if test -d "$L"; then
-	(
-		/usr/sbin/x7-report boot > "$L/boot.log.x7new" 2>&1
-		test -f "$L/boot.log" && mv -f "$L/boot.log" "$L/boot-previous.log"
-		mv -f "$L/boot.log.x7new" "$L/boot.log"
-		sync
-		# what is left is said where it is read: at the end of boot.log
-		# (the card on a PC) and in /run (x7-bugreport prints the files
-		# there, so the next report says it; that needs no room)
-		msg=$(scrub_reports)
-		if test -n "$msg"; then
-			echo "$msg" > /run/x7-old-reports
-			echo "$msg" >> "$L/boot.log" && sync
-		fi
-	) > /dev/null 2>&1 &
-fi
+	/usr/sbin/x7-report boot > "$L/boot.log.x7new" 2>&1
+	test -f "$L/boot.log" && mv -f "$L/boot.log" "$L/boot-previous.log"
+	mv -f "$L/boot.log.x7new" "$L/boot.log"
+	sync
+	# what is left is said where it is read: at the end of boot.log
+	# (the card on a PC) and in /run (x7-bugreport prints the files
+	# there, so the next report says it; that needs no room)
+	msg=$(scrub_reports)
+	if test -n "$msg"; then
+		echo "$msg" > /run/x7-old-reports
+		echo "$msg" >> "$L/boot.log" && sync
+	fi
+fi > /dev/null 2>&1
 exit 0

@@ -47,13 +47,28 @@ say() {
 	echo "$*" > "$STATE"
 }
 
-# One KEY=VALUE line of the probe's output (x7-datapart), without eval: a
-# future datapart that echoes a card-derived string must never become shell
-# code, and eval would spray nine variables into this script's namespace (a
-# "created=1" line in the card's settings was exactly that). The same idiom
-# as x7-datarepair's fs=.
-probe_get() {
-	printf '%s\n' "$probe" | sed -n "s/^$1=//p"
+# The probe's KEY=VALUE lines (x7-datapart's, in $probe) into the variables of
+# these names; one that is not in there is empty. Without eval: a future
+# datapart that echoes a card-derived string must never become shell code or
+# set another variable (a "created=1" line in the card's settings was exactly
+# that). And without a program: a sed for each value took a fifth of a second
+# of every start.
+probe_read() {
+	too_small= entry1= entry2= entry2_sectors= fs= fs_sectors=
+	card_sectors= data_sectors= dirty=
+	for _p in $probe; do
+		case $_p in
+		too_small=*) too_small=${_p#*=} ;;
+		entry1=*) entry1=${_p#*=} ;;
+		entry2=*) entry2=${_p#*=} ;;
+		entry2_sectors=*) entry2_sectors=${_p#*=} ;;
+		fs=*) fs=${_p#*=} ;;
+		fs_sectors=*) fs_sectors=${_p#*=} ;;
+		card_sectors=*) card_sectors=${_p#*=} ;;
+		data_sectors=*) data_sectors=${_p#*=} ;;
+		dirty=*) dirty=${_p#*=} ;;
+		esac
+	done
 }
 
 # --- the guard ---
@@ -89,7 +104,7 @@ x7_data_dirty() {	# x7_data_dirty [fs]
 }
 
 x7_data_clean() {
-	rm -f "$DIRTY"
+	test ! -e "$DIRTY" || rm -f "$DIRTY"
 }
 
 # --- the repair lock ---
@@ -139,7 +154,12 @@ make_folders() {
 		case "$d" in ''|\#*) continue ;; esac
 		test -d "$MNT/$d" || mkdir -p "$MNT/$d"
 	done < "$FOLDERS"
-	test -f "$MNT/README.txt" || cp /usr/share/x7game/data-README.txt "$MNT/README.txt"
+	# (under its name only when it is whole: the console may be switched off
+	# meanwhile, and nobody looks into it again)
+	test -f "$MNT/README.txt" ||
+		{ cp /usr/share/x7game/data-README.txt "$MNT/README.x7new" &&
+			mv -f "$MNT/README.x7new" "$MNT/README.txt"; } ||
+		rm -f "$MNT/README.x7new"
 }
 
 # "S05x7data mount", and the way back of x7-datarepair and x7-usb-transfer:
@@ -163,7 +183,7 @@ x7_data_mount() (	# x7_data_mount [mine]
 	fi
 	test -b "$PART" || { say "no data area on this card ($PART missing)"; exit 0; }
 	probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START") || { say "could not read the card: X7DATA left alone"; exit 0; }
-	fs=$(probe_get fs)
+	probe_read
 	case "$fs" in
 	exfat|fat32) ;;
 	*)

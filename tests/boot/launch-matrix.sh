@@ -858,6 +858,12 @@ lm_common() {
 	lm_run pcsx4all /share/roms/psx/game.cue
 	lm_run pcsx4all /share/roms/psx/game.cue
 
+	lm_case memory-early "S40x7ram has not come to it yet, its driver is there: the same wait"
+	mkdir -p "$T/sys/bus/platform/devices/avp-free-ram"
+	echo 3 > "$T/sleep.ends"
+	lm_run pcsx4all /share/roms/psx/game.cue
+	rm -rf "$T/sys/bus/platform/devices/avp-free-ram"
+
 	lm_case memory-never "the AVP memory never comes: 30 seconds, then the start"
 	echo pending > "$RUN_/x7-ram.state"
 	lm_run pcsx4all /share/roms/psx/game.cue

@@ -906,7 +906,7 @@ fi
 rm -f "$W/run/x7-usb-shell.pid"
 
 echo "== the wiring =="
-if grep -q '^::respawn:/usr/sbin/x7-remoted' "$INITTAB"; then
+if grep -qx '::respawn:/usr/libexec/x7-after -q /usr/sbin/x7-remoted' "$INITTAB"; then
 	ok "inittab respawns x7-remoted"
 else
 	bad "inittab has no x7-remoted respawn line"

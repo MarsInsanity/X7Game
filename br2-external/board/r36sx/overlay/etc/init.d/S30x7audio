@@ -1,8 +1,9 @@
 #!/bin/sh
 # X7 Game: sound settings from x7game.cfg - the headphone detect polarity
 # (automatic speaker/headphone switching is done by the kernel driver; "off"
-# ignores the detect pin and always uses the speaker), the start volume and
-# the mono/stereo output (audio_mono, 1 by default).
+# ignores the detect pin and always uses the speaker) and the mono/stereo
+# output (audio_mono, 1 by default). The start volume (volume_percent) is
+# x7-hwmon's, like the volume keys.
 test "$1" = start || exit 0
 test -f /run/x7game.conf && . /run/x7game.conf
 for A in /sys/bus/platform/devices/*.audio; do break; done
@@ -10,10 +11,6 @@ test -e "$A" || A=
 case "$headphone_plugged_level" in
 0|1|off) test -n "$A" && echo "$headphone_plugged_level" > "$A/headphones" 2>/dev/null ;;
 esac
-pct=${volume_percent:-25}
-case "$pct" in *[!0-9]*|'') pct=25 ;; esac
-test "$pct" -gt 100 && pct=100
-amixer -q -c 0 cset name='Master Playback Volume' $((pct * 255 / 100)) 2>/dev/null
 
 # The read-only /etc/asound.conf is MONO and loads /run/x7-asound.conf at
 # the end (errors false: a missing file leaves MONO). Write the override
