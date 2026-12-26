@@ -20,9 +20,9 @@ fork_src() {	# fork_src <package> <what> <var>
 	*) echo "$out"; exit 1 ;;
 	esac
 }
-UAE_SRC=
+UAE_SRC= CAS_SRC=
 fork_src libretro-uae "tests/disks" UAE_SRC
-trap 'rm -rf "$UAE_SRC"' EXIT
+trap 'rm -rf "$UAE_SRC" "$CAS_SRC"' EXIT
 SRC=$UAE_SRC
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -46,6 +46,17 @@ if gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all 
 	tail -n 3 "$WORK/san.out"
 else
 	echo "FAIL: test_disks does not build with sanitizers"
+	rc=1
+fi
+
+# castaway must use the very same x7disks as uae: a fix in one may not be lost
+fork_src libretro-castaway "tests/disks' castaway comparison" CAS_SRC
+echo "== castaway's x7disks matches uae's =="
+if cmp -s "$SRC/x7disks.c" "$CAS_SRC/x7disks.c" &&
+   cmp -s "$SRC/x7disks.h" "$CAS_SRC/x7disks.h"; then
+	echo "ok: castaway's x7disks matches uae's"
+else
+	echo "FAIL: castaway's x7disks differs from uae's"
 	rc=1
 fi
 

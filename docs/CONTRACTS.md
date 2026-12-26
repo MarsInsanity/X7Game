@@ -337,7 +337,7 @@ real one.
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
 | `/tmp/x7-system/` | x7-launch | x7-launch | x7-bugreport, ingame.c, launch.c, x7emu.c (the last three: a state may be there) | Stands in for `/share/system` and the saves when X7DATA is not mounted | Missing: X7DATA was mounted |
-| `/tmp/x7-disks/` | x7-launch | x7-launch (removes what a killed game left) | - | The disks of the `.zip` that is played, up to 20. The Amiga and the Atari ST emulator unpack them there (package/x7-disks) and remove them when the game ends | No room for all: the last disks are left out. No disk can be unpacked: the game does not start |
+| `/tmp/x7-disks/` | x7-launch | x7-launch (removes what a killed game left) | - | The disks of the `.zip` that is played, up to 20. The Amiga and the Atari ST emulator unpack them there and remove them when the game ends | No room for all: the last disks are left out. No disk can be unpacked: the game does not start |
 | `/tmp/x7-old-report` | S99x7done | S99x7done | - | The clean copy of an old bug report, to compare it with; removed after each | Cannot be made: the report stays as it is and is named in `/run/x7-old-reports` |
 | `/tmp/x7-last-session` | S00x7boot | S00x7boot | - | The clean copy of last-session.log | - |
 | `/tmp/x7-boot-fsck.log` | S00x7boot | S00x7boot | - | What fsck.fat printed | - |
