@@ -114,6 +114,7 @@ struct menu {
 				   (any core) or PCSX4All; not an app or port */
 	int no_states;		/* this emulator saves no states: no Save, no
 				   Load */
+	int cheatless;		/* its core cannot do cheats at all */
 	char *pattern;		/* state=, as written */
 	char *cheat_file;	/* cheats= */
 	struct cheat *cheats;
@@ -641,6 +642,33 @@ static int emu_has_reset(const char *emu)
 	return emu && !strcmp(emu, "pcsx4all");
 }
 
+/* The emulators whose core cannot do cheats at all: retro_cheat_set() is
+ * empty or only logs, so a cheat file could never have an effect in them
+ * (checked in each core's source and by running it). Named as systems.txt
+ * and x7-emu.core name them; PCSX4All and a port's own core are not here. */
+static int emu_cheatless(const char *emu)
+{
+	static const char *const cheatless_emus[] = {
+		"81", "a5200", "ardens", "atari800", "cap32", "castaway",
+		"crocods", "dosbox_pure", "fake08", "fbalpha2012_cps1",
+		"fbalpha2012_cps2", "fbalpha2012_neogeo", "freechaf",
+		"freeintv", "frodo", "gearcoleco", "geolith", "gw", "handy",
+		"jaxe", "lowresnx", "mame2000", "mednafen_lynx", "mednafen_vb",
+		"o2em", "picante8", "pokemini", "pokket", "potator",
+		"prosystem", "quasi88", "quicknes", "race", "scummvm",
+		"stella2014", "tgbdual", "uae", "vaporspec", "vecx",
+		"vice_x64", "vice_xvic", "x1",
+	};
+	unsigned i;
+
+	if (!emu)
+		return 0;
+	for (i = 0; i < sizeof(cheatless_emus) / sizeof(cheatless_emus[0]); i++)
+		if (!strcmp(emu, cheatless_emus[i]))
+			return 1;
+	return 0;
+}
+
 /* leave the menu with action sent; stay and say so if that fails */
 static void resume_with(struct menu *m, const char *action)
 {
@@ -1025,6 +1053,17 @@ static void draw_no_cheats(struct menu *m)
 	char path[4200];
 	size_t n;
 
+	/* an emulator whose core cannot do cheats: no copy of a file helps */
+	if (m->cheatless) {
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: ingame no-cheats: emulator cannot "
+			"use cheats\n");
+#endif
+		draw_wrapped(20, SUB_Y + 14, 20, 16, C_OVL_TEXT2,
+			     PANEL_W - 35, 2,
+			     T("This emulator cannot use cheats"));
+		return;
+	}
 	rtl_text_start(20, SUB_Y + 14, 16, C_OVL_TEXT2,
 		       T("No cheats for this game"));
 	rtl_text_start(20, SUB_Y + 54, 15, C_OVL_TEXT2,
@@ -1036,10 +1075,12 @@ static void draw_no_cheats(struct menu *m)
 	} else {
 		pc_path(m->cheat_file, path, sizeof(path));
 		n = strlen(path);
-		/* PCSX4All names the folder while there is no file; the file
-		 * is <disc ID>.txt, and the state files carry the ID */
+		/* PCSX4All names the folder while there is no <disc ID>.txt;
+		 * the file is then <disc ID>.txt, and the state files carry
+		 * the ID. A .cht file (or its hint) is already named. */
 		if (!m->retroarch && m->pattern &&
-		    (n < 4 || strcmp(path + n - 4, ".txt"))) {
+		    (n < 4 || (strcmp(path + n - 4, ".txt") &&
+			       strcmp(path + n - 4, ".cht")))) {
 			const char *id = strrchr(m->pattern, '/');
 			const char *end = id ? strstr(id, ".%d.sav") : NULL;
 
@@ -1049,6 +1090,9 @@ static void draw_no_cheats(struct menu *m)
 					 id + 1);
 		}
 	}
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: ingame no-cheats: file goes at %s\n", path);
+#endif
 	draw_wrapped(20, SUB_Y + 76, 20, 15, C_OVL_TEXT2, PANEL_W - 35, 12, path);
 }
 
@@ -1475,6 +1519,7 @@ void ingame_menu(struct game *g)
 	 * A port or an app has the short menu and no reset command. */
 	m.can_reset = !m.app && !m.port && emu_has_reset(g->emu);
 	m.no_states = !m.app && !m.port && saves_no_states();
+	m.cheatless = !m.app && !m.port && emu_cheatless(g->emu);
 	m.dirty = 1;
 #ifdef X7_HEADLESS
 	/* the test build says which menu it is (a native port's is an
@@ -1490,6 +1535,10 @@ void ingame_menu(struct game *g)
 			gfx_set_clip(0, 0, 640, 480);
 			read_info(&m);
 			read_cheats(&m);
+#ifdef X7_HEADLESS
+			fprintf(stderr, "x7fe: ingame cheats support=%s\n",
+				m.cheatless ? "no" : "yes");
+#endif
 			/* the save the player made as this menu last closed
 			 * (an app has no state of its own) */
 			if (!m.app)

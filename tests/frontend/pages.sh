@@ -228,6 +228,11 @@ fi
 if [ -f "$PGDIR/switcher_accept.sh" ]; then
 	. "$PGDIR/switcher_accept.sh"
 fi
+# the in-game Cheats page: an emulator that cannot use cheats says so
+# (ingame.c); also runs alone
+if [ -f "$PGDIR/cheats.sh" ]; then
+	. "$PGDIR/cheats.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then

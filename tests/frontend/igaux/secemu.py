@@ -37,6 +37,9 @@ if not os.environ.get('X7FE_NO_INFO'):
         # X7FE_NO_STATES: an emulator that cannot save any
         if not os.environ.get('X7FE_NO_STATES'):
             f.write('state=%s\n' % pattern)
+        # X7FE_CHEATS: the cheats= line (the cheat file the emulator uses)
+        if os.environ.get('X7FE_CHEATS'):
+            f.write('cheats=%s\n' % os.environ['X7FE_CHEATS'])
 
 
 def drain():

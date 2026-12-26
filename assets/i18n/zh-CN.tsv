@@ -718,6 +718,7 @@ Play time is over for today	本日游戏时间已用完
 Only time in games and apps counts	只计算游戏和应用的时间
 The two PINs did not match	2 次输入的 PIN 不正确
 This arcade game needs another emulator; see last-game.log.	此游戏需要其他模拟器。日志：last-game.log
+This emulator cannot use cheats	此模拟器无法使用金手指
 Try again in %d:%02d	请在 %d:%02d 后重试
 tries left: %d	剩余次数：%d
 The folder "%s" and everything in it are removed from X7DATA.	文件夹"%s"及其中的所有内容都将从 X7DATA 中删除。

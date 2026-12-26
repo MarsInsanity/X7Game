@@ -718,6 +718,7 @@ Play time is over for today	Время игры на сегодня законч
 Only time in games and apps counts	Считается только время в играх и приложениях
 The two PINs did not match	Два PIN не совпали
 This arcade game needs another emulator; see last-game.log.	Этой аркадной игре нужен другой эмулятор; см. last-game.log.
+This emulator cannot use cheats	Этот эмулятор не умеет использовать читы
 Try again in %d:%02d	Повторите через %d:%02d
 tries left: %d	осталось попыток: %d
 The folder "%s" and everything in it are removed from X7DATA.	Папка "%s" и всё её содержимое удаляются из X7DATA.
