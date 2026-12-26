@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] MIPS: hichip: the delay loop's length from the CPU clock (X7
+ Game)
+
+calibrate_delay() counted the loops per jiffy for 36 ms at every start. One
+turn of __delay() takes four cycles on the 74K: counted were 898048 at 900 MHz
+and HZ=250, which is 4.01. So the number follows from the clock.
+---
+ arch/mips/generic/init.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/mips/generic/init.c b/arch/mips/generic/init.c
+index d85a501..488fde4 100644
+--- a/arch/mips/generic/init.c
++++ b/arch/mips/generic/init.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/delay.h>
+ #include <linux/clocksource.h>
+ #include <linux/init.h>
+ #include <linux/irqchip.h>
+@@ -188,6 +189,15 @@ void __init plat_time_init(void)
+ 		mips_hpt_frequency = clk_get_rate(clk);
+ 		clk_put(clk);
+ 
++#ifdef CONFIG_MACH_HICHIP
++		/*
++		 * X7 Game: __delay() takes four cycles a turn on the 74K (measured:
++		 * 4.01), so the loops per jiffy are known. Counting them held up the
++		 * start for 32 ms.
++		 */
++		lpj_fine = mips_hpt_frequency / (4 * HZ);
++#endif
++
+ 		switch (boot_cpu_type()) {
+ 		case CPU_20KC:
+ 		case CPU_25KF:
