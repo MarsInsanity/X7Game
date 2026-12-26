@@ -984,11 +984,11 @@ static void test_battery_state_contents(void)
 	CHECK(a.st_ino == b.st_ino);
 
 	/* a changed value is written at once */
-	battery_state_update(1002.0, 500, 49, 1, 1);
+	battery_state_update(1002.0, 500, 49, 0, 1);
 	CHECK(stat(BATTERY_STATE, &b) == 0);
 	CHECK(a.st_ino != b.st_ino);
 	CHECK(file_eq(BATTERY_STATE,
-		      "percent=49\npercent_raw=49\ncharging=1\ncharger=1\n"
+		      "percent=50\npercent_raw=49\ncharging=0\ncharger=1\n"
 		      "minutes_left=-1\nminutes_to_full=-1\ncycles=0.0\n"
 		      "full_at=0\non_since_full_s=-1\nhealth=unknown\nwarn_seq=0\nwarn_armed=1"));
 }
@@ -1202,6 +1202,37 @@ static int pct10_of_level(int level)
 static int raw_pct_of_level(int level)
 {
 	return (level - LEVEL_EMPTY) * 100 / (LEVEL_FULL - LEVEL_EMPTY);
+}
+
+/* the first seconds after power-on, with the menu up already: single
+ * readings jump, the shown value moves once, when the average is there */
+static void test_battery_start(void)
+{
+	static const int raw[] = { 87, 91, 90, 89, 85, 88 };
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = 200;
+	for (i = 0; i < (int)(sizeof(raw) / sizeof(raw[0])); i++) {
+		bat_n = i + 1;
+		battery_state_update(1.0 + i, 880, raw[i], 0, 0);
+		CHECK(bat_hyst_pct == 87);
+	}
+	CHECK(!bat_hyst_seeded);
+	bat_n = BAT_SAMPLES;
+	battery_state_update(16.0, 880, 91, 0, 0);
+	CHECK(bat_hyst_pct == 88);
+	CHECK(bat_hyst_seeded);
+
+	/* no reading at first: the first one that comes is shown */
+	reset_state();
+	bat_n = 0;
+	battery_state_update(1.0, -1, -1, 0, 0);
+	CHECK(bat_hyst_pct == -1);
+	battery_state_update(2.0, -1, 64, 0, 0);
+	battery_state_update(3.0, -1, 69, 0, 0);
+	CHECK(bat_hyst_pct == 64);
 }
 
 /* the owner's steady reading: the raw kernel value jumps 72..78, the
@@ -4672,6 +4703,7 @@ int main(void)
 	test_battery_cycles_real_drain();
 	test_battery_full();
 	test_battery_full_flap_saves();
+	test_battery_start();
 	test_battery_hysteresis_steady();
 	test_battery_hysteresis_drain();
 	test_battery_hysteresis_charge();
