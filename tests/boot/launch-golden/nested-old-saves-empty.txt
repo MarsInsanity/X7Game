@@ -56,12 +56,11 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: pcsx_remipsed: /share/roms/psx/FF7/Game.m3u
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/Game.srm to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
     | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/pcsx-card2.mcd to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [pcsx_remipsed]
   cmp -s -n 2048 - /dev/zero
   cmp -s -n 9 - /dev/zero
   sync
@@ -103,11 +102,10 @@ files:
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: pcsx_remipsed: /share/roms/psx/FF7/Game.m3u
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/FF7/PCSX-ReMIPSed/Game.srm to /share/saves/.folders/psx/FF7/PCSX-ReMIPSed
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [pcsx_remipsed]
   cmp -s -n 2048 - /dev/zero
   cmp -s -n 9 - /dev/zero
   sync

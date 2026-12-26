@@ -43,7 +43,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [mednafen_pce_fast]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch mednafen_pce_fast [/share/roms/pcenginecd/Big Game/Big Game.m3u]
@@ -100,5 +99,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Big Game] [mednafen_pce_fast]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

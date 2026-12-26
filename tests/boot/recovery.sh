@@ -123,9 +123,9 @@ t_recovery() {
 	local kind all left did s first
 	# the first half by its list, then the memory, the sound, the others and the report
 	first=$(sed -n 's/^INITRUN_FIRST="\(.*\)"$/\1/p' "$OVL/usr/libexec/x7-initrun")
-	all="$first S40x7ram S30x7audio "
+	all="$first S40x7ram S30x7audio S41x7zram "
 	for s in $(cd "$OVL/etc/init.d" && echo S??*); do
-		case " $first S40x7ram S30x7audio S99x7done " in *" $s "*) ;; *) all="$all$s " ;; esac
+		case " $first S40x7ram S30x7audio S41x7zram S99x7done " in *" $s "*) ;; *) all="$all$s " ;; esac
 	done
 	all="${all}S99x7done "
 	did=$WORK/recovery.did

@@ -89,7 +89,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch snes9x2005 /share/roms/snes/game.smc
@@ -122,7 +121,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch snes9x2005 /share/roms/snes/game.smc
@@ -155,7 +153,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch snes9x2005 /share/roms/snes/game.smc
@@ -188,7 +185,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 5: x7-launch pcsx4all /share/roms/psx/game.cue
@@ -218,4 +214,3 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]

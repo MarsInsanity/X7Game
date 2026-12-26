@@ -11,5 +11,4 @@ files:
     | X7 Game: could not move /share/system/retroarch/retroarch.cfg aside
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [retroarch] [--reset-config]
   mv-refused /share/system/retroarch/retroarch.cfg.old

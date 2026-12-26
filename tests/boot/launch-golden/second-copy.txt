@@ -54,11 +54,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: quicknes: /share/roms/nes/Game.v1.nes
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/nes/FCEUmm/Game.v1.srm to /share/saves/.cores/quicknes/nes/QuickNES
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game.v1] [quicknes]
   cmp -s -n 11 - /dev/zero
   sync
   mv /share/saves/.cores/quicknes/nes/QuickNES/Game.v1.srm
@@ -98,7 +97,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game.v1] [quicknes]
   cmp -s -n 9 - /dev/zero
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
@@ -132,7 +130,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game.v1] [quicknes]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch nestopia /share/roms/nes/Game.v1.nes
@@ -186,11 +183,10 @@ files:
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: nestopia: /share/roms/nes/Game.v1.nes
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/nes/FCEUmm/Game.v1.srm to /share/saves/.cores/nestopia/nes/Nestopia
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game.v1] [nestopia]
   cmp -s -n 17 - /dev/zero
   sync
   mv /share/saves/.cores/nestopia/nes/Nestopia/Game.v1.srm

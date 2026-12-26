@@ -42,8 +42,8 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: RetroArch defaults v1 -> v2: pixel-exact scaling migrated, the other settings are kept
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
   changed file /share/system/retroarch/defaults.version (644)
     | 2
   changed file /share/system/retroarch/retroarch.cfg (644)
@@ -56,7 +56,6 @@ files:
     | video_smooth = "false"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /share/system/retroarch/retroarch.cfg
   sync
   mv /share/system/retroarch/defaults.version

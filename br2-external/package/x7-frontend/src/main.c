@@ -423,29 +423,49 @@ static int sliding(void)
 		views_animating();
 }
 
-/* The first picture is up, or the game that POWER left is about to start: the
- * second half of the start (rcL) waits for this file. It holds the uptime, as
- * the kernel's log and x7-hwmon count it: what a start took is read there. */
-static void menu_up(void)
+/* The first picture is up, or the game that POWER left is about to start
+ * (game): the second half of the start (rcL) waits for this file. It holds the
+ * uptime, as the kernel's log and x7-hwmon count it: what a start took is read
+ * there. "game" behind it: that half leaves the CPU to the game's start. The
+ * word goes with the first picture after it: that game has ended, or did not
+ * start at all. A menu that init started again takes both over from the one
+ * before it */
+static void menu_up(int game)
 {
-	static int done;
-	char path[300];
+	static int said;	/* 1: a game's start, 2: the menu */
+	static char up[32];
+	char path[300], tmp[320], word[8];
 	struct timespec ts;
 	FILE *f;
+	int ok;
 
-	if (done)
+	if (said == 2 || (said && game))
 		return;
-	done = 1;
 	path_of(path, sizeof(path), "/run/x7-menu-up");
-	if (!access(path, F_OK))
-		return;		/* not the console's start: the menu's own */
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	f = fopen(path, "we");
+	if (!said && (f = fopen(path, "re"))) {
+		/* not the console's start: the menu's own */
+		said = fscanf(f, "%31s %7s", up, word) == 2 ? 1 : 2;
+		fclose(f);
+		if (said == 2 || game)
+			return;
+	}
+	if (!said) {
+		clock_gettime(CLOCK_MONOTONIC, &ts);
+		/* i18n: no */
+		snprintf(up, sizeof(up), "%lld.%02ld", (long long)ts.tv_sec,
+			 ts.tv_nsec / 10000000);
+	}
+	said = game ? 1 : 2;
+	/* replaced whole: rcL and x7-hwmon look at it all the time */
+	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	f = fopen(tmp, "we");
 	if (!f)
 		return;
-	fprintf(f, "%lld.%02ld\n", (long long)ts.tv_sec,
-		ts.tv_nsec / 10000000);
-	fclose(f);
+	ok = fprintf(f, "%s%s\n", up, game ? " game" : "") > 0;
+	if (fclose(f))
+		ok = 0;
+	if (!ok || rename(tmp, path))
+		unlink(tmp);
 }
 
 /* the shown systems as gamecount_tick() left them. <was>: Home's system */
@@ -1105,7 +1125,7 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 	/* the boot resume: the game before any frame of ours (Home, the
 	 * carousel, the cartridge); also when the start-up PIN just led to it */
 	if (launch_direct_due()) {
-		menu_up();
+		menu_up(1);
 		run_game();
 		*next_frame = 0;
 		return 1;
@@ -1124,7 +1144,7 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 		draw_frame((double)(now - *last_frame) / 1000.0);
 		frametime_end();
 		*last_frame = now;
-		menu_up();
+		menu_up(0);
 		*next_frame = now + (sliding() ? 16 : 33);
 		tick_state();
 		if (state == ST_LAUNCH && black_done) {

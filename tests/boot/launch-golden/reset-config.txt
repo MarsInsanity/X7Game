@@ -19,7 +19,6 @@ files:
     | video_vsync = "true"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [retroarch] [--reset-config]
   mv /share/system/retroarch/retroarch.cfg.old
   sync
 
@@ -36,7 +35,6 @@ files:
     | X7 Game: no /share/system/retroarch/retroarch.cfg: the defaults are already in use
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [retroarch] [--reset-config]
 
 ## 3: x7-launch snes9x2005 /share/roms/snes/game.smc
 called with: X7_EXTERNAL_MENU=1
@@ -78,8 +76,8 @@ files:
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: /share/system/retroarch/retroarch.cfg missing or damaged: copying the defaults
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
   new file /share/system/retroarch/retroarch.cfg (644)
     | # the shipped defaults
     | input_player1_a_btn = "1"
@@ -88,6 +86,5 @@ files:
     | video_smooth = "false"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /share/system/retroarch/retroarch.cfg
   mv /run/x7-retroarch/retroarch/retroarch.cfg

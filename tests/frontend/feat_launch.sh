@@ -697,14 +697,19 @@ FLALL='x7fe: games: snes: [0-9]+ games'
 fl_ck "boot resume: the one game is looked up, its system is not read" \
 	sh -c "grep -q 'games: snes: only \"mario.smc\" is listed' '$LOG/flDirect.err' &&
 	       ! grep -Eq '$FLALL' '$LOG/flDirect.err'"
-fl_ck "...and after it comes Home, not the Game page of one game for a moment" \
-	sh -c "awk '/return ends t=/ { sub(/.*t=/, \"\"); split(\$0, a, / car=/); exit !(a[1] - a[2] < 0.05) }' \
-		'$LOG/flDirect.err' && ! grep -q 'view .* n=1:' '$LOG/flDirect.err'"
+fl_ck "...the second half of the start hears that it is a game (menu-up)" \
+	grep -Eqx '[0-9]+\.[0-9][0-9] game' "$PGROOT/run/x7-menu-up"
 fl_after() {	# fl_after <tag> <entry>: resumed, the game ends, its system is opened
 	fl_pos main snes "$2" 1772600000 boot >/dev/null
-	run "$1" "$PGROOT" "w300,w6000,A,w1500,q" X7FE_NOW="$FLNOW" X7FE_FAKE_GAME="sleep 1"
+	run "$1" "$PGROOT" "w300,w6000,A,w1500,q" X7FE_NOW="$FLNOW" \
+	    X7FE_FAKE_GAME="cp $PGROOT/run/x7-menu-up $PGROOT/run/menu-up.game; sleep 1"
 }
 fl_fresh; fl_after flDirAfter mario.smc
+fl_ck "...and that the menu is back, with the time of the start as it was" \
+	sh -c "[ \"\$(cat '$PGROOT/run/x7-menu-up') game\" = \"\$(cat '$PGROOT/run/menu-up.game')\" ]"
+fl_ck "boot resume: after the game comes Home, not the Game page of one game for a moment" \
+	sh -c "awk '/return ends t=/ { sub(/.*t=/, \"\"); split(\$0, a, / car=/); ok = a[1] - a[2] < 0.05 }
+		END { exit !ok }' '$LOG/flDirAfter.err' && ! grep -q 'view .* n=1:' '$LOG/flDirAfter.err'"
 fl_ck "boot resume: its system opens whole afterwards, on the game just left" \
 	sh -c "sed -n '/launching/,\$p' '$LOG/flDirAfter.err' | grep -Eq '$FLALL' &&
 	       grep -Eq 'view open snes \"\" sel=[0-9]+ n=([2-9]|[1-9][0-9]+):.*\[[^]]*[Mm]ario' '$LOG/flDirAfter.err'"
@@ -762,6 +767,21 @@ for f in ../nes-out.smc ./mario.smc .dot.smc Mine/../mario.smc /mario.smc Mine//
 		sh -c "! grep -Eq '$FLONLY' '$LOG/flDirOdd.err' && ! grep -q 'launching' '$LOG/flDirOdd.err' &&
 		       grep -q 'toast This game is no longer on the card' '$LOG/flDirOdd.err'"
 done
+fl_ck "...and the second half of the start waits for no game then (menu-up)" \
+	grep -Eqx '[0-9]+\.[0-9][0-9]' "$PGROOT/run/x7-menu-up"
+# a menu that crashed on the way into the game, and init started it again
+fl_fresh
+echo "3.21 game" >"$PGROOT/run/x7-menu-up"
+run flUpMenu "$PGROOT" "w300,q" X7FE_NOW="$FLNOW"
+fl_ck "a menu started again after such a start: its picture ends the wait, the time stays (menu-up)" \
+	grep -qx '3\.21' "$PGROOT/run/x7-menu-up"
+fl_fresh; echo "3.21 game" >"$PGROOT/run/x7-menu-up"; fl_after flUpGame mario.smc
+fl_ck "...one that starts the game after all leaves the CPU to it, until the menu is back" \
+	sh -c "grep -qx '3\.21 game' '$PGROOT/run/menu-up.game' && grep -qx '3\.21' '$PGROOT/run/x7-menu-up'"
+fl_fresh; echo "3.21" >"$PGROOT/run/x7-menu-up"; fl_after flUpLate mario.smc
+fl_ck "...and one after the menu's own picture changes nothing" \
+	sh -c "grep -qx '3\.21' '$PGROOT/run/menu-up.game' && grep -qx '3\.21' '$PGROOT/run/x7-menu-up'"
+fl_ck "...no half-written file is left over" test ! -e "$PGROOT/run/x7-menu-up.tmp"
 rm -rf "$FE/fl-folders" "$FE/fl-odd"
 
 # a PCSX4All PBP game: the entry's spaces, dashes and parens are one name,

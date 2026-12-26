@@ -10,7 +10,11 @@
 # start without a picture still gets its USB shell and its report. The memory
 # comes first: its script only starts a job, and games wait for that job, so
 # nothing that gets stuck may stand before it. Then the sound, before the
-# list's first click.
+# list's first click, and the swap, which waits for the memory by itself.
+#
+# Straight into a game, what is left then waits for that game's emulator, for
+# 15 s at most: there is one CPU, and the game would come a second later. Is
+# the menu back without it, the word "game" is gone from its file.
 #
 # /run/x7-late.done says that all of them ran, and only the report is left:
 # x7-after holds the USB shell and the remote back until then. rcK ends this
@@ -21,7 +25,8 @@ DONE=/run/x7-late.done
 PIDFILE=/run/x7-late.pid
 STOPPING=/run/x7-stopping
 MENU=/run/x7-menu-up
-AHEAD="S40x7ram S30x7audio"
+AHEAD="S40x7ram S30x7audio S41x7zram"
+EMU=/run/x7-emu.info
 REPORT=S99x7done
 
 # without x7-initrun, rcS ran every script itself
@@ -39,11 +44,14 @@ console_on() {
 	return 1
 }
 
-n=0
-while ! test -e "$MENU" && ! test -e "$STOPPING" && test $n -lt 75; do
-	sleep 0.2 2>/dev/null || sleep 1
-	n=$((n + 1))
-done
+wait_while() {	# wait_while COMMAND: 15 s at most, no longer than the console is on
+	n=0
+	while "$@" && ! test -e "$STOPPING" && test $n -lt 75; do
+		sleep 0.2 2>/dev/null || sleep 1
+		n=$((n + 1))
+	done
+}
+wait_while test ! -e "$MENU"
 
 late() {	# late SCRIPT: start it, unless the console is being switched off
 	if test -e "$STOPPING"; then
@@ -56,6 +64,15 @@ late() {	# late SCRIPT: start it, unless the console is being switched off
 for i in $AHEAD; do
 	late "$i"
 done
+game_starts() {	# straight into a game, and its emulator is not up yet
+	what=
+	read -r _ what 2>/dev/null < "$MENU"
+	test "$what" = game && ! test -e "$EMU"
+}
+if game_starts; then
+	wait_while game_starts
+	sleep 1		# (its saved place is loaded now)
+fi
 for i in "$INITRUN_DIR"/S??*; do
 	case " $INITRUN_FIRST $AHEAD $REPORT " in
 	*" ${i##*/} "*) ;;

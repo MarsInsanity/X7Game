@@ -882,7 +882,7 @@ begin "the mark of the menu's first picture"
 copy $FE/main.c 'path_of\(path, sizeof\(path\), "' '/run/x7-menu[^"]*' '"'
 copy $INIT/rcL '^MENU=' "$word"
 copies "$HWMON_C" "#define${SP}MENU_UP$SP\"" "$str"
-copy $SBIN/x7-report 'read -r up 2>/dev/null < ' "$word"
+copy $SBIN/x7-report 'read -r up _ 2>/dev/null < ' "$word"
 agree 4
 begin "the mark of the start's second half"
 copy $INIT/rcL '^DONE=' "$word"

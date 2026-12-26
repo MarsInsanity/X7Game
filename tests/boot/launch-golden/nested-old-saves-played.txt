@@ -61,11 +61,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: gambatte: /share/roms/gb/Favorites/Game.gb
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/Favorites/Gambatte/Game.state1 to /share/saves/.folders/gb/Favorites/Gambatte
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [gambatte]
   cmp -s -n 9 - /dev/zero
   sync
   mv /share/saves/.folders/gb/Favorites/Gambatte/Game.state1

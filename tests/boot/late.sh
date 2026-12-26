@@ -68,7 +68,7 @@ t_late() {
 	# (a new start script has to be put into one of the two rows here: does
 	# the game list need it?)
 	first="S00x7boot S01x7power S05x7data S06x7update S07x7kexec S32x7display "
-	second="S40x7ram S30x7audio S02pkg S10x7folders S20x7usb S41x7zram S60pkg S70pkg.sh S90x7games S99x7done "
+	second="S40x7ram S30x7audio S41x7zram S02pkg S10x7folders S20x7usb S60pkg S70pkg.sh S90x7games S99x7done "
 
 	late_env late1
 	late_rc rcS
@@ -86,7 +86,7 @@ t_late() {
 	check "LATE rcL waits for the menu's first picture" \
 		eval '[ "$(late_ran)" = "$first" ] && kill -0 "$p" && [ "$(cat "$T/run/x7-late.pid")" = "$p" ]'
 	echo 3.21 > "$T/run/x7-menu-up"
-	check "LATE ...then runs the memory, the sound, the others by name, the report last" \
+	check "LATE ...then runs the memory, the sound, the swap, the others by name, the report last" \
 		eval 'late_gone "$p" 60 && [ "$(late_ran)" = "$first$second" ]'
 	check "LATE ...every script once, each with \"start\"" \
 		eval '[ -z "$(sort "$T/ran" | uniq -d)" ] && ! cut -d" " -f2 "$T/ran" | grep -qvx start &&
@@ -106,6 +106,39 @@ t_late() {
 	late_rc rcL
 	check "LATE a start without a menu gets its second half all the same" \
 		eval '[ "$lrc" = 0 ] && [ "$(late_ran)" = "$second" ]'
+
+	# straight into the game that POWER left: the CPU is its emulator's
+	late_env late9
+	echo "3.21 game" > "$T/run/x7-menu-up"
+	late_bg "$T/out" rcL
+	p=$SI_PID
+	sleep 1.5
+	check "LATE straight into a game: the memory, the sound and the swap, the rest waits" \
+		eval '[ "$(late_ran)" = "S40x7ram S30x7audio S41x7zram " ] && kill -0 "$p"'
+	echo emu=retroarch > "$T/run/x7-emu.info"
+	check "LATE ...for its emulator, then all of it runs" \
+		eval 'late_gone "$p" 60 && [ "$(late_ran)" = "$second" ]'
+	late_env late10
+	echo "3.21 game" > "$T/run/x7-menu-up"
+	sed -i 's/-lt 75; do/-lt 5; do/' "$T/libexec/rcL"
+	late_rc rcL
+	check "LATE ...also when it never comes up" eval '[ "$lrc" = 0 ] && [ "$(late_ran)" = "$second" ]'
+	late_env late12
+	echo "3.21 game" > "$T/run/x7-menu-up"
+	late_bg "$T/out" rcL
+	p=$SI_PID
+	sleep 1
+	echo 3.21 > "$T/run/x7-menu-up"
+	check "LATE ...and no longer than the menu is away: the game did not start, or has ended" \
+		eval 'late_gone "$p" 60 && [ "$(late_ran)" = "$second" ]'
+	late_env late11
+	echo "3.21 game" > "$T/run/x7-menu-up"
+	late_bg "$T/out" rcL
+	p=$SI_PID
+	sleep 1
+	echo stopping > "$T/run/x7-stopping"
+	check "LATE ...and switched off in between, nothing more starts" \
+		eval 'late_gone "$p" 30 && [ "$(late_ran)" = "S40x7ram S30x7audio S41x7zram " ]'
 
 	# /run cannot keep the log: the scripts run without it
 	late_env late3
@@ -148,7 +181,7 @@ EOF
 	check "LATE rcK ends rcL and everything it started, at once" \
 		eval '[ "$lrc" = 0 ] && ! kill -0 -- "-$p" 2> /dev/null && [ $(($(date +%s) - t0)) -le 4 ]'
 	check "LATE ...before the first stop script, and no start script runs any more" \
-		eval '! grep -qE "^S(41|60|90|99)[^ ]* start" "$T/ran" && [ ! -e "$T/run/x7-late.done" ] &&
+		eval '! grep -qE "^S(60|90|99)[^ ]* start" "$T/ran" && [ ! -e "$T/run/x7-late.done" ] &&
 		! awk "\$2 == \"stop\" { s = 1 } s && \$2 == \"start\" { bad = 1 } END { exit !bad }" "$T/ran"'
 	check "LATE ...every script is stopped, S00x7boot last" \
 		eval '[ "$(grep -c " stop" "$T/ran")" = "$(ls "$T/late" | wc -l)" ] && [ "$(tail -n 1 "$T/ran")" = "S00x7boot stop" ]'
@@ -181,7 +214,7 @@ EOF
 	echo "echo 1 > '$T/run/x7-stopping'" >> "$T/late/S02pkg"
 	late_rc rcL
 	check "LATE ...one that is at it stops before its next script" \
-		eval '[ "$lrc" = 0 ] && [ "$(late_ran)" = "S40x7ram S30x7audio S02pkg " ] && [ ! -e "$T/run/x7-late.pid" ]'
+		eval '[ "$lrc" = 0 ] && [ "$(late_ran)" = "S40x7ram S30x7audio S41x7zram S02pkg " ] && [ ! -e "$T/run/x7-late.pid" ]'
 	# ...or while it waits for the menu
 	late_env late8
 	late_bg "$T/out" rcL

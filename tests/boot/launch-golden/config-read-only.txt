@@ -42,14 +42,13 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | cp: cannot stat '/share/system/retroarch/retroarch-core-options.cfg': Not a directory
     | mkdir: Not a directory
     | mkdir: Not a directory
     | X7 Game: /share/system/retroarch/retroarch.cfg missing or damaged: copying the defaults
     | cp: cannot stat '/share/system/retroarch/retroarch.cfg.new': Not a directory
     | X7 Game: could not write /share/system/retroarch/retroarch.cfg: using /usr/share/x7game/retroarch.cfg, menu changes will not be kept
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

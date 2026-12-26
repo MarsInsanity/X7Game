@@ -50,7 +50,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch gambatte /share/roms/gb/game.bin
@@ -100,7 +99,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch gambatte /share/roms/gbc/game.bin
@@ -150,7 +148,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch gambatte /share/roms/gamegear/game.bin
@@ -200,7 +197,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 5: x7-launch gambatte /share/roms/ngp/game.bin
@@ -250,7 +246,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 6: x7-launch gambatte /share/roms/ngpc/game.bin
@@ -300,7 +295,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 7: x7-launch gambatte /share/roms/wswan/game.bin
@@ -350,7 +344,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 8: x7-launch gambatte /share/roms/wswanc/game.bin
@@ -400,7 +393,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 9: x7-launch gambatte /share/roms/lynx/game.bin
@@ -450,7 +442,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 10: x7-launch gambatte /share/roms/pico8/game.bin
@@ -500,7 +491,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gambatte]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 11: x7-launch snes9x2005 /share/roms/snes/game.smc
@@ -545,5 +535,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

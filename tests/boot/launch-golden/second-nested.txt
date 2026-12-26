@@ -67,11 +67,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: quicknes: /share/roms/nes/Favorites/Game.nes
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/.folders/nes/Favorites/FCEUmm/Game.srm to /share/saves/.cores/quicknes/.folders/nes/Favorites/QuickNES
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [quicknes]
   cmp -s -n 11 - /dev/zero
   sync
   mv /share/saves/.cores/quicknes/.folders/nes/Favorites/QuickNES/Game.srm
@@ -112,11 +111,10 @@ files:
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: quicknes: /share/roms/nes/Favorites/Only.nes
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/Favorites/FCEUmm/Only.srm to /share/saves/.cores/quicknes/.folders/nes/Favorites/QuickNES
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Only] [quicknes]
   cmp -s -n 12 - /dev/zero
   sync
   mv /share/saves/.cores/quicknes/.folders/nes/Favorites/QuickNES/Only.srm
@@ -180,7 +178,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [quicknes]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch quicknes /share/roms/nes/1942/Game.nes
@@ -239,5 +236,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [quicknes]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

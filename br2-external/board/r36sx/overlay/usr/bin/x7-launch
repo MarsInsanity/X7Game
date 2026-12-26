@@ -174,7 +174,8 @@ refuse() {
 # the set. A list of cores (a system's line in systems.txt) becomes that
 # core; a set that the core given, or none of the listed ones, runs stops
 # here with a clear reason instead of a failure inside RetroArch. Anything
-# that is not an arcade core goes on as before (a list: its first core).
+# that is not an arcade core goes on as before (a list: its first core), and
+# the table, a tenth of a second to load, is not asked at all.
 # A .neo file is no set: of the cores listed it is Geolith's.
 ARCADESET=/usr/bin/x7-arcadeset
 case ",$emu,$rom" in
@@ -183,12 +184,16 @@ esac
 if test -n "$rom" && test -n "$emu"; then
 	pick=
 	pick_rc=2
-	if test -x "$ARCADESET"; then
-		aset=${rom##*/}
-		aset=${aset%.*}
-		pick=$("$ARCADESET" "$aset" "$emu" 2>/dev/null)
-		pick_rc=$?
-	fi
+	case "$emu" in
+	*fbalpha2012_*|*mame2000*)
+		if test -x "$ARCADESET"; then
+			aset=${rom##*/}
+			aset=${aset%.*}
+			pick=$("$ARCADESET" "$aset" "$emu" 2>/dev/null)
+			pick_rc=$?
+		fi
+		;;
+	esac
 	case $pick_rc in
 	0)
 		emu=$pick
@@ -325,7 +330,8 @@ rm -f /run/x7-emu.* /run/x7-profile.cfg /run/x7-port.cfg "$APP_PID" \
 # first. A game started before that has about 38 MiB instead of 117. Wait for
 # it, but only while it is on its way: S40x7ram says so, or its driver is
 # there and it has said nothing yet (the menu is up before it runs). In short
-# steps: the game that POWER left always starts this early.
+# steps, and last, with everything ready for the emulator: the game that POWER
+# left always starts this early.
 RAMSTATE=/run/x7-ram.state
 ram_state() {
 	ram=
@@ -338,17 +344,22 @@ ram_state() {
 		done
 	fi
 }
-ram_state
-if test "$ram" = pending; then
-	# replaces the game list's "Starting ..." line on tty1
-	printf '\r\033[KPreparing memory, the game starts in a few seconds...\n'
-	n=0
-	while test "$ram" = pending && test $n -lt 150; do
-		sleep 0.2 2>/dev/null || sleep 1
-		n=$((n + 1))
-		ram_state
-	done
-fi
+ram_wait() {
+	ram_state
+	if test "$ram" = pending; then
+		# replaces the game list's "Starting ..." line on tty1
+		printf '\r\033[KPreparing memory, the game starts in a few seconds...\n'
+		n=0
+		while test "$ram" = pending && test $n -lt 300; do
+			sleep 0.1 2>/dev/null || sleep 1
+			n=$((n + 1))
+			ram_state
+		done
+	fi
+	awk -v s="${ram:-unknown}" '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+		END { printf "X7 Game: AVP memory %s, MemTotal %s kB, MemAvailable %s kB\n", s, t, a }' \
+		/proc/meminfo >> "$LOG" 2>&1
+}
 
 mkdir -p "$SYS/logs" 2>/dev/null
 LOG=$SYS/logs/last-game.log
@@ -475,9 +486,6 @@ if test -f "$ACCENT"; then
 	fi
 fi
 
-awk -v s="${ram:-unknown}" '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
-	END { printf "X7 Game: AVP memory %s, MemTotal %s kB, MemAvailable %s kB\n", s, t, a }' \
-	/proc/meminfo >> "$LOG" 2>&1
 mountpoint -q /share ||
 	echo "X7 Game: warning: no data partition at /share, so saves and settings may not be kept" >> "$LOG"
 
@@ -501,6 +509,7 @@ if test -n "$rom"; then
 	echo "$emu" > /run/x7-emu.core 2>/dev/null
 fi
 
+test -n "$port$userapp" && ram_wait
 test -n "$port" && pt_start
 test -n "$userapp" && ua_start
 
@@ -511,9 +520,11 @@ files)
 	# same one every app gets. Never without it: a game start has no
 	# "files" emulator (usage error above), and this is the second lock
 	test -n "$app" || exit 2
+	ram_wait
 	exec /usr/bin/x7-files 0<> "$IN" >> "$LOG" 2>&1
 	;;
 pcsx4all)
+	ram_wait
 	if test -n "$app"; then
 		# no disc image: its own menu comes up (Load game, settings,
 		# Quit), and "Load game" browses from pcsx4all's last folder
@@ -530,6 +541,7 @@ pcsx4all)
 		fi
 	fi
 	ra_configure
+	ram_wait
 	if test -n "$app"; then
 		# --menu: no core and no content, so RetroArch opens its own
 		# menu (the same config as a game, so changes made there are

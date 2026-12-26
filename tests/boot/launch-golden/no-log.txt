@@ -39,7 +39,6 @@ files:
     | video_vsync = "true"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch fbalpha2012_cps1 /share/roms/mame/pacman.zip

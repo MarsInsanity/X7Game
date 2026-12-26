@@ -25,7 +25,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game (Disc 1)] [pcsx4all,pcsx_remipsed]
 
 ## 2: x7-launch pcsx4all [/share/roms/psx/Game (Disc 1).cue]
 called with: X7_EXTERNAL_MENU=1
@@ -48,7 +47,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game (Disc 1)] [pcsx4all]
 
 ## 3: x7-launch pcsx_remipsed [/share/roms/psx/Game (Disc 1).cue]
 called with: X7_EXTERNAL_MENU=1
@@ -93,5 +91,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game (Disc 1)] [pcsx_remipsed]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

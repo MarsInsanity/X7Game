@@ -40,8 +40,8 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2005: /share/roms/snes/game.smc
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: the starting options of new emulators are in /share/system/retroarch/retroarch-core-options.cfg
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
   changed file /share/system/retroarch/retroarch-core-options.cfg (644)
     | # mine
     | my_option = "a = b"
@@ -50,7 +50,6 @@ files:
     | with-a-dash="1"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   sync
   mv /share/system/retroarch/retroarch-core-options.cfg
   mv /run/x7-retroarch/retroarch/retroarch.cfg
@@ -87,5 +86,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [snes9x2005]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
