@@ -105,9 +105,17 @@ echo ">>> X7 Game: root file system $root_bytes bytes (room for $((SLOT_A_MIB * 
 python3 "$BOARD/mklogo.py" "$OUT/boot-files/xgame-logo.bmp"
 sed "s/@VERSION@/$VERSION/" "$BOARD/sdcard/VERSION.txt" > "$OUT/boot-files/VERSION.txt"
 
-# make_card NAME KERNEL AVP STOCK_DIR
+# The same files for every firmware version; these sums are of the files
+# tested on consoles, so other bytes have to be tested there first.
+"$HOST_DIR/bin/dtc" -I dts -O dtb -q -o "$OUT/boot-files/Bubbles.scr" \
+	"$BOARD/board-files/Bubbles.dts"
+"$HOST_DIR/bin/dtc" -I dts -O dtb -q -o "$OUT/boot-files/dtb.bin" \
+	"$BOARD/board-files/dtb.dts"
+(cd "$OUT/boot-files" && sha256sum -c "$BOARD/board-files/SHA256SUMS")
+
+# make_card NAME KERNEL AVP
 make_card() {
-	local name=$1 kernel=$2 avp=$3 stock=$4
+	local name=$1 kernel=$2 avp=$3
 	local fs=$OUT/fat-$name img=$OUT/$name.img fat=$OUT/$name.vfat
 	echo ">>> X7 Game: $name.img"
 	rm -rf "$fs" "$fat"
@@ -118,8 +126,8 @@ make_card() {
 	cp "$kernel" "$fs/cubegm/vmlinux.uImage"
 	cp "$avp" "$fs/cubegm/ApplicationFrame.dll"
 	cp "$avp" "$fs/cubegm/avp.uImage"
-	cp "$stock/Bubbles.scr" "$fs/cubegm/Bubbles.scr"
-	cp "$stock/dtb.bin" "$fs/cubegm/dtb.bin"
+	cp "$OUT/boot-files/Bubbles.scr" "$fs/cubegm/Bubbles.scr"
+	cp "$OUT/boot-files/dtb.bin" "$fs/cubegm/dtb.bin"
 	cp "$OUT/boot-files/xgame-logo.bmp" "$fs/cubegm/xgame-logo.bmp"
 	cp "$BOARD/sdcard/x7game.cfg" "$fs/x7game/x7game.cfg"
 	cp "$BOARD/sdcard/README.txt" "$fs/x7game/README.txt"
@@ -133,25 +141,24 @@ make_card() {
 	rm -f "$fat"
 }
 
-# make_update NAME VARIANT KERNEL_A KERNEL_B AVP STOCK_DIR
+# make_update NAME VARIANT KERNEL_A KERNEL_B AVP
 make_update() {
 	echo ">>> X7 Game: $1.x7update"
 	python3 "$BOARD/mkupdate.py" --out "$OUT/$1.x7update" --version "$VERSION" \
 		--commit "$COMMIT" --variant "$2" --layout "$LAYOUT" \
-		--kernel-a "$3" --kernel-b "$4" --avp "$5" --stock "$6" \
+		--kernel-a "$3" --kernel-b "$4" --avp "$5" --board-files "$OUT/boot-files" \
 		--logo "$OUT/boot-files/xgame-logo.bmp" --readme "$BOARD/sdcard/README.txt" \
 		--version-txt "$OUT/boot-files/VERSION.txt" --root "$OUT/rootfs.squashfs"
 }
 
-make_card "x7game-r36sx-$VERSION" "$OUT/boot-files-A/kernel.uImage" "$OUT/boot-files-A/avp.uImage" \
-	"$BOARD/stock/v2.6"
+make_card "x7game-r36sx-$VERSION" "$OUT/boot-files-A/kernel.uImage" "$OUT/boot-files-A/avp.uImage"
 make_update "x7game-r36sx-$VERSION" plain "$OUT/boot-files-A/kernel.uImage" \
-	"$OUT/boot-files-B/kernel.uImage" "$OUT/boot-files-A/avp.uImage" "$BOARD/stock/v2.6"
+	"$OUT/boot-files-B/kernel.uImage" "$OUT/boot-files-A/avp.uImage"
 if [ -f "$OUT/boot-files-A/kernel-v27.dll" ]; then
 	make_card "x7game-r36sx-v27protected-$VERSION" "$OUT/boot-files-A/kernel-v27.dll" \
-		"$OUT/boot-files-A/avp-v27.dll" "$BOARD/stock/v2.7"
+		"$OUT/boot-files-A/avp-v27.dll"
 	make_update "x7game-r36sx-v27protected-$VERSION" v27protected "$OUT/boot-files-A/kernel-v27.dll" \
-		"$OUT/boot-files-B/kernel-v27.dll" "$OUT/boot-files-A/avp-v27.dll" "$BOARD/stock/v2.7"
+		"$OUT/boot-files-B/kernel-v27.dll" "$OUT/boot-files-A/avp-v27.dll"
 fi
 echo ">>> X7 Game: images and updates in $OUT:"
 ls -l "$OUT"/x7game-*.img "$OUT"/x7game-*.x7update
