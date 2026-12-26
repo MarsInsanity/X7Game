@@ -175,7 +175,8 @@ for sid, (_, bios) in systems.items():
 # the checklist must match that list exactly (other names can only be picked
 # by hand in its menu, so they must not say "OK" under the shipped defaults).
 src = subprocess.run(
-    ['bash', os.path.join(root, 'tests/lib/pcsx4all-src.sh')],
+    ['bash', os.path.join(root, 'tests/lib/fork-src.sh'), 'pcsx4all',
+     'check-constants, check-paths and data_check'],
     capture_output=True, text=True)
 if src.returncode == 2:
     errors.append(src.stdout.strip().replace('FAIL: ', '', 1))

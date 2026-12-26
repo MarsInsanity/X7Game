@@ -18,7 +18,7 @@ docs/CONTRACTS.md, "When a branch changes something".
 What is read (SOURCES and FORK_SOURCES below): the overlay's text files, our
 packages' src/, br2-external/common, post-image.sh, the tools whose commands
 run on the console, the lines the patches of any package add, and our port in
-PCSX4All's fork (X7_PCSX4ALL_SRC, set by tests/lib/pcsx4all-src.sh). A
+PCSX4All's fork (X7_PCSX4ALL_SRC, set by tests/lib/fork-src.sh). A
 package's patches count as one program ("retroarch patches"); so does
 PCSX4All, read from its fork. Comments do not count.
 
@@ -2081,7 +2081,8 @@ def main(argv):
     if fork is None:
         got = subprocess.run(
             [os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "../lib/pcsx4all-src.sh")],
+                          "../lib/fork-src.sh"), "pcsx4all",
+             "check-constants, check-paths and data_check"],
             capture_output=True, text=True)
         if got.returncode:
             print(got.stdout.strip())

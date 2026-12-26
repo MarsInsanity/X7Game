@@ -68,12 +68,15 @@ fetch() {	# fetch <package> <file> <url>
 
 RA_MK=$PKG/retroarch/retroarch.mk
 PC_MK=$PKG/pcsx4all/pcsx4all.mk
+UA_MK=$PKG/libretro-uae/libretro-uae.mk
 RA_VER=$(mkvar "$RA_MK" RETROARCH_VERSION)
 PC_VER=$(mkvar "$PC_MK" PCSX4ALL_VERSION)
+UA_VER=$(mkvar "$UA_MK" LIBRETRO_UAE_VERSION)
 RA_GH=$(gh_repo "$RA_MK" RETROARCH_SITE)
 PC_GH=$(gh_repo "$PC_MK" PCSX4ALL_SITE)
-if [ -z "$RA_VER" ] || [ -z "$PC_VER" ] ||
-   [ -z "$RA_GH" ] || [ -z "$PC_GH" ]; then
+UA_GH=$(gh_repo "$UA_MK" LIBRETRO_UAE_SITE)
+if [ -z "$RA_VER" ] || [ -z "$PC_VER" ] || [ -z "$UA_VER" ] ||
+   [ -z "$RA_GH" ] || [ -z "$PC_GH" ] || [ -z "$UA_GH" ]; then
 	echo "FAIL: could not read the versions and sites from the .mk files"
 	exit 1
 fi
@@ -83,4 +86,6 @@ fetch retroarch "retroarch-$RA_VER.tar.gz" \
 	"https://github.com/$RA_GH/archive/$RA_VER/retroarch-$RA_VER.tar.gz"
 fetch pcsx4all "pcsx4all-$PC_VER.tar.gz" \
 	"https://github.com/$PC_GH/archive/$PC_VER/pcsx4all-$PC_VER.tar.gz"
+fetch libretro-uae "libretro-uae-$UA_VER.tar.gz" \
+	"https://github.com/$UA_GH/archive/$UA_VER/libretro-uae-$UA_VER.tar.gz"
 exit $rc

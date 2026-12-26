@@ -1,15 +1,29 @@
 #!/bin/bash
-# x7disks (br2-external/package/x7-disks): a tiny .ipf written by the test and
-# read as the Atari ST's disk controller does, zips with up to 25 disks (their
-# names, order, the disk that boots, leftovers of a killed game) and broken
-# IPFs and zips. No game files, no network.
+# x7disks (from X7 Game's sf2000-uae-amiga-emulator fork): a tiny .ipf
+# written by the test and read as the Atari ST's disk controller does, zips
+# with up to 25 disks (their names, order, the disk that boots, leftovers of
+# a killed game) and broken IPFs and zips. No game files, no network.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-SRC=$REPO/br2-external/package/x7-disks
 . "$REPO/tests/lib/common.sh"
 x7_work_init
 WORK=$X7TEST_WORK/disks
+
+# fork-src.sh <package> <what>: 0 prints the unpacked source, 1 skips, 2 fails
+fork_src() {	# fork_src <package> <what> <var>
+	local out
+	out=$(bash "$REPO/tests/lib/fork-src.sh" "$1" "$2")
+	case $? in
+	0) printf -v "$3" '%s' "$out" ;;
+	1) echo "$out"; exit 0 ;;
+	*) echo "$out"; exit 1 ;;
+	esac
+}
+UAE_SRC=
+fork_src libretro-uae "tests/disks" UAE_SRC
+trap 'rm -rf "$UAE_SRC"' EXIT
+SRC=$UAE_SRC
 rm -rf "$WORK"
 mkdir -p "$WORK"
 rc=0

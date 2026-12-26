@@ -15,7 +15,8 @@ SB=br2-external/package/x7-sandbox/src
 RM=br2-external/package/x7-remote/src
 OVL=br2-external/board/r36sx/overlay
 RA=br2-external/package/retroarch
-pc_out=$(bash tests/lib/pcsx4all-src.sh)
+pc_out=$(bash tests/lib/fork-src.sh pcsx4all \
+	"check-constants, check-paths and data_check")
 case $? in
 0)
 	PC_SRC=$pc_out
