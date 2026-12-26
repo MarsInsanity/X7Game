@@ -1614,6 +1614,19 @@ run2 empty_still "w800,A,w600,sEMPTY-still,q" \
 fresh; no_roms
 run2 empty_found "w800,A,w900,sEMPTY-found,q" \
     X7FE_SCAN_AGAIN_SH="cp -a '$PGBASE/share/roms/snes' '$PGROOT/share/roms/'"
+# X7DATA not there: the page gives the reason the start script left (its own
+# words: a card that keeps nothing, and its longest sentence)
+s05=$PGDIR/../../br2-external/board/r36sx/overlay/etc/init.d/S05x7data
+for n in none mounted lost long; do
+	fresh; rm -rf "$PGROOT/share/roms"
+	case $n in
+	mounted) echo "X7DATA (exfat) mounted at /share" ;;
+	lost) sed -n 's/.*msg="\(this SD card[^"]*\)".*/\1/p' "$s05" ;;
+	long) sed -n 's/.*say "\(partition 2 exists[^"]*\)".*/\1/p' "$s05" ;;
+	esac >"$PGROOT/run/x7-data.state"
+	[ $n = none ] && rm -f "$PGROOT/run/x7-data.state"
+	run2 nodata_$n "w800,sNODATA-$n,q"
+done
 
 echo "== page checks 2 (files) =="
 python3 "$PGDIR/pgcheck2.py" "$OUT" "$LOG" "$PGROOT" || fail=1

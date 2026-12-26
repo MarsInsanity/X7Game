@@ -104,14 +104,28 @@ start)
 		msg="first start: creating the data partition X7DATA (exFAT, $gib GiB)..."
 		echo "$msg" > "$STATE"
 		/usr/libexec/x7-say "X7 Game: $msg"
-		mkfs.exfat -L X7DATA "$PART" > /dev/null 2>&1 && fs=exfat && ptype=07
-		if test "$fs" = none; then
+		msg=
+		if ! mkfs.exfat -L X7DATA "$PART" > /dev/null 2>&1; then
 			msg="formatting the data partition failed"
+		else
+			# A fake or worn-out card takes every write and keeps
+			# none of it; mkfs and the kernel see no error. So the
+			# new file system is read back from the card before the
+			# partition table names it: a PC shows a partition 2
+			# without one as RAW, and every later start leaves it
+			# alone (above). Without partition 2 the next start
+			# tries again.
+			probe=$(/usr/sbin/x7-datapart probe "$DEV" "$START")
+			fs=$(probe_get fs)
+			test "$fs" = exfat ||
+				msg="this SD card does not keep what is written to it, so X7DATA could not be made. The card is probably fake or worn out: please use another one"
+		fi
+		if test -n "$msg"; then
 			echo "$msg" > "$STATE"
 			/usr/libexec/x7-say "X7 Game: $msg"
 			exit 0
 		fi
-		/usr/sbin/x7-datapart write-entry "$DEV" "$START" "$ptype" > /dev/null ||
+		/usr/sbin/x7-datapart write-entry "$DEV" "$START" 07 > /dev/null ||
 			echo "X7 Game: the data partition works, but a PC won't see it (partition table not updated)"
 		echo "<5>x7game: data partition created ($fs, $gib GiB)" > /dev/kmsg
 		created=1

@@ -131,7 +131,10 @@ exit 0'
 	stub fsck.fat "$n"'ev "fsck.fat $*"
 read -r r < "$T/c/fsck" && exit "$r"
 exit 0'
-	stub mkfs.exfat "$n"'ev "mkfs.exfat $*"; test ! -e "$T/c/mkfs"'
+	stub mkfs.exfat "$n"'ev "mkfs.exfat $*"
+test -e "$T/c/mkfs" && exit 1
+test -e "$T/c/lost" || : > "$T/made"
+exit 0'
 	stub childmode 'test -e "$T/c/child"'
 	stub usbshell "$n"'ev "usb-shell $*"'
 	stub x7-say-stub 'echo "say $*" >> "$EV"'
@@ -153,6 +156,7 @@ probe)
 	card_sectors=4000000 data_sectors=1902848 too_small=0 entry1=ok entry2=ours
 	entry2_sectors=1902848 fs=exfat fs_sectors=1902848 dirty=0
 	test -e "$T/c/card" && . "$T/c/card"
+	test -e "$T/made" && fs=exfat dirty=0
 	for k in card_sectors data_sectors too_small entry1 entry2 entry2_sectors fs fs_sectors dirty; do
 		eval "echo $k=\$$k"
 	done ;;
@@ -278,6 +282,7 @@ cs_cond() {
 		unreadable)	echo all > "$T/c/probe" ;;
 		nomount)	: > "$T/c/mount" ;;	# it does not mount
 		nomkfs)		: > "$T/c/mkfs" ;;
+		lost)		: > "$T/c/lost" ;;	# it takes what is written and keeps none of it
 		noentry)	: > "$T/c/entry" ;;
 		nopart)		: > "$T/c/nopart" ;;	# no /dev/mmcblk0p4
 		busy)		: > "$T/c/busy" ;;	# a file open on it
@@ -365,7 +370,7 @@ cs_row() {
 	fi
 	c=$1
 	shift
-	rm -f "$T/probe.calls"
+	rm -f "$T/probe.calls" "$T/made"
 	[ "$c" = "$CS_COND" ] || cs_cond "$c"
 	CS_COND=$c
 	[ -e "$T/c/nopart" ] && mv "$T/dev/mmcblk0p4" "$T/dev/mmcblk0p4.off"
@@ -486,12 +491,18 @@ cs_table() {
 	echo "# power-on"
 	for d in - fat32; do
 		for c in ok dirty dirty+fat32 nomount dirty+nomount unreadable small table other none ntfs unknown \
-			none+absent none+absent+nomkfs none+absent+noentry none+absent+nomount \
+			none+absent none+absent+nomkfs none+absent+lost none+absent+noentry none+absent+nomount \
 			dirty+none+absent absent absent+noentry fat32+absent short short+noentry \
 			dirty+short nopart; do
 			cs_row 0 - $d - off $c S05-start
 		done
 	done
+	echo "# the frontend's tries to mount what the power-on could not: its reason stays"
+	for c in none+absent+lost ntfs; do
+		cs_row 0 - - - off $c S05-start
+		cs_row then $c mount
+	done
+	cs_row then ok mount
 }
 
 t_cardstates() {

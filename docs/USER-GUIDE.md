@@ -1294,8 +1294,29 @@ of RAM for its file allocation tables alone).
 ### "No games yet"
 
 The Games page has nothing to show when no `roms/<system>/` folder holds a
-game, or when X7DATA is not ready. Copy games into the folders from
-[section 2](#where-games-go) and restart the console.
+game, or when X7DATA is not ready (the page then says so, and why). Copy games
+into the folders from [section 2](#where-games-go) and restart the console.
+
+### X7DATA is missing, or the PC calls it RAW
+
+The first start formats the rest of the card as X7DATA. When the drive is not
+there afterwards, or Windows shows it as RAW and wants to format it, the card
+most likely did not keep what was written to it. Fake cards do that: they
+claim to be large, hold much less, and lose the rest without an error. So do
+cards that are worn out.
+
+- **Try another card.** Take one of a known brand from a shop you trust, and
+  flash X7 Game onto it. This is also the quickest test.
+- **Look at the size.** In Windows' Disk Management a real 64 GB card has
+  about 59.5 GB in all, a 128 GB one about 119 GB. A card that shows clearly
+  more is most likely fake.
+- **Test the card.** Format the RAW drive as exFAT on the PC, then let
+  [H2testw](https://www.heise.de/download/product/h2testw-50539) (Windows) or
+  [F3](https://fight-flash-fraud.readthedocs.io/) (macOS, Linux) fill it and
+  read it back. If the format fails or the test finds errors, the card is bad.
+
+If the test finds nothing wrong, the freshly formatted drive works as X7DATA:
+put the card back and start the console.
 
 ### A game won't start
 
