@@ -1098,7 +1098,7 @@ You can also change one game's cartridge color from its X options panel
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **When connected to a computer** | Ask (the default), Transfer files, USB debugging or Charge only: what a new cable connection does (see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)). |
 | **Transfer files** | Starts the transfer by hand, even before the cable is noticed; the same checks as the dialog's choice. |
-| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. While they are on, **Security > Play time** also offers **1 min**, to try the limit out. |
+| **Developer options** | Only appears once you unlocked it (see [About handheld](#about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. While they are on, **Security > Play time** also offers **1 min**, to try the limit out. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 | **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |
 
@@ -1307,9 +1307,9 @@ cards that are worn out.
 
 - **Try another card.** Take one of a known brand from a shop you trust, and
   flash X7 Game onto it. This is also the quickest test.
-- **Look at the size.** In Windows' Disk Management a real 64 GB card has
-  about 59.5 GB in all, a 128 GB one about 119 GB. A card that shows clearly
-  more is most likely fake.
+- **Look at the size.** **Settings > About handheld > SD card size** should
+  show what is printed on the card, or a little less: 62 to 64 GB for a 64 GB
+  card. One that shows clearly more, such as 67 GB, is most likely fake.
 - **Test the card.** Format the RAW drive as exFAT on the PC, then let
   [H2testw](https://www.heise.de/download/product/h2testw-50539) (Windows) or
   [F3](https://fight-flash-fraud.readthedocs.io/) (macOS, Linux) fill it and
