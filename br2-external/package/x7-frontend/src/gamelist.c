@@ -1237,6 +1237,21 @@ static char *gl_blank_copy(char *buf, size_t len, char **endp)
 	return scan;
 }
 
+/* the list's </gameList> in that copy: not one that a CDATA text holds.
+ * NULL: there is none, the file is damaged */
+static char *gl_root_end(char *p, char *end)
+{
+	for (; (p = next_lt(p, end)) < end; p++) {
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if ((size_t)(end - p) >= 11 && !memcmp(p, "</gameList>", 11))
+			return p;
+	}
+	return NULL;
+}
+
 /* 0 bytes, or only spaces and line ends: no list yet */
 static int gl_blank(const char *buf, size_t len)
 {
@@ -1748,7 +1763,7 @@ int gamelist_set_name(const char *folder, const char *entry,
 	/* a file without the closing tag is not a gamelist this build
 	 * writes: leave it alone and say so, unless it is an empty
 	 * self-closing <gameList/> */
-	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
+	if (!gl_root_end(scan, end)) {
 		if (gl_open_root(&buf, &len, scan, end)) {
 			rc = -1;
 			goto out;
@@ -1791,8 +1806,7 @@ int gamelist_set_name(const char *folder, const char *entry,
 	if (!hit) {
 		/* the gamelist does not know the game: a new element
 		 * before </gameList> */
-		char *q = memmem(scan, (size_t)(end - scan),
-				 "</gameList>", 11);
+		char *q = gl_root_end(scan, end);
 		char ins[6 * 288 + 6 * 128 + 64];
 		int n = snprintf(ins, sizeof(ins),
 				 "\t<game>\n\t\t<path>./%s</path>\n",
@@ -1885,7 +1899,7 @@ static int gl_remove(const char *folder, const char *entry, int inside)
 	}
 	/* a file without the closing tag is not a gamelist this build
 	 * writes: leave it alone and say so */
-	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
+	if (!gl_root_end(scan, end)) {
 		rc = -1;
 		goto out;
 	}
@@ -2115,11 +2129,11 @@ static int gl_fav_add_elem(char **bufp, size_t *lenp, const char *scan,
 
 /* a new <game> element before </gameList>, with its path, name and
  * favorite; 0 ok, -1 the file has no room or out of memory */
-static int gl_fav_new_elem(char **bufp, size_t *lenp, const char *scan,
+static int gl_fav_new_elem(char **bufp, size_t *lenp, char *scan,
 			   char *end, const struct gl_welem *el, size_t nel,
 			   const char *rel_esc, const char *nm_esc)
 {
-	char *q = memmem(scan, (size_t)(end - scan), "</gameList>", 11);
+	char *q = gl_root_end(scan, end);
 	char nl[3] = "\n";
 	char ind[80] = "\t";
 	char *ins;
@@ -2243,7 +2257,7 @@ retry:
 			free(buf);
 			return -2;
 		}
-		if (!memmem(scan, (size_t)(send - scan), "</gameList>", 11)) {
+		if (!gl_root_end(scan, send)) {
 			/* <gameList/> is an empty, good list */
 			if (gl_open_root(&buf, &len, scan, send)) {
 				rc = -1;

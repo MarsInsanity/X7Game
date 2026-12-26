@@ -360,6 +360,29 @@ EOF
 fav_run fa1n "w300,A,w900,X,w200,D,A,w400,q"
 ck "FA1: a new element with & in the name escapes it" \
 	sh -c "grep -q '<name>A&amp;B</name>' '$FAVG' && ! grep -q 'A&B' '$FAVG'"
+# a text that looks like the list's end is not the end: the new element goes
+# behind it (Rename writes its new element at the same place)
+fav_fresh
+cat >"$FAVG" <<'EOF'
+<?xml version="1.0"?>
+<gameList>
+	<!-- </gameList> -->
+	<game>
+		<path>./sonic.smc</path>
+		<name>Sonic</name>
+		<desc><![CDATA[The end: </game></gameList>]]></desc>
+	</game>
+</gameList>
+EOF
+{ sed '$d' "$FAVG"; printf '\t<game>\n\t\t<path>./mario.smc</path>\n\t\t<name>mario</name>\n\t\t<favorite>true</favorite>\n\t</game>\n</gameList>\n'; } >"$FE/fa.want"
+fav_run fa1t "w300,A,w900,X,w200,D,A,w400,q"
+ck "FA1: </gameList> in a CDATA text or a comment is not the list's end" \
+	cmp -s "$FAVG" "$FE/fa.want"
+printf '<gameList>\n<game><path>./sonic.smc</path><name>S</name><desc><![CDATA[</gameList>]]></desc></game>\n' >"$FAVG"
+cp "$FAVG" "$FE/fa.bad"
+fav_run fa1u "w300,A,w900,X,w200,D,A,w400,q"
+ck "FA1: ...and a list with no other end is damaged: left alone" \
+	sh -c "cmp -s '$FAVG' '$FE/fa.bad' && grep -qF 'x7fe: toast gamelist.xml is damaged: favorites not saved' '$LOG/fa1u.err'"
 # a game in a sub-folder: the new element names its path there
 fav_fresh
 mkdir -p "$FAVR/snes/Cat"
