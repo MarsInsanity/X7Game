@@ -15,8 +15,10 @@
 # in it, and release refusing a region the rows do not cover exactly (L3).
 # The table and the tile test are extracted and compiled too.
 #
-# 0006 + 0015 + 0029 (the same driver as the console gets it): it runs here with
-# a made-up memory, clock and AVP firmware (avpcheck.c).
+# 0006 + 0015 + 0029 + 0032 (the same driver as the console gets it): it runs
+# here with a made-up memory, clock and AVP firmware (avpcheck.c). What it takes
+# for X7 Game's stand-in is what mkx7boot.py makes, and the device tree keeps
+# the page the bootloader puts it in.
 #
 # 0017 (power button, headphone jack): the idle safety poll that keeps both
 # working when the interrupt never arrives (L2). Source checks only: the
@@ -295,6 +297,24 @@ if [ $whole = 1 ]; then
 		"$D/avpcheck" || fail=1
 	else
 		echo "FAIL: avpcheck"; cat "$D/log"; fail=1
+	fi
+	# the driver's five words, mkx7boot.py's and avpcheck.c's; the page in the
+	# device tree, and the driver told of it
+	B=$REPO/br2-external/board/r36sx
+	words() { grep -oE '0x[0-9a-f]{8}' | tr '\n' ' '; }
+	drv=$(sed -n '/^static const u32 stand_in\[\]/,/^};/p' "$D/src/drivers/soc/nzeus-ram.c" | words)
+	own=$(sed -n "s/^ *assert code\[:20\] == struct\.pack('<5I', \(.*\), 0) .*/\1/p" "$B/mkx7boot.py" | words)
+	chk=$(sed -n 's/^\tstatic const u32 five\[\] = { \(.*\), 0 };/\1/p' "$KD/avpcheck.c" | words)
+	at=$(sed -n 's/^#define AVP_LOAD[[:space:]]*\(0x[0-9a-f]*\).*/\1/p' "$D/src/drivers/soc/nzeus-ram.c")
+	load=$(sed -n 's/^AVP_LOAD = \(0x[0-9A-Fa-f]*\).*/\1/p' "$B/mkx7boot.py")
+	page=$(awk '/avp_code: avp-code@1100000 [{]/ { getline; print $3, $4 }' "$B/x7game-r36sx.dts" | tr -d '<>;')
+	if test "$drv" = "${own}0x00000000 " && test "$chk" = "$own" && test -n "$own" &&
+	    test $((load & 0x1fffffff)) = $((at)) && test "$page" = "$at 0x4000" &&
+	    grep -q 'memory-region = <&avp_area>, <&avp_code>;' "$B/x7game-r36sx.dts"; then
+		echo "ok: the stand-in the driver looks for is mkx7boot.py's, and its page ($at) is kept"
+	else
+		echo "FAIL: the stand-in: the driver has '$drv' at $at, mkx7boot.py '$own' at $load, avpcheck.c '$chk', the device tree keeps '$page'"
+		fail=1
 	fi
 fi
 

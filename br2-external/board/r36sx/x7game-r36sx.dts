@@ -229,6 +229,12 @@
 		#size-cells = <1>;
 		ranges;
 
+		/* what the bootloader gave the AVP to run (mkx7boot.py): kept,
+		 * so the driver below can see that it is X7 Game's stand-in */
+		avp_code: avp-code@1100000 {
+			reg = <0x01100000 0x4000>;
+		};
+
 		avp_area: avp-area@30bf000 {
 			reg = <0x030bf000 0x04f41000>;
 		};
@@ -236,7 +242,7 @@
 
 	avp-free-ram {
 		compatible = "nzeus,r36s-avp-free-ram";
-		memory-region = <&avp_area>;
+		memory-region = <&avp_area>, <&avp_code>;
 	};
 
 	/* Face buttons, D-pad, L1/R1, Select/Start: the 12-bit shift register. */

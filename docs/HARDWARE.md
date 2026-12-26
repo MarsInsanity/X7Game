@@ -252,12 +252,16 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   two frames (HiChip's driver flips the same way). 0x1883ab04 is taken to
   show the latched descriptor address (to be confirmed: if it never matches,
   the driver stops waiting for flips and logs it).
-- Backlight: `nzeus-ram` registers `r36s-pwm` after a one-second quiet check
-  of the AVP's SYSMEM and KSHM, so brightness is available early in boot.
-  The AVP's memory is still released only after the full check: every page
-  of it the same after at least 10 s. The short check exists only to avoid
-  fighting a running AVP over PWM0. Both run in a thread beside the start
-  (patch 0029); the 10 s count from its first reading.
+- Backlight and the AVP's memory: `nzeus-ram` looks what the AVP was started
+  with (the bootloader puts it at 0x01100000, and the device tree keeps that
+  page). With X7 Game's stand-in it registers `r36s-pwm` at once and releases
+  the memory when it is asked to, about a second after the kernel's start: the
+  areas HiChip's firmware writes to all the time (SYSMEM and KSHM) only have
+  to be the same after a quarter of a second (patch 0032).
+  With anything else on the AVP the brightness comes after a one-second quiet
+  check of those two (only to avoid fighting a running AVP over PWM0), and the
+  memory after the full check: every page of it the same after at least 10 s.
+  All readings are made in a thread beside the start (patch 0029).
 
 ## Sound
 

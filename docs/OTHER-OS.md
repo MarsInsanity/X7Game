@@ -102,17 +102,17 @@ section 7).
   (buttons, framebuffer, sound, battery, the AVP memory) come from
   [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck) by NZEUS LAB, who
   measured them on real consoles.
-- X7 Game adds 31 patches to it: `br2-external/board/r36sx/patches/linux/`
+- X7 Game adds 32 patches to it: `br2-external/board/r36sx/patches/linux/`
   (`0001`…`0023`: timer, `nzclk`, the GMA framebuffer, the battery/power
   driver, the AVP RAM release, MUSB, sound, headphones, page flipping and
   scaling, and `UHI_BOOT` so that kexec hands over the device tree;
-  `0024`…`0031`: a faster start, above all the SD card, which the kernel
+  `0024`…`0032`: a faster start. Above all the SD card, which the kernel
   takes over as the bootloader left it when the device tree says
-  `x7,sd-running`). Its configuration is `linux.config` (NZEUS Deck's public
-  config) plus `linux-x7.fragment`, both in `br2-external/board/r36sx/`. The
-  build is
-  Buildroot (`scripts/build.sh`); the kernel ELF it leaves is
-  `output/images/vmlinux`.
+  `x7,sd-running`, and the AVP's memory, which comes without the long check
+  when the AVP has X7 Game's stand-in). Its configuration is `linux.config`
+  (NZEUS Deck's public config) plus `linux-x7.fragment`, both in
+  `br2-external/board/r36sx/`. The build is Buildroot (`scripts/build.sh`);
+  the kernel ELF it leaves is `output/images/vmlinux`.
 - The board description (device tree) your kernel needs is
   `br2-external/board/r36sx/x7game-r36sx.dts`. Start from it. Its
   `bootargs = "@BOOTARGS@"` is filled in by `mkx7boot.py` at build time, and
@@ -301,8 +301,9 @@ up before the USB gadget starts.
 - **`0x02f92000`–`0x030bf000` is the bootloader's boot framebuffer and
   logo.** Keep out of it unless you have finished with the picture.
 - `0x030bf000`–`0x08000000` (about 79 MiB) is the area HiChip's AVP firmware
-  would use. X7 Game reserves it at boot and gives it to Linux only after
-  `S40x7ram` has proved for 10 seconds that nothing writes it. **That check
+  would use. X7 Game reserves it at boot and gives it to Linux only when
+  `S40x7ram` asks for it and a check has shown that nothing writes it: a short
+  one with X7 Game's stand-in on the AVP, else one of 10 seconds. **That check
   has not run yet when `S07x7kexec` runs**, so X7 Game has not proven this
   memory free in this boot. NZEUS measured that the stand-in leaves it alone,
   so your kernel can use it, but treat it as unproven until a test says

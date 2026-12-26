@@ -8,6 +8,10 @@
 // and not from the CPU cache; one changed byte anywhere starts the check
 // again; memory that keeps changing stays locked.
 //
+// With X7 Game's stand-in on the AVP there is no firmware: the brightness comes
+// at once and the memory after a short second look at the areas a firmware
+// would write to. Whatever is not exactly the stand-in goes the long way.
+//
 // Time passes only in msleep() and, a little, while memory is read.
 #include <errno.h>
 #include <stdarg.h>
@@ -199,8 +203,14 @@ static void *kthread_run(int (*fn)(void *), void *arg, const char *name)
 	thread_arg = arg;
 	return &me;
 }
+static int bls, bls_done;		/* backlights; those there when release may go on */
 static void init_completion(struct completion *c) { c->done = 0; }
-static void complete_all(struct completion *c) { c->done = 1; }
+static void complete_all(struct completion *c)
+{
+	if (!c->done)
+		bls_done = bls;
+	c->done = 1;
+}
 static void wait_for_completion(struct completion *c)
 {
 	must(c->done, "release waits for a reading that will never come");
@@ -220,7 +230,6 @@ static unsigned long free_reserved_area(void *a, void *b, int poison, const char
 
 static u32 pwm[3];
 static struct backlight_device bl;
-static int bls;
 static void *devm_ioremap(struct device *d, unsigned long a, size_t n) { (void)d; (void)a; (void)n; return pwm; }
 static u32 readl(const void *p) { return *(const u32 *)p; }
 static u8 readb(const void *p) { return *(const u8 *)p; }
@@ -271,19 +280,28 @@ static bool sysfs_streq(const char *a, const char *b)
 static void *dev_get_drvdata(struct device *d) { return d->drv; }
 static void platform_set_drvdata(struct platform_device *p, void *v) { p->dev.drv = v; }
 static void *devm_kzalloc(struct device *d, size_t n, int f) { (void)d; (void)f; return calloc(1, n); }
+/* the device tree's memory-regions: the AVP's memory, and what it was given to
+ * run, a page at 0x01100000 */
+static struct device_node nodes[2];
+static struct reserved_mem region, code_region;
+static bool no_code_region;
+static u32 code_page[4096];
 static struct device_node *of_parse_phandle(const void *n, const char *p, int i)
 {
-	static struct device_node np;
-
-	(void)n; (void)p; (void)i;
-	return &np;
+	(void)n; (void)p;
+	return i > 1 || (i == 1 && no_code_region) ? NULL : &nodes[i];
 }
-static struct reserved_mem region;
-static struct reserved_mem *of_reserved_mem_lookup(struct device_node *n) { (void)n; return &region; }
+static struct reserved_mem *of_reserved_mem_lookup(struct device_node *n)
+{
+	return n == &nodes[1] ? &code_region : &region;
+}
 static void of_node_put(struct device_node *n) { (void)n; }
 static char _text[1];
 #define __pa_symbol(p)	((phys_addr_t)(uintptr_t)(p))
-#define CKSEG1ADDR(p)	((uintptr_t)(p))
+static uintptr_t CKSEG1ADDR(phys_addr_t p)
+{
+	return p == 0x01100000 ? (uintptr_t)code_page : (uintptr_t)p;
+}
 
 #include "nzeus-ram.c"
 
@@ -292,6 +310,21 @@ static char _text[1];
 static struct platform_device pdev;
 #define SEC	((unsigned long)HZ)
 #define REGION	((size_t)(REGION_END - REGION_START))
+
+/* what the bootloader gave the AVP: X7 Game's five instructions, or others */
+static void given(bool stand_in_code)
+{
+	static const u32 five[] = { 0x3c08b880, 0x24090002, 0xa109006b, 0x03e00008, 0 };
+
+	memset(code_page, 0, sizeof(code_page));
+	memcpy(code_page, five, sizeof(five));
+	if (!stand_in_code)
+		code_page[1] = 0x24090003;
+	code_region = (struct reserved_mem){ 0x01100000, 0x4000 };
+	no_code_region = false;
+}
+
+static int bls_probe;			/* the backlight was there right away */
 
 /* a new start of the console at the time j; writes: when and where the
  * firmware writes (every 0: once); without the thread: none could be made */
@@ -314,11 +347,15 @@ static struct nzeus_ram *start(unsigned long j, bool thread)
 	thread_fn = NULL;
 	me.nice = 0;
 	must(the_driver->probe(&pdev) == 0, "the driver does not start");
+	bls_probe = bls;
 	if (thread) {
 		must(thread_fn != NULL, "no thread for the start's reading");
 		if (thread_fn)
 			thread_fn(thread_arg);
 		must(me.nice == MAX_NICE, "the start's reading is not at the lowest priority");
+		/* (release holds the lock for its 10 s, and registering a
+		 * backlight needs it) */
+		must(bls_done == bls, "release may go on before the backlight is there");
 	}
 	return pdev.dev.drv;
 }
@@ -352,6 +389,37 @@ static void read_well(const char *what)
 	must(least >= 10 * SEC, "%s: a place's last reading came %u ms after its first", what, least * 4);
 }
 
+/* the stand-in's way: the areas a firmware would write to were read twice, at
+ * least 250 ms apart, and nothing else */
+static void read_quickly(const char *what)
+{
+	size_t i, k, wrong = 0;
+	u32 least = ~0u;
+
+	for (k = 0; k < ARRAY_SIZE(avp_areas); k++) {
+		size_t from = avp_areas[k].start - REGION_START, to = from + avp_areas[k].len;
+
+		for (i = from / PIECE; i < to / PIECE; i++) {
+			wrong += reads[i] != (avp_areas[k].early ? 2 : 0);
+			if (avp_areas[k].early && last_at[i] - first_at[i] < least)
+				least = last_at[i] - first_at[i];
+		}
+	}
+	must(!wrong, "%s: %zu pieces were not read as often as they should", what, wrong);
+	must(least >= SEC / 4, "%s: a place's last reading came %u ms after its first", what, least * 4);
+}
+
+/* anything but exactly the stand-in: the long way */
+static void the_long_way(const char *what)
+{
+	unsigned long t = 1000;
+
+	start(t, true);
+	must(!bls_probe && bls == 1, "%s: %d backlight(s) at once, %d after a second", what, bls_probe, bls);
+	must(release() == 8 && freed && jiffies - t >= 10 * SEC, "%s: released after %lu ms", what, (jiffies - t) * 4);
+	read_well(what);
+}
+
 int main(void)
 {
 	static const unsigned long starts[] = { 0, 1000, -300UL * HZ, -12UL * HZ, -5UL * HZ, -2UL * HZ, -1UL };
@@ -379,6 +447,7 @@ int main(void)
 
 	/* nothing writes: given to Linux once, after 10 s, wherever the
 	 * kernel's clock stands (it starts 5 minutes before its overflow) */
+	given(false);
 	for (i = 0; i < ARRAY_SIZE(starts); i++) {
 		r = start(starts[i], true);
 		must(bls == 1, "no early backlight though nothing writes");
@@ -453,7 +522,67 @@ int main(void)
 	}
 	puts("ok: the early backlight only while the firmware's own areas are quiet");
 
+	/* the stand-in: brightness at once, the memory as soon as it is asked
+	 * for, and only the areas a firmware would write to are looked at */
+	given(true);
+	for (i = 0; i < ARRAY_SIZE(starts); i++) {
+		r = start(starts[i], true);
+		must(bls_probe == 1 && bls == 1, "stand-in: %d backlight(s) at once, %d later", bls_probe, bls);
+		must(jiffies - starts[i] < SEC, "stand-in: the start's part takes %lu ms", (jiffies - starts[i]) * 4);
+		t = slept;
+		rc = release();
+		must(rc == 8 && freed == REGION >> PAGE_SHIFT && r->released, "stand-in: not released (%zd, %lu pages)", rc, freed);
+		must(slept - t <= SEC / 4 + 3, "stand-in: release waited %lu ms", (slept - t) * 4);
+		must(jiffies - starts[i] < SEC, "stand-in: released only after %lu ms", (jiffies - starts[i]) * 4);
+		read_quickly("stand-in");
+		must(bls == 1, "stand-in: two backlights");
+		must(release() == -EALREADY && freed == REGION >> PAGE_SHIFT, "stand-in: released twice");
+	}
+	/* asked for later: no wait */
+	start(0, true);
+	jiffies = 2 * SEC;
+	t = slept;
+	must(release() == 8 && slept == t, "stand-in: waits %lu ms though the first reading is a second old", (slept - t) * 4);
+	/* no thread: the full check, as nothing was read yet */
+	start(0, false);
+	must(bls_probe == 1 && release() == 8 && jiffies >= 10 * SEC, "stand-in, without the thread: released after %lu ms", jiffies * 4);
+	read_well("stand-in, without the thread");
+	/* it is there, and something writes all the same */
+	for (i = 0; i < ARRAY_SIZE(avp_areas); i++) {
+		if (!avp_areas[i].early)
+			continue;
+		for (k = 0; k < 3; k++) {
+			size_t at = avp_areas[i].start - REGION_START + k * (avp_areas[i].len - 1) / 2;
+
+			start(0, true);
+			writes(at, jiffies + 1, SEC / 100);
+			must(release() == -EBUSY && !freed, "stand-in: +0x%zx is written to and released", at);
+			must(strstr(said, "another 10 s") && strstr(said, "stays locked"), "stand-in: nothing said about the writing");
+			start(0, true);
+			writes(at, jiffies + 1, 0);
+			must(release() == 8 && jiffies >= 10 * SEC, "stand-in: +0x%zx written once: released after %lu ms", at, jiffies * 4);
+			avp.on = false;
+		}
+	}
+	/* exactly the stand-in, in its own page, or the long way */
+	for (i = 0; i < 5; i++) {
+		given(true);
+		code_page[i] ^= 1u << (i * 7);
+		the_long_way("another program");
+	}
+	given(true);
+	no_code_region = true;
+	the_long_way("no page kept");
+	given(true);
+	code_region.base += 0x4000;
+	the_long_way("another page kept");
+	given(true);
+	code_region.size = 16;
+	the_long_way("too small a page kept");
+	puts("ok: with the stand-in the brightness comes at once and the memory within a second; anything else goes the long way");
+
 	/* not our word, not our region */
+	given(false);
 	start(0, true);
 	must(release_store(&pdev.dev, NULL, "releas\n", 7) == -EINVAL && !freed, "another word releases");
 	region.size -= 4;

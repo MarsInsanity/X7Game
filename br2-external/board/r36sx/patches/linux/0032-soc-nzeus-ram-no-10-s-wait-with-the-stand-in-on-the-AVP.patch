@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x7 <x7@localhost>
+Date: Sat, 26 Dec 2026 11:36:25 -0800
+Subject: [PATCH] soc: nzeus-ram: no 10 s wait with the stand-in on the AVP (X7
+ Game)
+
+X7 Game puts five instructions of its own in the place of the AVP's firmware:
+they tell the bootloader that the AVP is ready, and return. The 10 s check is
+for a firmware that is not there, and a game that is started right after
+power-on (the one that POWER left) had to wait for its memory all that time.
+
+The bootloader puts the AVP's program at 0x01100000. The device tree keeps
+that page now (the second "memory-region"), so the driver can see what the AVP
+was started with. If it is exactly the stand-in:
+
+ - The brightness is Linux's at once.
+ - "release" compares only the two areas that a firmware writes to all the
+   time, at least a quarter of a second after the start's reading of them. If
+   they have changed all the same, it goes on as before.
+
+With any other program on the AVP, or without that page, nothing changes.
+---
+ drivers/soc/nzeus-ram.c | 71 +++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 64 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/soc/nzeus-ram.c b/drivers/soc/nzeus-ram.c
+index 9fa7d1a..de2f5d7 100644
+--- a/drivers/soc/nzeus-ram.c
++++ b/drivers/soc/nzeus-ram.c
+@@ -32,7 +32,9 @@
+  *                 leaves a hole in the region. The first of its two readings
+  *                 is the one made at the start of the kernel, so it only
+  *                 waits for what is left of the 10 s (X7 Game); if anything
+- *                 changed since then, both readings are made again.
++ *                 changed since then, both readings are made again. With X7
++ *                 Game's stand-in on the AVP it needs no 10 s: see
++ *                 avp_has_stand_in().
+  * With the AVP running (normal setup) nothing here changes any memory.
+  *
+  * Brightness without the AVP: a backlight device "r36s-pwm" (0..255) that
+@@ -52,6 +54,9 @@
+  * X7 Game: the hash reads through the CPU cache (emptied first, page by page).
+  * Uncached, it took the only core for 1.8 s of the first 3 s, while the card
+  * and the start scripts waited, and for 8 s more later on.
++ * X7 Game: looks what program the AVP was started with. With the stand-in the
++ * backlight is there from the start, and the memory about a second later: a
++ * game that POWER left had to wait for it for 10 s at every start.
+  */
+ #include <linux/backlight.h>
+ #include <linux/completion.h>
+@@ -86,6 +91,8 @@
+ #define AVP_MMZ0_LEN	0x0325d1b0	/* up to 0x08000000 */
+ #define CHECK_GAP_MS	10000
+ #define EARLY_GAP_MS	1000
++#define STAND_IN_GAP_MS	250
++#define AVP_LOAD	0x01100000	/* the bootloader puts the AVP's program here */
+ #define PWM0_BASE	0x18818414	/* channel bytes; counter 0 at +8 */
+ 
+ #define AVP_AREAS	4		/* the rows of avp_areas[] */
+@@ -102,6 +109,7 @@ struct nzeus_ram {
+ 	struct mutex lock;
+ 	bool released;
+ 	bool bl;			/* backlight device registered */
++	bool stand_in;			/* the AVP has no firmware (avp_has_stand_in()) */
+ 	struct avp_reading first;	/* the start's: whole once first_read is done */
+ 	bool first_ok;			/* ...and there at all */
+ 	struct completion first_read;
+@@ -229,6 +237,43 @@ static bool avp_areas_tile(phys_addr_t start, phys_addr_t end)
+ 	return start == end;
+ }
+ 
++/*
++ * X7 Game's program for the AVP (mkx7boot.py; NZEUS): it tells the bootloader
++ * that it is ready, and returns.
++ */
++static const u32 stand_in[] = {
++	0x3c08b880,	/* lui	$t0, 0xb880 */
++	0x24090002,	/* li	$t1, 2 */
++	0xa109006b,	/* sb	$t1, 0x6b($t0) */
++	0x03e00008,	/* jr	$ra */
++	0x00000000,	/*  nop */
++};
++
++/*
++ * Was the AVP started with the stand-in, and not with HiChip's firmware? The
++ * bootloader puts the program from the card at AVP_LOAD. That page is the
++ * second memory-region, so it still holds what the AVP was given; it is read
++ * as the AVP does, from RAM.
++ */
++static bool avp_has_stand_in(struct device *dev)
++{
++	const volatile u32 *code = (const volatile u32 *)CKSEG1ADDR(AVP_LOAD);
++	struct reserved_mem *rmem = NULL;
++	struct device_node *np;
++	unsigned int i;
++
++	np = of_parse_phandle(dev->of_node, "memory-region", 1);
++	if (np)
++		rmem = of_reserved_mem_lookup(np);
++	of_node_put(np);
++	if (!rmem || rmem->base != AVP_LOAD || rmem->size < sizeof(stand_in))
++		return false;
++	for (i = 0; i < ARRAY_SIZE(stand_in); i++)
++		if (code[i] != stand_in[i])
++			return false;
++	return true;
++}
++
+ /* the first reading of the early areas, or of the others */
+ static void avp_read(struct avp_reading *a, bool early)
+ {
+@@ -291,6 +336,8 @@ static bool avp_static(char *buf, ssize_t *len)
+  * The second in between is used for the first reading of the other areas:
+  * release compares with it. All of it at the lowest priority: the card, the
+  * start scripts and the game list go first.
++ * With the stand-in there is a backlight already, and release compares only
++ * the two areas.
+  */
+ static int nzeus_ram_start(void *data)
+ {
+@@ -299,18 +346,18 @@ static int nzeus_ram_start(void *data)
+ 
+ 	set_user_nice(current, MAX_NICE);
+ 	avp_read(&r->first, true);
+-	avp_read(&r->first, false);
+-	quiet = avp_same(&r->first, true, EARLY_GAP_MS, NULL, NULL);
+-	mutex_lock(&r->lock);
+-	if (!r->bl) {
++	if (!r->stand_in) {
++		avp_read(&r->first, false);
++		quiet = avp_same(&r->first, true, EARLY_GAP_MS, NULL, NULL);
++		mutex_lock(&r->lock);
+ 		if (quiet) {
+ 			dev_info(r->dev, "AVP quiet for 1 s: backlight r36s-pwm early\n");
+ 			pwm_bl_register(r);
+ 		} else {
+ 			dev_info(r->dev, "AVP areas changed in 1 s: no early backlight\n");
+ 		}
++		mutex_unlock(&r->lock);
+ 	}
+-	mutex_unlock(&r->lock);
+ 	/*
+ 	 * Only now: release holds the lock while it waits for its 10 s, and
+ 	 * the backlight would wait with it.
+@@ -412,9 +459,14 @@ static ssize_t release_store(struct device *dev, struct device_attribute *attr,
+ 	 * Unchanged since the start's reading, and that is 10 s ago (the wait
+ 	 * is in there) - or, when something did change (the last of the
+ 	 * bootloader's work?), unchanged over 10 s from now on.
++	 * With the stand-in no firmware is there that could write. To be sure
++	 * of that, the two areas it would write to all the time are compared
++	 * as well, but no 10 s apart.
+ 	 */
+ 	if (r->first_ok) {
+-		quiet = avp_same(&r->first, false, CHECK_GAP_MS, NULL, NULL);
++		quiet = avp_same(&r->first, r->stand_in,
++				 r->stand_in ? STAND_IN_GAP_MS : CHECK_GAP_MS,
++				 NULL, NULL);
+ 		if (!quiet)
+ 			dev_info(dev, "AVP areas changed since the start: checking for another 10 s\n");
+ 	}
+@@ -493,6 +545,11 @@ static int nzeus_ram_probe(struct platform_device *pdev)
+ 			 &r->start, &r->end);
+ 	mutex_init(&r->lock);
+ 	platform_set_drvdata(pdev, r);
++	r->stand_in = avp_has_stand_in(dev);
++	if (r->stand_in) {
++		dev_info(dev, "the AVP has X7 Game's stand-in, no firmware\n");
++		pwm_bl_register(r);
++	}
+ 	/*
+ 	 * The start's reading and the quick backlight check in the background:
+ 	 * hashing 79 MiB must not hold up boot. The driver is builtin and has

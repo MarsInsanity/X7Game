@@ -320,15 +320,18 @@ fi
 rm -f /run/x7-emu.* /run/x7-profile.cfg /run/x7-port.cfg "$APP_PID" \
 	"$APP_PID.tmp" /run/x7-display.req.app.tmp 2>/dev/null
 
-# The AVP memory (S40x7ram) reaches Linux only a while after start-up (its
-# driver watches it for 10 s first); a game started before that has about
-# 38 MiB instead of 117. Wait for it, but only while it is on its way: S40x7ram says so, or its driver is
-# there and it has said nothing yet (the menu is up before it runs).
+# The AVP memory (S40x7ram) reaches Linux only a while after start-up: within
+# a second or two, or after more than 10 when its driver has to watch it
+# first. A game started before that has about 38 MiB instead of 117. Wait for
+# it, but only while it is on its way: S40x7ram says so, or its driver is
+# there and it has said nothing yet (the menu is up before it runs). In short
+# steps: the game that POWER left always starts this early.
 RAMSTATE=/run/x7-ram.state
 ram_state() {
 	ram=
 	if test -f "$RAMSTATE"; then
 		read -r ram < "$RAMSTATE"
+		ram=${ram:-pending}	# (empty: S40x7ram is just making it)
 	else
 		for D in /sys/bus/platform/devices/*avp-free-ram; do
 			test ! -e "$D" || ram=pending
@@ -340,8 +343,8 @@ if test "$ram" = pending; then
 	# replaces the game list's "Starting ..." line on tty1
 	printf '\r\033[KPreparing memory, the game starts in a few seconds...\n'
 	n=0
-	while test "$ram" = pending && test $n -lt 30; do
-		sleep 1
+	while test "$ram" = pending && test $n -lt 150; do
+		sleep 0.2 2>/dev/null || sleep 1
 		n=$((n + 1))
 		ram_state
 	done

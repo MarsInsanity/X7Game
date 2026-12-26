@@ -28,4 +28,4 @@ files:
 calls:
   pidof retroarch pcsx4all x7-files
   x7-arcadeset [game] [pcsx4all]
-  sleep 1 (30 times)
+  sleep 0.2 (150 times)
