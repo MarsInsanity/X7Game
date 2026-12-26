@@ -17,8 +17,9 @@ VER=$(sed -n "s/^$VAR[[:space:]]*=[[:space:]]*//p" \
 FILE=$PKG-$VER.tar.gz
 
 skip() {
-	echo "skip: $PKG's comparisons ($WHAT) are left out (no source archive;" \
-		"run tests/osd/fetch-archives.sh DIR, then X7_DL_DIR=DIR)"
+	echo "skip: $PKG's comparisons ($WHAT) are left out" \
+		"(no source archive; run tests/osd/fetch-archives.sh DIR," \
+		"then X7_DL_DIR=DIR)"
 	exit 1
 }
 

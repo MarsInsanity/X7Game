@@ -93,5 +93,6 @@ fetch pcsx4all "pcsx4all-$PC_VER.tar.gz" \
 fetch libretro-uae "libretro-uae-$UA_VER.tar.gz" \
 	"https://github.com/$UA_GH/archive/$UA_VER/libretro-uae-$UA_VER.tar.gz"
 fetch libretro-castaway "libretro-castaway-$CA_VER.tar.gz" \
-	"https://github.com/$CA_GH/archive/$CA_VER/libretro-castaway-$CA_VER.tar.gz"
+	"https://github.com/$CA_GH/archive/$CA_VER"\
+"/libretro-castaway-$CA_VER.tar.gz"
 exit $rc
