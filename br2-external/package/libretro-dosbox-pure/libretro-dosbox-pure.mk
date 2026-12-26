@@ -4,8 +4,8 @@
 #
 ################################################################################
 
-LIBRETRO_DOSBOX_PURE_VERSION = e39497e7c2a32c67c26e6598dd14f6d58c384bfd
-LIBRETRO_DOSBOX_PURE_SITE = $(call github,libretro,dosbox-pure,$(LIBRETRO_DOSBOX_PURE_VERSION))
+LIBRETRO_DOSBOX_PURE_VERSION = 74f3206b63edddb20ee0e914a5bbbe3b11e1fa69
+LIBRETRO_DOSBOX_PURE_SITE = $(call github,X7-Game,dosbox-pure,$(LIBRETRO_DOSBOX_PURE_VERSION))
 LIBRETRO_DOSBOX_PURE_LICENSE = GPL-2.0-or-later
 LIBRETRO_DOSBOX_PURE_LICENSE_FILES = LICENSE
 

@@ -15,7 +15,25 @@ SB=br2-external/package/x7-sandbox/src
 RM=br2-external/package/x7-remote/src
 OVL=br2-external/board/r36sx/overlay
 RA=br2-external/package/retroarch
-PX=br2-external/package/pcsx4all
+pc_out=$(bash tests/lib/fork-src.sh pcsx4all \
+	"check-constants, check-paths and data_check")
+case $? in
+0)
+	PC_SRC=$pc_out
+	trap 'rm -rf "$PC_SRC"' EXIT
+	PC_PORT=$PC_SRC/src/port/r36sx
+	pc_gone=0
+	;;
+1)
+	PC_PORT=
+	pc_gone=1
+	echo "$pc_out"
+	;;
+*)
+	printf '%s\n' "$pc_out"
+	exit 1
+	;;
+esac
 BIN=$OVL/usr/bin
 SBIN=$OVL/usr/sbin
 LIBEXEC=$OVL/usr/libexec
@@ -200,7 +218,7 @@ sources() {
 	find $OVL -type f
 }
 SOURCES=$(sources | sort)
-PATCHES=$(ls $RA/*.patch $PX/*.patch 2>/dev/null)
+PATCHES=$(ls $RA/*.patch ${PC_PORT:+"$PC_PORT"/*.c "$PC_PORT"/*.h} 2>/dev/null)
 [ -n "$SOURCES" ] && [ -n "$PATCHES" ] || fail "no sources or no patches found"
 
 # ====================================================== save-state slots
@@ -260,10 +278,14 @@ value "$INGAME_C $COMMON_C" 'v > ' '[0-9]+'
 readmax=$v
 value $RA/0002-x7-command-channel.patch 'command_parse_uint\(&arg, ' '[0-9]+' ', &slot'
 ramax=$v
-pxline=$(grep -nE "^\+#define${SP}X7_STATE_SLOT_MAX$SP[0-9]+" $PX/*.patch |
-	tail -n 1)
+pxline=
+if [ -n "$PC_PORT" ]; then
+	pxline=$(grep -nE "^#define${SP}X7_STATE_SLOT_MAX$SP[0-9]+" \
+		"$PC_PORT"/*.c "$PC_PORT"/*.h | tail -n 1)
+fi
 pxmax=${pxline##*[!0-9]}
-[ -n "$pxmax" ] || fail "slot: no X7_STATE_SLOT_MAX in $PX/*.patch"
+[ -n "$pxmax" ] || [ -z "$PC_PORT" ] ||
+	fail "slot: no X7_STATE_SLOT_MAX in $PC_PORT"
 bad=0
 [ -n "$pos" ] && [ -n "$lim" ] && [ -n "$menu" ] || bad=1
 if [ $bad = 0 ]; then
@@ -272,8 +294,10 @@ if [ $bad = 0 ]; then
 			"time's-up state's slot $lim, the position's $pos: they overlap"
 		bad=1
 	}
-	for max in "$readmax:the reader of last=" "$ramax:$RA/0002 (command_state_slot)" \
-		"$pxmax:${pxline%%:*} (X7_STATE_SLOT_MAX)"; do
+	ranges=("$readmax:the reader of last=" \
+		"$ramax:$RA/0002 (command_state_slot)")
+	[ -z "$pxmax" ] || ranges+=("$pxmax:${pxline%%:*} (X7_STATE_SLOT_MAX)")
+	for max in "${ranges[@]}"; do
 		m=${max%%:*}
 		[ -n "$m" ] && [ "$pos" -le "$m" ] && [ "$lim" -le "$m" ] || {
 			fail "slot: ${max#*:} takes up to '$m', the slots are $pos and $lim"
@@ -282,7 +306,8 @@ if [ $bad = 0 ]; then
 	done
 fi
 [ $bad = 0 ] && ok "slot ranges: menu 1-$menu, time's up $lim, position $pos;" \
-	"RetroArch 0-$ramax, PCSX4All 0-$pxmax, ingame reads 0-$readmax"
+	"RetroArch 0-$ramax, ${pxmax:+PCSX4All 0-$pxmax, }ingame reads" \
+	"0-$readmax"
 
 # ============================================================ exit codes
 echo "== x7-launch's exit codes =="
@@ -767,15 +792,18 @@ agree 5
 # the RetroArch patch writes the folder apart from the name
 value $RA/0002-x7-command-channel.patch "\\+#define${SP}X7_RUN_DIR$SP\"" "$str"
 ra_run=$v
-emu_file() {	# emu_file <info|cheats> <C macros> <patches'> <sandbox's>
+emu_file() {	# emu_file <info|cheats> <C macros> <fork's> <sandbox's>
 	begin "the emulator's $1 file"
 	copies "$EMU_C" "#define$SP[A-Z0-9_]*($2)$SP\"" "$str"
 	local f found
-	found=$(grep -lE "^\+#define$SP$3$SP\"" $PX/*.patch)
-	[ -n "$found" ] || miss "no $3 in $PX/*.patch"
-	for f in $found; do
-		copy $f "\\+#define$SP$3$SP\"" "$str"
-	done
+	if [ -n "$PC_PORT" ]; then
+		found=$(grep -lE "^#define$SP$3$SP\"" \
+			"$PC_PORT"/*.c "$PC_PORT"/*.h)
+		[ -n "$found" ] || miss "no $3 in $PC_PORT"
+		for f in $found; do
+			copy "$f" "#define$SP$3$SP\"" "$str"
+		done
+	fi
 	prefix=$ra_run
 	copy $RA/0002-x7-command-channel.patch \
 		"\\+#define$SP$3${SP}X7_RUN_DIR \"" "$str"
@@ -785,9 +813,9 @@ emu_file() {	# emu_file <info|cheats> <C macros> <patches'> <sandbox's>
 }
 emu_file info 'INFO_FILE|EMU_INFO' X7_INFO_FILE INFO_NAME
 copy $RM/x7-remoted.c '"' '/run/[^"]*\.info' '",'
-agree 8
+agree $((8 - pc_gone))
 emu_file cheats CHEATS_FILE X7_CHEATS_FILE CHEATS_NAME
-agree 4
+agree $((4 - pc_gone))
 
 begin "the running app's marker"
 copies "$LAUNCH_SH" 'echo "\$(app|userapp)" > ' "$word"
@@ -954,23 +982,28 @@ list() { echo "$1" | awk '{ print $2 }' | sort -u | tr '\n' ' '; }
 C_SEND="$FE/*.c $HW/*.c $COMMON_C"
 W=; words '"[A-Z][A-Z0-9]*_[A-Z0-9_]*( [^"]*)?\\n"|"RESET\\n"|slot_command\(m, "[A-Z0-9_]+"' \
 	'(slot_command\(m, )?"' $C_SEND; sent=$W
-# (MENU_TOGGLE and RESET are RetroArch's own commands, not in our patches)
+# (MENU_TOGGLE and RESET are RetroArch's own commands, not in its patches)
 W=; words '\{ *"[A-Z0-9_]+", *command_' '\{ *"' $RA/*.patch; ra=$W
-W=; words '^\+.*match_cmd\(line, "[A-Z0-9_]+"' '\+.*match_cmd\(line, "' $PX/*.patch; px=$W
 among "emulator commands" "$sent" "$(list "$ra") MENU_TOGGLE RESET " \
 	"RetroArch's command table"
-among "emulator commands" "$sent" "$(list "$px")" "PCSX4All's match_cmd()"
+if [ -n "$PC_PORT" ]; then
+	W=; words 'match_cmd\(line, "[A-Z0-9_]+"' 'match_cmd\(line, "' \
+		"$PC_PORT"/*.c
+	among "emulator commands" "$sent" "$(list "$W")" \
+		"PCSX4All's match_cmd()"
+fi
 
 W=; words '"X7_OSD [a-z]+ ' '"X7_OSD ' $C_SEND
 	words 'overlay_name\[\] = \{ "[a-z]+"' 'overlay_name\[\] = \{ "' $HWMON_C
 	words 'overlay_name\[\] = \{ "[a-z]+", "[a-z]+"' \
 		'overlay_name\[\] = \{ "[a-z]+", "' $HWMON_C
 kinds=$W
-for e in retroarch:$RA pcsx4all:$PX; do
-	W=; words '^\+.*strncmp\(s, "[a-z]+"' '\+.*strncmp\(s, "' ${e#*:}/*.patch
-	got_k=$W
-	among "X7_OSD kinds" "$kinds" "$(list "$got_k")" "${e%%:*}'s patches"
-done
+W=; words '^\+.*strncmp\(s, "[a-z]+"' '\+.*strncmp\(s, "' $RA/*.patch
+among "X7_OSD kinds" "$kinds" "$(list "$W")" "retroarch patches"
+if [ -n "$PC_PORT" ]; then
+	W=; words 'strncmp\(s, "[a-z]+"' 'strncmp\(s, "' "$PC_PORT"/*.c
+	among "X7_OSD kinds" "$kinds" "$(list "$W")" "PCSX4All's fork"
+fi
 
 # the info file's keys: what is read is what each writer writes
 W=; words 'x7_info_get\("[a-z]+=' 'x7_info_get\("' $FE/*.c $COMMON_C
@@ -979,18 +1012,21 @@ W=; words 'x7_info_get\("[a-z]+=' 'x7_info_get\("' $FE/*.c $COMMON_C
 		$POSITION_C $SB/x7-sandbox.c $COMMON_C
 	words 'strcmp\(line, "emu=' 'strcmp\(line, "' $SB/x7-sandbox.c
 asked=$W
-for e in retroarch:$RA pcsx4all:$PX; do
-	W=; words '^\+[^"]*"(emu|state|cheats|last)=([^"]*\\n)?"' '\+[^"]*"' \
-		${e#*:}/*.patch
-	wrote=$W
-	among "info file keys" "$asked" "$(list "$wrote")" "${e%%:*}'s writer"
-done
+W=; words '^\+[^"]*"(emu|state|cheats|last)=([^"]*\\n)?"' '\+[^"]*"' \
+	$RA/*.patch
+among "info file keys" "$asked" "$(list "$W")" "retroarch patches"
+if [ -n "$PC_PORT" ]; then
+	W=; words '"(emu|state|cheats|last)=([^"]*\\n)?"' '"' "$PC_PORT"/*.c
+	among "info file keys" "$asked" "$(list "$W")" "PCSX4All's fork"
+fi
 # the emulators' names in emu=: the menu knows what they write
 W=; words 'strcmp\(name, "[a-z0-9]+"\)' 'strcmp\(name, "' $INGAME_C $COMMON_C; knows=$W
 W=; words '^\+[^"]*"emu=[a-z0-9]+\\n"' '\+[^"]*"emu=' $RA/*.patch
-	words '^\+.*x7_cmd_write_info\(X7_INFO_FILE, "[a-z0-9]+"' \
-		'\+.*x7_cmd_write_info\(X7_INFO_FILE, "' $PX/*.patch
 	words '"emu=[a-z0-9]+"' '"emu=' $SB/x7-sandbox.c
+if [ -n "$PC_PORT" ]; then
+	words 'x7_cmd_write_info\(X7_INFO_FILE, "[a-z0-9]+"' \
+		'x7_cmd_write_info\(X7_INFO_FILE, "' "$PC_PORT"/*.c
+fi
 names=$W
 among "emulator names (emu=)" "$names" "$(list "$knows")" "$FE/ingame.c"
 
@@ -1020,13 +1056,17 @@ v=$(grep -ohE 'export X7_OSD_[A-Z0-9_ ]+' $LAUNCH_SH | grep -oE 'X7_OSD_[A-Z]+')
 v=$(grep -oE '"X7_OSD_[A-Z]+"' $SB/x7-sandbox.c | tr -d '"')
 [ -n "$v" ] && put "$SB/x7-sandbox.c" "$(sorted "$v")" ||
 	miss "no X7_OSD_* in $SB/x7-sandbox.c"
-for d in $RA $PX; do
-	v=$(grep -hE '^\+.*x7[a-z]*_osd_env\("X7_OSD_' $d/*.patch |
+v=$(grep -hE '^\+.*x7[a-z]*_osd_env\("X7_OSD_' $RA/*.patch |
+	grep -oE 'X7_OSD_[A-Z]+')
+[ -n "$v" ] && put "$RA/*.patch" "$(sorted "$v")" ||
+	miss "no X7_OSD_* read in $RA"
+if [ -n "$PC_PORT" ]; then
+	v=$(grep -hE 'x7[a-z]*_osd_env\("X7_OSD_' "$PC_PORT"/*.c |
 		grep -oE 'X7_OSD_[A-Z]+')
-	[ -n "$v" ] && put "$d/*.patch" "$(sorted "$v")" ||
-		miss "no X7_OSD_* read in $d"
-done
-agree 4
+	[ -n "$v" ] && put "$PC_PORT" "$(sorted "$v")" ||
+		miss "no X7_OSD_* read in $PC_PORT"
+fi
+agree $((4 - pc_gone))
 
 [ $rc = 0 ] && ok "check-constants: all copies agree"
 exit $rc

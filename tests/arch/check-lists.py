@@ -147,6 +147,8 @@ def main(argv):
         print(SKIP + "%s has no lists yet" % base)
         return 0
     cp = check_paths()
+    # (a base from before PCSX4All's fork calls it by its old name)
+    old, doc = (s.replace("pcsx4all patches", "PCSX4All") for s in (old, doc))
     said = compare(cp, lists(cp.read(os.path.join(repo, LISTS))), lists(old),
                    writers(cp, doc),
                    writers(cp, cp.read(os.path.join(repo, DOC))))
