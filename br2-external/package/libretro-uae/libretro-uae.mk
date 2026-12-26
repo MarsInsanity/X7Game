@@ -11,8 +11,8 @@ LIBRETRO_UAE_LICENSE_FILES = LICENSE
 # zip archives are unpacked by x7disks with zlib (-lz)
 LIBRETRO_UAE_DEPENDENCIES = zlib
 
-# C and C++ (the makefile links with $(CC); -lstdc++ is in the Makefile
-# patch). platform=unix builds uae4all_libretro.so, installed as uae.
+# C and C++ (the makefile links with $(CC) and names -lstdc++ itself).
+# platform=unix builds uae4all_libretro.so, installed as uae.
 LIBRETRO_UAE_MAKE_OPTS = GIT_VERSION='" $(shell echo $(LIBRETRO_UAE_VERSION) | cut -c1-7)"'
 
 define LIBRETRO_UAE_BUILD_CMDS

@@ -13,10 +13,10 @@ LIBRETRO_ARDENS_GIT_SUBMODULES = YES
 LIBRETRO_ARDENS_LICENSE = MIT
 LIBRETRO_ARDENS_LICENSE_FILES = LICENSE.txt
 
-# EEPROM-only .srm for non-FX games; for FX games
-# the core owns <game>.srm (atomic rename) and reports no SAVE_RAM so
-# RetroArch cannot truncate it; savestates carry only modified FX sectors
-# and rebuild the flash from the game file on load.
+# Our fork writes an EEPROM-only .srm for non-FX games; for FX games the core
+# owns <game>.srm (atomic rename) and reports no SAVE_RAM so RetroArch cannot
+# truncate it; savestates carry only modified FX sectors and rebuild the flash
+# from the game file on load.
 
 # ARDENS_LIBRETRO=ON: only the libretro target; no SDL3, desktop player,
 # flashcart player, debugger or tests.
