@@ -1,0 +1,88 @@
+A Mega Drive cheat of one byte reaches that byte
+
+The RAM is kept in 16-bit words of the CPU's own byte order, so on a
+little-endian CPU the byte for an address is its neighbour. A cheat of one
+byte went to the wrong one of the two:
+
+- FFA30D:005A set FFA30C. Now FFA30D.
+- FFA308:005A set FFA309, and still does: the code lists use this form for a
+  byte at the odd address (see libretro-picodrive's patch for the numbers).
+- FFA301:5A, two digits for the byte at this very address, became the word
+  5A00 at FFA300, or 5Axx when another code followed. Now one byte at FFA301.
+
+A code with a ? or X for the value is no longer taken for 0, up to 1,023
+characters of a code are read instead of 255 (the longest one in the lists
+has 479), and the 151st code no longer lands behind the end of the list.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -2354,16 +2354,19 @@ static uint32_t decode_cheat(char *string, int index)
+             n = (p - arvalidchars) & 0xF;
+             address |= (n << ((5 - i) * 4));
+          }
+-         /* decode 16-bit data */
++         /* decode 16-bit data, or 8-bit data for the byte at this very address */
+          string++;
+-         for (i=0; i<4; i++)
++         for (i=0; (i<4) && *string; i++)
+          {
+             p = strchr (arvalidchars, *string++);
+             if (!p)
+-               break;
++               return 0;
+             n = (p - arvalidchars) & 0xF;
+-            data |= (n << ((3 - i) * 4));
++            data = (data << 4) | n;
+          }
++         /* 00yy in RAM is a byte too, the low one of the word there */
++         if ((i == 4) && !(data & 0xFF00))
++            address |= 1;
+          /* code length */
+          len = 11;
+       }
+@@ -2371,7 +2374,7 @@ static uint32_t decode_cheat(char *string, int index)
+       /*If System is Master-based*/
+ 
+       /*Game Genie*/
+-      if ((strlen(string) >=7) && (string[3] == '-'))
++      if ((strlen(string) >=7) && (string[3] == '-') && ((string[7] != '-') || (strlen(string) >= 11)))
+       {
+          /* decode 8-bit data */
+          for (i=0; i<2; i++)
+@@ -2681,7 +2684,10 @@ static void RAMCheatUpdate(void)
+       {
+           /* byte patch */
+           mask |= 1;
+-          base[cheatlist[index].address & mask] = cheatlist[index].data;
++          if ((system_hw & SYSTEM_PBC) == SYSTEM_MD)
++             WRITE_BYTE(base, cheatlist[index].address & mask, cheatlist[index].data);
++          else
++             base[cheatlist[index].address & mask] = cheatlist[index].data;
+       }
+    }
+ }
+@@ -3359,7 +3365,7 @@ void retro_cheat_reset(void)
+ 
+ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+ {
+-	char codeCopy[256];
++	char codeCopy[1024];
+ 	char *buff;
+ 
+ 	/* Avoid crashing when giving no input */
+@@ -3369,11 +3375,11 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+ 	clear_cheats();
+ 
+ 	/* Detect and split multiline cheats */
+-	strncpy(codeCopy,code,255);
+-	codeCopy[255] = '\0';
++	strncpy(codeCopy,code,sizeof(codeCopy)-1);
++	codeCopy[sizeof(codeCopy)-1] = '\0';
+ 	buff = strtok(codeCopy,"+");
+ 
+-	while (buff != NULL)
++	while ((buff != NULL) && (maxcheats < MAX_CHEATS))
+ 	{
+       /* interpret code and check if this is a valid cheat code */
+       if (decode_cheat((char *)buff, maxcheats))
