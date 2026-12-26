@@ -1,0 +1,117 @@
+A cheat code with several parts joined by '+' is applied part by part
+
+libretro-database writes multiple codes of one cheat separated by '+':
+"0754:00+0756:01". RetroArch passes the whole string to retro_cheat_set(),
+because '+' separates address and value in other systems' formats. This
+core's retro_cheat_set() took only one code, so it ignored those cheats.
+Each part is now added as its own cheat at the end of the list, bounded by
+MAX_CHEATS; a bad part is skipped and the others still apply.
+They are taken back in the reverse order: with two for the same byte its own
+value comes back, not the one of the first cheat.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -846,42 +846,59 @@ void retro_cheat_reset(void)
+ void retro_cheat_set(unsigned index, bool enable, const char* in_code)
+ {
+    /* TODO/FIXME - MSVC error C2057: expected constant expression -
+-    * see clean_code[strlen(in_code)];
++    * see clean_code[n + 1];
+     */
+ #ifndef _MSC_VER
+-    uint32 address;
+-    uint8 byte;
+-    char clean_code[strlen(in_code) + 1];
+-    int j =0;
+-    unsigned i;
+-    for (i = 0; i < strlen(in_code); i++)          
++    const char* rest = in_code;
++
++    (void)index;
++    (void)enable;
++    /* RetroArch passes the whole "A+B+..." code of a cheat; each part is
++     * one more cheat at the end of the list (S9xAddCheat bounds it by
++     * MAX_CHEATS). */
++    while (rest && *rest)
+     {
+-        switch (in_code[i])
++        const char* end = strchr(rest, '+');
++        size_t n = end ? (size_t)(end - rest) : strlen(rest);
++        const char* part = rest;
++        uint32 address;
++        uint8 byte;
++        char clean_code[64];
++        int j = 0;
++        unsigned i;
++
++        rest = end ? end + 1 : NULL;
++        if (n >= sizeof(clean_code))
++            continue;
++        for (i = 0; i < n; i++)
+         {
+-            case 'a': case 'A':
+-            case 'b': case 'B':
+-            case 'c': case 'C':
+-            case 'd': case 'D':
+-            case 'e': case 'E':
+-            case 'f': case 'F':
+-            
+-            case '-': case '0':
+-            case '1': case '2': case '3':
+-            case '4': case '5': case '6': 
+-            case '7': case '8': case '9':
+-                clean_code[j++]=in_code[i];
+-                break;
+-            default:
+-                break;
++            switch (part[i])
++            {
++                case 'a': case 'A':
++                case 'b': case 'B':
++                case 'c': case 'C':
++                case 'd': case 'D':
++                case 'e': case 'E':
++                case 'f': case 'F':
++
++                case '-': case '0':
++                case '1': case '2': case '3':
++                case '4': case '5': case '6':
++                case '7': case '8': case '9':
++                    clean_code[j++] = part[i];
++                    break;
++                default:
++                    break;
++            }
+         }
++        clean_code[j] = 0;
++
++        if ( S9xProActionReplayToRaw(clean_code, &address, &byte) == NULL)
++            S9xAddCheat(true, true, address, byte);
++        else if ( S9xGameGenieToRaw(clean_code, &address, &byte) == NULL)
++            S9xAddCheat(true, true, address, byte);
++        /* else, silently ignore */
+     }
+-    clean_code[j]=0;
+-    
+-    if ( S9xProActionReplayToRaw(clean_code, &address, &byte) == NULL)
+-        S9xAddCheat(true, true, address, byte);
+-    else if ( S9xGameGenieToRaw(clean_code, &address, &byte) == NULL)
+-        S9xAddCheat(true, true, address, byte);
+-    /* else, silently ignore */
+ #endif
+ }
+ 
+diff --git a/src/cheats2.c b/src/cheats2.c
+--- a/src/cheats2.c
++++ b/src/cheats2.c
+@@ -160,7 +160,8 @@ void S9xApplyCheats()
+ void S9xRemoveCheats()
+ {
+    uint32 i;
+-   for (i = 0; i < Cheat.num_cheats; i++)
++   /* the last one first: two may have changed the same byte */
++   for (i = Cheat.num_cheats; i-- > 0; )
+       if (Cheat.c [i].enabled)
+          S9xRemoveCheat(i);
+ }

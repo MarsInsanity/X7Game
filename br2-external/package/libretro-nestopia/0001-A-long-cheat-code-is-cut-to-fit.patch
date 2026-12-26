@@ -1,0 +1,25 @@
+A long cheat code is read whole, and cut to fit
+
+retro_cheat_set() copied the code string into a 256-byte stack buffer with
+strcpy(). libretro-database's NES files have codes of up to 458 characters
+(Super Mario Bros.' "Koopa Mutiny": 440), and a damaged file can have any
+length: the copy smashed the stack and the game aborted before its first
+frame (qemu: stack protector abort with a 999-character code). Now 1,023
+characters are read, as in FCEUmm, and the rest is left out.
+
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -2453,11 +2453,11 @@
+ {
+    Nes::Api::Cheats cheater(emulator);
+    Nes::Api::Cheats::Code ggCode;
+-   char codeCopy[256];
++   char codeCopy[1024];
+    char *part;
+ 
+    if (code == NULL) return;
+-   strcpy(codeCopy,code);
++   strlcpy(codeCopy,code,sizeof(codeCopy));
+    part = strtok(codeCopy,"+,;._ ");
+ 
+    while (part)

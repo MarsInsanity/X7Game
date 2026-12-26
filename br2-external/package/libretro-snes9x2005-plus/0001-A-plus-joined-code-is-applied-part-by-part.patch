@@ -1,0 +1,81 @@
+A cheat code with several parts joined by '+' is applied part by part
+
+libretro-database writes multiple codes of one cheat separated by '+':
+"0754:00+0756:01". RetroArch passes the whole string to retro_cheat_set(),
+because '+' separates address and value in other systems' formats. This
+core's retro_cheat_set() took only one code, so it ignored those cheats.
+Each part is now added as its own cheat at the end of the list, bounded by
+MAX_CHEATS; a bad part is skipped and the others still apply.
+They are taken back in the reverse order: with two for the same byte its own
+value comes back, not the one of the first cheat.
+
+diff --git a/libretro.c b/libretro.c
+--- a/libretro.c
++++ b/libretro.c
+@@ -991,21 +991,41 @@ void retro_cheat_set(unsigned index, bool enabled, const char* code)
+ {
+    uint32_t address;
+    uint8_t val;
+-
+    bool sram;
+    uint8_t bytes[3];/* used only by GoldFinger, ignored for now */
++   const char* rest = code;
++
++   (void)index; /* RetroArch counts cheats, not '+' parts */
++   /* RetroArch passes the whole "A+B+..." code of a cheat; each part is
++    * one more cheat at the end of the list, never past MAX_CHEATS. */
++   while (rest && *rest)
++   {
++      const char* end = strchr(rest, '+');
++      const char* start = rest;
++      size_t n = end ? (size_t)(end - start) : strlen(start);
++      char part[64];
++
++      rest = end ? end + 1 : NULL;
++      if (n == 0 || n >= sizeof(part))
++         continue;
++      memcpy(part, start, n);
++      part[n] = '\0';
++
++      if (S9xGameGenieToRaw(part, &address, &val) == NULL ||
++          S9xProActionReplayToRaw(part, &address, &val) == NULL ||
++          S9xGoldFingerToRaw(part, &address, &sram, &val, bytes) == NULL)
++      {
++         if (Cheat.num_cheats < MAX_CHEATS)
++         {
++            unsigned c = Cheat.num_cheats++;
+ 
+-   if (S9xGameGenieToRaw(code, &address, &val) && S9xProActionReplayToRaw(code, &address, &val) && S9xGoldFingerToRaw(code, &address, &sram, &val, bytes))
+-      return; /* bad code, ignore */
+-   if (index > Cheat.num_cheats)
+-      return; /* cheat added in weird order, ignore */
+-   if (index == Cheat.num_cheats)
+-      Cheat.num_cheats++;
+-
+-   Cheat.c[index].address = address;
+-   Cheat.c[index].byte = val;
+-   Cheat.c[index].enabled = enabled;
+-   Cheat.c[index].saved = false; /* it'll be saved next time cheats run anyways */
++            Cheat.c[c].address = address;
++            Cheat.c[c].byte = val;
++            Cheat.c[c].enabled = enabled;
++            Cheat.c[c].saved = false; /* saved next time cheats run anyways */
++         }
++      }
++   }
+ 
+    Settings.ApplyCheats = true;
+    S9xApplyCheats();
+diff --git a/source/cheats2.c b/source/cheats2.c
+--- a/source/cheats2.c
++++ b/source/cheats2.c
+@@ -119,7 +119,8 @@ void S9xApplyCheats(void)
+ void S9xRemoveCheats(void)
+ {
+    uint32_t i;
+-   for (i = 0; i < Cheat.num_cheats; i++)
++   /* the last one first: two may have changed the same byte */
++   for (i = Cheat.num_cheats; i-- > 0; )
+       if (Cheat.c [i].enabled)
+          S9xRemoveCheat(i);
+ }
