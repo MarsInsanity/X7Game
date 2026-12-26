@@ -113,6 +113,25 @@ CONFIG_BLK_DEV_LOOP_MIN_COUNT=0
 # CONFIG_IP_ADVANCED_ROUTER is not set
 # CONFIG_IP_MROUTE is not set
 # CONFIG_TCP_CONG_ADVANCED is not set
+# No Wi-Fi and no Bluetooth: the console has no chip for them, and a USB stick
+# never worked, because the image has neither the firmware files nor the
+# programs for it. The only network is the link to a PC over the USB cable
+# (x7-usb-gadget, IPv4).
+# This and the signature code below, which only Wi-Fi's list of countries used,
+# were a quarter of the kernel that every start reads and unpacks (4.9 MB
+# packed, 3.7 without them).
+# CONFIG_WIRELESS is not set
+# CONFIG_WLAN is not set
+# CONFIG_BT is not set
+# CONFIG_IPV6 is not set
+# CONFIG_ETHTOOL_NETLINK is not set
+# CONFIG_INET_DIAG is not set
+# CONFIG_SYSTEM_TRUSTED_KEYRING is not set
+# CONFIG_ASYMMETRIC_KEY_TYPE is not set
+# CONFIG_CRYPTO_RSA is not set
+# CONFIG_CRYPTO_ECDH is not set
+# CONFIG_CRYPTO_CCM is not set
+# CONFIG_CRYPTO_GCM is not set
 
 # The AVP mailbox driver (patch 0004): avp.uImage is a 5-instruction stand-in,
 # so no AVP firmware ever answers the mailbox. With the driver built, the

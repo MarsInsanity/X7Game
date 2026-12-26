@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Entry shim at 0x81000000: the factory bootloader jumps here (the uImage
-# entry point); the shim jumps on to the kernel's kernel_entry.
+# Entry shim behind the kernel's board description (mkx7boot.py): the factory
+# bootloader jumps here (the uImage entry point); the shim jumps on to the
+# kernel's kernel_entry.
 # Taken from NZEUS Deck linux-port/kernel-public/entry.S.in (GPL-3.0,
 # https://github.com/nzeuslab/nzeus-deck), which is proven to boot Linux 7.2
-# on this console: it re-enables UART0, prints one line (useful with a UART
-# adapter on the debug pads, 19200 baud), sets Config0 bit 17 like the NZEUS
+# on this console: it re-enables UART0, sets Config0 bit 17 like the NZEUS
 # kernel's proven boot did (Linux overrides it, see below) and enters Linux
-# with the firmware arguments untouched.
+# with the firmware arguments untouched. X7 Game: without the two lines it
+# printed on UART0 (debug pads); at 19200 baud they held up every start by
+# 40 ms.
 .set mips32r2
 .set noreorder
 .set noat
@@ -14,7 +16,6 @@
 .global _start
 _start:
     # Preserve firmware arguments, stack, gp, saved registers and return address.
-    move $k1, $ra
     lui $t0, 0xb880
     lw $t1, 0x60($t0)
     # UART0 and its three supporting bus/baud gates: clear means enabled.
@@ -44,9 +45,6 @@ _start:
     li $t1, 1
     sb $t1, 0x4ac($t2)
     sync
-    la $t1, entry_message
-    jal puts_bounded
-    nop
     # Config0 bit 17 is the 74K's Config.MM "SysAD write-merge" bit (MM is
     # bits 18:17, Linux's MIPS_CONF_MM). It has no lasting effect: on every
     # boot Linux's mm_config(), run by cpu_probe() at the start of
@@ -59,42 +57,9 @@ _start:
     or $t2, $t2, $t3
     mtc0 $t2, $16, 0
     ehb
-    la $t1, kernel_message
-    jal puts_bounded
-    nop
 .global enter_kernel
 enter_kernel:
-    move $ra, $k1
     lui $t9, @ENTRY_HI@
     ori $t9, $t9, @ENTRY_LO@
     jr $t9
     nop
-
-# Inputs t0=UART0, t1=string. No stack use; only t1..t4 and ra are clobbered.
-# If UART never becomes ready, abandon the message and still enter Linux.
-puts_bounded:
-    lbu $t2, 0($t1)
-    beq $t2, $zero, puts_done
-    nop
-    lui $t3, 0x10
-wait_tx:
-    lbu $t4, 5($t0)
-    andi $t4, $t4, 0x40
-    bne $t4, $zero, send_char
-    nop
-    addiu $t3, $t3, -1
-    bne $t3, $zero, wait_tx
-    nop
-    b puts_done
-    nop
-send_char:
-    sb $t2, 0($t0)
-    sync
-    addiu $t1, $t1, 1
-    b puts_bounded
-    nop
-puts_done:
-    jr $ra
-    nop
-entry_message: .asciz "\r\nX7 GAME: bootloader handed over (19200 baud)\r\n"
-kernel_message: .asciz "X7 GAME: entering Linux\r\n"
