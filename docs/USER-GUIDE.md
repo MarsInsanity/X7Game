@@ -844,7 +844,10 @@ supports (the same formats libretro-database uses for that system):
 - Mega Drive, Mega CD, 32X: Game Genie, Action Replay and RAM codes —
   PicoDrive and Genesis Plus GX. If the collection has an
   ` (Action Replay)` file for your game as well as `<game>.cht`, copy only
-  the first: its addresses are more exact.
+  the first: its addresses are more exact. A RAM code of four digits that
+  begin with `00` (`FFFE12:0009`) sets the byte after that address, as most
+  lists mean it. If such a cheat does nothing, write two digits
+  (`FFFE12:09`): that sets the byte at the address itself.
 - Master System, Game Gear, SG-1000: Game Genie, Action Replay and RAM
   codes — PicoDrive, Genesis Plus GX and Gearsystem.
 - PC Engine: raw `1Fxxxx:xx` codes — Beetle PCE Fast and SuperGrafx.
