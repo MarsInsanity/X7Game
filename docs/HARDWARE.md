@@ -44,9 +44,10 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
 - Plain-MBR FAT32 cards boot (TreeFrogUI's install guide formats them on a
   PC); NZEUS's console card had sector 0 XOR-scrambled with `DEADBEEF`.
   A second partition is tolerated (LilSmokeOS).
-- Our kernel: gzip uImage, load 0x80100000, entry 0x81000000 (shim that
-  jumps to `kernel_entry`), DTB appended (`CONFIG_MIPS_RAW_APPENDED_DTB`),
-  below the bootloader heap at 0x01da0000 (NZEUS).
+- Our kernel: gzip uImage, load 0x80100000, DTB appended
+  (`CONFIG_MIPS_RAW_APPENDED_DTB`), entry: a shim right behind the DTB that
+  jumps to `kernel_entry` (at 0x81000000 until 0.5.0), below the bootloader
+  heap at 0x01da0000 (NZEUS).
 
 ## Buttons (NZEUS `input/README.md`)
 
@@ -253,8 +254,10 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   the driver stops waiting for flips and logs it).
 - Backlight: `nzeus-ram` registers `r36s-pwm` after a one-second quiet check
   of the AVP's SYSMEM and KSHM, so brightness is available early in boot.
-  The AVP's memory is still released only after the full 10 s check; the
-  short check exists only to avoid fighting a running AVP over PWM0.
+  The AVP's memory is still released only after the full check: every page
+  of it the same after at least 10 s. The short check exists only to avoid
+  fighting a running AVP over PWM0. Both run in a thread beside the start
+  (patch 0029); the 10 s count from its first reading.
 
 ## Sound
 
