@@ -14,6 +14,8 @@ X7_HWMON_LICENSE = GPL-3.0-or-later
 # the target's compiler, never the host's cc
 X7_HWMON_MAKE_OPTS = CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" \
 	LDFLAGS="$(TARGET_LDFLAGS)" \
+	EARLY_CFLAGS="$(X7_START_CFLAGS)" \
+	EARLY_LDFLAGS="$(call X7_START_LDFLAGS,x7-early)" \
 	X7_COMMON_DIR=$(BR2_EXTERNAL_X7GAME_PATH)/common
 
 # Buildroot fills the build folder with rsync -u, which keeps a file that is

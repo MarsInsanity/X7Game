@@ -2,7 +2,7 @@ config BR2_PACKAGE_X7_HWMON
 	bool "x7-hwmon"
 	depends on BR2_USE_MMU # fork, alsa-utils
 	depends on BR2_TOOLCHAIN_HAS_THREADS # alsa-utils
-	select BR2_PACKAGE_ALSA_UTILS # amixer: volume keys
+	select BR2_PACKAGE_ALSA_UTILS # amixer: for apps
 	select BR2_PACKAGE_ALSA_UTILS_AMIXER
 	help
 	  X7 Game's system daemons and tools:
