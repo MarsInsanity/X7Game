@@ -26,6 +26,13 @@ static char sstatesdir[MAXPATHLEN];
 static char cheatsdir[MAXPATHLEN];
 static char CdromId[64];
 
+static const char *GetIsoFile(void) { return "game.cue"; }
+static int cheat_cht_path(char *out, size_t len, int hint)
+{
+	(void)hint;
+	snprintf(out, len, "%s", cheatsdir);
+	return 0;
+}
 static int cheat_list_get(int index, int *on, const char **desc, void *arg)
 {
 	(void)index;

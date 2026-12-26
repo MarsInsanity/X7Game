@@ -7,7 +7,7 @@
 #
 ################################################################################
 
-PCSX4ALL_VERSION = bf6d7bc1db24e62cf54d60e67eaa64e5f1866a5a
+PCSX4ALL_VERSION = 8d2b2a40274063e0d325e008ee98b97a020104ce
 PCSX4ALL_SITE = $(call github,X7-Game,PCSX4ALL,$(PCSX4ALL_VERSION))
 # pcsx4all: GPL-2.0+ file headers (COPYING holds the GPLv3 text); the MIPS
 # dynarec is MIT, minizip Zlib, libchdr BSD-3-Clause, the LZMA SDK public

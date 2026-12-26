@@ -100,6 +100,7 @@ static const char *cheat_manager_get_desc(unsigned i)
 static const char *cheat_manager_get_code(unsigned i) { (void)i; return ""; }
 static void cheat_manager_update(void *state, int i) { (void)state; (void)i; }
 static void cheat_manager_apply_cheats(bool notify) { (void)notify; }
+static void cheat_manager_mark_modified(void) {}
 static size_t cheat_manager_get_game_specific_path(char *s, size_t len,
 						    const char *database)
 {

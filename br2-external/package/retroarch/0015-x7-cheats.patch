@@ -1,0 +1,408 @@
+X7 Game: cheats a user copies onto the card are found and work
+
+- A cheat file is found in the game's system folder too
+  (cheats/<system>/<game>.cht, the folder names the user knows from
+  X7DATA/roms). The core's own folder (cheats/<core name>/...) is still
+  looked in first and wins when both exist. In each folder, <game>.cht
+  is tried first, then <game> (<ending>).cht for the eight cheat-device
+  endings libretro-database uses, in a fixed order and with exact names
+  only. When there is no file, cheats= in /run/x7-emu.info names the
+  system folder's place, which is what the in-game menu shows.
+- The cheat file's name is the game's name with ".cht" appended: the old
+  fill_pathname() took the last dot of the name for an extension, so
+  "Super Mario Bros. (World)" became "Super Mario Bros.cht" and no file
+  the user put there was found.
+- Cheat codes go to the core whole, as upstream does: '+' separates
+  address and value in GBA and PlayStation files, so it must not be
+  split in RetroArch. The three Snes9x cores split it themselves.
+- A UTF-8 byte order mark (Notepad's "UTF-8") at the start of a config
+  file is skipped instead of hiding the first key ("cheats").
+- The game's cheat file is only written back at the end when a cheat was
+  switched or added (the menu, the hotkey, CHEAT_SET, a new code): a game
+  that is just played leaves the user's file as it is.
+
+diff --git a/cheat_manager.c b/cheat_manager.c
+index 626338b..f2556ef 100644
+--- a/cheat_manager.c
++++ b/cheat_manager.c
+@@ -44,6 +44,7 @@
+ 
+ #include "msg_hash.h"
+ #include "retroarch.h"
++#include "paths.h"
+ #include "runloop.h"
+ #include "dynamic.h"
+ #include "core.h"
+@@ -51,6 +52,10 @@
+ 
+ /* TODO/FIXME - public global variables */
+ cheat_manager_t cheat_manager_state;
++/* X7 Game: a cheat was switched or added: only then is the game's cheat
++ * file written back when the game ends (the user's file is not touched
++ * when the game is just played) */
++static bool cheat_manager_modified;
+ 
+ unsigned cheat_manager_get_buf_size(void)
+ {
+@@ -129,6 +134,7 @@ void cheat_manager_set_code(unsigned i, const char *str)
+    cheat_st->cheats[i].code = strdup(str);
+ 
+    cheat_st->cheats[i].state = true;
++   cheat_manager_modified    = true;
+ }
+ 
+ /**
+@@ -627,6 +633,7 @@ void cheat_manager_toggle_index(bool apply_cheats_after_toggle,
+       return;
+ 
+    cheat_st->cheats[i].state = !cheat_st->cheats[i].state;
++   cheat_manager_modified    = true;
+    cheat_manager_update(cheat_st, i);
+ 
+    if (apply_cheats_after_toggle)
+@@ -640,6 +647,7 @@ void cheat_manager_toggle(bool notification_show_cheats_applied)
+       return;
+ 
+    cheat_st->cheats[cheat_st->ptr].state ^= true;
++   cheat_manager_modified = true;
+    cheat_manager_apply_cheats(notification_show_cheats_applied);
+    cheat_manager_update(cheat_st, cheat_st->ptr);
+ }
+@@ -692,49 +700,174 @@ bool cheat_manager_get_code_state(unsigned i)
+    return cheat_st->cheats[i].state;
+ }
+ 
+-static size_t cheat_manager_get_game_specific_filename(
+-      char *s, size_t len,
+-      const char *path_cheat_database, bool saving)
++/* X7 Game: a game's cheats are looked for in two places: the core's folder
++ * (<database>/<core name>/<game>.cht, the documented one) and the game's
++ * system folder (<database>/<system>/<game>.cht, named as the folder under
++ * X7DATA/roms that the user knows). The core's wins when both exist. */
++
++/* The folder of the system the content was started from:
++ * /share/roms/<system>/<game> gives "<system>"; a plain name only, as
++ * x7-launch takes it (ra_configure). False (and "") when the content is in
++ * none. */
++static bool x7_cheat_system_folder(char *sys, size_t len)
++{
++   const char *content = path_get(RARCH_PATH_CONTENT);
++   const char *p;
++   size_t i, n;
++
++   sys[0] = '\0';
++   if (!content || strncmp(content, "/share/roms/", 12))
++      return false;
++   p = content + 12;
++   n = strcspn(p, "/");
++   if (n == 0 || n >= len || p[n] != '/')
++      return false;
++   for (i = 0; i < n; i++)
++   {
++      char c = p[i];
++      if (     (c < 'a' || c > 'z')
++            && (c < '0' || c > '9')
++            && c != '_' && c != '-')
++         return false;
++   }
++   memcpy(sys, p, n);
++   sys[n] = '\0';
++   return true;
++}
++
++/* The cheat-device endings libretro-database puts on its file names, in
++ * the fixed order they are tried. Rumbles are not cheats and are never
++ * taken. Only <game>.cht and <game> (<ending>).cht are looked for. */
++static const char *const x7_cheat_endings[] = {
++   "GameShark", "Action Replay", "Game Genie", "Game Buster",
++   "Code Breaker", "CodeBreaker", "Xploder", "Pro Action Replay"
++};
++
++static bool x7_cheat_file_exists(const char *path)
++{
++   return path_is_valid(path) && !path_is_directory(path);
++}
++
++/* <database>/<folder>/<game>[ (<ending>)].cht (or <database>/... when
++ * folder is ""), in a local buffer so a name that does not fit leaves
++ * nothing in out. True only when the exact file exists. */
++static bool x7_cheat_candidate(char *out, size_t len,
++      const char *database, const char *folder,
++      const char *game, const char *ending)
++{
++   char cand[PATH_MAX_LENGTH];
++   int n;
++
++   if (ending)
++   {
++      if (folder[0])
++         n = snprintf(cand, sizeof(cand), "%s/%s/%s (%s).cht",
++               database, folder, game, ending);
++      else
++         n = snprintf(cand, sizeof(cand), "%s/%s (%s).cht",
++               database, game, ending);
++   }
++   else
++   {
++      if (folder[0])
++         n = snprintf(cand, sizeof(cand), "%s/%s/%s.cht",
++               database, folder, game);
++      else
++         n = snprintf(cand, sizeof(cand), "%s/%s.cht", database, game);
++   }
++   if (n < 0 || (size_t)n >= sizeof(cand))
++      return false;
++   if (!x7_cheat_file_exists(cand))
++      return false;
++   strlcpy(out, cand, len);
++   return true;
++}
++
++/* The core's folder with all its names goes before the game's system
++ * folder, each in the order: <game>.cht, then the endings above. */
++static bool x7_cheat_find(char *used, size_t len,
++      const char *database, const char *game,
++      const char *core_name, const char *sys)
++{
++   const char *folders[2];
++   unsigned f, e;
++
++   folders[0] = core_name;
++   folders[1] = sys;
++   for (f = 0; f < 2; f++)
++   {
++      if (!folders[f][0])
++         continue;
++      if (x7_cheat_candidate(used, len, database, folders[f], game, NULL))
++         return true;
++      for (e = 0; e < sizeof(x7_cheat_endings) / sizeof(x7_cheat_endings[0]); e++)
++         if (x7_cheat_candidate(used, len, database, folders[f], game,
++                  x7_cheat_endings[e]))
++            return true;
++   }
++   return false;
++}
++
++/* The file that is used: 1 when one exists (used holds its name), 0 when
++ * none does (used holds the system folder's place, where the menu points
++ * the user and where a changed cheat list is written). Empty used: no name. */
++static int x7_cheat_used(char *used, size_t len,
++      const char *path_cheat_database)
+ {
+-   char s1[PATH_MAX_LENGTH];
++   char sys[64], game[PATH_MAX_LENGTH];
+    struct retro_system_info sysinfo;
+-   runloop_state_t *runloop_st = runloop_state_get_ptr();
+-   const char *core_name       = NULL;
+-   const char *game_name       = NULL;
++   const char *core_name;
++   const char *file;
++   size_t n;
++   int hint;
++
++   used[0] = '\0';
+    if (!core_get_system_info(&sysinfo))
+       return 0;
+-   core_name = sysinfo.library_name;
+-   game_name = path_basename_nocompression(runloop_st->name.cheatfile);
+-   if (     string_is_empty(path_cheat_database)
+-         || string_is_empty(core_name)
+-         || string_is_empty(game_name))
++   core_name            = sysinfo.library_name;
++   file                 = path_basename_nocompression(
++         runloop_state_get_ptr()->name.cheatfile);
++   n                    = strlen(file);
++   if (n > 4 && !strcmp(file + n - 4, ".cht"))
++      n -= 4;
++   if (string_is_empty(path_cheat_database) || string_is_empty(core_name)
++         || !n || n >= sizeof(game))
+       return 0;
+-   fill_pathname_join_special(s1, path_cheat_database, core_name,
+-         sizeof(s1));
+-   if (saving)
+-   {
+-      /* Check if directory is valid, if not, create it */
+-      if (!path_is_valid(s1))
+-         path_mkdir(s1);
+-   }
+-   return fill_pathname_join_special(s, s1, game_name, len);
++   memcpy(game, file, n);
++   game[n] = '\0';
++   sys[0]  = '\0';
++   x7_cheat_system_folder(sys, sizeof(sys));
++   if (x7_cheat_find(used, len, path_cheat_database, game, core_name, sys))
++      return 1;
++   hint = snprintf(used, len, "%s/%s/%s.cht", path_cheat_database,
++         sys[0] ? sys : core_name, game);
++   if (hint < 0 || (size_t)hint >= len)
++      used[0] = '\0';
++   return 0;
+ }
+ 
+ size_t cheat_manager_get_game_specific_path(char *s, size_t len,
+       const char *path_cheat_database)
+ {
+-   return cheat_manager_get_game_specific_filename(s, len,
+-         path_cheat_database, false);
++   char used[PATH_MAX_LENGTH];
++
++   /* x7_cheat_used() always fills used: the file in use, or the hint
++    * when there is no file yet (empty when there is no name). */
++   x7_cheat_used(used, sizeof(used), path_cheat_database);
++   return strlcpy(s, used, len);
++}
++
++void cheat_manager_mark_modified(void)
++{
++   cheat_manager_modified = true;
+ }
+ 
+ void cheat_manager_load_game_specific_cheats(const char *path_cheat_database)
+ {
+    char cheat_file[PATH_MAX_LENGTH];
+ 
+-   if (cheat_manager_get_game_specific_filename(
+-            cheat_file, sizeof(cheat_file),
+-            path_cheat_database,
+-            false))
++   cheat_manager_modified = false;
++   if (x7_cheat_used(cheat_file, sizeof(cheat_file), path_cheat_database))
+    {
+       if (cheat_manager_load(cheat_file, true))
+          RARCH_LOG("[Cheats] Load game-specific cheatfile: \"%s\".\n", cheat_file);
+@@ -744,20 +877,31 @@ void cheat_manager_load_game_specific_cheats(const char *path_cheat_database)
+ void cheat_manager_save_game_specific_cheats(const char *path_cheat_database)
+ {
+    char cheat_file[PATH_MAX_LENGTH];
++   char dir[PATH_MAX_LENGTH];
+ 
+-   if (cheat_manager_get_game_specific_filename(
+-            cheat_file, sizeof(cheat_file),
+-            path_cheat_database,
+-            true))
++   /* X7 Game: only a change the player made is written back */
++   if (!cheat_manager_modified)
++      return;
++   /* the file in use, or the core's place when there is none yet; empty
++    * when the content has no name for a file */
++   x7_cheat_used(cheat_file, sizeof(cheat_file), path_cheat_database);
++   if (!cheat_file[0])
++      return;
++   strlcpy(dir, cheat_file, sizeof(dir));
++   path_basedir(dir);
++   if (!path_is_valid(dir))
++      path_mkdir(dir);
++   if (cheat_manager_save(cheat_file, NULL, true))
+    {
+-      if (cheat_manager_save(cheat_file, NULL, true))
+-         RARCH_LOG("[Cheats] Save game-specific cheatfile: \"%s\".\n", cheat_file);
++      cheat_manager_modified = false;
++      RARCH_LOG("[Cheats] Save game-specific cheatfile: \"%s\".\n", cheat_file);
+    }
+ }
+ 
+ void cheat_manager_state_free(void)
+ {
+    cheat_manager_free();
++   cheat_manager_modified = false;
+ }
+ 
+ void cheat_manager_alloc_if_empty(void)
+@@ -1208,6 +1352,7 @@ bool cheat_manager_add_new_code(unsigned int memory_search_size, unsigned int ad
+    cheat_st->cheats[cheat_st->size - 1].memory_search_size = memory_search_size;
+    cheat_st->cheats[cheat_st->size - 1].value = value;
+    cheat_st->cheats[cheat_st->size - 1].big_endian = big_endian;
++   cheat_manager_modified = true;
+ 
+    return true;
+ }
+diff --git a/cheat_manager.h b/cheat_manager.h
+index da769d8..632b313 100644
+--- a/cheat_manager.h
++++ b/cheat_manager.h
+@@ -250,6 +250,11 @@ void cheat_manager_load_game_specific_cheats(const char *path_cheat_database);
+ 
+ void cheat_manager_save_game_specific_cheats(const char *path_cheat_database);
+ 
++/* A cheat's state was changed from outside the cheat manager's own
++ * toggles (the in-game menu's CHEAT_SET): the game's cheat file is
++ * written back at the end */
++void cheat_manager_mark_modified(void);
++
+ int cheat_manager_initialize_memory(rarch_setting_t *setting, size_t idx, bool wraparound);
+ 
+ int cheat_manager_search_exact(rarch_setting_t *setting, size_t idx, bool wraparound);
+diff --git a/command.c b/command.c
+index dec9fe7..b0d7c2d 100644
+--- a/command.c
++++ b/command.c
+@@ -1044,6 +1044,8 @@ bool command_cheat_set(command_t *cmd, const char *arg)
+       return false;
+ 
+    /* only the list is changed here; the core is told between frames */
++   if (cheat_manager_state.cheats[idx].state != (on != 0))
++      cheat_manager_mark_modified();
+    cheat_manager_state.cheats[idx].state = (on != 0);
+    x7_cheat_changed                      = (int)idx;
+    return true;
+diff --git a/libretro-common/file/config_file.c b/libretro-common/file/config_file.c
+index fadc1cb..4f69bfd 100644
+--- a/libretro-common/file/config_file.c
++++ b/libretro-common/file/config_file.c
+@@ -42,6 +42,14 @@
+ 
+ #define MAX_INCLUDE_DEPTH 16
+ 
++/* X7 Game: a UTF-8 byte order mark (Notepad's "UTF-8") is no part of the
++ * first key of a config file (.cht files made on a PC have one too) */
++static void x7_config_strip_bom(char *s)
++{
++   if (s && !strncmp(s, "\xEF\xBB\xBF", 3))
++      memmove(s, s + 3, strlen(s + 3) + 1);
++}
++
+ struct config_include_list
+ {
+    char *path;
+@@ -468,6 +476,8 @@ static int config_file_load_internal(
+          continue;
+       }
+ 
++      x7_config_strip_bom(line);
++
+       if (
+               !string_is_empty(line)
+             && config_file_parse_line(conf, list, line, cb))
+@@ -668,6 +678,8 @@ static int config_file_from_string_internal(
+    if (string_is_empty(lines))
+       return 0;
+ 
++   x7_config_strip_bom(lines);
++
+    /* Get first line of config file */
+    line = strtok_r(lines, "\n", &save_ptr);
+ 
+diff --git a/runloop.c b/runloop.c
+index 9e3bb88..048582d 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -8224,11 +8224,16 @@ void runloop_path_set_names(void)
+ 
+ #ifdef HAVE_CHEATS
+    if (!string_is_empty(runloop_st->runtime_content_path_basename))
+-      fill_pathname(
+-            runloop_st->name.cheatfile,
++   {
++      /* X7 Game: just the suffix: fill_pathname() takes the last dot of
++       * the name ("Super Mario Bros. (World)") for an extension and cuts
++       * the cheat file down to "Super Mario Bros.cht" */
++      strlcpy(runloop_st->name.cheatfile,
+             runloop_st->runtime_content_path_basename,
+-            ".cht",
+             sizeof(runloop_st->name.cheatfile));
++      strlcat(runloop_st->name.cheatfile, ".cht",
++            sizeof(runloop_st->name.cheatfile));
++   }
+ #endif
+ }
+ 
