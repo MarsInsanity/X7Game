@@ -15,6 +15,9 @@
 # in it, and release refusing a region the rows do not cover exactly (L3).
 # The table and the tile test are extracted and compiled too.
 #
+# 0006 + 0015 + 0029 (the same driver as the console gets it): it runs here with
+# a made-up memory, clock and AVP firmware (avpcheck.c).
+#
 # 0017 (power button, headphone jack): the idle safety poll that keeps both
 # working when the interrupt never arrives (L2). Source checks only: the
 # behaviour needs the board.
@@ -29,7 +32,7 @@
 # MUSB_RXCSR_FLUSHFIFO and must queue the rx_kick work item instead. If the
 # hunk moves, update the extraction.
 #
-# Every edited patch's hunk headers are checked against their bodies, since a
+# Every patch's hunk headers are checked against their bodies, since a
 # hunk count off by one fails `patch` on the console build alone.
 set -u
 KD=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -51,9 +54,9 @@ fail=0
 STRICT="-Wall -Wextra -Wmissing-prototypes -Wmissing-declarations \
 -Wshadow -Wstrict-prototypes -Wformat=2 -Werror"
 
-# --- every edited patch's hunk headers match their bodies
+# --- every patch's hunk headers match their bodies
 echo "== hunk counts =="
-for p in "$P0004" "$P0006" "$P0017" "$P0019" "$P0022" "$P0023" "$PATCH"; do
+for p in "$PDIR"/*.patch; do
 	if ! bad=$(awk '
 /^@@ -/ {
 	# a new hunk starts: check the previous one before resetting
@@ -267,6 +270,32 @@ if [ -n "$adef" ] && [ -n "$astruct" ] && [ -n "$atable" ] && [ -n "$atile" ] &&
 else
 	echo "FAIL: the AVP area table, the gap row or the release check is not where the suite looks for it (the patch moved; update the extraction)"
 	fail=1
+fi
+
+# --- the whole driver, put together from every patch that touches it, with a
+# made-up memory, clock and AVP firmware
+echo "== the AVP memory driver at work =="
+D=$W/avpdrv
+rm -rf "$D"; mkdir -p "$D/src" "$D/inc"
+whole=1
+for p in "$PDIR"/*.patch; do
+	grep -q '^+++ b/drivers/soc/nzeus-ram\.c' "$p" || continue
+	# this file's part only: the others it changes are not here
+	awk '/^diff --git /{ on = / b\/drivers\/soc\/nzeus-ram\.c$/ } on' "$p" > "$D/part"
+	(cd "$D/src" && patch -s -p1 < "$D/part") > "$D/log" 2>&1 ||
+		{ echo "FAIL: ${p##*/} does not apply to drivers/soc/nzeus-ram.c"; cat "$D/log"; whole=0; fail=1; }
+done
+if [ $whole = 1 ]; then
+	# its kernel headers: empty, avpcheck.c has what it needs
+	sed -n 's/^#include <\(.*\)>$/\1/p' "$D/src/drivers/soc/nzeus-ram.c" | while read -r h; do
+		mkdir -p "$D/inc/$(dirname "$h")"; : > "$D/inc/$h"
+	done
+	if gcc -std=gnu11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Werror \
+	    -I"$D/inc" -I"$D/src/drivers/soc" -o "$D/avpcheck" "$KD/avpcheck.c" 2>"$D/log"; then
+		"$D/avpcheck" || fail=1
+	else
+		echo "FAIL: avpcheck"; cat "$D/log"; fail=1
+	fi
 fi
 
 # --- 0017: the idle safety poll. Source checks: the behaviour needs the
