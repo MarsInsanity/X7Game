@@ -122,6 +122,9 @@ fi
 if [ -f "$PGDIR/hide.sh" ]; then
 	. "$PGDIR/hide.sh"
 fi
+if [ -f "$PGDIR/counts.sh" ]; then
+	. "$PGDIR/counts.sh"
+fi
 # the remote control's corner dot (also runs alone)
 if [ -f "$PGDIR/remote.sh" ]; then
 	. "$PGDIR/remote.sh"

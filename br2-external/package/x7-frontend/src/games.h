@@ -84,6 +84,44 @@ enum { GPORT_NONE, GPORT_OK, GPORT_FILES, GPORT_ARCH, GPORT_BAD };
  * games_init() counts, the one being counted too); NULL: none */
 const struct gsystem *games_sys_folder(const char *folder);
 int  games_init(void);			/* systems + game counts; 0 ok */
+/* How many games a system's folder shows (after what Customization hides),
+ * and what that was counted from: with the same names (a sum over all of
+ * them), the same files that can be a game and the same gamelist.xml (its
+ * size and date) the number is the same, and the gamelist, by far the most
+ * to read, need not be read again. gamecount.c keeps these from one start
+ * to the next. */
+struct gcount {
+	int games;
+	int files;
+	uint32_t names;
+	long long list_size, list_time;
+};
+/* The counts by a system's own index (games_sys()); Ports has the last
+ * place, which systems.txt never fills. */
+#define G_PORTS		(G_MAX_SYSTEMS - 1)
+const char *games_count_folder(int i);	/* NULL: no system has it */
+const struct gcount *games_count_get(int i);
+/* Take a newer count. 0 the same number, 1 another one, 2 the system comes
+ * or goes with it: games_counts_show() makes the shown systems anew then,
+ * and an index of games_get() from before is not valid afterwards */
+int  games_count_set(int i, const struct gcount *c);
+void games_counts_show(void);
+/* Count a system's folder on the card. was (may be NULL): an earlier count,
+ * whose number is taken when nothing it came from has changed. 0 ok, -1 out
+ * of memory */
+int  games_tally(const char *folder, const struct gcount *was,
+		 struct gcount *now);
+extern unsigned games_counts_gen;	/* bumped when games.c counted */
+/* The same as games_init() with counts from before, and no game folder
+ * read. 0 ok; -1 one of the systems is not in there: games_init() is due */
+struct gkept {
+	int n;
+	struct {
+		char folder[32];
+		struct gcount c;
+	} s[G_MAX_SYSTEMS];
+};
+int  games_init_kept(const struct gkept *k);
 int  games_nshown(void);		/* systems with at least 1 game */
 const struct gsystem *games_get(int i);	/* i-th shown system */
 /* The order of a game list: the names that do not start with an ASCII

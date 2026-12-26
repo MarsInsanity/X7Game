@@ -28,7 +28,8 @@
 #     and still leave the screen; start 2's recovery stop 1/9 opens repair;
 #     start-up stop 2 retries and stop 9 opens repair;
 #   - the FN hold (a game asked for) during a transfer: the question;
-#   - at start-up: a transfer a dead frontend left is shown again, or ended.
+#   - at start-up: a transfer a dead frontend left is shown again, or ended;
+#     with no sign of one the status program is not started at all.
 # Snapshots UX-*. Sourced by pages.sh after the other scenarios, or run alone.
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -689,6 +690,36 @@ ux_pc_has
 ux_status on
 ux_sec child=1 mode=block
 ux_run ux_boot_child "w1500,q" X7FE_SEC_DIR="$PGROOT/uxsec"
+# Every start of the console asks for the status before its first picture.
+# X7FE_USBX_SIGNS: as on the console, the frontend looks for the signs of a
+# transfer itself first and says "off" when there is none; with any one of
+# them, also one that leads nowhere, the program is asked
+ux_fresh
+ux_run ux_nosign "w800,q" X7FE_USBX_SIGNS=1
+_g=sys/kernel/config/usb_gadget/x7game2
+_i=0
+for _s in run/x7-usb-transfer.lock/ run/x7-usb-transfer run/x7-usb-storage \
+	$_g/functions/mass_storage.usb0/ $_g/configs/c.1/mass_storage.usb0; do
+	_i=$((_i + 1))
+	ux_fresh
+	ux_pc_has
+	ux_status on
+	mkdir -p "$PGROOT/$_g/functions" "$PGROOT/$_g/configs/c.1"
+	case $_s in
+	*/) mkdir "$PGROOT/$_s" ;;
+	*) ln -s nowhere "$PGROOT/$_s" ;;
+	esac
+	ux_run "ux_sign$_i" "w800,q" X7FE_USBX_SIGNS=1
+done
+# ... and one that cannot be looked at (a file in the place of a folder is
+# "not there", a loop of links is not)
+ux_fresh
+ux_pc_has
+ux_status on
+rm -rf "$PGROOT/sys/kernel/config"
+mkdir -p "$PGROOT/sys/kernel"
+ln -s config "$PGROOT/sys/kernel/config"
+ux_run ux_sign6 "w800,q" X7FE_USBX_SIGNS=1
 # --- leaving the transfer screen on the Games page ---
 # the page returns with its system and games list (list view so the draw
 # log names them): Stop/eject, B then Stop (Cancel first), the cable out
@@ -1665,6 +1696,18 @@ ck("start-up in child mode with the computer having it: stopped at once, no "
    "screen (%s)" % cmds("ux_boot_child"),
    cmds("ux_boot_child") == ["stop"] and
    "dialog title=[Transfer files]" not in err("ux_boot_child"))
+ck("start-up with no sign of a transfer: no program is started, the games are "
+   "read (%s; %s)" % (runs("ux_nosign"), systems("ux_nosign")),
+   runs("ux_nosign") == [] and systems("ux_nosign") == ["3"])
+for _i, _s in enumerate(("its lock", "the guard", "the gadget's mark",
+                         "the drive made", "the drive in the configuration",
+                         "a folder that cannot be looked at"), 1):
+    _t = "ux_sign%d" % _i
+    ck("start-up with one sign of a transfer (%s): the program is asked, the "
+       "transfer screen is up, nothing read (%s; %s)" %
+       (_s, runs(_t), systems(_t)),
+       runs(_t)[:1] == ["status"] and systems(_t) == [] and
+       "dialog title=[Transfer files] rows=0" in err(_t))
 # --- leaving the transfer screen on the Games page ---
 ck("Game page, computer's Eject: Stop, the system kept and its Games list "
    "read again with the file from the PC (%s; %s; %s)" %

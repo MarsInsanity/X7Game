@@ -173,7 +173,7 @@ static void open_inputs(int wait_ms)
 			return;
 		if (now_ms() >= end)
 			break;
-		usleep(100000);
+		usleep(10000);	/* x7-padd starts beside the menu */
 	}
 	scan_inputs(0);
 }

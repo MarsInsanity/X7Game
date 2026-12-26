@@ -12,6 +12,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,7 @@
 #include "emus.h"
 #include "fb.h"
 #include "frame.h"
+#include "gamecount.h"
 #include "games.h"
 #include "gfx.h"
 #include "ginfo.h"
@@ -60,6 +62,7 @@
 #define DATA_REPAIR	"/usr/sbin/x7-datarepair"
 #define STATE_FILE	"/share/system/frontend.state"
 #define RAM_STATE	"/run/x7-ram.state"
+#define RAM_DRIVER	"/sys/bus/platform/devices/*avp-free-ram"
 #define USER_APPS_DIR	"/share/apps"
 
 char remember_sys[32];		/* the state file's system */
@@ -484,18 +487,27 @@ static void write_state_file(void)
 		unlink(tmp);
 }
 
-/* does /run/x7-ram.state say "pending" (the AVP memory is on its way)?
- * x7-launch waits for it by itself; the black frame says so */
+/* is the AVP memory still on its way: /run/x7-ram.state says "pending", or
+ * its driver is there and nothing is said yet (the menu is up before
+ * S40x7ram runs)? x7-launch waits for it by itself, by the same rule; the
+ * black frame says so */
 static void read_ram_state(void)
 {
 	char path[600], buf[32];
+	glob_t g;
 	FILE *f;
 
 	ram_pending = 0;
 	path_of(path, sizeof(path), RAM_STATE);
 	f = fopen(path, "re");
-	if (!f)
+	if (!f) {
+		path_of(path, sizeof(path), RAM_DRIVER);
+		if (!glob(path, 0, NULL, &g)) {
+			ram_pending = 1;
+			globfree(&g);
+		}
 		return;
+	}
 	if (fgets(buf, sizeof(buf), f)) {
 		buf[strcspn(buf, "\r\n")] = 0;
 		ram_pending = !strcmp(buf, "pending");
@@ -1168,6 +1180,7 @@ void run_game(void)
 	 * free the other models, the other game lists, the gfx buffers,
 	 * the label picture and the label cache, then give the freed
 	 * memory back */
+	gamecount_stop();
 	slide_end();		/* the move's pictures, should one be left */
 	launch_release_pages();
 	games_models_free(cur_sys);
@@ -1365,6 +1378,7 @@ void run_repair(void)
 	int status = 0;
 
 	repair_open = 0;
+	gamecount_stop();
 #ifndef X7_HEADLESS
 	fb_close();
 	/* let x7-datarepair print on the console as it goes */

@@ -67,6 +67,7 @@
 #include "devopts.h"
 #include "dialog.h"
 #include "fb.h"
+#include "gamecount.h"
 #include "games.h"
 #include "gfx.h"
 #include "hints.h"
@@ -453,6 +454,40 @@ static int xfer_change(const char *arg, int ms, int watch)
 	return xfer_change_args(arg, NULL, ms, watch);
 }
 
+/* No sign of a transfer: everything "x7-usb-transfer status" goes by to say
+ * anything but "off" - its lock, the guard (x7-data.sh), and what
+ * x7-usb-gadget's storage-state looks at. Looked at here because the program
+ * starts three more (0.15 s on the console), and every start of the console
+ * asks before its first picture. Only "not there" counts: a sign that cannot
+ * be looked at is one, and then the program says what is true. */
+static int xfer_no_sign(void)
+{
+#define GADGET_DIR	"/sys/kernel/config/usb_gadget/x7game2"
+	static const char *const signs[] = {
+		"/run/x7-usb-transfer.lock",
+		"/run/x7-usb-transfer",
+		"/run/x7-usb-storage",
+		GADGET_DIR "/functions/mass_storage.usb0",
+		GADGET_DIR "/configs/c.1/mass_storage.usb0",
+	};
+	struct stat st;
+	char p[600];
+	size_t i;
+
+#ifdef X7_HEADLESS
+	/* the stand-in keeps its state elsewhere: asked always, but in the
+	 * tests of this very shortcut */
+	if (getenv("X7FE_FAKE_USBXFER") && !getenv("X7FE_USBX_SIGNS"))
+		return 0;
+#endif
+	for (i = 0; i < sizeof(signs) / sizeof(signs[0]); i++) {
+		path_of(p, sizeof(p), signs[i]);
+		if (lstat(p, &st) == 0 || (errno != ENOENT && errno != ENOTDIR))
+			return 0;
+	}
+	return 1;
+}
+
 static int xfer_status(void)
 {
 	/* i18n: no */	/* (log words, not UI text) */
@@ -463,7 +498,9 @@ static int xfer_status(void)
 	int xs;
 
 	xs = XS_UNKNOWN;
-	if (xfer_run("status", QUICK_MS, out, sizeof(out), 0) == 0) {
+	if (xfer_no_sign()) {
+		xs = XS_OFF;
+	} else if (xfer_run("status", QUICK_MS, out, sizeof(out), 0) == 0) {
 		if (!strcmp(out, "on"))
 			xs = XS_ON;
 		else if (!strcmp(out, "ejected"))
@@ -616,12 +653,13 @@ static void busy_frame(const char *s)
 }
 
 /* everything the frontend holds of X7DATA is let go before the computer
- * gets it: what waits to be written is written, the picture helper stops,
- * the pages' scans and the box art (read from it) are dropped */
+ * gets it: what waits to be written is written, the picture helper and the
+ * count of the games stop, the pages' scans and the box art (read from it) are dropped */
 static void release_share(void)
 {
 	sysconf_flush();
 	sec_play_flush();
+	gamecount_stop();
 	thumb_cancel();
 	usbx_release_pages();
 }

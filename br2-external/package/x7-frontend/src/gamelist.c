@@ -75,12 +75,25 @@ static const char *tag_end(const char *p, const char *end)
 	return NULL;
 }
 
+/* the next '<' at or after p, end when there is none. All markup starts with
+ * one, and most of a gamelist is description text: memchr() takes that in
+ * words, not in bytes */
+static char *next_lt(const char *p, const char *end)
+{
+	const char *q = p < end ? memchr(p, '<', (size_t)(end - p)) : NULL;
+
+	return (char *)(q ? q : end);
+}
+
 /* does the tag at p start with <name, and is the name complete (the
  * character after it ends the tag name)? */
 static int tag_is(const char *p, const char *end, const char *name)
 {
-	size_t l = strlen(name);
+	size_t l;
 
+	if (p >= end || *p != *name)
+		return 0;	/* most of them: a file has ten tags a game */
+	l = strlen(name);
 	return (size_t)(end - p) > l && !memcmp(p, name, l) &&
 	       (p[l] == '>' || p[l] == '/' || p[l] == ' ' || p[l] == '\t' ||
 		p[l] == '\r' || p[l] == '\n');
@@ -273,9 +286,7 @@ static int tag_text(char *p, char *end, const char *tag, char **ts,
 {
 	char *o;
 
-	for (; p < end; p++) {
-		if (*p != '<')
-			continue;
+	for (; (p = next_lt(p, end)) < end; p++) {
 		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
 			p = cdata_end(p, end) - 1;
 			continue;
@@ -287,11 +298,7 @@ static int tag_text(char *p, char *end, const char *tag, char **ts,
 			return 0;
 		o++;
 		*ts = o;
-		for (*te = o; *te < end; ) {
-			if (**te != '<') {
-				(*te)++;
-				continue;
-			}
+		for (*te = o; (*te = next_lt(*te, end)) < end; ) {
 			if ((size_t)(end - *te) >= 9 &&
 			    !memcmp(*te, "<![CDATA[", 9)) {
 				char *c = *te + 9;
@@ -333,9 +340,7 @@ static void opt_decode(char **s, char *e)
  * tags inside a CDATA section are data, not elements */
 static char *find_elem(char *p, char *end)
 {
-	for (; p < end; p++) {
-		if (*p != '<' || p + 1 >= end)
-			continue;
+	for (; (p = next_lt(p, end)) + 1 < end; p++) {
 		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
 			p = cdata_end(p, end) - 1;
 			continue;
@@ -554,7 +559,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	for (;;) {
 		char *c = NULL, *q, *z;
 
-		while (p < end) {
+		while ((p = next_lt(p, end)) < end) {
 			if ((size_t)(end - p) >= 9 &&
 			    !memcmp(p, "<![CDATA[", 9)) {
 				p = cdata_end(p, end);
@@ -641,7 +646,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 				nent++;
 			}
 		}
-		p = o + 1;
+		p = lim;		/* the next element, found already */
 	}
 
 	/* pass 2: decode the recorded text ranges now that the whole file
@@ -1319,11 +1324,7 @@ static int gl_name_elem(char *p, char *end, char **s, char **e,
 			continue;
 		o++;
 		*ts = o;
-		for (*te = o; *te < end; ) {
-			if (**te != '<') {
-				(*te)++;
-				continue;
-			}
+		for (*te = o; (*te = next_lt(*te, end)) < end; ) {
 			if ((size_t)(end - *te) >= 9 &&
 			    !memcmp(*te, "<![CDATA[", 9)) {
 				char *z = *te + 9;
