@@ -2080,15 +2080,20 @@ def main(argv):
     fork = os.environ.get("X7_PCSX4ALL_SRC")
     if fork is None:
         got = subprocess.run(
-            [os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "../lib/fork-src.sh"), "pcsx4all",
+            ["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "../lib/fork-src.sh"), "pcsx4all",
              "check-constants, check-paths and data_check"],
             capture_output=True, text=True)
+        said = got.stdout.strip()
+        if got.returncode not in (0, 1):
+            print(said or "FAIL: fork-src.sh: " + got.stderr.strip())
+            return 1
         if got.returncode:
-            print(got.stdout.strip())
-            return 1 if got.returncode == 2 else 0
-        fork = got.stdout.strip()
-        atexit.register(shutil.rmtree, fork, ignore_errors=True)
+            print(said)		# no archive: everything but PCSX4All is checked
+            fork = ""
+        else:
+            fork = said
+            atexit.register(shutil.rmtree, fork, ignore_errors=True)
     seen, errors = scan(repo, program, fork)
     if fork:
         seen.where.setdefault("PCSX4All", "src/port/r36sx/port.c")
