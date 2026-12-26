@@ -200,7 +200,7 @@ The first build takes about an hour (it builds the toolchain).
 | `br2-external/board/r36sx/mkx7boot.py` | builds the boot files the factory bootloader loads |
 | `br2-external/board/r36sx/mkdisk.py`, `mkupdate.py`, `post-image.sh` | build the SD card image and the update file (card layout in `post-image.sh`) |
 | `br2-external/board/r36sx/overlay/` | the system's own files (init scripts, USB shell) |
-| `br2-external/board/r36sx/stock/` | the console's stock board files (see below) |
+| `br2-external/board/r36sx/board-files/` | the source of the two board files (see below) |
 | `br2-external/package/x7-hwmon/` | the console's hardware monitor, the TF2 probe and `x7-datapart` (data partition table entry) |
 | `docs/HARDWARE.md` | what is known about the hardware and where it comes from |
 | `docs/BENCHMARKS.md` | measured graphics performance: screen fill, software 3D, sprites |
@@ -241,8 +241,7 @@ Hardware research used (no code copied):
   4.0): the idea and PC-side workflow of the USB serial shell (configfs ACM
   gadget, PuTTY on Windows' built-in driver).
 
-**Stock board files:** `br2-external/board/r36sx/stock/` holds the console
-manufacturer's own board description files (`Bubbles.scr`, `dtb.bin`) from
-the stock V2.6 and V2.7 firmware, unmodified. The factory bootloader reads
-them at power-on (they set up the screen), so the card image must contain
-them. They remain the manufacturer's.
+**Board files:** the factory bootloader reads two small files on the card at
+power-on (`Bubbles.scr`, `dtb.bin`). They are X7 Game's own, built from
+`br2-external/board/r36sx/board-files/` (GPL-2.0), and based on
+`rescue-board.dts` from [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck).
