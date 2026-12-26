@@ -690,6 +690,79 @@ fl_ck "boot resume: no cartridge stage, no CRT before the game starts" \
 fl_ck "boot resume: the game starts at once and its state is loaded" \
 	sh -c "grep -q 'launching .*mario.smc' '$LOG/flDirect.err' &&
 	       grep -q 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+# the system's other games are not looked at before (a folder of thousands of
+# games and its gamelist take seconds), and are all there afterwards
+FLONLY='x7fe: games: snes: only .* is listed'
+FLALL='x7fe: games: snes: [0-9]+ games'
+fl_ck "boot resume: the one game is looked up, its system is not read" \
+	sh -c "grep -q 'games: snes: only \"mario.smc\" is listed' '$LOG/flDirect.err' &&
+	       ! grep -Eq '$FLALL' '$LOG/flDirect.err'"
+fl_ck "...and after it comes Home, not the Game page of one game for a moment" \
+	sh -c "awk '/return ends t=/ { sub(/.*t=/, \"\"); split(\$0, a, / car=/); exit !(a[1] - a[2] < 0.05) }' \
+		'$LOG/flDirect.err' && ! grep -q 'view .* n=1:' '$LOG/flDirect.err'"
+fl_after() {	# fl_after <tag> <entry>: resumed, the game ends, its system is opened
+	fl_pos main snes "$2" 1772600000 boot >/dev/null
+	run "$1" "$PGROOT" "w300,w6000,A,w1500,q" X7FE_NOW="$FLNOW" X7FE_FAKE_GAME="sleep 1"
+}
+fl_fresh; fl_after flDirAfter mario.smc
+fl_ck "boot resume: its system opens whole afterwards, on the game just left" \
+	sh -c "sed -n '/launching/,\$p' '$LOG/flDirAfter.err' | grep -Eq '$FLALL' &&
+	       grep -Eq 'view open snes \"\" sel=[0-9]+ n=([2-9]|[1-9][0-9]+):.*\[[^]]*[Mm]ario' '$LOG/flDirAfter.err'"
+# left by the FN hold instead: the menu draws for the first time after such a
+# start, and the first thing it draws is the Game Switcher
+fl_fresh; fl_game dirhold
+fl_pos main snes zelda.smc 2000 >/dev/null
+FL_MARIO=$(fl_pos main snes mario.smc 1000 boot)
+fl_run flDirHold "w300,w1500,!fnhold,w3200,!fnrelease,w6000,B,w1200,A,w1500,q" $FLREC
+fl_ck "boot resume, left by the FN hold: the Game Switcher, on the game just left" \
+	sh -c "grep -q 'x7fe: direct launch' '$LOG/flDirHold.err' &&
+	       grep -q 'x7fe: switcher open n=2' '$LOG/flDirHold.err' &&
+	       grep -qx 'x7fe: switcher focus $FL_MARIO' '$LOG/flDirHold.err'"
+fl_ck "...B closes it, and its system opens whole from Home" \
+	sh -c "sed -n '/switcher close/,\$p' '$LOG/flDirHold.err' |
+	       grep -Eq 'view open snes \"\" sel=[0-9]+ n=([2-9]|[1-9][0-9]+):'"
+# games in folders: one that only sorts games, a folder that is the game, and
+# the key such a folder had before a second game came into it
+fl_fresh
+mkdir -p "$PGSHARE/roms/snes/Mine/Deep" "$PGSHARE/roms/snes/Solo"
+for f in Mine/one.smc Mine/two.smc Mine/Deep/x.smc Mine/Deep/y.smc Solo/solo.smc; do
+	echo rom >"$PGSHARE/roms/snes/$f"
+done
+cp -a "$PGSHARE" "$FE/fl-folders"
+fl_after flDirSub Mine/Deep/y.smc
+fl_ck "boot resume of a game in folders: alone too, by its path" \
+	sh -c "grep -q 'only \"Mine/Deep/y.smc\" is listed' '$LOG/flDirSub.err' &&
+	       grep -q 'launching .*/Mine/Deep/y.smc' '$LOG/flDirSub.err' &&
+	       grep -q 'game started: snes / Mine/Deep/y.smc' '$LOG/flDirSub.err'"
+fl_refolder() {
+	rm -rf "$PGSHARE" "$PGROOT/run/x7-menu-up"
+	cp -a "$FE/fl-folders" "$PGSHARE"
+}
+fl_refolder; fl_after flDirSolo Solo
+fl_ck "boot resume of a folder that is one game: its file starts" \
+	sh -c "grep -q 'only \"Solo\" is listed' '$LOG/flDirSolo.err' &&
+	       grep -q 'launching .*/Solo/solo.smc' '$LOG/flDirSolo.err' &&
+	       grep -q 'game started: snes / Solo ' '$LOG/flDirSolo.err'"
+fl_refolder; fl_after flDirCat Mine
+fl_ck "boot resume of a folder that holds several games: the system is read" \
+	sh -c "! grep -Eq '$FLONLY' '$LOG/flDirCat.err' && grep -Eq '$FLALL' '$LOG/flDirCat.err'"
+# a place's entry is a file on the card, which anyone can write: nothing
+# outside the system's folder, nothing the lists hide
+fl_refolder
+echo rom >"$PGSHARE/roms/nes-out.smc"
+echo rom >"$PGSHARE/roms/snes/.dot.smc"
+mkdir -p "$PGSHARE/roms/snes/media/x7"
+echo rom >"$PGSHARE/roms/snes/media/x7/pic.smc"
+cp -a "$PGSHARE" "$FE/fl-odd"
+for f in ../nes-out.smc ./mario.smc .dot.smc Mine/../mario.smc /mario.smc Mine//one.smc media/x7/pic.smc; do
+	fl_refolder
+	rm -rf "$PGSHARE"; cp -a "$FE/fl-odd" "$PGSHARE"
+	fl_after flDirOdd "$f"
+	fl_ck "boot resume of \"$f\": no such game, nothing starts" \
+		sh -c "! grep -Eq '$FLONLY' '$LOG/flDirOdd.err' && ! grep -q 'launching' '$LOG/flDirOdd.err' &&
+		       grep -q 'toast This game is no longer on the card' '$LOG/flDirOdd.err'"
+done
+rm -rf "$FE/fl-folders" "$FE/fl-odd"
 
 # a PCSX4All PBP game: the entry's spaces, dashes and parens are one name,
 # in the marker, the record and the relaunch (no shell quoting involved)

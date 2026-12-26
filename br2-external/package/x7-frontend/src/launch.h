@@ -54,9 +54,10 @@ int  launch_direct_due(void);
 /* the launch under way was picked in the Game Switcher: the stage lifts the
  * one cartridge the switcher slid in, with no neighbours, also on a list */
 int  launch_from_switcher(void);
-/* the return under way goes back to the Game Switcher (the FN hold left
- * the game): the return stage ends where the Game page would come back,
- * and the switcher's arrival takes over from there (scenes.c) */
-int  launch_to_switcher(void);
+/* the return under way goes back to the Game page. Not to the Game Switcher
+ * (the FN hold left the game) or to Home (the boot resume): the return stage
+ * ends where the page would come back, and these take over from there
+ * (scenes.c) */
+int  launch_to_page(void);
 
 #endif

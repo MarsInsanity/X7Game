@@ -92,9 +92,14 @@ static void drop_labels(int si)
 	labels_preview_drop(si);
 }
 
+static int only_si = -1;	/* the system whose list is one game
+				   (games_only()), -1 none */
+
 /* the list of the system si goes (the open folder is remembered) */
 static void list_drop(int si)
 {
+	if (only_si == si)
+		only_si = -1;
 	free(allbuf[si]);
 	free(flat[si]);
 	allbuf[si] = flat[si] = NULL;
@@ -1330,6 +1335,67 @@ int games_key_of(const char *folder, const struct ggame *g,
 	return game_key_of(base, g, dst, n);
 }
 
+/* Can the scan have made this key? Every part of the path is a name it lists:
+ * no hidden one, no "..", none empty, and not the label pictures' folder */
+static int key_listed(const char *key, int md)
+{
+	char part[256];
+	size_t n;
+
+	for (;; key += n + 1) {
+		n = strcspn(key, "/");
+		if (!n || n >= sizeof(part))
+			return 0;
+		memcpy(part, key, n);
+		part[n] = 0;
+		if (hidden(part, md) || (key[n] && !strcmp(part, "media")))
+			return 0;
+		if (!key[n])
+			return 1;
+	}
+}
+
+/* The game <key> of the system <s>, whose folder is <base>, as the scan lists
+ * it, but found by its key alone: nothing else of the folder is read. Its
+ * name is the file's. 1 a file or a folder of one game, 0 not there or
+ * something else (*e is the path as it stands), -1 its path is too long */
+static int game_by_key(const struct gsystem *s, const char *base,
+		       const char *key, struct ggame *e)
+{
+	struct stat st;
+	char full[1400], start[256];
+	const char *slash = strrchr(key, '/');
+	size_t kl = strlen(key);
+	int l, there = 0;
+
+	if (!kl || kl > G_KEY_MAX)
+		return -1;
+	l = snprintf(full, sizeof(full), "%s/%s", base, key);
+	if (l <= 0 || (size_t)l >= sizeof(full))
+		return -1;
+	if (!stat(full, &st)) {
+		there = S_ISREG(st.st_mode);
+		/* a folder of one game: its startable file */
+		if (S_ISDIR(st.st_mode) &&
+		    folder_kind(full, md_roms(s->folder), key, start,
+				sizeof(start)) == 1) {
+			l = snprintf(full, sizeof(full), "%s/%s/%s", base, key,
+				     start);
+			if (l <= 0 || (size_t)l >= sizeof(full))
+				return -1;
+			there = 1;
+		}
+	}
+	if (strlen(full) >= sizeof(e->file))
+		return -1;
+	memset(e, 0, sizeof(*e));
+	gmeta_clear(&e->meta);
+	display_name(e->name, sizeof(e->name), slash ? slash + 1 : key);
+	memcpy(e->file, full, strlen(full) + 1);
+	e->klen = (unsigned short)kl;
+	return there;
+}
+
 /* the Favorites list: the favourites of every shown system, by name
  * (games_cmp), each knowing its real system. Built from the store, the
  * gamelists are not read; only a folder entry of one game is looked into
@@ -1358,31 +1424,7 @@ static struct ggame *fav_list_build(int *nout)
 		path_of(base, sizeof(base), tmp);
 		for (k = 0; k < f->n && n < G_FAV_MAX; k++) {
 			struct ggame *e;
-			struct stat st;
-			char full[1400], start[256];
-			size_t el = strlen(f->v[k].entry);
-			int l;
 
-			if (!el || el > G_KEY_MAX)
-				continue;
-			l = snprintf(full, sizeof(full), "%s/%s", base,
-				     f->v[k].entry);
-			if (l <= 0 || (size_t)l >= sizeof(full))
-				continue;
-			if (!stat(full, &st) && S_ISDIR(st.st_mode)) {
-				/* a folder of one game: its startable file */
-				if (folder_kind(full, md_roms(s->folder),
-						f->v[k].entry, start,
-						sizeof(start)) == 1) {
-					l = snprintf(full, sizeof(full),
-						     "%s/%s/%s", base,
-						     f->v[k].entry, start);
-					if (l <= 0 || (size_t)l >= sizeof(full))
-						continue;
-				}
-			}
-			if (strlen(full) >= sizeof(g[0].file))
-				continue;
 			if (n == cap) {
 				int nc = cap ? cap * 2 : 16;
 				struct ggame *ng = realloc(g,
@@ -1396,11 +1438,9 @@ static struct ggame *fav_list_build(int *nout)
 				cap = nc;
 			}
 			e = &g[n];
-			memset(e, 0, sizeof(*e));
-			gmeta_clear(&e->meta);
+			if (game_by_key(s, base, f->v[k].entry, e) < 0)
+				continue;
 			set_name(e, f->v[k].name);
-			memcpy(e->file, full, strlen(full) + 1);
-			e->klen = (unsigned short)el;
 			e->fav = 1;
 			e->osys = (unsigned char)si;
 			e->meta.flags = GMETA_LISTED;
@@ -1479,6 +1519,58 @@ const struct ggame *games_list(int i, int *n)
 	}
 	*n = listn[si];
 	return lists[si];
+}
+
+int games_only(int i, const char *key)
+{
+	const struct gsystem *s = games_get(i);
+	char path[300], base[600], dir[G_KEY_MAX + 1];
+	const char *slash;
+	struct ggame *g;
+	int si;
+
+	if (!s || !key || games_is_favorites(i) || ports_is(s->folder) ||
+	    sec_child_on())
+		return -1;
+	si = shown[i];
+	if (lists[si] || list_failed[si] ||
+	    !key_listed(key, md_roms(s->folder)))
+		return -1;
+	snprintf(path, sizeof(path), "%s/%s", ROMS, s->folder);
+	path_of(base, sizeof(base), path);
+	g = malloc(sizeof(*g));
+	if (!g || game_by_key(s, base, key, g) != 1) {
+		free(g);
+		return -1;
+	}
+	slash = strrchr(key, '/');
+	g->plen = slash ? (unsigned short)(slash - key) : 0;
+	arcadedb_apply_folder(s->folder, g, 1);
+	other_cores_run(s->folder, g, 1);
+	games_only_end();
+	allbuf[si] = g;
+	alln[si] = 1;
+	basel[si] = strlen(base);
+	only_si = si;
+	snprintf(dir, sizeof(dir), "%.*s", (int)g->plen, key);
+	view_open(si, dir);
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: games: %s: only \"%s\" is listed\n", s->folder,
+		key);
+#endif
+	return 0;
+}
+
+int games_only_end(void)
+{
+	int si = only_si;
+
+	if (si < 0)
+		return 0;
+	list_drop(si);
+	drop_labels(si);
+	games_lists_gen++;
+	return 1;
 }
 
 /* the entry key of the game <g> of the i-th shown system: the rom file

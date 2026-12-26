@@ -1147,6 +1147,15 @@ static const char *emu_lacks(const char *folder, const char *emu)
 	return NULL;
 }
 
+/* the launch ends before the game ran: the page it came from is there */
+static void launch_undone(void)
+{
+	state = ST_GAME;
+	trans_t = 0;
+	force_next_full = 1;
+	launch_after_return();
+}
+
 /* the game runs now (the black frame is up): free the memory the
  * emulators need, hand over the screen, wait for the game, and come
  * back */
@@ -1176,8 +1185,7 @@ void run_game(void)
 	if (s && ports_is(s->folder)) {
 		if (sel_game >= cur_ngames ||
 		    ports_id(&cur_games[sel_game], entry, sizeof(entry))) {
-			state = ST_GAME;
-			trans_t = 0;
+			launch_undone();
 			return;
 		}
 		port = 1;
@@ -1194,8 +1202,7 @@ void run_game(void)
 			    sizeof(entry), &have_entry);
 	if (!emu) {
 		/* cannot happen: a shown system always has an emulator */
-		state = ST_GAME;
-		trans_t = 0;
+		launch_undone();
 		return;
 	}
 	if (start_emu[0])	/* a state's own (start_game_at()) */
@@ -1206,9 +1213,7 @@ void run_game(void)
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
-		state = ST_GAME;
-		trans_t = 0;
-		force_next_full = 1;
+		launch_undone();
 		return;
 	}
 	/* copy what the fork needs before the memory goes: a port's id
@@ -1534,7 +1539,9 @@ static int launch_at(const char *folder, const char *entry, int mode)
 	/* the game in whichever folder it is: that folder opens (the page
 	 * comes back to it) and the game is its place there */
 	snprintf(prev, sizeof(prev), "%s", games_dir_path(sys));
-	g = games_find(sys, entry);
+	g = mode == START_DIRECT ? games_only(sys, entry) : -1;
+	if (g < 0)
+		g = games_find(sys, entry);
 	if (g < 0) {
 		/* gone from the card: nothing else */
 		games_dir_goto(sys, prev);
@@ -1543,6 +1550,7 @@ static int launch_at(const char *folder, const char *entry, int mode)
 	}
 	if (start_game_at(sys, g, mode)) {
 		/* refused: the page the user is on stays as it is */
+		games_only_end();
 		games_dir_goto(sys, prev);
 		return -1;
 	}
@@ -1557,12 +1565,21 @@ int launch_position(const char *folder, const char *entry)
 /* The way back from the FN hold's game or the boot resume: called where the
  * return stage ends (main.c), or at once with Reduce motion Max. The Game
  * Switcher opens over Home, on the game just left: the return stage ended
- * where the Game page would have come back (launch_to_switcher()), and
+ * where the Game page would have come back (launch_to_page()), and
  * the switcher's arrival goes on from there - its frames rise, the
  * cartridge drops back into its picture - with its open sound. The boot
  * resume's game came from no page, so Home is what follows it. */
 void launch_after_return(void)
 {
+	/* the boot resume listed its one game: what comes now reads the
+	 * whole system */
+	if (games_only_end()) {
+		cur_games = NULL;
+		cur_ngames = 0;
+		sel_game = 0;
+		gscroll = gscroll_target = 0;
+		views_release();
+	}
 	/* a game started from Favorites goes back there, on the same game */
 	fav_restore_page();
 	if (switcher_after_game) {
@@ -1595,9 +1612,9 @@ int launch_from_switcher(void)
 	return from_switcher;
 }
 
-int launch_to_switcher(void)
+int launch_to_page(void)
 {
-	return switcher_after_game;
+	return !switcher_after_game && !return_home;
 }
 
 /* the boot resume's launch is due: main's loop runs the game before it
