@@ -158,7 +158,7 @@ paths is not here: `x7-lock.sh`, `x7-apppid.sh` and `x7-uptime.sh` are under
 | `/run/x7-usb-transfer.lock/` | x7-usb-transfer | x7-usb-transfer | - | Lock folder (x7-lock.sh): `pid` | Missing: free. Owner dead or another program: taken over |
 | `/run/x7-data.dirty` | x7-data.sh | x7-data.sh | x7-datarepair, S07x7kexec, main.c, storage.c, x7-browser.c | X7DATA needs a check: `exfat` or `fat32`, or empty when the type is not known. S05x7data also writes the type its probe printed for a card it cannot mount | Missing: nothing to repair. Empty: x7-datarepair goes by its own probe. Another type than the probe's: x7-datarepair leaves the card alone (exit 3) |
 | `/run/x7-datarepair.lock/` | x7-data.sh | x7-data.sh | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
-| `/run/x7-data.state` | x7-data.sh | x7-data.sh, S05x7data (at power-on, and when x7-data.sh is missing) | x7-hwmon.c, x7-report | One sentence for people | Missing: the line is left out or says so |
+| `/run/x7-data.state` | x7-data.sh | x7-data.sh, S05x7data (at power-on, and when x7-data.sh is missing) | x7-hwmon.c, x7-report, emptyhome.c, x7-usb-transfer | One sentence for people | Missing: the line is left out or says so |
 | `/run/x7-usb-storage` | x7-usb-gadget | x7-usb-gadget | S20x7usb | The gadget is (or was becoming) a USB drive: the partition's device | Missing: the gadget says `off`, unless the drive is still set up in configfs |
 | `/run/x7-usb-started` | usbxfer.c | usbxfer.c | - | A mark, `1`: the frontend has started once since power-on | Missing: this is the first start |
 

@@ -1098,7 +1098,7 @@ You can also change one game's cartridge color from its X options panel
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **When connected to a computer** | Ask (the default), Transfer files, USB debugging or Charge only: what a new cable connection does (see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)). |
 | **Transfer files** | Starts the transfer by hand, even before the cable is noticed; the same checks as the dialog's choice. |
-| **Developer options** | Only appears once you unlocked it (see [About handheld](#9-about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. While they are on, **Security > Play time** also offers **1 min**, to try the limit out. |
+| **Developer options** | Only appears once you unlocked it (see [About handheld](#about-handheld) below). Inside: **Show frame time** (a readout in the corner, in ms), **USB debug shell** (off by default, see section 10), **Boot and shutdown text**, **Create bug report**, **Delete Neo Geo cache** (the big Neo Geo games' graphics and sound files in their save folders; each game makes its file again at its next start) and **Turn off developer options**. While they are on, **Security > Play time** also offers **1 min**, to try the limit out. |
 | **Reset all settings** | Asks first, then puts the console's settings back to what they were when it was new — see below. |
 | **BIOS Checklist** | BIOS files, checked by MD5 — see [The BIOS checklist](#the-bios-checklist). |
 
@@ -1294,8 +1294,32 @@ of RAM for its file allocation tables alone).
 ### "No games yet"
 
 The Games page has nothing to show when no `roms/<system>/` folder holds a
-game, or when X7DATA is not ready. Copy games into the folders from
-[section 2](#where-games-go) and restart the console.
+game, or when X7DATA is not ready (the page then says so, and why). Copy games
+into the folders from [section 2](#where-games-go) and restart the console.
+
+### X7DATA is missing, or the PC calls it RAW
+
+**Were your games and saves on it? Then don't format it**, even when Windows
+asks. Its file system is damaged, but a recovery program such as
+[TestDisk](https://www.cgsecurity.org/wiki/TestDisk) may still be able to copy
+the files off. After that, format the drive as exFAT, put the card back and
+start the console: it makes the folders again.
+
+If X7DATA never worked, the card most likely did not keep what the first start
+wrote to it. Fake cards do that: they claim to be large, hold much less, and
+lose the rest without an error. So do cards that are worn out.
+
+- **Try another card.** Take one of a known brand from a shop you trust, and
+  flash X7 Game onto it. This is also the quickest test.
+- **Look at the size.** **Settings > About handheld > SD card size** should
+  show what is printed on the card, or a little less: 62 to 64 GB for a 64 GB
+  card. One that shows clearly more, such as 67 GB, is most likely fake.
+- **Test the card.** This erases everything on it. Format the whole card with
+  the [SD Memory Card Formatter](https://www.sdcard.org/downloads/formatter/),
+  then let [H2testw](https://www.heise.de/download/product/h2testw-50539)
+  (Windows) or [F3](https://fight-flash-fraud.readthedocs.io/) (macOS, Linux)
+  fill it and read it back. If the format fails or the test finds errors, the
+  card is bad. If it is fine, flash X7 Game onto it again.
 
 ### A game won't start
 

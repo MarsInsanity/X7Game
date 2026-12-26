@@ -417,9 +417,14 @@ mount_again() {
 	test "$("$GADGET" storage-state)" = off || return 3
 	test -e "$GUARD" && return 6
 	x7_data_lock || return 2
+	# the frontend asks again and again while X7DATA is not mounted. A try
+	# that fails knows less than the power-on did (a card that keeps
+	# nothing, NTFS): its sentence stays, for the menu and the reports
+	old=$(grep -v " mounted at " "$STATE" 2>/dev/null)
 	x7_data_mounted || x7_data_mount > /dev/null 2>&1
-	x7_data_mounted || return 2
-	return 0
+	x7_data_mounted && return 0
+	test -z "$old" || say "$old" > /dev/null
+	return 2
 }
 
 # One start or stop at a time: a frontend restarted while its start still
