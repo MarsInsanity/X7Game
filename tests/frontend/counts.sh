@@ -236,6 +236,15 @@ cn_fresh
 cn_run cn28 "q"
 ck "a start that ends before anything was looked at leaves the file" \
 	sh -c "grep -q 'game counts: counted' '$LOG/cn28.err' && ! grep -q 'game counts kept' '$LOG/cn28.err' && test \"\$(tail -1 '$CNF')\" = end"
+# no file, and X7DATA was not closed cleanly: the count waits for the answer,
+# and the question must not stay up as if it hung
+cn_fresh
+: >"$PGROOT/run/x7-data.dirty"
+rm -f "$OUT/loading.ppm"
+cn_run cn29 "w300,sCN-ask,B,w300,q"
+ck "the question about X7DATA is answered: the loading line, then the count" \
+	sh -c "awk '/snapshot loading / { l = NR } /game counts: counted/ { c = NR } END { exit !(l && c > l) }' '$LOG/cn29.err' &&
+	       cmp -s '$OUT/loading.ppm' '$OUT/boot.ppm' && ! cmp -s '$OUT/loading.ppm' '$OUT/CN-ask.ppm'"
 
 if [ -n "${CN_ALONE:-}" ]; then
 	echo

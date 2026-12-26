@@ -356,6 +356,22 @@ void list_resync(void)
 #endif
 }
 
+/* The page while X7DATA is read: that takes a moment on a big set, and the
+ * screen must not look stuck. snap: its picture's name in the test build */
+static void loading_page(const char *snap)
+{
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, 0, 640, 480, C_BG);
+	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
+	fb_present(gfx_hi[0], 0, 480);
+	force_next_full = 1;
+#ifdef X7_HEADLESS
+	script_snapshot(snap);
+#else
+	(void)snap;
+#endif
+}
+
 /* read X7DATA: the systems and their game counts, the frontend's own
  * choices, the last selection, and whether saves would fail (only
  * after the repair question, if any). keep_page: the user is on the Apps
@@ -855,6 +871,7 @@ static void handle_key(int k)
 			 * would turn one crash into a safe start */
 			if (!share_was.live)
 				safestart_again();
+			loading_page("loading");
 			load_games_in(share_was.live && share_was.keep_page,
 				      !share_was.live);
 			share_restore();
@@ -1258,15 +1275,8 @@ int main(void)
 		state = ST_LOCK;
 		pinpick_lock_start(PP_LOCK_PLAY, boot_lock_done, NULL);
 	}
-	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, 480, C_BG);
-	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
-	fb_present(gfx_hi[0], 0, 480);
-#ifdef X7_HEADLESS
-	/* the test harness checks this frame: the loading line is up
-	 * before the card is read */
-	script_snapshot("boot");
-#endif
+	/* (the test harness checks this frame) */
+	loading_page("boot");
 	input_open(3000);
 	/* a transfer a frontend that died left (the computer still has
 	 * X7DATA): its screen is up and X7DATA is read when it ends; one the
