@@ -546,10 +546,10 @@ static void perf_medium(const struct x7_folder *f, const char *name)
 	struct x7_system m;
 	struct r3d_item games[4], full[4], lod[4], none[4], one;
 	const uint16_t *pics[3];
-	enum { N = 150, ROUNDS = 7 };
+	enum { N = 150, ROUNDS = 7, ROUNDS_MAX = 200 };
 	static const float offs[4] = { -1.0f, 0.0f, 1.0f, 2.0f };
 	double tg, tf, tl, tn, t1;
-	int k;
+	int k, r = 0, full_ok, lod_ok;
 
 	if (load_sys(name, &m)) {
 		ck("the medium loads", 0);
@@ -588,26 +588,31 @@ static void perf_medium(const struct x7_folder *f, const char *name)
 	 * caught a stall in one screen and not the others (an empty folder
 	 * slower than a full one). The screens take turns, ROUNDS times,
 	 * and each keeps its fastest round: a stall slows a round, never
-	 * speeds one up. */
+	 * speeds one up. Other work on the machine can outlast ROUNDS (about
+	 * a second): while a limit is missed the rounds go on, for half a
+	 * minute at most. What is really too slow stays too slow. */
 	tg = tf = tl = tn = t1 = 1e30;
-	for (int r = 0; r < ROUNDS; r++) {
+	do {
 		tg = fmin(tg, time_frames(games, 4, N));
 		tf = fmin(tf, time_frames(full, 4, N));
 		tl = fmin(tl, time_frames(lod, 4, N));
 		tn = fmin(tn, time_frames(none, 4, N));
 		t1 = fmin(t1, time_frames(&one, 1, N));
-	}
-	printf("-- perf %s (%d tris): 4 games %.1f us; 4 folders with 3 games "
-	       "each %.1f us (%.2fx); the carousel's (the middle whole, the "
-	       "others 1 game) %.1f us (%.2fx); 4 empty folders %.1f us; one "
-	       "folder with 3 games %.1f us\n", name, m.media.ntris, tg, tf,
-	       tf / tg, tl, tl / tg, tn, t1);
+		full_ok = tf < tg * 4.0;
+		/* 2.5: the lightest medium (snes, 152 triangles) has the
+		 * folder's own 186 as most of the cost, steady at 1.92-2.16.
+		 * 0.9: it is 0.67-0.79 of the screen with all the games */
+		lod_ok = tl < tg * 2.5 && tl < tf * 0.9;
+	} while (++r < ROUNDS || (r < ROUNDS_MAX && !(full_ok && lod_ok)));
+	printf("-- perf %s (%d tris, %d rounds): 4 games %.1f us; 4 folders "
+	       "with 3 games each %.1f us (%.2fx); the carousel's (the middle "
+	       "whole, the others 1 game) %.1f us (%.2fx); 4 empty folders "
+	       "%.1f us; one folder with 3 games %.1f us\n", name,
+	       m.media.ntris, r, tg, tf, tf / tg, tl, tl / tg, tn, t1);
 	ck("a screen of folders with all their games costs under 4 screens of "
-	   "games", tf < tg * 4.0);
-	/* 2.5: the lightest medium (snes, 152 triangles) has the folder's
-	 * own 186 as most of the cost, steady at 2.05-2.16 */
+	   "games", full_ok);
 	ck("the carousel's screen of folders costs under 2.5 screens of games "
-	   "and less than all of it", tl < tg * 2.5 && tl < tf);
+	   "and less than all of it", lod_ok);
 	x7s_free(&m);
 }
 
