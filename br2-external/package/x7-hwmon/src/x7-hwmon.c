@@ -305,8 +305,11 @@ int main(int argc, char **argv)
 	ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
 	if (ino >= 0)
 		inotify_add_watch(ino, "/dev/input", IN_CREATE);
-	/* status_lines() did the first round: the ticks start from now on */
+	/* status_lines() did the first round: the ticks start from now on.
+	 * Only the brightness is set at once: the game list's first picture
+	 * comes now, and the bootloader's level is bright in a dark room */
 	idle_since = uptime();
+	backlight_tick(idle_since);
 	next_fast = uptime() + 0.5;
 	next_battery = next_fast + 0.5;
 	for (;;) {

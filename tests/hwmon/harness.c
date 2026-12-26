@@ -941,6 +941,29 @@ static void test_stop_flush(void)
 	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 }
 
+/* the saved brightness is there with the first picture: set before the
+ * monitor's first round, not half a second later */
+static void test_start_brightness(void)
+{
+	char *argv[] = { "x7-hwmon", NULL };
+	int status = 0;
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	write_text(BACKLIGHT, "153\n");
+	write_text(BL_SAVED, "77\n");
+	pid = fork();
+	if (pid == 0) {
+		stopping = 1;	/* it leaves before its first round */
+		hwmon_main(1, argv);
+		_exit(0);
+	}
+	CHECK(WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid));
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	CHECK(file_eq(BACKLIGHT, "77"));
+}
+
 static void test_battery_state_contents(void)
 {
 	struct stat a, b;
@@ -4691,6 +4714,7 @@ int main(void)
 	test_foreground_more();
 	test_warn_stale_pill();
 	test_stop_flush();
+	test_start_brightness();
 	test_auto_off_busy();
 	test_grab_held_key();
 	test_cutoff_on_charger();
