@@ -4,16 +4,16 @@
 #
 ################################################################################
 
-LIBRETRO_ARDENS_VERSION = 5653e15d75e61ce748699bd8f3283deac52c829f
+LIBRETRO_ARDENS_VERSION = dc1bd74f62cb0ae138c4c656fc18f8179efa36d2
 # git, not the GitHub tarball: the CMake build needs the bundled submodule
 # libraries (bitsery, miniz, yyjson)
-LIBRETRO_ARDENS_SITE = https://github.com/tiberiusbrown/Ardens.git
+LIBRETRO_ARDENS_SITE = https://github.com/X7-Game/Ardens.git
 LIBRETRO_ARDENS_SITE_METHOD = git
 LIBRETRO_ARDENS_GIT_SUBMODULES = YES
 LIBRETRO_ARDENS_LICENSE = MIT
 LIBRETRO_ARDENS_LICENSE_FILES = LICENSE.txt
 
-# 0001-compact-saves.patch: EEPROM-only .srm for non-FX games; for FX games
+# EEPROM-only .srm for non-FX games; for FX games
 # the core owns <game>.srm (atomic rename) and reports no SAVE_RAM so
 # RetroArch cannot truncate it; savestates carry only modified FX sectors
 # and rebuild the flash from the game file on load.
