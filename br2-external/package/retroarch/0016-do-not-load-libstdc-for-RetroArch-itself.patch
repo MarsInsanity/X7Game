@@ -1,0 +1,20 @@
+Do not load libstdc++ for RetroArch itself
+
+g++ links it, and so the start of every game loaded and relocated it (2.6 MB,
+550 KB read from the card). RetroArch's own few C++ files use nothing of it.
+A core that is written in C++ asks for it by itself, and gets it when it is
+loaded; 30 of the 63 cores are not, among them those of the NES, the SNES,
+the Mega Drive and the Game Boy Advance.
+
+diff --git a/Makefile.r36sx b/Makefile.r36sx
+--- a/Makefile.r36sx
++++ b/Makefile.r36sx
+@@ -117,6 +117,8 @@ CFLAGS :=
+ CXXFLAGS := -fno-exceptions -fno-rtti -std=c++11 -D__STDC_CONSTANT_MACROS
+ ASFLAGS :=
+ LDFLAGS := -Wl,--gc-sections -Wl,--version-script=x7-noexport.map
++# RetroArch uses nothing of libstdc++, which g++ adds behind these flags
++LDFLAGS += -Wl,--as-needed
+ INCLUDE_DIRS :=
+ LIBRARY_DIRS :=
+ DEFINES := -DRARCH_INTERNAL -D_FILE_OFFSET_BITS=64 -UHAVE_STATIC_DUMMY

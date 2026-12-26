@@ -1,0 +1,61 @@
+Look only at input devices when only they are asked for
+
+RetroArch asks five times at its start for the input devices of one kind
+(gamepads, keyboards, mice, touchpads, touch screens). Each time, every
+device of the console was opened and looked at, a hundred terminals, sound
+devices and the like, and all but the input layer's thrown away again.
+
+The input layer's character devices all have the major number 13, which is
+in the names in /sys/dev/char. The list is the same as before, in the same
+order.
+
+diff --git a/udev_enumerate.c b/udev_enumerate.c
+--- a/udev_enumerate.c
++++ b/udev_enumerate.c
+@@ -251,12 +251,30 @@ static int filter_dot(const struct dirent *de)
+     return de->d_name[0] != '.';
+ }
+ 
+-static int scan_devices(struct udev_enumerate *udev_enumerate, const char *path)
++/* the character devices of the input layer: all have major number 13 */
++static int filter_input(const struct dirent *de)
++{
++    return strncmp(de->d_name, "13:", 3) == 0;
++}
++
++/* "input" is the one subsystem that was asked for */
++static int only_input(struct udev_enumerate *udev_enumerate)
++{
++    struct udev_list_entry *list_entry;
++
++    list_entry = udev_list_entry_get_next(&udev_enumerate->subsystem_match);
++
++    return list_entry && !udev_list_entry_get_next(list_entry) &&
++           strcmp(udev_list_entry_get_name(list_entry), "input") == 0;
++}
++
++static int scan_devices(struct udev_enumerate *udev_enumerate, const char *path,
++                        int (*filter)(const struct dirent *))
+ {
+     int i, cnt;
+     struct dirent **de;
+ 
+-    cnt = scandir(path, &de, filter_dot, NULL);
++    cnt = scandir(path, &de, filter, NULL);
+ 
+     if (cnt == -1) {
+         return 0;
+@@ -285,8 +303,12 @@ int udev_enumerate_scan_devices(struct udev_enumerate *udev_enumerate)
+         return -1;
+     }
+ 
++    if (only_input(udev_enumerate)) {
++        return scan_devices(udev_enumerate, path[1], filter_input) ? 0 : -1;
++    }
++
+     for (i = 0; path[i]; i++) {
+-        if (!scan_devices(udev_enumerate, path[i])) {
++        if (!scan_devices(udev_enumerate, path[i], filter_dot)) {
+             return -1;
+         }
+     }

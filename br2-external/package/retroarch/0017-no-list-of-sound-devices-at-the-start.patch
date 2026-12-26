@@ -1,0 +1,22 @@
+No list of the sound devices at the start
+
+RetroArch asks ALSA at each start which sound devices there are: all of its
+settings are read a second time, with those of every known sound card, and
+the console's one card is opened 80 times. The list is only for RetroArch's
+own menu, which X7 Game does not show; it plays on the device "default". A
+sound driver without a list is nothing new to RetroArch.
+
+diff --git a/audio/drivers/alsa.c b/audio/drivers/alsa.c
+--- a/audio/drivers/alsa.c
++++ b/audio/drivers/alsa.c
+@@ -535,8 +535,8 @@ audio_driver_t audio_alsa = {
+    alsa_free,
+    alsa_use_float,
+    "alsa",
+-   alsa_device_list_new,
+-   alsa_device_list_free,
++   NULL, /* X7 Game: no device list: only RetroArch's own menu shows it */
++   NULL,
+    alsa_write_avail,
+    alsa_buffer_size,
+ };
