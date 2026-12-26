@@ -277,7 +277,7 @@ X7 Game is free software under the **GNU General Public License v3.0 or
 later** ([LICENSE](LICENSE)). The kernel patches and the board description
 are under **GPL-2.0**, like the Linux kernel.
 
-**Stock board files:** `br2-external/board/r36sx/stock/` holds the console
-manufacturer's own board description files (`Bubbles.scr`, `dtb.bin`),
-unmodified. The factory bootloader reads them at power-on, so the card image
-must contain them. They remain the manufacturer's.
+**Board files:** the factory bootloader reads two small files on the card at
+power-on (`Bubbles.scr`, `dtb.bin`). They are X7 Game's own, built from
+`br2-external/board/r36sx/board-files/` (GPL-2.0), and based on
+`rescue-board.dts` from [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck).

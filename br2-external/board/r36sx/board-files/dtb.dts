@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * dtb.dts: the same as Bubbles.dts for boards with 256 MB of RAM, whose
+ * bootloader reads cubegm/dtb.bin. Every address is 128 MB (0x08000000)
+ * higher, and Linux gets that much more memory.
+ */
+
+/dts-v1/;
+
+/ {
+	hcrtos {
+		boot-fb0 {
+			buffer-phy-static = <0x0af91e50 0x00e11000>;
+		};
+		memory-mapping {
+			bootmem {
+				reg = <0x09da0000 0x02000000>;
+			};
+			mmz0 {
+				reg = <0x0cda2e50 0x0325d1b0>;
+			};
+			mmz1 {
+				reg = <0x0c8f6450 0x004aca00>;
+			};
+			sysmem {
+				reg = <0x0bda2e50 0x00b53600>;
+			};
+		};
+	};
+	memory {
+		reg = <0x00000000 0x0af91e50>;
+	};
+	soc {
+		fb0@18808000 {
+			buffer-phy-static = <0x0af91e50 0x00e11000>;
+		};
+	};
+};
