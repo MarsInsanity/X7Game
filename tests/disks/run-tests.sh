@@ -9,24 +9,22 @@ REPO=$(cd "$HERE/../.." && pwd)
 . "$REPO/tests/lib/common.sh"
 x7_work_init
 WORK=$X7TEST_WORK/disks
-
-# fork-src.sh <package> <what>: 0 prints the unpacked source, 1 skips, 2 fails
-fork_src() {	# fork_src <package> <what> <var>
-	local out
-	out=$(bash "$REPO/tests/lib/fork-src.sh" "$1" "$2")
-	case $? in
-	0) printf -v "$3" '%s' "$out" ;;
-	1) echo "$out"; exit 0 ;;
-	*) echo "$out"; exit 1 ;;
-	esac
-}
-UAE_SRC= CAS_SRC=
-fork_src libretro-uae "tests/disks" UAE_SRC
-trap 'rm -rf "$UAE_SRC" "$CAS_SRC"' EXIT
-SRC=$UAE_SRC
 rm -rf "$WORK"
 mkdir -p "$WORK"
 rc=0
+
+# fork-src.sh <package> <what>: 0 prints the unpacked source, 1 skips, 2 fails.
+# It unpacks into $WORK, which goes with the rest of X7TEST_WORK
+fork_src() {	# fork_src <package> <what> <var>
+	local out
+	out=$(TMPDIR=$WORK bash "$REPO/tests/lib/fork-src.sh" "$1" "$2")
+	case $? in
+	0) printf -v "$3" '%s' "$out" ;;
+	1) echo "$out"; exit "$rc" ;;	# what ran before it may have failed
+	*) echo "$out"; exit 1 ;;
+	esac
+}
+fork_src libretro-uae "tests/disks" SRC
 
 echo "== build and run test_disks =="
 if gcc -std=gnu11 -O2 -Wall -Wextra -I"$SRC" \
