@@ -56,7 +56,7 @@ cn_run cn1 "$CNW"
 ck "no file yet: the games are counted first" cn_has cn1 'x7fe: game counts: counted'
 ck "and written down after the first picture" test -s "$CNF"
 ck "its first line has the version and the Hide switches" \
-	test "$(head -1 "$CNF")" = 'x7-games 1 1 0'
+	test "$(head -1 "$CNF")" = 'x7-games 2 1 0'
 ck "a line a system, the last one Ports, then end" \
 	sh -c "test \$(grep -cv -e '^x7-games ' -e '^end\$' '$CNF') = \$((\$(grep -vc -e '^#' -e '^\$' '$PGROOT/usr/share/x7game/systems.txt') + 1)) &&
 	       tail -2 '$CNF' | head -1 | grep -q '^ports 0 ' && test \"\$(tail -1 '$CNF')\" = end"
@@ -143,7 +143,7 @@ cn_run cn10 "$CNW"; cp "$CNF" "$FE/cn.first"
 sed -i '$d' "$CNF"; cn_bad cn11 "cut short"
 sed -i '/^snes /d' "$CNF"; cn_bad cn12 "without a system"
 sed -i '/^ports /d' "$CNF"; cn_bad cn13 "without Ports"
-sed -i '1s/.*/x7-games 2 1 0/' "$CNF"; cn_bad cn14 "another version"
+sed -i '1s/.*/x7-games 3 1 0/' "$CNF"; cn_bad cn14 "another version"
 sed -i 's/^snes 3 /snes -3 /' "$CNF"; cn_bad cn15 "a number below 0"
 sed -i 's/^snes 3 /snes 99999999 /' "$CNF"; cn_bad cn16 "a number too big"
 head -c 5000 /dev/urandom >"$CNF"; cn_bad cn17 "garbage"
@@ -173,10 +173,10 @@ printf 'hide_nongames=0\n' >>"$PGSHARE/system/x7-settings.cfg"
 cp "$FE/cn.first" "$CNF"
 cn_run cn21 "$CNW"
 ck "another Hide switch: the games are counted" cn_has cn21 'x7fe: game counts: counted'
-ck "and the file names it" test "$(head -1 "$CNF")" = 'x7-games 1 0 0'
+ck "and the file names it" test "$(head -1 "$CNF")" = 'x7-games 2 0 0'
 cn_fresh
 cn_run cn22a "$CNW"
-cn_run cn22 "w1,A,w800,X,w300,D,D,D,D,A,w300,R,A,w1500,q"
+cn_run cn22 "w1,A,w800,X,w300,D,D,D,D,D,A,w300,R,A,w1500,q"
 ck "a delete: the file has the new number" \
 	sh -c "test ! -e '$CNR/snes/mario.smc' && grep -q '^snes 2 2 ' '$CNF'"
 

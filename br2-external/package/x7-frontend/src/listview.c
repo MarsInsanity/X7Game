@@ -49,6 +49,9 @@ static const struct lk_rows *const LV = &lk_rows56;
 #define SUB_TEXT	15	/* that line ("12 Games", the stars, year, genre;
 				   12 was too small on the device) */
 #define INFO_STAR	13	/* the shelf front's */
+#define FAV_STAR	13	/* the favourite mark beside a game's name */
+#define FAV_GAP		5
+#define FAV_W		(FAV_STAR + FAV_GAP)
 /* The model stands on a ledge built into the right wall: it starts a
  * little right of the list (its end shows there) and runs off the right
  * edge. Its front stops above the hint row (hints.c: 450..470), which sits
@@ -176,9 +179,15 @@ static void col_free(struct col *c)
 
 static int slot_key(const struct col *c, int sys, int game)
 {
+	int ms;
+
 	if (!c->console && game >= 0 && game < cur_ngames &&
 	    cur_games[game].dir && games_folder())
 		return FOLDER_KEY;
+	/* a favourite wears its own system's cartridge */
+	if (!c->console && game >= 0 && game < cur_ngames &&
+	    (ms = games_game_sys(sys, game)) >= 0)
+		return ms;
 	return sys;
 }
 
@@ -579,8 +588,9 @@ static int game_tall(int i)
 {
 	const struct gmeta *m = &cur_games[i].meta;
 
-	/* a folder says how many games are in it */
-	if (cur_games[i].dir)
+	/* a folder says how many games are in it; Favorites says the
+	 * game's console */
+	if (cur_games[i].dir || games_is_favorites(cur_sys))
 		return 1;
 	/* (a port's note: "Needs game files", why it does not start) */
 	return views_game_note(&cur_games[i]) || m->rating >= 0 || m->year ||
@@ -764,17 +774,21 @@ static int front_box(const struct col *c)
 
 /* the name on the shelf's front: two lines when it needs them, the
  * second cut to fit; the y under it */
-static int front_name(int y, const char *s)
+static int front_name(int y, const char *s, int fav)
 {
 	char buf[160], rest[160];
 	const char *next;
-	size_t n = gfx_text_line(NAME_SIZE, info_w, s, &next);
+	int sw = fav ? FAV_STAR + FAV_GAP - 1 : 0;
+	size_t n = gfx_text_line(NAME_SIZE, info_w - sw, s, &next);
 
 	if (n >= sizeof(buf))
 		n = sizeof(buf) - 1;
 	memcpy(buf, s, n);
 	buf[n] = 0;
-	rtl_text_start(info_x, y, NAME_SIZE, C_INK, buf);
+	if (fav)
+		star_draw(rtl_x(info_x, FAV_STAR), y + 4, FAV_STAR,
+			  C_ACCENT);
+	rtl_text_start(info_x + sw, y, NAME_SIZE, C_INK, buf);
 	if (!*next)
 		return y + NAME_LH;
 	gfx_text_fit(rest, sizeof(rest), NAME_SIZE, info_w, next);
@@ -835,7 +849,7 @@ static void sys_draw(void)
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	if (front_box(&cs)) {
 		p0 = front_name(cs.s[cs.cur].sh.panel_top + 14 + info_dy,
-				s->name);
+				s->name, 0);
 		games_count(cnt, sizeof(cnt), s);
 		gfx_text_fit(buf, sizeof(buf), 15, info_w, cnt);
 		rtl_text_start(info_x, p0 + 2, 15, lk_ink_front(), buf);
@@ -974,9 +988,27 @@ static void game_row(int i, int y, int picked)
 	char buf[160], t[96];
 	int x0 = row_x0(), x = x0 + LV->inset;
 	int w = row_x1() - x0 - 2 * LV->inset, sw = 0;
+	int fav = g->fav, fx = fav ? FAV_W : 0;
 
 	lk_var_back(&vg, i, x0, row_x1(), y, picked);
-	gfx_text_fit(buf, sizeof(buf), 16, w, g->name);
+	/* Favorites: the name, its star and the console's name under it */
+	if (games_is_favorites(cur_sys) && !g->dir) {
+		int ms = games_game_sys(cur_sys, i);
+		const struct gsystem *sys = ms >= 0 ? games_get(ms) : NULL;
+
+		if (m->flags & GMETA_UNSUPPORTED)
+			ink = picked ? C_INK2 : C_INK3;
+		gfx_text_fit(buf, sizeof(buf), 16, w - fx, g->name);
+		star_draw(rtl_x(x, FAV_STAR), y + LV->name_y + 1, FAV_STAR,
+			  C_ACCENT);
+		rtl_text_start(x + fx, y + LV->name_y, 16, ink, buf);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w,
+			     sys ? sys->name : "");
+		rtl_text_start(x, y + LV->sub_y, SUB_TEXT,
+			       picked ? C_ACCENT : C_INK2, buf);
+		return;
+	}
+	gfx_text_fit(buf, sizeof(buf), 16, w - fx, g->name);
 	/* a folder: its name, and how many games are in it */
 	if (g->dir) {
 		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
@@ -986,20 +1018,25 @@ static void game_row(int i, int y, int picked)
 			       picked ? C_ACCENT : C_INK2, buf);
 		return;
 	}
+	if (fav)
+		star_draw(rtl_x(x, FAV_STAR), y + LV->name_y + 1, FAV_STAR,
+			  C_ACCENT);
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
 	if (m->flags & GMETA_UNSUPPORTED) {
 		ink = picked ? C_INK2 : C_INK3;
-		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
-		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_game_note(g));
+		rtl_text_start(x + fx, y + LV->name_y, 16, ink, buf);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w,
+			     views_game_note(g));
 		rtl_text_start(x, y + LV->sub_y, SUB_TEXT, ink, buf);
 		return;
 	}
 	/* a port without its game files: not greyed (A says what goes
 	 * where), the note where what is known of a game goes */
 	if (g->port == GPORT_FILES) {
-		rtl_text_start(x, y + LV->name_y, 16, ink, buf);
-		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w, views_game_note(g));
+		rtl_text_start(x + fx, y + LV->name_y, 16, ink, buf);
+		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w,
+			     views_game_note(g));
 		rtl_text_start(x, y + LV->sub_y, SUB_TEXT,
 			       picked ? C_ACCENT : C_INK2, buf);
 		return;
@@ -1008,10 +1045,15 @@ static void game_row(int i, int y, int picked)
 	/* a game the list knows nothing about: its name in the middle of
 	 * its short row (game_tall()) */
 	if (m->rating < 0 && !t[0]) {
-		rtl_text_start(x, y + lk_var_geom(&vg, i)->mid_y, 16, ink, buf);
+		if (fav)
+			star_draw(rtl_x(x, FAV_STAR),
+				  y + lk_var_geom(&vg, i)->mid_y + 1,
+				  FAV_STAR, C_ACCENT);
+		rtl_text_start(x + fx, y + lk_var_geom(&vg, i)->mid_y, 16,
+			       ink, buf);
 		return;
 	}
-	rtl_text_start(x, y + LV->name_y, 16, ink, buf);
+	rtl_text_start(x + fx, y + LV->name_y, 16, ink, buf);
 	/* the stars at the start (they mirror themselves), what is known
 	 * after them */
 	if (m->rating >= 0) {
@@ -1050,7 +1092,8 @@ static void games_info(void)
 		return;
 	g = &cur_games[cg.game];
 	m = &g->meta;
-	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name) + 8;
+	y = front_name(cg.s[cg.cur].sh.panel_top + 14 + info_dy, g->name,
+		       g->fav) + 8;
 	/* a folder: how many games it holds */
 	if (g->dir) {
 		snprintf(v, sizeof(v), i18n_ntr("%d Games", g->nsub), g->nsub);

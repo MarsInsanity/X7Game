@@ -150,6 +150,8 @@ int  views_games_carousel(void);
  * the current group, or of the previous one (or the first game). Sets
  * sel_game, aims the carousel at it and shows the letter badge. */
 void views_letter_jump(int dir);
+/* the letter badge's value for the favourites group (a star is drawn) */
+#define VIEWS_FAV_LETTER	'*'
 
 /* A game no core of the console runs (GMETA_UNSUPPORTED, arcadedb.c): it
  * is listed, greyed, says views_unsupported_text() where its information

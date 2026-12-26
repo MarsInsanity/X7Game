@@ -253,6 +253,8 @@ const struct gmeta *gmeta_get(int sys, int game)
 	const struct ggame *g;
 	int n;
 
+	if (games_is_favorites(sys))
+		return games_real_meta(sys, game);
 	g = games_list(sys, &n);
 	if (!g || game < 0 || game >= n)
 		return NULL;
@@ -263,15 +265,21 @@ int gmeta_desc(int sys, int game, char *buf, size_t n)
 {
 	const struct ggame *g;
 	const struct gsystem *s;
-	char tmp[600], base[600];
-	int ng;
+	char tmp[600], base[600], entry[G_ENTRY_MAX];
+	int ng, ri = sys;
 
 	if (!buf || !n)
 		return -1;
+	if (games_is_favorites(sys)) {
+		if (games_real(sys, game, &ri, entry, sizeof(entry)))
+			return -1;
+		if (!games_real_meta(sys, game))
+			return -1;
+	}
 	g = games_list(sys, &ng);
 	if (!g || game < 0 || game >= ng)
 		return -1;
-	s = games_get(sys);
+	s = games_get(ri);
 	if (!s)
 		return -1;
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);

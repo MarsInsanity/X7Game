@@ -78,7 +78,7 @@ static int find_game(int si, const char *file)
 {
 	int g;
 
-	if (si < 0 || si >= G_MAX_SYSTEMS || !lists[si])
+	if (si < 0 || si >= G_SLOTS || !lists[si])
 		return -1;
 	for (g = 0; g < listn[si]; g++)
 		if (!strcmp(lists[si][g].file, file))
@@ -467,7 +467,7 @@ int games_label_load(int i, int g)
 	const struct gsystem *s;
 	struct ggame *gg;
 	uint16_t *px;
-	int w, h, st, si;
+	int w, h, st, si, ri, ms;
 
 	preview_poll();
 	st = games_label_state(i, g);
@@ -479,8 +479,20 @@ int games_label_load(int i, int g)
 		return 0;
 	PF(label_loads, 1);
 	si = shown[i];
-	s = games_get(i);
 	gg = &lists[si][g];
+	if (games_real(i, g, &ri, key, sizeof(key))) {
+		gg->label_missing = 1;
+		return 0;
+	}
+	s = games_get(ri);
+	if (!s) {
+		gg->label_missing = 1;
+		return 0;
+	}
+	/* Favorites' entries wear their real system's cartridge */
+	ms = games_game_sys(i, g);
+	if (ms < 0)
+		ms = i;
 	if (gg->port)
 		return port_art_load(i, si, g, gg);
 	/* a folder has no picture on the card: it is drawn */
@@ -491,10 +503,6 @@ int games_label_load(int i, int g)
 	 * file name with its extension, or the sub-folder's name; for a game
 	 * in a folder that only sorts games, the path of either
 	 * (media/x7/<Folder>/<file>.x7l) */
-	if (games_entry(i, g, key, sizeof(key))) {
-		gg->label_missing = 1;
-		return 0;
-	}
 	snprintf(path, sizeof(path), "%s/%s/media/x7/%s.x7l", ROMS,
 		 s->folder, key);
 	path_of(full, sizeof(full), path);
@@ -518,7 +526,7 @@ int games_label_load(int i, int g)
 		 * picture is its box art (also for a cart alone in a folder,
 		 * whose key is the folder's name) */
 		if (self_art(s->folder, gg, key, sizeof(key)))
-			return art_load(i, si, g, gg, s->folder, key, 1);
+			return art_load(ms, si, g, gg, s->folder, key, 1);
 		gg->label_missing = 1;	/* not tried again until opened again */
 		return 0;
 	}

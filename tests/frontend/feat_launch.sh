@@ -985,7 +985,7 @@ FLK=$(fl_pos main snes mario.smc 1772600000 boot)
 FLC=$(fl_pos child snes mario.smc 1772600000)
 FLO=$(fl_pos main snes sonic.smc 1772600000)
 : >"$PGSHARE/system/positions/$FLK.stale"
-fl_run flSafeDel "A,w800,X,w300,D,D,D,D,A,w300,R,A,w1500,q" X7FE_SAFE=1
+fl_run flSafeDel "A,w800,X,w300,D,D,D,D,D,A,w300,R,A,w1500,q" X7FE_SAFE=1
 fl_ck "safe start, delete: the game is gone" \
 	test ! -e "$PGROOT/share/roms/snes/mario.smc"
 fl_ck "safe start, delete: its places in both profiles and its marker too" \

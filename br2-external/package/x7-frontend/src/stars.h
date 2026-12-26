@@ -16,5 +16,8 @@ int  stars_width(int s);
 /* halves 0..10 half-stars filled in on, the rest in off; top-left at x, y,
  * within the clip */
 void stars_draw(int x, int y, int s, int halves, uint16_t on, uint16_t off);
+/* one star of size s (4..STARS_MAX_SIZE) at x, y in colour c, within the
+ * clip: the favourite mark beside a game's name */
+void star_draw(int x, int y, int s, uint16_t c);
 
 #endif

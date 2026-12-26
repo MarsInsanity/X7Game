@@ -554,17 +554,20 @@ static int row_key(const struct row *r, int k, int sel, int n)
 
 /* a name in the text column at size 24, two lines at most (the second
  * cut to fit); the y under it */
-static int big_name(int x, int y, const char *s)
+static int big_name(int x, int y, const char *s, int fav)
 {
 	char buf[160], rest[160];
 	const char *next;
-	size_t n = gfx_text_line(24, TEXT_W, s, &next);
+	int sw = fav ? 24 : 0;
+	size_t n = gfx_text_line(24, TEXT_W - sw, s, &next);
 
 	if (n >= sizeof(buf))
 		n = sizeof(buf) - 1;
 	memcpy(buf, s, n);
 	buf[n] = 0;
-	rtl_text_start(x, y, 24, C_INK, buf);
+	if (fav)
+		star_draw(rtl_x(x, 18), y + 5, 18, C_ACCENT);
+	rtl_text_start(x + sw, y, 24, C_INK, buf);
 	if (!*next)
 		return y + 30;
 	gfx_text_fit(rest, sizeof(rest), 24, TEXT_W, next);
@@ -1188,7 +1191,7 @@ static void sys_page(void)
 	gfx_get_clip(&cx0, &cy0, &cx1, &cy1);
 	if (clip_in(TEXT_X, DISP_TOP + dy, SH_X1 - TEXT_X,
 		    text_bottom(&ls) - DISP_TOP)) {
-		y = big_name(x, DISP_TOP + 22 + dy, s->name);
+		y = big_name(x, DISP_TOP + 22 + dy, s->name, 0);
 		snprintf(buf, sizeof(buf), i18n_ntr("%d Games", s->ngames),
 			 s->ngames);
 		rtl_text_start(x, y + 6, 16, C_INK2, buf);
@@ -1359,7 +1362,13 @@ static void plain_box(int g, int mx, int foot)
  * without a media model: its box art flat (games_display()). */
 static int ledge_key(int g)
 {
-	return cur_games[g].dir && games_folder() ? FOLDER_KEY : cur_sys;
+	int ms;
+
+	if (cur_games[g].dir && games_folder())
+		return FOLDER_KEY;
+	/* a favourite wears its own system's cartridge */
+	ms = games_game_sys(cur_sys, g);
+	return ms >= 0 ? ms : cur_sys;
 }
 
 static int games_pick(void)
@@ -1448,7 +1457,8 @@ static void games_text(int g, int x, int y)
 {
 	const struct ggame *gm = &cur_games[g];
 	const struct gmeta *m = &gm->meta;
-	const struct gsystem *s = games_get(cur_sys);
+	int ms = games_game_sys(cur_sys, g);
+	const struct gsystem *s = games_get(ms >= 0 ? ms : cur_sys);
 	const char *note = views_game_note(gm);
 	char buf[160], t[96];
 
@@ -1456,7 +1466,7 @@ static void games_text(int g, int x, int y)
 		gfx_text_fit(buf, sizeof(buf), 15, TEXT_W, s->name);
 		rtl_text_start(x, y, 15, C_ACCENT, buf);
 	}
-	y = big_name(x, y + 24, gm->name) + 6;
+	y = big_name(x, y + 24, gm->name, gm->fav) + 6;
 	if (gm->dir) {
 		snprintf(t, sizeof(t), i18n_ntr("%d Games", gm->nsub), gm->nsub);
 		rtl_text_start(x, y, 16, C_INK2, t);

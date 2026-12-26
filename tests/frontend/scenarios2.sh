@@ -36,7 +36,7 @@ run2() {
 # ------------------------------------------------- the tours, both themes
 # every main page and panel, in both themes: the same keys, the names
 # differ (@ is L- or D-)
-TOUR_GAMES='w300,s@home,X,w300,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w300,s@opt-game,D,D,D,A,w200,s@colour,B,w200,X,w300,D,D,D,D,A,w300,s@delete,B,w300,B,w300,B,w1500,s@home2,'
+TOUR_GAMES='w300,s@home,X,w300,s@opt-home,B,w100,ST,w100,s@search,B,w300,A,w1300,s@game,R2,w100,s@badge,w900,X,w300,s@opt-game,D,D,D,D,A,w200,s@colour,B,w200,X,w300,D,D,D,D,D,A,w300,s@delete,B,w300,B,w300,B,w1500,s@home2,'
 TOUR_SET='R1,w500,s@apps,R1,w500,s@list,D,D,D,A,w500,s@display,D,D,D,D,w500,s@display-end,B,w500,D,D,D,D,D,A,w500,s@system,D,A,w500,s@time,A,w500,s@pick-date,U,R,U,w100,s@pick-date2,B,w500,D,A,w500,s@pick-time,A,w300,s@toast,w300,B,w500,D,D,D,D,D,D,A,w500,s@dev,B,w500,D,A,w500,s@reset,R,w100,s@reset-sel,B,w500,B,w500,D,A,w500,s@about,D,A,w500,s@rename,SE,w500,D,D,D,D,D,D,D,D,D,D,D,D,D,D,D,A,w600,s@licenses,B,w500,L1,w500,s@games-back,q'
 echo "== T: the tours, light and dark =="
 fresh
@@ -1284,7 +1284,7 @@ for fd in 0 1; do
 	sfx=; env=
 	[ $fd = 1 ] && { sfx=-fd; env=X7FE_FULLDIRTY=1; }
 	fresh
-	run2 rvcol$fd "w300,A,w1300,X,w200,D,D,D,A,w400,T=Time_set,w48,sRV-colour-fadein$sfx,w300,sRV-colour-toast$sfx,q" $env
+	run2 rvcol$fd "w300,A,w1300,X,w200,D,D,D,D,A,w400,T=Time_set,w48,sRV-colour-fadein$sfx,w300,sRV-colour-toast$sfx,q" $env
 done
 # the Search page under a fading toast: the query is not drawn over itself
 for fd in 0 1; do

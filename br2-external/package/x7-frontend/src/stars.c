@@ -106,3 +106,11 @@ void stars_draw(int x, int y, int s, int halves, uint16_t on, uint16_t off)
 		gfx_set_clip(cx0, cy0, cx1, cy1);	/* rtl: same - the clip as it was */
 	}
 }
+
+void star_draw(int x, int y, int s, uint16_t c)
+{
+	/* rtl: placed - the caller mirrored x; the star is symmetric */
+	if (s < 4 || s > STARS_MAX_SIZE)
+		return;
+	gfx_mask(x, y, s, s, c, mask_for(s));
+}

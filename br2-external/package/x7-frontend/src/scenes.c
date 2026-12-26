@@ -84,16 +84,16 @@ static void pose_point(const struct x7_pose *po, const float *p, float *out)
 static float float_T;			/* the floating time (s) */
 
 /* the cameras, fitted once per system per page */
-static struct r3d_cam cam_home[G_MAX_SYSTEMS];
-static int cam_home_ok[G_MAX_SYSTEMS];
-static struct r3d_cam cam_game[G_MAX_SYSTEMS];
-static int cam_game_ok[G_MAX_SYSTEMS];
+static struct r3d_cam cam_home[G_SLOTS];
+static int cam_home_ok[G_SLOTS];
+static struct r3d_cam cam_game[G_SLOTS];
+static int cam_game_ok[G_SLOTS];
 
 /* the launch stage: console + media at path[0] + media at the last
  * waypoint, fitted once per system (the camera must
  * be per-system too, or a refit for another system leaks into this one) */
-static struct r3d_cam cam_launch[G_MAX_SYSTEMS];
-static int cam_launch_ok[G_MAX_SYSTEMS];
+static struct r3d_cam cam_launch[G_SLOTS];
+static int cam_launch_ok[G_SLOTS];
 
 /* struct x7_vert has padding after p[3], so the points are gathered */
 static float fit_pts[3 * 6144];
@@ -471,7 +471,17 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 	float x, y, scale;
 	struct x7_folder *fm = games_is_dir(cur_sys, i) ?
 			       scenes_folder() : NULL;
+	int ms = games_game_sys(cur_sys, i);
 
+	if (ms < 0)
+		ms = cur_sys;
+	if (ms != cur_sys) {
+		/* a favourite wears its own system's cartridge */
+		struct x7_system *sm = sys_model(ms);
+
+		if (sm)
+			s = sm;
+	}
 	item_init(it);
 	if (fm) {
 		/* a folder takes the place of the cartridge, its games
@@ -487,8 +497,8 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 				    fabsf(o) < FOLDER_FULL_O ? 3 : 1));
 		return;
 	}
-	it->mesh = &s->media;
-	it->cam = game_cam(cur_sys);
+	it->mesh = s ? &s->media : NULL;
+	it->cam = game_cam(ms);
 	game_slot(o, &x, &y, &scale);
 	it->x = x;
 	it->y = y;

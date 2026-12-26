@@ -256,7 +256,7 @@ sh_pair sheq sh_set_std "w400,sSH-eq-home0,w300,sSH-eq-home1,R,w700,A,w1200,R,w8
 # a pick's turn, frame for frame (the swap redraws the model alone)
 sh_pair sheqt sh_set_std "w300,R,w600,A,w1200,R,R,w1200,R,w60,sSH-eq-turn0,w100,sSH-eq-turn1,w40,sSH-eq-turn2,w20,sSH-eq-turn3,w20,sSH-eq-turn4,w40,sSH-eq-turn5,w100,sSH-eq-turn6,w400,sSH-eq-turn7,q"
 sh_pair sheq-empty sh_set_empty "w400,sSH-eq-empty0,w600,sSH-eq-empty1,w700,sSH-eq-empty2,q"
-sh_pair sheq-del sh_set_del "w300,A,w1200,A,w1200,sSH-eq-del0,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del1,X,w100,D,D,D,D,A,w50,R,A,w800,sSH-eq-del2,w800,sSH-eq-del3,q"
+sh_pair sheq-del sh_set_del "w300,A,w1200,A,w1200,sSH-eq-del0,X,w100,D,D,D,D,D,A,w50,R,A,w800,sSH-eq-del1,X,w100,D,D,D,D,D,A,w50,R,A,w800,sSH-eq-del2,w800,sSH-eq-del3,q"
 sh_set_del
 sh_run sheq-oom "w300,A,w1200,sSH-eq-oom0,w400,sSH-eq-oom1,q" X7FE_LIST_OOM=psx
 sh_set_del

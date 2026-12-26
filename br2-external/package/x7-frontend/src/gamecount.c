@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,7 @@
 /* The first line names the version and the two Hide switches the counts were
  * made with; then a line for each system, Ports the last; then "end". */
 #define COUNT_FILE	"/share/system/x7-games.cache"
-#define COUNT_HEAD	"x7-games 1"
+#define COUNT_HEAD	"x7-games 2"
 #define COUNT_MAX	1000000	/* games of one system: more is a damaged file */
 /* from the first picture, or from a change made here (a delete, a transfer),
  * to the process: the page has the core first */
@@ -37,6 +38,8 @@ static struct job {
 				   at, so new ones show first; 2: all are */
 	struct gcount c[G_MAX_SYSTEMS];
 	unsigned char have[G_MAX_SYSTEMS];	/* to be taken from c[] */
+	unsigned char wrote;		/* the process wrote the file after
+					   finding something */
 } *job;
 static pid_t pid = -1;
 static int on;			/* not in a safe start */
@@ -47,13 +50,39 @@ static long long not_before;
 
 /* ------------------------------------------------------------ the file */
 
+/* one favourite line of the file, into the kept copy */
+static int kfav_add(struct gkept *k, const char *folder, const char *entry,
+		    const char *name)
+{
+	size_t el = strlen(entry), nl = strlen(name);
+
+	if (k->nfav >= G_FAV_MAX ||
+	    el >= sizeof(k->fav[0].entry) || nl >= sizeof(k->fav[0].name))
+		return -1;
+	if (k->nfav == k->favcap) {
+		int nc = k->favcap ? k->favcap * 2 : 32;
+		void *p = realloc(k->fav, (size_t)nc * sizeof(*k->fav));
+
+		if (!p)
+			return -1;
+		k->fav = p;
+		k->favcap = nc;
+	}
+	snprintf(k->fav[k->nfav].folder, sizeof(k->fav[0].folder),
+		 "%s", folder);
+	memcpy(k->fav[k->nfav].entry, entry, el + 1);
+	memcpy(k->fav[k->nfav].name, name, nl + 1);
+	k->nfav++;
+	return 0;
+}
+
 static int kept_read(struct gkept *k)
 {
-	char path[300], line[160], head[64];
+	char path[300], line[160], fline[600], head[64];
 	FILE *f;
 	int ok = 0;
 
-	k->n = 0;
+	memset(k, 0, sizeof(*k));
 	path_of(path, sizeof(path), COUNT_FILE);
 	f = fopen(path, "re");
 	if (!f)
@@ -61,61 +90,156 @@ static int kept_read(struct gkept *k)
 	/* i18n: no */
 	snprintf(head, sizeof(head), COUNT_HEAD " %d %d\n",
 		 gmeta_hide_nongames(), gmeta_hide_unscraped());
-	if (fgets(line, sizeof(line), f) && !strcmp(line, head))
+	if (fgets(line, sizeof(line), f) && !strcmp(line, head)) {
 		while (fgets(line, sizeof(line), f)) {
 			struct gcount *c;
+			int nfav = 0, j;
 
 			ok = !strcmp(line, "end\n");
 			if (ok || k->n == G_MAX_SYSTEMS)
 				break;
 			c = &k->s[k->n].c;
 			/* i18n: no */
-			if (sscanf(line, "%31s %d %d %x %lld %lld",
+			if (sscanf(line, "%31s %d %d %x %lld %lld %d",
 				   k->s[k->n].folder, &c->games, &c->files,
-				   &c->names, &c->list_size,
-				   &c->list_time) != 6 ||
-			    c->games < 0 || c->games > COUNT_MAX)
+				   &c->names, &c->list_size, &c->list_time,
+				   &nfav) != 7 ||
+			    c->games < 0 || c->games > COUNT_MAX ||
+			    nfav < 0 || nfav > G_FAV_MAX)
 				break;
+			for (j = 0; j < nfav; j++) {
+				char *tab, *name;
+				size_t l;
+
+				if (!fgets(fline, sizeof(fline), f) ||
+				    strncmp(fline, "fav ", 4))
+					goto bad;
+				l = strlen(fline);
+				if (!l || fline[l - 1] != '\n')
+					goto bad;
+				fline[--l] = 0;
+				if (l && fline[l - 1] == '\r')
+					fline[--l] = 0;
+				tab = strchr(fline + 4, '\t');
+				if (!tab)
+					goto bad;
+				*tab = 0;
+				name = tab + 1;
+				if (!fline[4] || !*name ||
+				    kfav_add(k, k->s[k->n].folder,
+					     fline + 4, name))
+					goto bad;
+			}
 			k->n++;
 		}
+	}
+bad:
 	fclose(f);
+	if (!ok) {
+		free(k->fav);
+		memset(k, 0, sizeof(*k));
+	}
 	return ok ? 0 : -1;
+}
+
+#ifdef X7_HEADLESS
+/* the kept count for one folder, NULL when the file has not got it */
+static const struct gcount *kept_of(const struct gkept *k, const char *folder)
+{
+	int i;
+
+	for (i = 0; i < k->n; i++)
+		if (!strcmp(k->s[i].folder, folder))
+			return &k->s[i].c;
+	return NULL;
+}
+#endif
+
+/* a line of the file kept for cfgwrite_file() */
+static int line_put(char ***raw, int *n, int *cap, const char *fmt, ...)
+{
+	va_list ap;
+	int l;
+
+	va_start(ap, fmt);
+	l = vsnprintf(NULL, 0, fmt, ap);
+	va_end(ap);
+	if (l < 0)
+		return -1;
+	if (*n == *cap) {
+		int nc = *cap ? *cap * 2 : 32;
+		char **nr = realloc(*raw, (size_t)nc * sizeof(*nr));
+
+		if (!nr)
+			return -1;
+		*raw = nr;
+		*cap = nc;
+	}
+	(*raw)[*n] = malloc((size_t)l + 1);
+	if (!(*raw)[*n])
+		return -1;
+	va_start(ap, fmt);
+	vsnprintf((*raw)[*n], (size_t)l + 1, fmt, ap);
+	va_end(ap);
+	(*n)++;
+	return 0;
+}
+
+static void lines_free(char **raw, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++)
+		free(raw[i]);
+	free(raw);
 }
 
 /* found: which counts are newer in job->c[] (in the process) */
 static int kept_write(const unsigned char *found)
 {
-	char path[300], (*line)[160];
-	const char *raw[G_MAX_SYSTEMS + 2];
-	int i, n = 0, rc;
+	char path[300];
+	char **raw = NULL;
+	int i, j, n = 0, cap = 0, rc = -1;
 
-	line = malloc((G_MAX_SYSTEMS + 2) * sizeof(*line));
-	if (!line)
-		return -1;
 	/* i18n: no */
-	snprintf(line[n], sizeof(*line), COUNT_HEAD " %d %d\n",
-		 gmeta_hide_nongames(), gmeta_hide_unscraped());
-	raw[n] = line[n];
-	n++;
+	if (line_put(&raw, &n, &cap, COUNT_HEAD " %d %d\n",
+		     gmeta_hide_nongames(), gmeta_hide_unscraped()))
+		goto out;
 	for (i = 0; i < G_MAX_SYSTEMS; i++) {
 		const char *folder = games_count_folder(i);
 		const struct gcount *c = found[i] ? &job->c[i] :
 						    games_count_get(i);
+		int nf;
 
 		if (!folder)
 			continue;
+		nf = games_fav_count(folder);
 		/* i18n: no */
-		snprintf(line[n], sizeof(*line), "%s %d %d %x %lld %lld\n",
-			 folder, c->games, c->files, c->names, c->list_size,
-			 c->list_time);
-		raw[n] = line[n];
-		n++;
+		if (line_put(&raw, &n, &cap,
+			     "%s %d %d %x %lld %lld %d\n",
+			     folder, c->games, c->files, c->names, c->list_size,
+			     c->list_time, nf))
+			goto out;
+		for (j = 0; j < nf; j++) {
+			char entry[G_ENTRY_MAX], name[128];
+
+			if (games_fav_get(folder, j, entry, sizeof(entry),
+					  name, sizeof(name)))
+				continue;
+			/* i18n: no */
+			if (line_put(&raw, &n, &cap, "fav %s\t%s\n",
+				     entry, name))
+				goto out;
+		}
 	}
-	raw[n++] = "end\n";
+	/* i18n: no */
+	if (line_put(&raw, &n, &cap, "end\n"))
+		goto out;
 	path_of(path, sizeof(path), COUNT_FILE);
-	rc = cfgwrite_file(path, raw, n);
-	free(line);
-	return rc;
+	rc = cfgwrite_file(path, (const char *const *)raw, n);
+out:
+	lines_free(raw, n);
+	return rc ? -1 : 0;
 }
 
 /* --------------------------------------------------------- the process */
@@ -133,7 +257,10 @@ static int job_run(int check, int save)
 {
 	/* (its own: the menu takes the marks in job->have[] away) */
 	unsigned char found[G_MAX_SYSTEMS] = { 0 };
-	int part, i;
+	int part, i, changed = 0;
+#ifdef X7_HEADLESS
+	int nowrite = !strcmp(getenv("X7FE_COUNTS"), "nowrite");
+#endif
 
 	for (part = 0; check && part < 2; part++) {
 		for (i = 0; i < G_MAX_SYSTEMS; i++) {
@@ -146,12 +273,25 @@ static int job_run(int check, int save)
 			    same(was, &job->c[i]))
 				continue;
 			__sync_synchronize();
-			job->have[i] = found[i] = save = 1;
+			job->have[i] = found[i] = 1;
+			changed = save = 1;
 		}
 		__sync_synchronize();
 		job->part = part + 1;
 	}
-	return save ? kept_write(found) : 0;
+	if (!save)
+		return 0;
+#ifdef X7_HEADLESS
+	/* a test mode: find the changes, but leave the file alone */
+	if (nowrite && changed)
+		return 1;
+#endif
+	if (kept_write(found))
+		return 1;
+	/* the menu reads the file when it is Home and nothing changed there */
+	job->wrote = changed;
+	__sync_synchronize();
+	return 0;
 }
 
 static void job_start(void)
@@ -220,19 +360,73 @@ static int job_take(int home)
 	int i, r = 0, k, part = job->part;
 
 	__sync_synchronize();
+	if (job->wrote) {
+		/* the process's file has all counts and all favourites: take
+		 * them whole, once Home is up and nothing changed here */
+		struct gkept *kept;
+		int rc;
+
+		if (!home || sec_child_on())
+			return 0;
+		if (seen_gen != games_counts_gen) {
+			memset(job, 0, sizeof(*job));
+			check_due = 1;
+			return 0;
+		}
+		kept = malloc(sizeof(*kept));
+		if (!kept)
+			goto failed;
+		if (kept_read(kept)) {
+			free(kept->fav);
+			free(kept);
+			goto failed;
+		}
+#ifdef X7_HEADLESS
+		for (i = 0; i < G_MAX_SYSTEMS; i++) {
+			const char *folder = games_count_folder(i);
+			const struct gcount *was, *now;
+
+			if (!folder)
+				continue;
+			was = games_count_get(i);
+			now = kept_of(kept, folder);
+			if (!now || same(was, now))
+				continue;
+			fprintf(stderr, "x7fe: t=%lld ms: game count %s %d -> %d\n",
+				now_ms(), folder, was->games, now->games);
+		}
+#endif
+		rc = games_kept_take(kept);
+		free(kept->fav);
+		free(kept);
+		if (rc < 0)
+			goto failed;
+		memset(job, 0, sizeof(*job));
+#ifdef X7_HEADLESS
+		fprintf(stderr, "x7fe: t=%lld ms: game counts from the process\n",
+			now_ms());
+#endif
+		return 2;
+	}
 	for (i = 0; i < G_MAX_SYSTEMS; i++) {
 		int shows = games_count_get(i)->games > 0;
 
-		/* those that come, and the rest, each together */
+		struct gcount c = job->c[i];
+
+		/* those that come, and the rest, each together. The process
+		 * has not put its favourites in the menu's store yet: -1
+		 * makes the next look read this folder again. The whole
+		 * file it writes later puts the right date in. */
+		c.list_time = -1;
 		if (!job->have[i] || part < (shows ? 2 : 1) ||
-		    (shows != (job->c[i].games > 0) && !home))
+		    (shows != (c.games > 0) && !home))
 			continue;
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: t=%lld ms: game count %s %d -> %d\n",
 			now_ms(), games_count_folder(i),
-			games_count_get(i)->games, job->c[i].games);
+			games_count_get(i)->games, c.games);
 #endif
-		k = games_count_set(i, &job->c[i]);
+		k = games_count_set(i, &c);
 		job->have[i] = 0;
 		if (k > r)
 			r = k;
@@ -240,6 +434,12 @@ static int job_take(int home)
 	if (r == 2)
 		games_counts_show();
 	return r;
+failed:
+	/* nothing in this session may be written over the process's file */
+	on = 0;
+	check_due = save_due = 0;
+	memset(job, 0, sizeof(*job));
+	return 0;
 }
 
 /* ------------------------------------------------------------ the menu */
@@ -257,7 +457,10 @@ void gamecount_init(void)
 	if (on && !sec_child_on())
 		k = malloc(sizeof(*k));
 	check_due = k && !kept_read(k) && !games_init_kept(k);
-	free(k);
+	if (k) {
+		free(k->fav);
+		free(k);
+	}
 	if (!check_due)
 		games_init();
 	else
@@ -291,7 +494,8 @@ int gamecount_tick(int home)
 		/* counted here meanwhile: what the process found is older,
 		 * and what of it still waits for Home is looked for again */
 		job_end();
-		if (job && memchr(job->have, 1, sizeof(job->have))) {
+		if (job && (job->wrote ||
+			    memchr(job->have, 1, sizeof(job->have)))) {
 			memset(job, 0, sizeof(*job));
 			check_due = 1;
 		}

@@ -457,7 +457,8 @@ Any folder inside a system's folder is judged by what it holds:
   left; at the top **B** goes Home as before. The page's top left says
   where you are (`Platformers / 2D`). Folders can nest, up to **four deep**;
   empty folders, and folders with only files that are not games, are
-  hidden. Folders are listed first, then the games, each by name.
+  hidden. Favorite games are listed first (with a star by their name),
+  then the folders, then the other games, each by name.
 - In a category, a game made of several files is **one entry**: its `.cue`,
   `.m3u` or `.gdi`, and the files it names (`.bin` tracks, `.chd` discs)
   are hidden. A file the sheet does not name is a game of its own.
@@ -587,7 +588,10 @@ less when you're on battery.
 ### Home: the console carousel
 
 Home shows one 3D console per system that has games; the console in the
-middle is the one you picked.
+middle is the one you picked. When you have at least one favorite game,
+**Favorites** is the first entry on Home (a golden star), holding the
+favorites of every system together, sorted by name; under each name it
+says which console it is from.
 
 | Button | What it does |
 |---|---|
@@ -622,7 +626,7 @@ bottom left.
 |---|---|
 | D-pad left / right | Previous / next game |
 | D-pad up / down | 10 games back / forward |
-| L2 / R2 | Jump to the previous / next letter (a badge shows the letter you land on) |
+| L2 / R2 | Jump to the previous / next letter (a badge shows the letter you land on; the favorites are their own group at the top, with a star in the badge) |
 | **A** | Start the game |
 | **B** | Back to the systems |
 | **START** | Search this system's games |
@@ -636,7 +640,9 @@ you open the system.
 **Settings › Customization › Games View** changes how Home (**Systems
 view**) and a system's games (**Games view**) look: **Carousel** /
 **Cartridges** (above), **List**, or **Shelf**. A, B, X and START do the
-same in every view.
+same in every view. A favorite's star stands beside its name in every
+view (and in Favorites each row or the shelf's text column says which
+console the game is from).
 
 **Shelf** puts the systems or games side by side on a shelf, each name
 written down its spine; the one you picked is pulled up and outlined. The
@@ -664,6 +670,7 @@ emulator installed, the colour row only for systems that have one):
 |---|---|
 | **Emulator** | Left/Right picks the emulator this one game starts with: "System default (…)" or one of the installed emulators. Saved per game. |
 | **Game info** | The game's description and details (see below) |
+| **Add to favorites** / **Remove from favorites** | Puts the game in Favorites, or takes it out (see [Favorites](#favorites) below). Not in Child mode |
 | **Rename** | Give the game a display name (see below) |
 | **Search this system** | Opens Search within this system |
 | **Change cartridge color** | Pick the cartridge's color for this game |
@@ -692,6 +699,38 @@ type that letter in lowercase.
 Asks "Delete this game?" and tells you plainly: the game file and its
 picture are removed from X7DATA, **saves and save states are kept**.
 Cancel is selected first.
+
+### Favorites
+
+Press **X** on a game and choose **Add to favorites**. The game gets a
+small star by its name and stands at the top of its system's list; the
+panel then says **Remove from favorites** to take it out again. The list
+stays on the same game, and a short message says "Added to favorites" or
+"Removed from favorites".
+
+All favorites of all systems are also in one place: **Favorites**, the
+first entry on Home (when there is at least one). Starting a game there
+does exactly what starting it from its own system does: the same
+emulator, saves, saved position and Game Switcher entry; afterwards you
+are back in Favorites on the same game. **Rename** and **Delete** work
+there too. **X** on Home on Favorites itself opens nothing.
+
+The favorites are kept in each system's `gamelist.xml`, the way
+EmulationStation keeps them:
+
+```xml
+<game>
+  <path>./Zelda.smc</path>
+  <name>Zelda</name>
+  <favorite>true</favorite>
+</game>
+```
+
+So EmulationStation and the scraper app on a PC show the same favorites,
+and yours work there too. Hidden games, games a hidden system holds, and
+in Child mode the games the child may not see, never appear in Favorites.
+In Child mode the favorite switch is not offered: a parent chooses the
+favorites, the child only uses them.
 
 ### Starting a game
 

@@ -915,3 +915,11 @@ Safe start: settings and game positions are not saved	Khởi động an toàn: c
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Hệ máy này cần tệp BIOS; xem Cài đặt > Hệ thống > Danh sách kiểm tra BIOS.
 MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 không khởi chạy được trò chơi này. Cần bộ ROM của MAME 0.37b5.
 Used if True Drive Emulation is turned on	Chỉ dùng nếu bật True Drive Emulation
+Add to favorites	Thêm vào yêu thích
+Added to favorites	Đã thêm vào yêu thích
+Could not save the favorites.	Không thể lưu mục yêu thích.
+Could not save the favorites: the card refused the write.	Không thể lưu mục yêu thích: thẻ từ chối ghi.
+Favorites	Yêu thích
+gamelist.xml is damaged: favorites not saved	gamelist.xml bị hỏng: chưa lưu mục yêu thích
+Remove from favorites	Bỏ khỏi yêu thích
+Removed from favorites	Đã bỏ khỏi yêu thích

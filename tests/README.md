@@ -218,6 +218,14 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   system that comes or goes, a changed gamelist); files that are cut
   short, damaged or of other switches, child mode, a safe start, a delete
   and the end of that process.
+- `favorites.sh` — favourite games (issue #12), sourced by `pages.sh` or
+  run alone: `<favorite>` read and written in gamelist.xml (every other
+  byte kept; CRLF, CDATA, `&amp;`, duplicates, folders, a new file; empty,
+  damaged and too-big files left alone), the order and the letter jump,
+  the Favorites entry on Home, launching and returning, Rename and Delete
+  from it, child mode and hidden games, and the favourites in
+  `x7-games.cache` (a good cache starts without reading a gamelist,
+  damaged caches are counted again, a switch writes it anew).
 - `shelf.sh` — the Shelf views (`shelfview.c`), sourced by `pages.sh` or
   run alone: Home's systems and a Game page's games as spines, the pick on
   the shelf above (the console; the box art, a folder's first pictures) in
