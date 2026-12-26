@@ -584,8 +584,10 @@ int wait_game(pid_t pid, const char *emu, int group, int app,
 		vm_now += 16;
 #else
 		/* the 3-second hold is timed to the 100 ms it needs, not
-		 * the half second the loop waits at most */
-		if (hold.on && ts.tv_nsec > 100 * 1000000L)
+		 * the half second the loop waits at most; and a saved place
+		 * is loaded as soon as the emulator takes it: until then the
+		 * game's own start is on the screen */
+		if ((hold.on || p.pos_pending) && ts.tv_nsec > 100 * 1000000L)
 			ts.tv_nsec = 100 * 1000000L;
 #endif
 		ppoll(fds, n, &ts, &g.wait_mask);
