@@ -50,6 +50,11 @@ should return these units, but if you can't, X7 Game OS is the solution.
   whole system or for a single game. The
   [user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
   BIOS files each system needs.
+- **Emulators made for this console.** Most emulators expect a faster chip, so
+  X7 Game has its own versions of eight of them. Super Nintendo games run 2.6
+  times as fast as in the original on average, PlayStation games up to 63%
+  faster, and Neo Geo games that don't fit in memory run anyway. See
+  [Modified emulators](#modified-emulators).
 - **Parental controls.** For parents who decided to hand this hunk of junk
   down to their kids after realizing they've been scammed and figured "I'll
   just buy an Odin 3."
@@ -123,10 +128,38 @@ From version 0.3 on:
 - **Cheats.** The `.cht` files of
   [libretro's collection](https://github.com/libretro/libretro-database/tree/master/cht)
   work as they are, PlayStation included.
-- **Big Neo Geo games.** Metal Slug 3, Garou and The King of Fighters '98 don't
-  fit in the console's memory. They run anyway.
 - **A sharp picture.** Each system is scaled to suit the screen: in whole
   pixels, or smoothed just enough to fill it.
+
+### Modified emulators
+
+The console has a single, slow processor core and 128 MB of memory. So X7 Game
+builds eight emulators from its own versions. Their code is public, and other
+firmware can use it, too.
+
+| System | Emulator | What X7 Game changed |
+|---|---|---|
+| Super Nintendo | [Snes9x 2005](https://github.com/X7-Game/snes9x2005) | **2.6 times as fast** as the original on average, measured in 17 games. With no speed limit, Star Fox went from 53 to 190 frames per second, Yoshi's Island from 58 to 187 and Doom from 49 to 157. |
+| PlayStation | [PCSX4All](https://github.com/X7-Game/PCSX4ALL) | **14 to 63% faster** than in X7 Game 0.5.0-rc1: Crash Bandicoot: Warped 14%, Crash Team Racing 25%, Tekken 3 50% and Bloody Roar II 63%. In the last two, more than half of the gain comes from drawing every second line. To draw them all, set **Hi-res lines** to **full** in the GPU settings. |
+| PlayStation, in RetroArch | [PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed) | PCSX ReARMed with PCSX4All's recompiler and its faster drawing. Only 2 to 4% slower than PCSX4All, with all of RetroArch's options. |
+| Neo Geo | [FB Alpha 2012](https://github.com/X7-Game/fbalpha2012_neogeo) | **Games too big for the console's memory run anyway:** Metal Slug 3, Garou, The King of Fighters '98 and more. The King of Fighters '98 runs at full speed. |
+| Arduboy | [Ardens](https://github.com/X7-Game/Ardens) | ArduGolf went from 67% of its speed to full speed. |
+| DOS | [DOSBox Pure](https://github.com/X7-Game/dosbox-pure) | Commander Keen and Wolfenstein 3D run at full speed. The built-in button layouts work with the D-pad instead of an analog stick. |
+| Amiga | [UAE4ALL](https://github.com/X7-Game/sf2000-uae-amiga-emulator) | Reads `.ipf` files, which are exact copies of the original disks with their copy protection. About 2,000 of the 2,500 games tried run. |
+| Atari ST | [CaSTaway](https://github.com/X7-Game/sf2000-atarist-emulator) | Reads `.ipf` files, too. 304 of the 307 games tried run. |
+
+Changes in the system help many emulators at once:
+
+- **Bigger memory pages in the kernel** (16 KB). Metal Slug X runs 15% faster,
+  Sonic the Hedgehog 2 14%, Metroid Fusion 10% and Bloody Roar II 5%.
+- **Tiny numbers no longer slow the processor down.** Celeste on PICO-8 ran at
+  10 to 35% of its speed. Now it's over 90%.
+- **Cheaper sound.** Mixing it for the single speaker takes 0.02 ms per frame
+  instead of 0.44.
+
+The speeds were measured on the console.
+[EMULATOR-PERF.md](docs/EMULATOR-PERF.md) says how, and what other firmware can
+take over.
 
 ### Your games
 
@@ -278,7 +311,7 @@ X7 Game builds on:
   | Core | Upstream | Licence |
   |---|---|---|
   | FCEUmm | [libretro/libretro-fceumm](https://github.com/libretro/libretro-fceumm) | GPL-2.0-or-later |
-  | Snes9x 2005 | [libretro/snes9x2005](https://github.com/libretro/snes9x2005) | Snes9x licence (*n-c*) |
+  | Snes9x 2005 | [X7-Game/snes9x2005](https://github.com/X7-Game/snes9x2005), X7 Game's fork of [libretro/snes9x2005](https://github.com/libretro/snes9x2005) | Snes9x licence (*n-c*) |
   | Gambatte | [libretro/gambatte-libretro](https://github.com/libretro/gambatte-libretro) | GPL-2.0 |
   | gpSP | [libretro/gpsp](https://github.com/libretro/gpsp) | GPL-2.0-or-later |
   | PicoDrive | [libretro/picodrive](https://github.com/libretro/picodrive) | PicoDrive licence (*n-c*); its SH2 code MAME licence (*n-c*); libchdr BSD-3-Clause; emu2413 MIT; zlib Zlib; Tremor BSD-3-Clause; dr_libs Unlicense or MIT-0; LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0 |
@@ -299,12 +332,16 @@ X7 Game builds on:
   | Caprice32 | [libretro/libretro-cap32](https://github.com/libretro/libretro-cap32) | GPL-2.0-or-later; the Amstrad CPC ROMs it builds in are © Amstrad, which allows their distribution with emulators |
   | Picante8 | [MustardOS/picante8](https://github.com/MustardOS/picante8), a fork of [Retro8](https://github.com/libretro/retro8) by Jack (jakz) | GPL-3.0; Lua MIT; Eris (save states) MIT |
   | PCSX-ReMIPSed | [X7-Game/PCSX-ReMIPSed](https://github.com/X7-Game/PCSX-ReMIPSed), X7 Game's fork of [libretro/pcsx_rearmed](https://github.com/libretro/pcsx_rearmed) with PCSX4All's MIPS recompiler | GPL-2.0; the recompiler MIT and GPL-2.0-or-later; libchdr BSD-3-Clause; LZMA SDK public domain; zstd BSD-3-Clause or GPL-2.0; miniz MIT; libretro-common MIT |
+  | UAE4ALL (Amiga) | [X7-Game/sf2000-uae-amiga-emulator](https://github.com/X7-Game/sf2000-uae-amiga-emulator), X7 Game's fork of [angree/sf2000-uae-amiga-emulator](https://github.com/angree/sf2000-uae-amiga-emulator) | GPL-2.0; the FAME 68000 core by Oscar Orallo Peláez |
+  | CaSTaway (Atari ST) | [X7-Game/sf2000-atarist-emulator](https://github.com/X7-Game/sf2000-atarist-emulator), X7 Game's fork of [angree/sf2000-atarist-emulator](https://github.com/angree/sf2000-atarist-emulator) | GPL-2.0-or-later; the FAME 68000 core by Oscar Orallo Peláez; [EmuTOS](https://github.com/emutos/emutos) 1.4, the free Atari ST system that comes with it, GPL-2.0-or-later |
+  | DOSBox Pure | [X7-Game/dosbox-pure](https://github.com/X7-Game/dosbox-pure), X7 Game's fork of [libretro/dosbox-pure](https://github.com/libretro/dosbox-pure) | GPL-2.0-or-later |
+  | Ardens (Arduboy) | [X7-Game/Ardens](https://github.com/X7-Game/Ardens), X7 Game's fork of [tiberiusbrown/Ardens](https://github.com/tiberiusbrown/Ardens) | MIT; bitsery, miniz and yyjson MIT |
 
-- **[PCSX4All](https://github.com/gameblabla/pcsx4all_rs97_rg350)**,
-  gameblabla's RG350 fork (from PCSX / PCSX-df / PCSX-R, with work by
-  Franxis & Chui, Unai, Ulrich Hecht, notaz (PCSX ReARMed), Dmitry Smagin,
-  senquack and gameblabla), GPL-2.0-or-later, its MIPS dynarec MIT, minizip
-  Zlib.
+- **[PCSX4All](https://github.com/X7-Game/PCSX4ALL)**, X7 Game's fork of
+  gameblabla's [pcsx4all_rs97_rg350](https://github.com/gameblabla/pcsx4all_rs97_rg350)
+  (from PCSX / PCSX-df / PCSX-R, with work by Franxis & Chui, Unai, Ulrich
+  Hecht, notaz (PCSX ReARMed), Dmitry Smagin, senquack and gameblabla),
+  GPL-2.0-or-later, its MIPS dynarec MIT, minizip Zlib.
 - **[libchdr](https://github.com/rtissera/libchdr)** by Romain Tisserand,
   BSD-3-Clause.
 - **[SDL](https://www.libsdl.org/)** 1.2, LGPL-2.1-or-later; SDL 2, SDL_image, SDL2_image and SDL_ttf, Zlib.
