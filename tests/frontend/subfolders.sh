@@ -1119,12 +1119,19 @@ sed -i 's/^child=1/child=0/' "$S9H/sec/security"
 	done
 	echo '</gameList>'
 } >"$S9H/share/roms/psx/gamelist.xml"
-sf_run sf9ze "$S9H" "${SF9_SYS%,A,w800},sSF9-allhid,q" X7FE_SEC_DIR="$S9H/sec" \
+sf_run sf9ze "$S9H" \
+	"${SF9_SYS%,A,w800},sSF9-allhid,X,w500,R,w150,A,w600,sSF9-allhid2,q" \
+	X7FE_SEC_DIR="$S9H/sec" \
 	X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1
 ck "SF9 fav: a system whose games Customization hides has no row here" \
    sf_drew SF9-allhid 'No systems with games'
 ck "SF9 fav: and its entries are not offered to delete, one of a system that is gone is" \
    bash -c 'grep -qF "Not on the card" "$0" && grep -qF Lost.gba "$0" && ! grep -qE "psx|Other|Sub|y\.sfc" "$0"' "$OUT/SF9-allhid.draw"
+ck "SF9 fav: that one deleted: the page, made anew, still has no row for the system" \
+   sf_drew SF9-allhid2 'No systems with games'
+ck "SF9 fav: ...and what the lists say about it stays" \
+   sf_sec_is "$S9H" allow_sys=psx allow_game=psx/Cat/Sub \
+	allow_hide_game=psx/Cat/y.sfc fav_game=psx/Other.sfc
 # the line under the page is the one place that says what Y does, and a line
 # too long for the screen drops its first hint: it fits in every language
 sf_sec_tree "$S9F" mode=block 'fav_game=psx/Old/Disc 1.cue'
