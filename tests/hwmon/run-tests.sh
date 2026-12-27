@@ -58,6 +58,7 @@ sed \
 	-e "s|^#define BATTERY_SAVED[[:space:]].*|#define BATTERY_SAVED \"$T/battery\"|" \
 	-e "s|^#define BATTERY_CAPACITY[[:space:]].*|#define BATTERY_CAPACITY \"$T/capacity\"|" \
 	-e "s|^#define BATTERY_STATUS[[:space:]].*|#define BATTERY_STATUS \"$T/status\"|" \
+	-e "s|\"/sys/class/power_supply/charger/online\"|\"$T/charger_online\"|" \
 	-e "s|^#define OVERLAY_STATE_TMP[[:space:]].*|#define OVERLAY_STATE_TMP \"$T/x7-overlay.state.tmp\"|" \
 	-e "s|^#define OVERLAY_STATE[[:space:]].*|#define OVERLAY_STATE \"$T/x7-overlay.state\"|" \
 	-e "s|^#define EMU_INFO[[:space:]].*|#define EMU_INFO \"$T/x7-emu.info\"|" \
@@ -161,7 +162,7 @@ chmod +x "$T/x7-position"
 
 cp "$HERE/harness.c" "$WORK/harness.c"
 echo "== host build (real code, scratch paths, fake poweroff; ASan, UBSan) =="
-if "${HOSTCC[@]}" -I"$WORK" -I"$X7_COMMON_DIR" -o "$WORK/harness" \
+if "${HOSTCC[@]}" -I"$WORK" -I"$HERE" -I"$X7_COMMON_DIR" -o "$WORK/harness" \
 	"$WORK/harness.c" "$X7_COMMON_DIR/x7emu.c"; then
 	:
 else

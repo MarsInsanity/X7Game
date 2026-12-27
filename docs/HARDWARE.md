@@ -83,10 +83,12 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   temporary file and rename): `percent` (the header icon's number: the
   16-sample average of the ADC level on the same straight line the kernel
   uses, published with a phone-like 1 % step every 20 s, down on battery and
-  up on the charger; a charger change keeps the shown value and only
-  switches the allowed direction, so the cable's voltage step cannot move
-  it; `-1` unknown), `percent_raw` (the kernel's single-sample capacity,
-  diagnostics only), `charging`/`charger` (0/1),
+  up on a charger that carries the console; a change between the two keeps
+  the shown value and only switches the allowed direction, so the cable's
+  voltage step cannot move it; `-1` unknown), `percent_raw` (the kernel's
+  single-sample capacity, diagnostics only), `charging` (0/1: the charger
+  carries the console, see USB below, and `percent` is under 100),
+  `charger` (0/1: a cable is in),
   `minutes_left` while discharging and `minutes_to_full` while charging
   (a linear fit over the last 10-30 minutes of averaged readings, `-1`
   until there is enough data, after a charger change, or more than a day
@@ -282,24 +284,38 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   The second MUSB (0x18850000) is unused. The DC USB-C port only charges.
 - **OTG and DC at the same time work** (seen on a console, X7 Game
   0.5.0-rc1, 2026-12-17): with the OTG port connected to a PC (USB debug
-  shell, serial port open) and a charger plugged into DC, the battery
-  charges (`charging=1 charger=1` in `/run/x7-battery.state`, the kernel's
-  `battery` status `Charging`, `charger` online 1) and the serial shell
+  shell, serial port open) and a charger plugged into DC, the serial shell
   keeps working; the kernel logged no USB disconnect or reset when the
   charger went in. The USB network was not tested that way.
 - **The OTG port does not charge the console.** Connected to the PC alone,
   the console runs on its battery (`charger=0`, status `Discharging`) and
   drains as usual. For long sessions over USB (benchmarks, the remote
   screen), plug a charger into DC as well.
-- **On the charger, a heavy load can still empty the battery, and the
-  header percentage will not show it.** During hours of back-to-back
-  emulator benchmarks with OTG and a charger connected, a console ran flat
-  while `/run/x7-battery.state` kept showing `percent=36 charging=1`:
-  `percent` only moves up while a charger is in (see Power above), so a
-  charger that supplies less than the load shows a steady number. Watch
-  `percent_raw` for drain on the charger (it reads high there because of
-  the cable's voltage step). The charger's current and the load's draw were
-  not measured.
+- **Not every charger in DC charges a running console**, and none we tried
+  does it fast. Measured on a V2.6 on 2026-12-26 with the menu on the
+  screen (`stock_levels`; 1 level = 2.1 % of the display):
+
+  | In the DC port | Level | `charger=` |
+  |---|---|---|
+  | a weak charger | -8.8 an hour, as on battery alone, and no step when it goes in or out | 137 |
+  | a power bank (5 V 2.8 A), plugged in while the console ran | no step, so nothing arrived; why is not known | 137 |
+  | the same power bank for 20 min, the console off | 144 before, 166 after | |
+  | the same power bank, in since before the start | +3 to +7 an hour at level 169, +1 at 171 (over 69 min); 4 lower at once when pulled out, 4 higher at once when put back | 129 to 135 |
+
+  Full load on the processor changed nothing in the last case. The charging
+  chip on a V2.7 board is an ETA9740: one pin takes the 5 V in and gives
+  5.1 V out, and the stock DT has no pin that controls it, so there is
+  probably nothing to set from Linux.
+- **How x7-hwmon tells** (`dc_feeds` in `hwmon-battery.c`): the kernel says
+  `Charging` for any cable, so it looks at the level. A step up of at least
+  1.5 levels when the cable goes in means that power arrives; later a clear
+  fall or rise over 15 to 60 minutes decides. A level that only holds
+  proves nothing: between 60 and 80 % it falls by as little as 1.4 an hour
+  on battery alone. Without power from the cable the state file says
+  `charging=0` with `charger=1`, `percent` falls and the low-battery warning
+  comes as on battery. Up to 0.6.0 any cable counted as charging: a console
+  once ran flat during hours of benchmarks while the file said
+  `percent=36 charging=1`.
 
 ## TF2
 

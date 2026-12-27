@@ -259,6 +259,7 @@ int standby_tick(double now);
 
 /* hwmon-battery.c */
 extern int dc_online;
+extern int dc_feeds;
 extern char stock_levels[256];
 extern int bat_n;
 int battery_pct10(void);
@@ -266,6 +267,7 @@ int battery_percent_cli(const char *arg);
 const char *battery_status(void);
 void battery_tick(int initial);
 void dc_tick(int initial);
+void dc_feeds_tick(double now);
 void read_battery_off_level(void);
 void critical_tick(void);
 

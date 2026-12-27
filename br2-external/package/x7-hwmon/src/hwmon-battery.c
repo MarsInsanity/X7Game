@@ -7,11 +7,16 @@
 
 /* the charger: -1 = not read yet, 0 = on battery, 1 = plugged in */
 int dc_online = -1, dc_candidate = -1;
+/* 1 = the charger carries the console, 0 = a cable is in, but the battery
+ * still drains; means something only while dc_online is 1 */
+int dc_feeds = 1;
+static long dc_before = -1;	/* the ring's average before the cable came */
 
 /* --------------------------------------------------- battery and DC port */
 
 char stock_levels[256];	/* .../188184d0.power/stock_levels */
 int bat_samples[BAT_SAMPLES], bat_n, bat_i;
+static int bat_read;		/* the last battery_tick() got a reading */
 static int bat_shown = -1;	/* last percentage printed */
 static int battery_off_level = BATTERY_OFF_DEFAULT;	/* read once at start; 0 = off */
 static double critical_seconds = -1;	/* time spent at or below it; -1 = not low */
@@ -48,17 +53,23 @@ static int pct_shown(int pct10)
 	return (pct10 + 5) / 10;
 }
 
-/* percentage x10 from the averaged ADC level */
-int battery_pct10(void)
+/* the ring's average in tenths of a level, -1 = no reading yet */
+static long ring_avg10(void)
 {
 	long sum = 0;
 	int i;
 
-	if (!bat_n)
-		return (int)read_long(BATTERY_CAPACITY, -1) * 10;
 	for (i = 0; i < bat_n; i++)
 		sum += bat_samples[i];
-	return level_pct10(sum * 10 / bat_n);
+	return bat_n ? sum * 10 / bat_n : -1;
+}
+
+/* percentage x10 from the averaged ADC level */
+int battery_pct10(void)
+{
+	if (!bat_n)
+		return (int)read_long(BATTERY_CAPACITY, -1) * 10;
+	return level_pct10(ring_avg10());
 }
 
 /* x7-hwmon --battery-percent LEVEL: the percentage the monitor would show
@@ -92,7 +103,8 @@ void battery_tick(int initial)
 {
 	int level = battery_level(), pct10, shown;
 
-	if (level > 0) {
+	bat_read = level > 0;
+	if (bat_read) {
 		bat_samples[bat_i] = level;
 		bat_i = (bat_i + 1) % BAT_SAMPLES;
 		if (bat_n < BAT_SAMPLES)
@@ -140,7 +152,11 @@ void dc_tick(int initial)
 		if (online == dc_candidate) {
 			dc_online = online;
 			dc_report(online, 0);
-			/* the charger shifts the level: start averaging again */
+			/* the charger shifts the level: start averaging again
+			 * (dc_feeds_tick() compares the two averages) */
+			dc_before = online && bat_n >= BAT_SAMPLES / 2 ?
+				ring_avg10() : -1;
+			dc_feeds = 1;
 			bat_n = 0;
 			bat_i = 0;
 		}
@@ -266,6 +282,84 @@ static int window_falling(const long *win, int n, int size, int drop)
 		if (win[i] > top + TREND_NOISE)
 			return 0;
 	return 1;
+}
+
+/* Does a cable in the DC port carry the console? The driver can't tell: it
+ * says "Charging" for any cable (patch 0005). The level can: a charger that
+ * delivers lifts it by about 4 at once, one that doesn't leaves it where it
+ * was (measured on a V2.6). After that, and when the cable was in from the
+ * start, the last 15 to 60 min decide: a fall in both halves is the battery
+ * draining (a single drop is a brighter screen or the like), a rise is a
+ * charger at work. A level that only holds says nothing: between 60 and 80 %
+ * it falls by as little as 1.4 an hour on battery alone. */
+#define FEEDS_JUMP	15	/* tenths of a level, as the next three */
+#define FEEDS_HALF	3	/* the least fall in each half... */
+#define FEEDS_FALL	10	/* ...and in all */
+#define FEEDS_RISE	8
+#define FEEDS_EVERY	30
+#define FEEDS_MIN	31	/* 15 min */
+#define FEEDS_N		121	/* 60 min */
+static long feed_win[FEEDS_N];
+static int feed_n;
+static double feed_at;
+
+static void dc_feeds_set(int feeds)
+{
+	if (feeds == dc_feeds)
+		return;
+	dc_feeds = feeds;
+	if (feeds)
+		say(C_POWER, "DC port: the charger carries the console");
+	else
+		say(C_POWER, "DC port: the charger does not carry the console, the battery still drains");
+}
+
+static long feed_mean(const long *win, int n)
+{
+	long sum = 0;
+	int i;
+
+	for (i = 0; i < n; i++)
+		sum += win[i];
+	return sum / n;
+}
+
+/* after every battery_tick() */
+void dc_feeds_tick(double now)
+{
+	long avg10 = ring_avg10(), a, b, c, d;
+	int q;
+
+	/* a cable that comes or goes empties the ring, too (dc_tick()) */
+	if (dc_online != 1 || bat_n < BAT_SAMPLES) {
+		feed_n = 0;
+		return;
+	}
+	if (dc_before >= 0) {
+		dc_feeds_set(avg10 >= dc_before + FEEDS_JUMP);
+		dc_before = -1;
+	}
+	/* a charger that has filled the battery lets the level sink a little */
+	if (dc_feeds && !strcmp(battery_status(), "full")) {
+		feed_n = 0;
+		return;
+	}
+	if (!bat_read)		/* the old average again is no level that holds */
+		return;
+	window_add(now, avg10, FEEDS_EVERY, FEEDS_N, feed_win, &feed_n,
+	    &feed_at);
+	if (feed_n < FEEDS_MIN)
+		return;
+	/* the window's quarters */
+	q = feed_n / 4;
+	a = feed_mean(feed_win, q);
+	b = feed_mean(feed_win + q, q);
+	c = feed_mean(feed_win + feed_n - 2 * q, q);
+	d = feed_mean(feed_win + feed_n - q, q);
+	if (a - b >= FEEDS_HALF && c - d >= FEEDS_HALF && a - d >= FEEDS_FALL)
+		dc_feeds_set(0);
+	else if (d - a >= FEEDS_RISE && a - b < FEEDS_HALF && c - d < FEEDS_HALF)
+		dc_feeds_set(1);
 }
 
 static void critical_tick_at(double now)

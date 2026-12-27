@@ -251,7 +251,7 @@ real one.
 | `/run/x7-display.req.app` | x7-sandbox.c | x7-sandbox.c, x7-hwmon.c (takes it), x7-launch (removes only a `.tmp` left behind) | - | `brightness=<10 to 255>`, `active=1`: what an app in its box may ask | Missing: nothing is asked. Any other key is skipped |
 | `/run/x7-display.state` | x7-hwmon.c | x7-hwmon.c | display.c, sfx.c | `key=value` lines: `brightness=`, the timers, `dimmed=`, `standby=`, `volume=`, `dim_visible=` | Missing: the value is not known, the sliders wait |
 | `/run/x7-overlay.state` | x7-hwmon.c | x7-hwmon.c | overlay.c, x7-sandbox.c (box copy) | `seq=<counter>`, `kind=volume or brightness`, `percent=` | Missing: no pill |
-| `/run/x7-battery.state` | x7-hwmon.c | x7-hwmon.c | battery.c, batlog.c, x7-browser.c, x7-remoted.c, x7-bench, x7pcsx.py | `key=value` lines: `percent=`, `charging=`, `charger=`, `minutes_left=`, `cycles=`, `warn_seq=` and more | Missing: battery.c asks the driver. x7-browser.c: not too low |
+| `/run/x7-battery.state` | x7-hwmon.c | x7-hwmon.c | battery.c, batlog.c, x7-browser.c, x7-remoted.c, x7-bench, x7pcsx.py | `key=value` lines: `percent=`, `charging=` (power arrives and `percent` is under 100), `charger=` (a cable is in), `minutes_left=`, `cycles=`, `warn_seq=` and more | Missing: battery.c asks the driver. x7-browser.c: not too low |
 | `/run/x7-battery.log` | x7-hwmon.c | x7-hwmon.c | batlog.c | `interval=`, `span=`, `end=`, then `seg=` lines of samples | Missing: an empty graph |
 | `/run/x7-battery.apps` | x7-hwmon.c | x7-hwmon.c | batlog.c | One line for each app and its share | Missing: no list |
 | `/run/x7-battlog` | x7-hwmon.c | x7-hwmon.c | - | The battery log, for x7-hwmon's own restart | Missing or damaged: `/boot/x7game/battlog` |

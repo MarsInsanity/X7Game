@@ -1306,18 +1306,23 @@ Asks first, and lists exactly what happens:
 ## 8. Battery and power
 
 - The **battery percentage** is in the top bar all the time; the icon is
-  green while the charger is plugged in.
+  green while the battery charges.
 - The percentage is an estimate: the console reads the battery's own scale
   and draws a straight line between empty and full. It can jump a point or
   two; that is normal.
 - **Low battery:** when the charge gets critically low, the console warns
   and switches itself off after about 30 seconds so your saves are not
-  lost — but never while the charger is plugged in. Plug in and it keeps
-  running.
+  lost. Plug in a charger and it keeps running, unless the battery goes on
+  falling (see below).
 - **POWER** switches the console off cleanly at any time (the running
   game's save is written first).
-- The console plays while charging. Updates wait for a charger when the
-  battery is low (see below).
+- **Charging while you play** is slow, and not every charger can do it: a
+  weak one gives a running console nothing at all. Then the icon isn't
+  green, the battery page says **Plugged in** and **Discharging**, and the
+  percentage falls. The console knows it some 20 seconds after you plug the
+  charger in; when the charger was in before you switched on, it takes 15
+  minutes to an hour. Switched off, the console charges much faster.
+- Updates wait for a charger when the battery is low (see below).
 
 ## 9. Updating X7 Game
 

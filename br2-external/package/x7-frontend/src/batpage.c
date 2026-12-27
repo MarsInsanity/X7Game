@@ -626,7 +626,7 @@ static void draw_top(void)
 		} else {
 			snprintf(st, sizeof(st), "%s", T("Charging"));
 		}
-	} else if (bs.charger) {
+	} else if (bs.charger && bs.pct >= 100) {
 		snprintf(st, sizeof(st), "%s", T("Fully charged"));
 	} else if (bs.min_left > 0) {
 		fmt_dur(d, sizeof(d), bs.min_left);

@@ -130,7 +130,12 @@ bat_run batchg "$BAT,sBAT-charging,R,R,w300,D,D,D,w300,sBAT-charging-options,q"
 bat_fresh
 bat_state percent=100 charging=0 charger=1 minutes_left=-1 minutes_to_full=-1 \
 	cycles=12.4 full_at=1796741400 warn_seq=0
-bat_run batfull "$BAT,sBAT-full,q"
+bat_run batfull "$BAT,sBAT-full,q" X7FE_DRAWLOG=1
+# a cable in that carries nothing: Discharging, however full it still is
+bat_fresh
+bat_state percent=97 charging=0 charger=1 minutes_left=-1 minutes_to_full=-1 \
+	cycles=12.4 full_at=1796741400 warn_seq=0
+bat_run batnc "$BAT,sBAT-plugged-discharging,q" X7FE_DRAWLOG=1
 bat_fresh; bat_nofiles
 bat_run batnone "$BAT,sBAT-none-graph,R,w300,sBAT-none-apps,D,w200,R,w300,sBAT-none-options,q"
 # the state changes while the page is up: the battery drawn again
