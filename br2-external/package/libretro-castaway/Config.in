@@ -7,4 +7,4 @@ config BR2_PACKAGE_LIBRETRO_CASTAWAY
 	  /share/bios/tos.rom is used when present; EmuTOS 1.4 (192 KB)
 	  is installed as the default.
 
-	  https://github.com/angree/sf2000-atarist-emulator
+	  https://github.com/X7-Game/sf2000-atarist-emulator

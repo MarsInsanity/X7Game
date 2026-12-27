@@ -68,18 +68,19 @@ fetch() {	# fetch <package> <file> <url>
 
 RA_MK=$PKG/retroarch/retroarch.mk
 PC_MK=$PKG/pcsx4all/pcsx4all.mk
+UA_MK=$PKG/libretro-uae/libretro-uae.mk
+CA_MK=$PKG/libretro-castaway/libretro-castaway.mk
 RA_VER=$(mkvar "$RA_MK" RETROARCH_VERSION)
 PC_VER=$(mkvar "$PC_MK" PCSX4ALL_VERSION)
-CH_VER=$(mkvar "$PC_MK" PCSX4ALL_LIBCHDR_VERSION)
+UA_VER=$(mkvar "$UA_MK" LIBRETRO_UAE_VERSION)
+CA_VER=$(mkvar "$CA_MK" LIBRETRO_CASTAWAY_VERSION)
 RA_GH=$(gh_repo "$RA_MK" RETROARCH_SITE)
 PC_GH=$(gh_repo "$PC_MK" PCSX4ALL_SITE)
-# libchdr: the one EXTRA_DOWNLOADS URL, its version variable filled in
-CH_URL=$(sed -n 's/^[[:space:]]*\(https:\/\/github.com\/[^ ]*libchdr[^ ]*\)$/\1/p' "$PC_MK" |
-	head -n 1 |
-	sed -e "s/\$(PCSX4ALL_LIBCHDR_VERSION)/$CH_VER/g" \
-	    -e "s/\$(PCSX4ALL_LIBCHDR_SOURCE)/libchdr-$CH_VER.tar.gz/g")
-if [ -z "$RA_VER" ] || [ -z "$PC_VER" ] || [ -z "$CH_VER" ] ||
-   [ -z "$RA_GH" ] || [ -z "$PC_GH" ] || [ -z "$CH_URL" ]; then
+UA_GH=$(gh_repo "$UA_MK" LIBRETRO_UAE_SITE)
+CA_GH=$(gh_repo "$CA_MK" LIBRETRO_CASTAWAY_SITE)
+if [ -z "$RA_VER" ] || [ -z "$PC_VER" ] || [ -z "$UA_VER" ] ||
+   [ -z "$CA_VER" ] || [ -z "$RA_GH" ] || [ -z "$PC_GH" ] ||
+   [ -z "$UA_GH" ] || [ -z "$CA_GH" ]; then
 	echo "FAIL: could not read the versions and sites from the .mk files"
 	exit 1
 fi
@@ -89,5 +90,9 @@ fetch retroarch "retroarch-$RA_VER.tar.gz" \
 	"https://github.com/$RA_GH/archive/$RA_VER/retroarch-$RA_VER.tar.gz"
 fetch pcsx4all "pcsx4all-$PC_VER.tar.gz" \
 	"https://github.com/$PC_GH/archive/$PC_VER/pcsx4all-$PC_VER.tar.gz"
-fetch pcsx4all "libchdr-$CH_VER.tar.gz" "$CH_URL"
+fetch libretro-uae "libretro-uae-$UA_VER.tar.gz" \
+	"https://github.com/$UA_GH/archive/$UA_VER/libretro-uae-$UA_VER.tar.gz"
+fetch libretro-castaway "libretro-castaway-$CA_VER.tar.gz" \
+	"https://github.com/$CA_GH/archive/$CA_VER"\
+"/libretro-castaway-$CA_VER.tar.gz"
 exit $rc

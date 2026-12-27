@@ -8,4 +8,4 @@ config BR2_PACKAGE_LIBRETRO_UAE
 	  without it. Another version (kick20.rom) can be chosen in the
 	  core's own menu for a game, once it runs.
 
-	  https://github.com/angree/sf2000-uae-amiga-emulator
+	  https://github.com/X7-Game/sf2000-uae-amiga-emulator

@@ -5,4 +5,4 @@ config BR2_PACKAGE_LIBRETRO_DOSBOX_PURE
 	help
 	  DOSBox Pure libretro core: DOS.
 
-	  https://github.com/libretro/dosbox-pure
+	  https://github.com/X7-Game/dosbox-pure

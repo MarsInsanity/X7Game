@@ -1,7 +1,7 @@
 #!/bin/bash
 # The emulator session (/run/x7-emu.info and the /run/x7-emu.cmd FIFO), as
 # it behaves before the clients of it are made one (REFACTOR-PLAN PR 4):
-#   writers  the info files of the patched RetroArch and PCSX4All and of
+#   writers  the info files of patched RetroArch and of PCSX4All's fork and of
 #            the sandbox's relay, made now and compared with fixtures/
 #   readers  every reader's answers for those and for damaged files
 #   saves    what x7-position does with each damaged file, whatever the
@@ -173,7 +173,7 @@ have_writers=0
 rm -f "$OUT"/*
 if bash "$REPO/tests/osd/run-tests.sh" --check; then
 	have_writers=1
-	echo "== the writers: the patched emulators, built for this machine =="
+	echo "== the writers: patched RetroArch and PCSX4All's fork, built for this machine =="
 	mkvar() { sed -n "s/^$2[[:space:]]*=[[:space:]]*//p" "$1" | head -n 1; }
 	find_dl() {	# find_dl <package> <file>, as tests/osd does
 		local d
@@ -185,21 +185,13 @@ if bash "$REPO/tests/osd/run-tests.sh" --check; then
 	}
 	RA_VER=$(mkvar "$PKG/retroarch/retroarch.mk" RETROARCH_VERSION)
 	PC_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_VERSION)
-	CH_VER=$(mkvar "$PKG/pcsx4all/pcsx4all.mk" PCSX4ALL_LIBCHDR_VERSION)
-	mkdir -p "$WORK/ra" "$WORK/pc/src/libchdr"
+	mkdir -p "$WORK/ra" "$WORK/pc"
 	tar xzf "$(find_dl retroarch "retroarch-$RA_VER.tar.gz")" \
 		-C "$WORK/ra" --strip-components=1 || die "unpack RetroArch"
 	tar xzf "$(find_dl pcsx4all "pcsx4all-$PC_VER.tar.gz")" \
 		-C "$WORK/pc" --strip-components=1 || die "unpack PCSX4All"
-	tar xzf "$(find_dl pcsx4all "libchdr-$CH_VER.tar.gz")" \
-		-C "$WORK/pc/src/libchdr" --strip-components=1 ||
-		die "unpack libchdr"
 	for p in "$PKG"/retroarch/0*.patch; do
 		patch -d "$WORK/ra" -g0 -p1 -E -t -N --fuzz=0 -s \
-			--no-backup-if-mismatch < "$p" || die "${p##*/}"
-	done
-	for p in "$PKG"/pcsx4all/0*.patch; do
-		patch -d "$WORK/pc" -g0 -p1 -E -t -N --fuzz=0 -s \
 			--no-backup-if-mismatch < "$p" || die "${p##*/}"
 	done
 
@@ -246,7 +238,7 @@ if bash "$REPO/tests/osd/run-tests.sh" --check; then
 		"$HERE/pc_writer.c" "$PC/x7_cmd.c" "$PC/x7_atomic.c" \
 		2> "$WORK/pc.cc" ||
 		{ cat "$WORK/pc.cc"; die "pc_writer does not build"; }
-	ok "both patched writers build"
+	ok "both writers build"
 else
 	echo "SKIP: the writers (no pinned source archives: set X7_DL_DIR); the recorded fixtures are read"
 fi

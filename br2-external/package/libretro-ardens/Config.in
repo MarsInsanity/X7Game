@@ -5,4 +5,4 @@ config BR2_PACKAGE_LIBRETRO_ARDENS
 	help
 	  Ardens libretro core: Arduboy.
 
-	  https://github.com/tiberiusbrown/Ardens
+	  https://github.com/X7-Game/Ardens

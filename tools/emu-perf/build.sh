@@ -9,7 +9,7 @@
 #   BR_OUT=... SRC=... bash tools/emu-perf/build.sh [clean] [OPT=...] [make args]
 #
 # BR_OUT: an X7 Game Buildroot output folder (for its toolchain); SRC: a
-# PCSX4ALL checkout (X7-Game/PCSX4ALL branch x7 with X7's patches applied)
+# checkout of X7-Game/PCSX4ALL's master (no patches)
 #
 # The binary ends up in $DST/pcsx4all and is copied to $X7PCSX_OUT (default:
 # out/ next to this script), and kept in $X7PCSX_OUT/builds/<hash>/.
