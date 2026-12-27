@@ -1068,9 +1068,10 @@ ck "SF9 fav: allow mode: the favorite is on, the rest off" \
    sf_row sf9y '[Old/Disc 1.cue off] [Old/Disc 2.cue on fav] [Other.sfc off]'
 # marks of what is no game now: a file that is gone (one row, also when a
 # block names it too), a folder that sorts games now, one with nothing in it
-# any more, one with nothing but a save (a delete leaves that); X deletes each
-sf_sec_tree "$S9F" mode=block block_game=psx/Gone.cue fav_game=psx/Gone.cue \
-	fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+# any more, one with nothing but a save (a delete leaves that); X deletes each.
+# (Cat/Sub is a game: its block has no row but the game's own)
+sf_sec_tree "$S9F" mode=block block_game=psx/Gone.cue block_game=psx/Cat/Sub \
+	fav_game=psx/Gone.cue fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
 mkdir "$S9F/share/roms/psx/Empty" "$S9F/share/roms/psx/Saves"
 echo save >"$S9F/share/roms/psx/Saves/game.srm"
 sf_frun sf9z "$SF9_SYS,q"
@@ -1080,9 +1081,9 @@ ck "SF9 fav: and the games in that folder have no mark" \
    sf_row sf9z '[Old/Disc 1.cue on] [Old/Disc 2.cue on]'
 sf_frun sf9za "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,Y,w300,X,w500,R,w150,A,w600,q"
 ck "SF9 fav: Y on such a row does nothing; X and Delete: the mark and the block go" \
-   sf_sec_is "$S9F" fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+   sf_sec_is "$S9F" block_game=psx/Cat/Sub fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
 sf_frun sf9zb "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,q"
-ck "SF9 fav: the others go the same way" sf_sec_is "$S9F" ''
+ck "SF9 fav: the others go the same way" sf_sec_is "$S9F" block_game=psx/Cat/Sub
 # what Customization hides now is on the card all the same: no row for a
 # marked or a blocked game, nor for a folder's entry that covers only such ones
 sf_sec_tree "$S9H" mode=block 'fav_game=psx/Old/Disc 2.cue' \
