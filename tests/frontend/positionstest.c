@@ -754,7 +754,7 @@ int main(void)
 		child = 0;
 	}
 
-	/* ---- the bound: 14 records, POS_MAX (12) newest listed */
+	/* ---- the bound: 14 records, 12 asked for: the newest ones */
 	wipe();
 	for (int i = 0; i < 14; i++) {
 		char e[32];
@@ -764,9 +764,9 @@ int main(void)
 		 * no factor) */
 		rec("snes", e, 1000 + (i * 5) % 14);
 	}
-	n = positions_list(out, POS_MAX);
+	n = positions_list(out, 12);
 	{
-		int ok = n == POS_MAX;
+		int ok = n == 12;
 
 		for (int i = 0; ok && i < n; i++)
 			ok = out[i].saved == 1013 - i;

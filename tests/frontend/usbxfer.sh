@@ -489,11 +489,11 @@ ux_run ux_kbd_pending "w300,ST,w500,Wudc=configured,w1200,sUX-kbd-pending,B,w150
 ux_fresh
 ux_cfg dev_options=1
 ux_sec child=0 boot_lock=0
-ux_run ux_pin_pending "w300,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w700,D,D,D,D,D,D,D,A,w800,D,A,w800,Wudc=configured,w1200,sUX-pin-pending,B,w1500,sUX-pin-cleared,q" \
+ux_run ux_pin_pending "w300,R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w700,D,D,D,D,D,D,D,D,A,w800,D,A,w800,Wudc=configured,w1200,sUX-pin-pending,B,w1500,sUX-pin-cleared,q" \
 	X7FE_SEC_DIR="$PGROOT/uxsec"
 # radio list and picker also keep it pending
 ux_fresh
-ux_run ux_radio_pending "$UXSYS,D,D,D,D,D,A,w700,Wudc=configured,w1200,sUX-radio-pending,B,w1500,sUX-radio-cleared,q"
+ux_run ux_radio_pending "$UXSYS,D,D,D,D,D,D,A,w700,Wudc=configured,w1200,sUX-radio-pending,B,w1500,sUX-radio-cleared,q"
 ux_fresh
 ux_run ux_picker_pending "$UXSYS,D,A,w700,A,w700,Wudc=configured,w1200,sUX-picker-pending,B,w1500,sUX-picker-cleared,q"
 # a multi-step Developer options run (Create bug report) keeps it pending
@@ -505,7 +505,7 @@ echo /boot/x7game/logs/bugreport-test.txt
 exit 0
 EOF
 chmod +x "$PGROOT/run/fake-bugreport"
-ux_run ux_report_pending "$UXSYS,D,D,D,D,D,D,D,A,w700,D,D,D,A,w300,Wudc=configured,w1200,sUX-report-pending,w2500,sUX-report-cleared,q" \
+ux_run ux_report_pending "$UXSYS,D,D,D,D,D,D,D,D,A,w700,D,D,D,A,w300,Wudc=configured,w1200,sUX-report-pending,w2500,sUX-report-cleared,q" \
 	X7FE_FAKE_BUGREPORT="$PGROOT/run/fake-bugreport" X7FE_BUGREPORT_HOLD_MS=3000
 # --- Settings > System: "When connected to a computer" and manual start --
 
@@ -531,31 +531,31 @@ ux_run ux_set_child "$UXPLUG,q" X7FE_SEC_DIR="$PGROOT/uxsec"
 # System page: the choice row, with the USB shell switch off (3 options,
 # USB debugging hidden) and on (4 options); choosing saves the key
 ux_fresh
-ux_run ux_sys_off "$UXSYS,D,D,D,D,D,w300,A,w800,sUX-sys-off,B,w500,R,w800,R,w800,q"
+ux_run ux_sys_off "$UXSYS,D,D,D,D,D,D,w300,A,w800,sUX-sys-off,B,w500,R,w800,R,w800,q"
 ux_save ux_sys_off
 ux_save_devopts ux_sys_off
 ux_fresh
 ux_dbg
-ux_run ux_sys_on "$UXSYS,D,D,D,D,D,w300,A,w800,sUX-sys-on,D,D,A,w800,q"
+ux_run ux_sys_on "$UXSYS,D,D,D,D,D,D,w300,A,w800,sUX-sys-on,D,D,A,w800,q"
 ux_save ux_sys_on
 ux_save_devopts ux_sys_on
 # a row filled with the plain options keeps mapping Left/Right with them
 # even if the debug-shell switch changes behind the page's back
 ux_fresh
 ux_cfg usb_connect=files
-ux_run ux_sys_stale "$UXSYS,D,D,D,D,D,w300,Wdevopts=usb_shell=on;boot_console=off,R,w600,q"
+ux_run ux_sys_stale "$UXSYS,D,D,D,D,D,D,w300,Wdevopts=usb_shell=on;boot_console=off,R,w600,q"
 ux_save ux_sys_stale
 # manual Transfer files (Settings > System): starts with the cable not
 # attached, waits and says so, Stop works as usual
 ux_fresh
 ux_cfg systems_view=list games_view=list
-ux_run ux_manual "$UXSYS,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w1800,sUX-manual-back,A,w1500,sUX-manual-games,q" \
+ux_run ux_manual "$UXSYS,D,D,D,D,D,D,D,A,w1800,sUX-manual-wait,B,w500,R,w300,A,w1800,sUX-manual-back,A,w1500,sUX-manual-games,q" \
 	X7FE_DRAWLOG=1
 # a manual start with no computer attached is not stopped by the "not
 # attached" timeout until the cable has been configured at least once
 ux_fresh
 ux_cfg systems_view=list games_view=list
-ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,w500,A,w1500,sUX-manual-wait-games,q" \
+ux_run ux_manual_wait "$UXSYS,D,D,D,D,D,D,D,A,w4500,sUX-manual-wait2,Wudc=configured,w1800,sUX-manual-up,Wudc=not attached,w3600,sUX-manual-out,w500,A,w1500,sUX-manual-wait-games,q" \
 	X7FE_DRAWLOG=1
 # the manual row refuses in child mode and while the start-up lock is up
 ux_fresh
@@ -823,13 +823,13 @@ ux_run ux_lock_files "w300,Wudc=configured,w3000,Wrepairlock=1,Wxfer=ejected,w16
 ux_fresh
 ux_cfg systems_view=list games_view=list
 ux_cfg usb_connect=charge
-ux_run ux_lock_charge "$UXSYS,D,D,D,D,D,D,A,w1800,Wrepairlock=1,Wxfer=ejected,w16500,sUX-lock-charge-cap,Wrepairlock=0,w15000,sUX-lock-charge-back,A,w1500,sUX-lock-charge-games,q" \
+ux_run ux_lock_charge "$UXSYS,D,D,D,D,D,D,D,A,w1800,Wrepairlock=1,Wxfer=ejected,w16500,sUX-lock-charge-cap,Wrepairlock=0,w15000,sUX-lock-charge-back,A,w1500,sUX-lock-charge-games,q" \
 	X7FE_DRAWLOG=1
 ux_fresh
 ux_cfg systems_view=list games_view=list
 ux_cfg usb_connect=debug
 ux_dbg
-ux_run ux_lock_debug "$UXSYS,D,D,D,D,D,D,A,w1800,Wrepairlock=1,Wxfer=ejected,w16500,sUX-lock-debug-cap,Wrepairlock=0,w15000,sUX-lock-debug-back,A,w1500,sUX-lock-debug-games,q" \
+ux_run ux_lock_debug "$UXSYS,D,D,D,D,D,D,D,A,w1800,Wrepairlock=1,Wxfer=ejected,w16500,sUX-lock-debug-cap,Wrepairlock=0,w15000,sUX-lock-debug-back,A,w1500,sUX-lock-debug-games,q" \
 	X7FE_DRAWLOG=1
 ux_fresh
 ux_cfg systems_view=list games_view=list
@@ -926,7 +926,7 @@ ux_fresh
 ux_cfg device_name=Kept future_key=1
 ux_unmount
 ux_rc mount 2
-ux_run ux_away_set "$UXSYS,D,D,D,D,D,w300,R,w100,R,w900,Wshare=1,w16000,q"
+ux_run ux_away_set "$UXSYS,D,D,D,D,D,D,w300,R,w100,R,w900,Wshare=1,w16000,q"
 ux_save ux_away_set
 ux_save_devopts ux_away_set
 # stop 9, NOT NOW: mounted by itself, no second question; Storage's START
@@ -997,7 +997,7 @@ printf 'configured\n' >"$PGROOT/sys/class/udc/fake.usb/state"
 printf '#!/bin/sh\nprintf "default\\n" >"$X7FE_ROOT/sys/class/udc/fake.usb/state"\n' \
 	>"$PGROOT/run/fake-usb-shell"
 chmod +x "$PGROOT/run/fake-usb-shell"
-ux_run ux_dbg_replug "w1500,Wudc=suspended,w1500,$UXSYS,D,D,D,D,D,D,D,A,w500,D,A,w1500,Wudc=configured,w2500,q" \
+ux_run ux_dbg_replug "w1500,Wudc=suspended,w1500,$UXSYS,D,D,D,D,D,D,D,D,A,w500,D,A,w1500,Wudc=configured,w2500,q" \
 	X7FE_FAKE_USBSHELL="$PGROOT/run/fake-usb-shell"
 # a card that will not mount: tried less and less often; a plug starts over
 ux_fresh
@@ -1431,7 +1431,8 @@ _s = page_named("ux_sys_off", "System")
 ck("System lists When connected to a computer and the manual Transfer files "
    "row (%s)" % _s[:1],
    _s and "[Languages] [Time & date] [Game Switcher] [Hold FN for] "
-          "[Resume after power off] [When connected to a computer] "
+          "[Games in the switcher] [Resume after power off] "
+          "[When connected to a computer] "
           "[Transfer files] [Reset all settings] [BIOS Checklist]" in _s[0])
 _r = page_named("ux_sys_off", "When connected to a computer")
 ck("with the USB shell switch off the choices have no USB debugging (%s)" %

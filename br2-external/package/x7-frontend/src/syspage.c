@@ -38,7 +38,7 @@
 /* ------------------------------------------------------------ System */
 
 enum { Y_LANG = 1, Y_BUTTONS, Y_PROFILES, Y_TIME, Y_BIOS, Y_SWITCH, Y_RESUME,
-       Y_USB, Y_XFER, Y_DEV, Y_RESET, Y_HOLD, Y_DEMO = 100 };
+       Y_USB, Y_XFER, Y_DEV, Y_RESET, Y_HOLD, Y_GAMES, Y_DEMO = 100 };
 
 /* "Hold FN for": 0.5 s to 5 s in half seconds (SC_GS_HOLD_* in sysconf.h) */
 static const char *const hold_opts[] = {
@@ -46,6 +46,13 @@ static const char *const hold_opts[] = {
 	N_("3 s"), N_("3.5 s"), N_("4 s"), N_("4.5 s"), N_("5 s"),
 };
 #define HOLD_N	((int)(sizeof(hold_opts) / sizeof(hold_opts[0])))
+
+/* "Games in the switcher": SC_GS_GAMES_MIN to SC_GS_GAMES_MAX */
+static const char *const games_opts[] = {
+	/* i18n: no */
+	"5", "10", "15", "20", "25", "30", "40", "50", "75", "100",
+};
+#define GAMES_N	((int)(sizeof(games_opts) / sizeof(games_opts[0])))
 
 /* "When connected to a computer": USB debugging is only offered while the
  * USB debug shell developer option is on */
@@ -107,6 +114,25 @@ static void hold_picked(int idx, void *ctx)
 		set_toast(T("Could not save the setting"));
 }
 
+/* the choice in force: the last one that is not above the setting (a number
+ * between two of them can be in the file) */
+static int games_pos(void)
+{
+	int i = GAMES_N - 1;
+
+	while (i > 0 && atoi(games_opts[i]) > sysconf_gs_games())
+		i--;
+	return i;
+}
+
+static void games_picked(int idx, void *ctx)
+{
+	(void)ctx;
+	if (idx >= 0 && idx < GAMES_N &&
+	    sysconf_set_int(SC_GS_GAMES, atoi(games_opts[idx])))
+		set_toast(T("Could not save the setting"));
+}
+
 /* the Languages page: every language in its own name */
 static const char *lang_names[16];
 
@@ -155,10 +181,14 @@ static void system_build(struct page *p)
 	wl_toggle(l, Y_SWITCH, T("Game Switcher"),
 		  T("Hold FN on Home; hold FN in a game to save and switch"),
 		  sysconf_get_bool(SC_GAME_SWITCHER, 1));
-	/* only while the switcher is on: the row is the in-game hold's time */
-	if (sysconf_get_bool(SC_GAME_SWITCHER, 1))
+	/* only while the switcher is on: the in-game hold's time, and how
+	 * many games it shows */
+	if (sysconf_get_bool(SC_GAME_SWITCHER, 1)) {
 		wl_choice(l, Y_HOLD, T("Hold FN for"), hold_opts, HOLD_N,
 			  hold_pos());
+		wl_choice(l, Y_GAMES, T("Games in the switcher"), games_opts,
+			  GAMES_N, games_pos());
+	}
 	wl_toggle(l, Y_RESUME, T("Resume after power off"),
 		  T("POWER in a game saves your place; the next start goes back to it"),
 		  sysconf_get_bool(SC_POWER_RESUME, 1));
@@ -212,6 +242,14 @@ static void system_act(struct page *p, int ev, int id)
 				   NULL);
 		else
 			hold_picked(p->wl.rows[p->wl.focus].pos, NULL);
+		break;
+	case Y_GAMES:
+		if (ev == WL_ACTIVATE)
+			radio_open(N_("Games in the switcher"), games_opts,
+				   GAMES_N, p->wl.rows[p->wl.focus].pos,
+				   games_picked, NULL);
+		else
+			games_picked(p->wl.rows[p->wl.focus].pos, NULL);
 		break;
 	case Y_RESUME:
 		if (sysconf_set_int(SC_POWER_RESUME,

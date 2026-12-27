@@ -962,7 +962,9 @@ Switcher returns to the switcher instead.
 X7 Game can remember exactly where you were in a game. Hold **FN** on the
 Home screen and the Game Switcher comes up over it: the games that have a
 saved position float as framed 3D pictures of where you left them, the
-newest first.
+newest first. It shows the 20 newest; Settings > System > Games in the
+switcher sets another number, from 5 to 100. A game that has no place there
+keeps its position: raise the number to see it again.
 
 | Button | What it does |
 |---|---|
@@ -1258,6 +1260,7 @@ You can also change one game's cartridge color from its X options panel
 | **Time & date** | Sets the clock (see below). |
 | **Game Switcher** | On or off (on by default): hold FN on Home to go back to a saved game, and hold FN in a game to save your place (see [Game Switcher](#game-switcher)). |
 | **Hold FN for** | Under Game Switcher, while it is on: how long FN is held in a game to save your place, 0.5 s to 5 s in half seconds (3 s by default). |
+| **Games in the switcher** | Under Hold FN for, while the Game Switcher is on: how many games it shows at most, the newest ones, 5 to 100 (20 by default). |
 | **Resume after power off** | On or off (on by default): POWER in a game saves your place, and the next start goes back into it (see [Resume after power off](#resume-after-power-off)). |
 | **When connected to a computer** | Ask (the default), Transfer files, USB debugging or Charge only: what a new cable connection does (see [Connecting to a computer](#connecting-to-a-computer-use-usb-to)). |
 | **Transfer files** | Starts the transfer by hand, even before the cable is noticed; the same checks as the dialog's choice. |

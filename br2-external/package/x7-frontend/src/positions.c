@@ -68,7 +68,9 @@ static void keep_newest(struct position *out, int *n, int max,
 		out[old] = *p;
 }
 
-int positions_list(struct position *out, int max)
+int positions_list_where(struct position *out, int max,
+			 int (*take)(const struct position *p, void *ctx),
+			 void *ctx)
 {
 	char dir[600];
 	DIR *d;
@@ -97,11 +99,18 @@ int positions_list(struct position *out, int max)
 		/* the other profile's positions are not this one's states */
 		if (strcmp(p.profile, cur_profile()))
 			continue;
+		if (take && !take(&p, ctx))
+			continue;
 		keep_newest(out, &n, max, &p);
 	}
 	closedir(d);
 	qsort(out, (size_t)n, sizeof(out[0]), pos_cmp);
 	return n;
+}
+
+int positions_list(struct position *out, int max)
+{
+	return positions_list_where(out, max, NULL, NULL);
 }
 
 static int has_exact(const char *folder, const char *entry)
@@ -258,6 +267,14 @@ static int game_record(const char *dir, const char *folder, const char *entry,
 	return !x7pos_record_read(dir, key, p) &&
 	       !strcmp(p->profile, cur_profile()) &&
 	       !strcmp(p->folder, folder) && !strcmp(p->entry, old) ? 0 : -1;
+}
+
+int positions_get(const char *folder, const char *entry, struct position *p)
+{
+	char dir[600];
+
+	pos_dir(dir, sizeof(dir));
+	return game_record(dir, folder, entry, p);
 }
 
 int positions_record_entry(const char *folder, const char *entry, char *dst,

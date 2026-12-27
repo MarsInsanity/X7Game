@@ -15,7 +15,9 @@
 			   POS_MAIN and POS_CHILD */
 
 #define POS_DIR		"/share/system/positions"	/* through path_of() */
-#define POS_MAX		12		/* the switcher shows the newest ones */
+#define POS_MAX		100		/* the switcher shows the newest ones, as
+					   many as the setting says
+					   (sysconf_gs_games(), never more) */
 
 /* A position belongs to a profile (docs/GAME-SWITCHER.md, "Profiles"): in
  * child mode the emulators keep their saves, slot 99 too, in the child
@@ -26,6 +28,12 @@
 /* the current profile's positions on the card, newest first; returns how
  * many (<= max) */
 int positions_list(struct position *out, int max);
+/* as positions_list(), of the newest max records take() answers 1 for (take
+ * NULL: all of them; ctx is passed on): a record it refuses takes no place,
+ * so older ones come in */
+int positions_list_where(struct position *out, int max,
+			 int (*take)(const struct position *p, void *ctx),
+			 void *ctx);
 /* 1 when the game has a position the plain start may resume: a position
  * left by a game that quit itself is marked older and does not count, nor
  * does one whose mark the card cannot say */
@@ -40,6 +48,8 @@ int positions_unmarked(const char *folder, const char *entry);
  * the game just left; 0 when found */
 int positions_record_entry(const char *folder, const char *entry, char *dst,
 			   size_t n);
+/* that record itself; 0 when found */
+int positions_get(const char *folder, const char *entry, struct position *p);
 /* The emulator that record's place was saved in (x7pos_emu_read()): 1 emu
  * filled (X7POS_EMU_LEN bytes), 0 nothing says it (a place from before this
  * was kept, or of an older system), -1 what says it is damaged */

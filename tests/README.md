@@ -259,12 +259,14 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   of Settings > System (docs/GAME-SWITCHER.md), sourced by `pages.sh` or run
   alone: both rows there, A writing `game_switcher` / `power_resume` at
   once, a saved 0 shown as off (A writes 1 back), and Reset all settings
-  taking both away so they come back on.
+  taking both away so they come back on; Hold FN for and Games in the
+  switcher (`gs_hold_ms`, `gs_games`), there while the switcher is on.
 - `switcher.sh` — the Game Switcher's UI (docs/GAME-SWITCHER.md), sourced
   by `pages.sh` or run alone: `positionstest.c` (positions.c: the FNV-1a 64
   key of profile, folder and entry, the strict record - control
   characters, a signed saved= -, the current profile only, newest first,
-  the 12 newest of 14, the boot marker taken once - with a NUL inside, of
+  the newest of more than asked for, the boot marker taken once - with a NUL
+  inside, of
   the other profile -, the clear, no link or FIFO followed; the golden records
   and notes of `tests/positions/`, below); FN held on
   Home (`+FN` .. `-FN`) opens it, a tap, FN with another button (also in
@@ -278,8 +280,11 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   house confirmation (Cancel first), the record and picture removed, the
   gap closing, the last one closing the switcher, no Y in child mode; a game
   gone from the card says so, a refused one its own reason; the setting
-  off; child mode skipping a blocked game; 14 positions open 12, only the
-  frames on the screen drawn; three picture aspects, each frame drawn at
+  off; child mode skipping a blocked game, which takes no place; as many open
+  as `gs_games` says (20 without it), only the frames on the screen drawn,
+  never more than 11 of 100 pictures in memory, one that cannot be read an
+  empty frame, a game's list read once the focus is near it; three picture
+  aspects, each frame drawn at
   its picture's aspect; the flat frame without the model; Reduce motion
   Max drawing nothing again while still; a corrupt record or picture (also
   one short or long for its size) skipped. Snapshots `SW-*`.

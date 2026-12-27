@@ -609,17 +609,25 @@ void views_letter_jump(int dir)
 
 /* ---------------------------------------- the games no core here runs */
 
+/* The list a game's number is a place in: the folder open in games.c, which
+ * is not always the Game page's (the switcher looks a game up in another one
+ * of the same system, games_dir_goto()). The page's own only for Favorites:
+ * games_list() makes that anew after a change of the marks */
+static const struct ggame *list_of(int sys, int *n)
+{
+	if (sys != cur_sys || !cur_games || !games_is_favorites(sys))
+		return games_list(sys, n);
+	*n = cur_ngames;
+	return cur_games;
+}
+
 int views_game_unsupported(int sys, int game)
 {
-	const struct ggame *g;
-	int n = 0;
+	int n;
+	const struct ggame *g = list_of(sys, &n);
 
-	/* the Game page's own list first: no lookup on every frame */
-	if (sys == cur_sys && cur_games && game >= 0 && game < cur_ngames)
-		g = cur_games;
-	else if (!(g = games_list(sys, &n)) || game < 0 || game >= n)
-		return 0;
-	return !!(g[game].meta.flags & GMETA_UNSUPPORTED);
+	return g && game >= 0 && game < n &&
+	       (g[game].meta.flags & GMETA_UNSUPPORTED);
 }
 
 int views_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref)
@@ -672,17 +680,11 @@ const char *views_game_note(const struct ggame *g)
 
 const char *views_game_why(int sys, int game)
 {
-	const struct ggame *g;
-	const char *n;
-	int k = 0;
+	int k;
+	const struct ggame *g = list_of(sys, &k);
+	const char *n = g && game >= 0 && game < k ? views_game_note(&g[game]) :
+						     NULL;
 
-	if (sys == cur_sys && cur_games && game >= 0 && game < cur_ngames)
-		g = &cur_games[game];
-	else if (!(g = games_list(sys, &k)) || game < 0 || game >= k)
-		return views_unsupported_text();
-	else
-		g = &g[game];
-	n = views_game_note(g);
 	return n ? n : views_unsupported_text();
 }
 
