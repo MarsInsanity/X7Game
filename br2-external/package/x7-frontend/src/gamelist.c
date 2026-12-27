@@ -1785,6 +1785,7 @@ static int gl_name_put(char **bufp, size_t *lenp, const char *scan,
 	char ins[6 * 160 + 32];
 
 	if (e->rs && e->rs[-2] == '/') {
+		/* i18n: no */
 		snprintf(ins, sizeof(ins), ">%s</name>", nm);
 		return gl_splice(bufp, lenp, (size_t)(e->rs - 2 - scan),
 				 (size_t)(e->rs - scan), ins) ? -2 : 0;

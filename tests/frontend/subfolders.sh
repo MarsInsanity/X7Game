@@ -518,6 +518,27 @@ ck "SF7 the carousel: three games' pictures on three media, game 1 left of 0 lef
    python3 -B "$SFLOG/sf7-pix.py" "$OUT/sf7-car.ppm"
 ck "SF7 the list view: the same three media in the folder on the shelf" \
    python3 -B "$SFLOG/sf7-pix.py" "$OUT/sf7-list.ppm"
+# no folder model (a bad file, or no memory for it): the folder is a cartridge
+# with a drawn picture, a yellow folder on a pale card (17,700 yellow pixels;
+# the picture of a game without one has a yellow sun of 1,700)
+mv "$P5/usr/share/x7game/frontend/models/folder" "$P5/folder-model"
+sf_run sf7n "$P5" 'w200,A,w1024,R,w1500,ssf7-none,q'
+mv "$P5/folder-model" "$P5/usr/share/x7game/frontend/models/folder"
+ck "SF7 no folder model: the folder's drawn picture is on its cartridge" \
+   python3 -B -c '
+import sys
+f = open(sys.argv[1], "rb")
+f.readline()
+w, h = map(int, f.readline().split())
+f.readline()
+d = f.read()
+n = 0
+for i in range(0, len(d), 3):
+    r, g, b = d[i:i + 3]
+    if 190 <= i // 3 % w < 450 and r > 90 and 0.7 * r < g < 0.95 * r and b < 0.55 * r:
+        n += 1
+print("yellow pixels in the middle:", n)
+sys.exit(n < 8000)' "$OUT/sf7-none.ppm"
 # the eight accents: what the frontend draws the folder's accent materials
 # in, against tools/models/folder.py
 : >"$SFLOG/sf7-accents.txt"
