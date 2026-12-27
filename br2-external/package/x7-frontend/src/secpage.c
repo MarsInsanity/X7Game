@@ -784,7 +784,8 @@ static void sg_stale_scan(void)
  * did to the other games stays the same; only this one is free. The games
  * are all the folder holds, the ones Customization hides now too (this
  * page does not list those): a game unhidden later must still be blocked.
- * A save that fails stops it (the entry is then kept). */
+ * A folder's entry in the allowed list blocks nothing and stays. A save that
+ * fails stops it (the entry is then kept). */
 static void sg_uncover(const char *e)
 {
 	size_t fl = strlen(sg.folder);
@@ -797,7 +798,8 @@ static void sg_uncover(const char *e)
 		size_t cl;
 		int kind = sg.stale[j].kind, i, rc;
 
-		if (!sg.stale[j].cover)
+		if (!sg.stale[j].cover ||
+		    (kind == SEC_LIST_GAME && sec_mode() == SEC_MODE_ALLOW))
 			continue;
 		c = sec_list_item(kind, sg.stale[j].idx);
 		if (!c)

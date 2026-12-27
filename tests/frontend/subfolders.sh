@@ -980,6 +980,15 @@ XML
 sf_run sf9m "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
 ck "SF9 hidden: shown again, the disc is still blocked and the other is on" \
    bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9m.err"
+# allow mode, the folder allowed by its entry and one disc of it hidden: that
+# disc switched on leaves the folder's entry and the other disc as they were
+S9B=$SFR/secab
+sf_sec_tree "$S9B" mode=allow allow_game=psx/Old 'allow_hide_game=psx/Old/Disc 2.cue'
+sf_run sf9n "$S9B" "$SF9_SYS,D,w150,A,w600,q" X7FE_SEC_DIR="$S9B/sec"
+ck "SF9 allow: a hidden disc of an allowed folder is off, the other on" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9n.err"
+ck "SF9 allow: switched on, both are on, the folder's entry is still there" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue on]" && echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9n.err"
 
 # --------------------------------------------------------------- SF10
 echo "== SF10: a delete cut short, and tracks two sheets name =="
