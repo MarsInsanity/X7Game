@@ -921,6 +921,8 @@ Added to favorites	เพิ่มในรายการโปรดแล้�
 Could not save the favorites.	บันทึกรายการโปรดไม่ได้.
 Could not save the favorites: the card refused the write.	บันทึกรายการโปรดไม่ได้: การ์ดปฏิเสธการเขียน.
 Favorites	รายการโปรด
+FAVORITE	รายการโปรด
+Only favorites	เฉพาะรายการโปรด
 gamelist.xml is damaged: favorites not saved	gamelist.xml เสียหาย: ไม่ได้บันทึกรายการโปรด
 Remove from favorites	ลบออกจากรายการโปรด
 Removed from favorites	ลบออกจากรายการโปรดแล้ว

@@ -37,9 +37,11 @@
 #include "mirror.h"
 #include "page.h"
 #include "pinpick.h"
+#include "ports.h"
 #include "radio.h"
 #include "secpage.h"
 #include "security.h"
+#include "stars.h"
 #include "sysconf.h"
 #include "toast.h"
 #include "wlist.h"
@@ -88,26 +90,29 @@ static int key_under(const char *key, const char *folder)
 	return !strncmp(key, folder, n) && key[n] == '/';
 }
 
-/* the system shows in child mode: sec_system_visible() without its
- * "child mode is off, everything shows" answer. In Allow selected a
- * system nobody allowed still shows when one of its games was allowed on
- * its own */
-static int sys_shown(const char *folder)
+/* the list holds a game of the system */
+static int list_has(int kind, const char *folder)
 {
-	int i, n;
+	int i, n = sec_list_count(kind);
 
-	if (sec_system_rule(folder))
-		return 1;
-	if (sec_mode() != SEC_MODE_ALLOW)
-		return 0;
-	n = sec_list_count(SEC_LIST_GAME);
 	for (i = 0; i < n; i++) {
-		const char *k = sec_list_item(SEC_LIST_GAME, i);
+		const char *k = sec_list_item(kind, i);
 
 		if (k && key_under(k, folder))
 			return 1;
 	}
 	return 0;
+}
+
+/* the system shows in child mode: sec_system_visible() without its
+ * "child mode is off, everything shows" answer. A system that is blocked,
+ * or that nobody allowed, still shows with the child's favorites in it,
+ * and in Allow selected with a game that was allowed on its own */
+static int sys_shown(const char *folder)
+{
+	return sec_system_rule(folder) || list_has(SEC_LIST_FAV, folder) ||
+	       (sec_mode() == SEC_MODE_ALLOW &&
+		list_has(SEC_LIST_GAME, folder));
 }
 
 /* The Games tab's lists follow the rules only while child mode is on
@@ -320,6 +325,10 @@ static int rm_apply(void)
 		rc = sec_list_remove(rm.kind, rm.key);
 		if (rc == -1)
 			rc = 0;		/* not on the list any more: gone */
+		/* a favorite's mark had no row of its own (fav_listed()) */
+		if (!rc && rm.what == RM_GAME &&
+		    sec_list_remove(SEC_LIST_FAV, rm.key) == SEC_IO)
+			rc = SEC_IO;
 	} else if (rm.what == RM_APP) {
 		rc = sec_app_set(rm.key, 0);
 	} else if (rm.what == RM_SYS) {
@@ -553,7 +562,8 @@ const struct page_def pd_sec_apps = {
  * to be allowed), with its own switch, then the entries the lists hold
  * for this folder whose file is gone. A folder can hold far more games
  * than a settings list has rows (WL_MAX): the rows are Storage's long
- * list (storage.c, listkit.h). */
+ * list (storage.c, listkit.h). Y marks a game as one of the child's
+ * favorites, which child mode always shows (security.h). */
 #define SG_X0		10
 #define SG_X1		622	/* the track is beside it */
 #define SG_INFO_Y	422	/* the line under the rows */
@@ -708,13 +718,27 @@ static int sg_covers(const char *e)
 	return 0;
 }
 
+/* the favorite e has the row of a game list that holds the same key */
+static int fav_listed(const char *e)
+{
+	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
+	int k, i;
+
+	for (k = 0; k < N(kinds); k++)
+		for (i = 0; i < sec_list_count(kinds[k]); i++)
+			if (!strcmp(sec_list_item(kinds[k], i), e))
+				return 1;
+	return 0;
+}
+
 /* the entries of the lists under this folder whose game is gone, and the ones
  * of a folder that covers games here (rows of their own, or nothing could
  * switch them off); read again after every change, as the stored places
  * move */
 static void sg_stale_scan(void)
 {
-	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
+	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN,
+				     SEC_LIST_FAV };
 	size_t fl = strlen(sg.folder);
 	int k, i, want = 0;
 
@@ -745,6 +769,13 @@ static void sg_stale_scan(void)
 			cover = game_on_card(sg.folder, e + fl + 1);
 			if (cover && !sg_covers(e + fl + 1))
 				continue;
+			if (kinds[k] == SEC_LIST_FAV) {
+				/* a favorite is one game: a folder that sorts
+				 * games now is none, and it covers nothing */
+				if (fav_listed(e))
+					continue;
+				cover = 0;
+			}
 			sg.stale[sg.nstale].kind = kinds[k];
 			sg.stale[sg.nstale].idx = i;
 			sg.stale[sg.nstale].cover = cover;
@@ -759,13 +790,16 @@ static void sg_stale_scan(void)
 	lk_first_follow_g(SR, &sg.first, sg.sel, sg.n);
 #ifdef X7_HEADLESS
 	{
-		/* the test build lists the rows: a game's key and switch, a
-		 * folder entry that covers games ("*"), a stale entry ("?") */
+		/* the test build lists the rows: a game's key and switch and
+		 * the child's favorites, a folder entry that covers games
+		 * ("*"), a stale entry ("?") */
 		fprintf(stderr, "x7fe: secgames %s sel=%d:", sg.folder, sg.sel);
 		for (i = 0; i < sg.ng; i++)
-			fprintf(stderr, " [%s %s]", sg_key_at(i),
+			fprintf(stderr, " [%s %s%s]", sg_key_at(i),
 				sec_game_rule(sg.folder, sg_key_at(i)) ?
-				"on" : "off");
+				"on" : "off",
+				sec_game_fav(sg.folder, sg_key_at(i)) ?
+				" fav" : "");
 		for (i = 0; i < sg.nstale; i++) {
 			const char *e = sec_list_item(sg.stale[i].kind,
 						      sg.stale[i].idx);
@@ -796,7 +830,7 @@ static void sg_uncover(const char *e)
 		const char *c;
 		char ckey[G_ENTRY_MAX + 40];
 		size_t cl;
-		int kind = sg.stale[j].kind, i, rc;
+		int kind = sg.stale[j].kind, i, rc, fav;
 
 		if (!sg.stale[j].cover ||
 		    (kind == SEC_LIST_GAME && sec_mode() == SEC_MODE_ALLOW))
@@ -824,7 +858,10 @@ static void sg_uncover(const char *e)
 			if (games_key_of(sg.folder, &all[i], k, sizeof(k)) ||
 			    !strcmp(k, e) || strncmp(k, c, cl) || k[cl] != '/')
 				continue;
+			fav = sec_game_fav(sg.folder, k);
 			rc = sec_game_set(sg.folder, k, 0);
+			if (!rc && fav)		/* it took the mark away */
+				rc = sec_game_fav_set(sg.folder, k, 1);
 			if (rc) {
 				save_failed(rc);
 				free(all);
@@ -864,6 +901,13 @@ static int sg_removable(int i)
 	return sg_stale_item(i) != NULL;
 }
 
+/* Y marks row i as a favorite of the child's, or takes the mark away: a
+ * game, and no port, as with the parent's favorites */
+static int sg_markable(int i)
+{
+	return i < sg.ng && sg_key_at(i)[0] && !ports_is(sg.folder);
+}
+
 static void sg_build(struct page *p)
 {
 	if (!p->built) {
@@ -896,6 +940,10 @@ static const char *sys_state(const char *folder)
 {
 	if (sec_mode() == SEC_MODE_ALLOW && sec_system_rule(folder))
 		return T("Allowed");
+	/* a blocked system: its games' switches do not say it */
+	if (sec_mode() == SEC_MODE_BLOCK && !sec_system_rule(folder) &&
+	    sys_shown(folder))
+		return T("Only favorites");
 	return sys_shown(folder) ? T("Visible") : T("Hidden");
 }
 
@@ -914,14 +962,21 @@ static void sg_draw(struct page *p)
 		lk_row_back_g(SR, SG_X0, SG_X1, y, picked);
 		if (i < sg.ng) {
 			int on = sec_game_rule(sg.folder, sg_key_at(i));
+			int fx = sec_game_fav(sg.folder, sg_key_at(i)) ?
+				 LK_FAV_W : 0;
 			char lab[G_KEY_MAX + 64];
 
 			draw_switch(SG_X1 - SR->inset - 44, y + SR->row_h / 2,
 				    on, picked);
+			if (fx)
+				star_draw(rtl_x(SG_X0 + SR->inset, LK_FAV_STAR),
+					  y + SR->mid_y + 1, LK_FAV_STAR,
+					  C_ACCENT);
 			sg_label(lab, sizeof(lab), i);
-			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12, lab);
-			rtl_text_start(SG_X0 + SR->inset, y + SR->mid_y, 16,
-				       picked ? C_ACCENT : C_INK, buf);
+			gfx_text_fit(buf, sizeof(buf), 16, tw - 44 - 12 - fx,
+				     lab);
+			rtl_text_start(SG_X0 + SR->inset + fx, y + SR->mid_y,
+				       16, picked ? C_ACCENT : C_INK, buf);
 		} else {
 			/* greyed as a settings row that does nothing: only
 			 * X removes it */
@@ -992,6 +1047,17 @@ static int sg_key(struct page *p, int k)
 			sg_stale_scan();	/* the lists moved */
 		}
 		return 1;
+	case K_Y:
+		if (sg_markable(sg.sel)) {
+			const char *e = sg_key_at(sg.sel);
+
+			save_failed(sec_game_fav_set(sg.folder, e,
+						     !sec_game_fav(sg.folder,
+								   e)));
+			games_changed();
+			sg_stale_scan();
+		}
+		return 1;
 	case K_X:
 		if (!sg_removable(sg.sel))
 			return 1;
@@ -1037,21 +1103,25 @@ static int sg_key(struct page *p, int k)
 static int sg_hints(struct page *p, const char *const **letters,
 		    const char *const **labels)
 {
-	static const char *const all_letters[] = { "X", "B", "A" };
-	static const char *const all_labels[] = { N_("REMOVE"), N_("BACK"),
-						  N_("TOGGLE") };
-	static const char *hl[3], *hn[3];
+	static const char *const all_letters[] = { "Y", "X", "B", "A" };
+	static const char *const all_labels[] = { N_("FAVORITE"), N_("REMOVE"),
+						  N_("BACK"), N_("TOGGLE") };
+	static const char *hl[4], *hn[4];
 	int n = 0;
 
-	if (sg.n && sg_removable(sg.sel)) {
+	if (sg_markable(sg.sel)) {
 		hl[n] = all_letters[0];
 		hn[n++] = all_labels[0];
 	}
-	hl[n] = all_letters[1];
-	hn[n++] = all_labels[1];
+	if (sg.n && sg_removable(sg.sel)) {
+		hl[n] = all_letters[1];
+		hn[n++] = all_labels[1];
+	}
+	hl[n] = all_letters[2];
+	hn[n++] = all_labels[2];
 	if (sg.sel < sg.ng && sg_key_at(sg.sel)[0]) {
-		hl[n] = all_letters[2];
-		hn[n++] = all_labels[2];
+		hl[n] = all_letters[3];
+		hn[n++] = all_labels[3];
 	}
 	*letters = hl;
 	*labels = hn;
@@ -1088,8 +1158,7 @@ static const char *stale_name(int k)
 {
 	const char *e = stale[k].entry, *slash;
 
-	if (stale[k].kind != SEC_LIST_GAME &&
-	    stale[k].kind != SEC_LIST_GAME_HIDDEN)
+	if (stale[k].kind == SEC_LIST_APP || stale[k].kind == SEC_LIST_SYS)
 		return e;
 	slash = strchr(e, '/');
 	return slash ? slash + 1 : e;
@@ -1118,7 +1187,8 @@ static int is_stale(int kind, const char *e)
 static void review_build(struct page *p)
 {
 	static const int kinds[] = { SEC_LIST_APP, SEC_LIST_SYS,
-				     SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
+				     SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN,
+				     SEC_LIST_FAV };
 	struct wlist *l = &p->wl;
 	int i, k, pass, ncard = 0, room, any = 0, anysys = 0;
 
@@ -1187,7 +1257,8 @@ static void review_build(struct page *p)
 			const char *se, *name, *sub = NULL;
 			char f[32];
 
-			if (!e || !is_stale(kinds[k], e))
+			if (!e || !is_stale(kinds[k], e) ||
+			    (kinds[k] == SEC_LIST_FAV && fav_listed(e)))
 				continue;
 			if (!nstale)
 				wl_section(l, T("Not on the card"));
@@ -1522,7 +1593,8 @@ static void child_off_done(int ok, void *ctx)
 static int allow_empty(void)
 {
 	return sec_mode() == SEC_MODE_ALLOW &&
-	       !sec_list_count(SEC_LIST_SYS) && !sec_list_count(SEC_LIST_GAME);
+	       !sec_list_count(SEC_LIST_SYS) &&
+	       !sec_list_count(SEC_LIST_GAME) && !sec_list_count(SEC_LIST_FAV);
 }
 
 /* "Start from all systems, then remove": a line per system in the file */

@@ -732,10 +732,15 @@ EmulationStation keeps them:
 ```
 
 So EmulationStation and the scraper app on a PC show the same favorites,
-and yours work there too. Hidden games, games a hidden system holds, and
-in Child mode the games the child may not see, never appear in Favorites.
-In Child mode the favorite switch is not offered: a parent chooses the
-favorites, the child only uses them.
+and yours work there too. Hidden games and games a hidden system holds
+never appear in Favorites.
+
+**Child mode has its own favorites**, and yours do not appear there. Choose
+them in **Settings > Security > Games**: open a system and press **Y** on a
+game. It gets a star, and Child mode always shows it, even when its system
+is blocked. Press **Y** again to take the star away; the game is then blocked
+or allowed as it was before. Switching the game off takes the star away too.
+The child cannot change the favorites.
 
 ### Starting a game
 
@@ -1192,7 +1197,7 @@ Open the Settings tab (L1 from Games). The list:
 | **Sound** | Button sounds, volume, mono/stereo | The sounds the buttons make, how loud, and the output mode |
 | **Customization** | Cartridge colors | See below |
 | **Apps** | Built-in and card apps | Every app: permissions; card apps also storage and uninstall (see [APPS.md](APPS.md)) |
-| **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, play time |
+| **Security** | Device lock, child mode | PIN, child mode, the allowed apps and games, the child's [favorites](#favorites), play time |
 | **System** | Languages, buttons, time | See below |
 | **About handheld** | ⟨device name⟩, X7 Game ⟨version⟩ | See below |
 

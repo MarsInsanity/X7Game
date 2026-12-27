@@ -921,6 +921,8 @@ Added to favorites	已添加到收藏
 Could not save the favorites.	无法保存收藏。
 Could not save the favorites: the card refused the write.	无法保存收藏：存储卡拒绝写入。
 Favorites	收藏
+FAVORITE	收藏
+Only favorites	仅收藏
 gamelist.xml is damaged: favorites not saved	gamelist.xml 已损坏：收藏未保存
 Remove from favorites	从收藏中移除
 Removed from favorites	已从收藏中移除

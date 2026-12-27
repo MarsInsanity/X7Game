@@ -921,6 +921,8 @@ Added to favorites	Đã thêm vào yêu thích
 Could not save the favorites.	Không thể lưu mục yêu thích.
 Could not save the favorites: the card refused the write.	Không thể lưu mục yêu thích: thẻ từ chối ghi.
 Favorites	Yêu thích
+FAVORITE	YÊU THÍCH
+Only favorites	Chỉ mục yêu thích
 gamelist.xml is damaged: favorites not saved	gamelist.xml bị hỏng: chưa lưu mục yêu thích
 Remove from favorites	Bỏ khỏi yêu thích
 Removed from favorites	Đã bỏ khỏi yêu thích

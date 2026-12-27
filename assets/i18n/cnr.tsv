@@ -921,6 +921,8 @@ Added to favorites	Dodano u omiljene
 Could not save the favorites.	Nije moguće sačuvati omiljene.
 Could not save the favorites: the card refused the write.	Nije moguće sačuvati omiljene: kartica je odbila upis.
 Favorites	Omiljeni
+FAVORITE	OMILJENO
+Only favorites	Samo omiljeni
 gamelist.xml is damaged: favorites not saved	gamelist.xml je oštećen: omiljeni nisu sačuvani
 Remove from favorites	Ukloni iz omiljenih
 Removed from favorites	Uklonjeno iz omiljenih

@@ -430,6 +430,8 @@ row "allow: the system, one hidden" child 1 "${ALLOWS}allow_sys=ports\nallow_hid
 row "allow: one port, and hidden" child 1 "${ALLOWS}allow_game=ports/demo\nallow_hide_game=ports/demo\n"
 row "allow: the block lists are not read" child 1 "${ALLOWS}allow_sys=ports\nblock_sys=ports\nblock_game=ports/demo\n"
 row "allow: another system's game" child 1 "${ALLOWS}allow_game=nes/demo\nallow_sys=nes\n"
+row "block: a favorite of the child's lets no port through" child 1 "${BLOCK}block_sys=ports\nfav_game=nes/demo\n"
+row "allow: a favorite of the child's lets no port through" child 1 "${ALLOWS}fav_game=nes/demo\n"
 row "no mode= line" child 1 "${HEAD}child=1\nblock_game=ports/demo\nallow_game=ports/dem\n"
 IDS="demo demo2"
 row "values with a blank are other values" child 1 "${BLOCK}block_game=ports/demo \nblock_game= ports/demo\nblock_sys=ports \nblock_sys=\tports\n"

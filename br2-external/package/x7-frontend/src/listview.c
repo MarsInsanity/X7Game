@@ -49,9 +49,6 @@ static const struct lk_rows *const LV = &lk_rows56;
 #define SUB_TEXT	15	/* that line ("12 Games", the stars, year, genre;
 				   12 was too small on the device) */
 #define INFO_STAR	13	/* the shelf front's */
-#define FAV_STAR	13	/* the favourite mark beside a game's name */
-#define FAV_GAP		5
-#define FAV_W		(FAV_STAR + FAV_GAP)
 /* The model stands on a ledge built into the right wall: it starts a
  * little right of the list (its end shows there) and runs off the right
  * edge. Its front stops above the hint row (hints.c: 450..470), which sits
@@ -781,7 +778,7 @@ static int front_name(int y, const char *s, int fav)
 {
 	char buf[160], rest[160];
 	const char *next;
-	int sw = fav ? FAV_STAR + FAV_GAP - 1 : 0;
+	int sw = fav ? LK_FAV_W - 1 : 0;
 	size_t n = gfx_text_line(NAME_SIZE, info_w - sw, s, &next);
 
 	if (n >= sizeof(buf))
@@ -789,7 +786,7 @@ static int front_name(int y, const char *s, int fav)
 	memcpy(buf, s, n);
 	buf[n] = 0;
 	if (fav)
-		star_draw(rtl_x(info_x, FAV_STAR), y + 4, FAV_STAR,
+		star_draw(rtl_x(info_x, LK_FAV_STAR), y + 4, LK_FAV_STAR,
 			  C_ACCENT);
 	rtl_text_start(info_x + sw, y, NAME_SIZE, C_INK, buf);
 	if (!*next)
@@ -991,7 +988,7 @@ static void game_row(int i, int y, int picked)
 	char buf[160], t[96];
 	int x0 = row_x0(), x = x0 + LV->inset;
 	int w = row_x1() - x0 - 2 * LV->inset, sw = 0;
-	int fav = g->fav, fx = fav ? FAV_W : 0;
+	int fav = g->fav, fx = fav ? LK_FAV_W : 0;
 
 	lk_var_back(&vg, i, x0, row_x1(), y, picked);
 	/* Favorites: the name, its star and the console's name under it */
@@ -1002,7 +999,7 @@ static void game_row(int i, int y, int picked)
 		if (m->flags & GMETA_UNSUPPORTED)
 			ink = picked ? C_INK2 : C_INK3;
 		gfx_text_fit(buf, sizeof(buf), 16, w - fx, g->name);
-		star_draw(rtl_x(x, FAV_STAR), y + LV->name_y + 1, FAV_STAR,
+		star_draw(rtl_x(x, LK_FAV_STAR), y + LV->name_y + 1, LK_FAV_STAR,
 			  C_ACCENT);
 		rtl_text_start(x + fx, y + LV->name_y, 16, ink, buf);
 		gfx_text_fit(buf, sizeof(buf), SUB_TEXT, w,
@@ -1022,7 +1019,7 @@ static void game_row(int i, int y, int picked)
 		return;
 	}
 	if (fav && game_tall(i))
-		star_draw(rtl_x(x, FAV_STAR), y + LV->name_y + 1, FAV_STAR,
+		star_draw(rtl_x(x, LK_FAV_STAR), y + LV->name_y + 1, LK_FAV_STAR,
 			  C_ACCENT);
 	/* a set no core here runs: greyed, and why in place of what is
 	 * known of it */
@@ -1049,9 +1046,9 @@ static void game_row(int i, int y, int picked)
 	 * its short row (game_tall()) */
 	if (m->rating < 0 && !t[0]) {
 		if (fav)
-			star_draw(rtl_x(x, FAV_STAR),
+			star_draw(rtl_x(x, LK_FAV_STAR),
 				  y + lk_var_geom(&vg, i)->mid_y + 1,
-				  FAV_STAR, C_ACCENT);
+				  LK_FAV_STAR, C_ACCENT);
 		rtl_text_start(x + fx, y + lk_var_geom(&vg, i)->mid_y, 16,
 			       ink, buf);
 		return;

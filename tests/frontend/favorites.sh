@@ -11,7 +11,8 @@
 #   FA4  starting a game from Favorites: the same x7-launch command line
 #        as from its own system, and back in Favorites on that game;
 #   FA5  Rename and Delete from Favorites;
-#   FA6  child mode and hidden games: never in Favorites;
+#   FA6  a hidden game is never in Favorites, and child mode has favourites
+#        of its own (the Security page's), the gamelist's are back after it;
 #   FA7  the count cache (x7-games.cache) holds the favourites, a good
 #        cache starts without reading any gamelist, a damaged one is
 #        counted again, and a switch writes the file anew;
@@ -732,32 +733,105 @@ EOF
 fav_run fa6d "w300,q"
 ck "FA6: a hidden system does not show its favourite (no Favorites; the next shown system opens)" \
 	sh -c "grep '^x7fe: systems:' '$LOG/fa6d.err' | grep -q ' snes=0 '"
-# child mode: blocked game never in Favorites, no switch in the panel, cache unused
+# child mode: the favourites are the child's own (fav_game= in the security
+# file, what the parent marked on the Security page), never the gamelist's
 fav_fresh
+printf 'other' >"$FAVR/psx/Other.cue"
 cat >"$FAVG" <<'EOF'
 <?xml version="1.0"?>
 <gameList>
 	<game>
 		<path>./mario.smc</path>
 		<name>Mario</name>
-		<favorite>true</favorite>
 	</game>
 	<game>
 		<path>./sonic.smc</path>
 		<name>Sonic</name>
 		<favorite>true</favorite>
 	</game>
+	<game>
+		<path>./zelda.smc</path>
+		<name>Zelda</name>
+		<favorite>true</favorite>
+	</game>
 </gameList>
 EOF
-mkdir -p "$FE/favsec"
-printf '%s\n' version=1 pin_len=4 pin_iters=1 "pin_salt=$(printf '%032d' 0)" \
-	"pin_hash=$(printf '%064d' 0)" child=1 boot_lock=0 mode=block \
-	block_game=snes/sonic.smc >"$FE/favsec/security"
-fav_run fa6e "w300,A,w900,X,w200,q" X7FE_SEC_DIR="$FE/favsec"
-ck "FA6: child mode leaves the blocked favourite out of Favorites" \
-	sh -c "test \"\$(grep '^x7fe: view ' '$LOG/fa6e.err' | head -1)\" = 'x7fe: view open favorites \"\" sel=0 n=1: [Mario]'"
+cp "$FAVG" "$FE/fa.orig"
+FAV_SALT=00112233445566778899aabbccddeeff
+FAV_HASH=$(python3 -I -c 'import hashlib, sys
+print(hashlib.pbkdf2_hmac("sha256", b"0000", bytes.fromhex(sys.argv[1]), 1).hex())' "$FAV_SALT")
+FAV_PIN='U,A,U,A,U,A,U,A,w300'	# 0000 on the wheel
+fav_sec() {	# fav_sec <line...>: the security file, the PIN 0000 and these
+	mkdir -p "$FE/favsec"
+	printf '%s\n' version=1 pin_len=4 pin_iters=1 "pin_salt=$FAV_SALT" \
+		"pin_hash=$FAV_HASH" boot_lock=0 "$@" >"$FE/favsec/security"
+	chmod 600 "$FE/favsec/security"
+}
+fav_srun() { fav_run "$@" X7FE_SEC_DIR="$FE/favsec"; }
+# fav_is <tag> <n> <text>: the n-th view line, whole
+fav_is() { [ "$(grep '^x7fe: view ' "$LOG/$1.err" | sed -n "${2}p")" = "x7fe: view $3" ]; }
+fav_sec child=1 mode=block
+fav_srun fa6e "w300,A,w900,X,w200,q"
+ck "FA6: child mode has none of the parent's favourites: no Favorites on Home, none of them goes first" \
+	fav_is fa6e 1 'open snes "" sel=0 n=3: [Mario] [Sonic] [Zelda]'
 ck "FA6: child mode's options panel has no favourite switch (nor Rename/Delete)" \
 	sh -c "grep '^x7fe: options:' '$LOG/fa6e.err' | grep -q '\[Game info\]' && ! grep '^x7fe: options:' '$LOG/fa6e.err' | grep -qE 'favorites|\[Rename\]|\[Delete\]'"
+FAV_OWN=(block_game=snes/zelda.smc block_sys=psx fav_game=snes/zelda.smc
+	 'fav_game=psx/Chrono Cross' fav_game=fbneo/gone.zip)
+FAV_ALL3='w300,A,w900,B,w900,R,w300,A,w900,B,w900,R,w300,A,w900'
+fav_sec child=1 mode=block "${FAV_OWN[@]}"
+fav_srun fa6f "$FAV_ALL3,q"
+ck "FA6: the child's own favourites are in Favorites, blocked or not, in a blocked system too" \
+	fav_is fa6f 1 'open favorites "" sel=0 n=2: [Chrono Cross] [Zelda]'
+ck "FA6: in a list the child's goes first, the parent's does not" \
+	fav_is fa6f 2 'open snes "" sel=0 n=3: [Zelda] [Mario] [Sonic]'
+ck "FA6: a blocked system has nothing but the child's favourite in it" \
+	fav_is fa6f 3 'open psx "" sel=0 n=1: [Chrono Cross]'
+ck "FA6: a mark whose game is gone brings no system" \
+	sh -c "grep '^x7fe: systems: ' '$LOG/fa6f.err' | grep -q '^x7fe: systems: 3 of '"
+# Allow selected with nothing allowed: the marks alone
+fav_sec child=1 mode=allow "${FAV_OWN[@]}"
+fav_srun fa6g "$FAV_ALL3,q"
+ck "FA6: Allow selected: the marked games alone are there" \
+	sh -c "grep '^x7fe: view ' '$LOG/fa6g.err' | cut -d' ' -f3- | tr '\n' '|' | grep -qxF 'open favorites \"\" sel=0 n=2: [Chrono Cross] [Zelda]|open snes \"\" sel=0 n=1: [Zelda]|open psx \"\" sel=0 n=1: [Chrono Cross]|'"
+# SELECT and the PIN leave child mode: everything is the parent's again
+fav_sec child=1 mode=block "${FAV_OWN[@]}"
+fav_srun fa6h "w300,A,w900,B,w900,SE,w300,$FAV_PIN,w900,A,w900,B,w900,R,w300,A,w900,q"
+ck "FA6: after child mode the parent's favourites are in Favorites again" \
+	fav_is fa6h 2 'open favorites "" sel=0 n=2: [Sonic] [Zelda]'
+ck "FA6: and first in their list, with every game" \
+	fav_is fa6h 3 'open snes "" sel=0 n=3: [Sonic] [Zelda] [Mario]'
+ck "FA6: the gamelist is as it was, the child's favourites are kept" \
+	sh -c "cmp -s '$FAVG' '$FE/fa.orig' && test \$(grep -c '^fav_game=' '$FE/favsec/security') = 3"
+# child mode turned on in Settings: the child's at once
+fav_row() {	# fav_row <tag> <n> <title>: the Downs to this row of the n-th page
+	grep '^x7fe: page ' "$LOG/$1.err" | sed -n "${2}p" | grep -o '\[[^]]*\]' |
+		grep -n -x -F "[$3]" | cut -d: -f1 | head -1 |
+		awk '{ for (i = 1; i < $1; i++) printf "D,w150," }'
+}
+fav_sec child=0 mode=block "${FAV_OWN[@]}"
+FAV_SET='w300,A,w900,B,w900,R1,w600,R1,w800'
+fav_srun fa6i "$FAV_SET,q"
+FAV_SET="$FAV_SET,$(fav_row fa6i 1 Security)A,w800"
+fav_srun fa6j "$FAV_SET,q"
+fav_srun fa6k "$FAV_SET,$(fav_row fa6j 2 'Child mode')A,w800,A,w1200,A,w900,q"
+ck "FA6: with child mode off the marks do nothing: the parent's favourites" \
+	fav_is fa6k 1 'open favorites "" sel=0 n=2: [Sonic] [Zelda]'
+ck "FA6: child mode turned on: Favorites is the child's" \
+	sh -c "grep -qx child=1 '$FE/favsec/security' && grep '^x7fe: view ' '$LOG/fa6k.err' | tail -1 | grep -qxF 'x7fe: view open favorites \"\" sel=0 n=2: [Chrono Cross] [Zelda]'"
+# the cache holds the parent's, before child mode, in it and after it
+FCACHE=$FAVS/x7-games.cache
+fav_sec child=0 mode=block "${FAV_OWN[@]}"
+fav_srun fa6l "w1,w800,q" X7FE_COUNTS=1
+cp "$FCACHE" "$FE/fa.cache"
+ck "FA6: the cache has the parent's favourites" \
+	sh -c "test \"\$(sed -n 's/^fav \([^\t]*\)\t.*/\1/p' '$FCACHE' | tr '\n' ' ')\" = 'sonic.smc zelda.smc '"
+fav_sec child=1 mode=block "${FAV_OWN[@]}"
+fav_srun fa6m "w1,w800,A,w900,q" X7FE_COUNTS=1
+ck "FA6: child mode neither takes them from there nor writes its own" \
+	sh -c "cmp -s '$FCACHE' '$FE/fa.cache' && grep '^x7fe: view ' '$LOG/fa6m.err' | grep -q 'open favorites \"\" sel=0 n=2: \[Chrono Cross\] \[Zelda\]'"
+fav_srun fa6n "w1,w800,SE,w300,$FAV_PIN,w900,w3000,q" X7FE_COUNTS=1
+ck "FA6: and after child mode it has the parent's" cmp -s "$FCACHE" "$FE/fa.cache"
 
 # --------------------------------------------------------- FA7: the cache
 echo "== FA7: favourites in x7-games.cache =="

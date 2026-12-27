@@ -343,7 +343,7 @@ deleting the file writes it afresh.
 ## 4. Child mode
 
 Child mode is on or off, with a PIN (the same PIN as the lock), and it does
-four things:
+five things:
 
 1. **The Settings tab is gone.** It cannot be reached with L1/R1; Games is
    the only tab left.
@@ -353,6 +353,8 @@ four things:
    the File Manager are never available in child mode (4.1).
 3. **Systems and games are hidden** as the parent chose them (below).
 4. **The play time allowance is active** (section 5).
+5. **The favorites are the child's own**: the games the parent marked for
+   child mode, not the parent's favorites (4.1).
 
 Leaving child mode needs the PIN: on the Games page, **SELECT** opens a
 small panel ("Child mode - enter PIN to leave"), and the same PIN page as
@@ -371,6 +373,7 @@ forth loses nothing:
 | For | "everything but these few" | "only these" |
 | A system is | visible unless the parent blocked it | visible only if the parent allowed it, or if one of its games is allowed |
 | A game is | visible unless it is blocked, or its system is | visible if its system is allowed (unless that one game was removed), or if the game itself is allowed |
+| A favorite of the child's (below) is | visible, in a blocked system too | visible, whatever is allowed |
 | An app is | visible unless the parent blocked it | visible only if the parent allowed it |
 | A new game in an allowed system | visible | visible |
 | A new game in a blocked / unlisted system | hidden | hidden |
@@ -396,6 +399,26 @@ parent removes that single game from the review list, and the file records
 it as an exception (`allow_hide_game`). A game from a system that is *not*
 allowed can be allowed on its own; its system then shows, with only that
 game in it.
+
+**The child's favorites** are games the parent marks on the Security page
+(4.2). There is one list, the same in both modes, and it has nothing to do
+with the favorites in `gamelist.xml`: those are the parent's, child mode does
+not show them, and marking a game for the child changes nothing in the
+gamelist. In child mode the marked games are the Favorites on Home, have the
+star and stand at the top of their system's list. The child cannot change
+them.
+
+- A marked game is **always visible**, whatever the lists above say. A
+  system that is blocked, or that nobody allowed, shows with its marked
+  games alone.
+- The mark changes no other list: when it is taken away, the game is what
+  the lists say again.
+- Off is off: switching a marked game off, or removing it or its system from
+  the review list (4.3), takes the mark away too. It would still show
+  otherwise.
+- A mark is for one game. An entry for a folder that sorts games marks none
+  of the games in it. A port cannot be marked, as with the parent's
+  favorites.
 
 Apps follow the same shape in both modes, on their own list: Block mode
 hides the apps on it, Allow mode shows only the apps on it. The two built-in
@@ -525,16 +548,23 @@ which is to say the parent has already entered it):
   - **Allowed systems**: every system the card has, with a switch each,
     plus a search field like the Games page. A switch that is on means
     "this system is usable in child mode, with all its games". Off means
-    the system is hidden (Block: blocked; Allow: not allowed). In Allow
-    mode a system whose switch is off can still be in the Games page
-    because one of its games was allowed on its own; the review list shows
-    exactly that.
+    the system is hidden (Block: blocked; Allow: not allowed). A system
+    whose switch is off can still be on the Games page: with the child's
+    favorites in it, and in Allow mode with a game that was allowed on its
+    own; the review list shows exactly that. Switching a system off takes
+    the marks of its favorites away (4.1).
   - **Allowed apps**: every `.app` the card has, with a switch each (the
     same switch meaning as the systems). The two built-in emulators are
     greyed, their switches off and inert, with "Not available in child
     mode" (4.1): the parent sees it here, with child mode off, before
     handing the console over. The review list does not show them.
-  - **Allowed games**: the review list (4.3), grouped by system.
+  - **Allowed games**: the review list (4.3), grouped by system. A system
+    there opens its games, with a switch each: **A** switches a game, **Y**
+    marks it as one of the child's favorites or takes the mark away (4.1).
+    A marked game has a star, and its switch is on. The line under the games
+    says what the system is in child mode: "Visible", "Hidden", "Allowed",
+    or "Only favorites" for a blocked system that shows with its marked
+    games alone.
 - **Play time**: Off, 30 min, 1 h, 1 h 30, 2 h, 3 h, and a row showing this
   round's usage ("1 h 12 m of the 2 h allowance played"). Under it, always:
   "Only time in games and apps counts" (5.1; the lock screen's own line
@@ -577,7 +607,8 @@ is built from the card and the lists together, not from the lists alone:
   Remove action, so a stale entry can be cleaned up; the module's
   `sec_list_count()` / `sec_list_item()` enumerate the stored entries for
   exactly this (`SEC_LIST_SYS`, `SEC_LIST_GAME`, `SEC_LIST_GAME_HIDDEN`,
-  `SEC_LIST_APP`).
+  `SEC_LIST_APP`, `SEC_LIST_FAV`). A game that is both on a game list and a
+  favorite has one row, and Remove takes both entries.
 - The list is capped by the card's own size (64 systems, 4096 entries per
   list); a name longer than 340 bytes is skipped rather than cut.
 
@@ -947,6 +978,7 @@ block_game=psx/Final Fantasy, Disc 1/cue.cue
 allow_sys=gb
 allow_game=psx/Metal Gear Solid.cue
 allow_hide_game=gb/Zelda.gb
+fav_game=psx/Rayman.chd
 block_app=retroarch
 allow_app=pcsx4all
 end=1
@@ -961,7 +993,8 @@ end=1
   it keeps `version=2` and drops `has_end` and `end`, which is why the rule
   hangs on `has_end`, not on the number.
 - `child` is 1 or 0; any other value that is not empty counts as child mode.
-- `mode` is `block` or `allow`; each mode writes only its own list keys.
+- `mode` is `block` or `allow`; each mode writes only its own list keys
+  (`fav_game` belongs to both).
 - `boot_lock` is the "Lock at start-up" switch (3.4): 1 or 0, meaningful
   only with a PIN. A file without it reads as 1 when it has a PIN (the rule
   before the switch existed).
@@ -993,7 +1026,11 @@ end=1
   on that such an entry covers takes the entry apart: each other game it
   covered gets an entry of its own (a block in Block mode, a hide in Allow
   mode when the system or a parent is allowed), then the folder's entry
-  goes, and the game is on.
+  goes, and the game is on. Those other games keep their favorite marks.
+- `fav_game` values are the child's favorites (4.1), written like `*_game`
+  values, but each is that one game: a folder's key covers nothing. New in
+  0.6.0-rc3. An older version skips these lines, and drops them when it
+  saves the file.
 - `block_app` / `allow_app` values are app ids (the `<id>` of
   `Exec=x7-launch --app <id>`, or the `.app` file's name without its
   extension).
@@ -1044,8 +1081,8 @@ it:
   `sec_app_visible(id)`, `sec_save_profile()`
 - child mode's lists: `sec_mode()`, `sec_mode_set()`,
   `sec_system_rule()/sec_system_set()`, `sec_game_rule()/sec_game_set()`,
-  `sec_app_rule()/sec_app_set()`, `sec_list_count()/sec_list_item()`,
-  `sec_child_set()`
+  `sec_game_fav()/sec_game_fav_set()`, `sec_app_rule()/sec_app_set()`,
+  `sec_list_count()/sec_list_item()`, `sec_child_set()`
 - play time: `sec_limit_min()`, `sec_limit_set()`,
   `sec_play_start()/sec_play_tick()/sec_play_stop()`, `sec_play_hold()`,
   `sec_press()`, `sec_play_left_s()`,

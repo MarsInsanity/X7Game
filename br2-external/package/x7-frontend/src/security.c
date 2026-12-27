@@ -5,7 +5,8 @@
  * Two files on the boot partition, read and written here:
  *
  *   /boot/x7game/security  the PIN (a salted PBKDF2 hash), the child mode
- *                          choice and its two lists, the play allowance
+ *                          choice, its two lists and the child's favorites,
+ *                          the play allowance
  *   /boot/x7game/playtime  how much was played this round
  *
  * The play time rule: the parent sets an allowance, only game and app time
@@ -54,7 +55,9 @@
  * Child mode has two ways to describe what a child may use, and one of them
  * is chosen: "Block selected" (everything but the listed systems and games)
  * and "Allow selected" (nothing but the listed ones). Each keeps its own
- * lists, so switching back and forth loses neither. See docs/SECURITY.md.
+ * lists, so switching back and forth loses neither. The child's favorites
+ * are one list for both: a game on it shows whatever the others say. See
+ * docs/SECURITY.md.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -209,11 +212,13 @@ static int boot_lock;		/* the PIN at start-up: 1, 0; -1 the file
 static struct sec_list l_block_sys, l_block_game, l_block_app;
 static struct sec_list l_allow_sys, l_allow_game, l_allow_hide_game;
 static struct sec_list l_allow_app;
+static struct sec_list l_fav;	/* the child's favorites, in either mode */
 
 /* every list, in the snapshot mask's bit order (snap_take, below) */
 static struct sec_list *const sec_lists[] = {
 	&l_block_sys, &l_block_game, &l_block_app,
 	&l_allow_sys, &l_allow_game, &l_allow_hide_game, &l_allow_app,
+	&l_fav,
 };
 #define SNAP_LISTS	((int)(sizeof(sec_lists) / sizeof(sec_lists[0])))
 
@@ -617,6 +622,17 @@ static int list_has_parent(const struct sec_list *l, const char *folder,
 	return 0;
 }
 
+/* does l hold a game of this system? */
+static int list_under(const struct sec_list *l, const char *folder)
+{
+	int i;
+
+	for (i = 0; i < l->n; i++)
+		if (under_folder(l->v[i], folder))
+			return 1;
+	return 0;
+}
+
 /* is the key in l itself, or is a folder it is in? */
 static int list_covers(const struct sec_list *l, const char *folder,
 		       const char *key)
@@ -911,6 +927,8 @@ static struct sec_list *list_of(const char *k)
 		return &l_allow_hide_game;
 	if (!strcmp(k, "allow_app"))
 		return &l_allow_app;
+	if (!strcmp(k, "fav_game"))
+		return &l_fav;
 	return NULL;
 }
 
@@ -1170,6 +1188,8 @@ static int save_config(void)
 		fprintf(f, "allow_game=%s\n", l_allow_game.v[i]);
 	for (i = 0; i < l_allow_hide_game.n; i++)
 		fprintf(f, "allow_hide_game=%s\n", l_allow_hide_game.v[i]);
+	for (i = 0; i < l_fav.n; i++)
+		fprintf(f, "fav_game=%s\n", l_fav.v[i]);
 	for (i = 0; i < l_block_app.n; i++)
 		fprintf(f, "block_app=%s\n", l_block_app.v[i]);
 	for (i = 0; i < l_allow_app.n; i++)
@@ -1220,6 +1240,7 @@ enum {
 	SNAP_ALLOW_GAME	= 1 << 4,
 	SNAP_ALLOW_HIDE	= 1 << 5,
 	SNAP_ALLOW_APP	= 1 << 6,
+	SNAP_FAV	= 1 << 7,
 };
 
 struct sec_snap {
@@ -1944,18 +1965,9 @@ int sec_system_visible(const char *folder)
 {
 	if (!child || !folder)
 		return 1;
-	switch (mode) {
-	case SEC_MODE_ALLOW:
-		if (list_find(&l_allow_sys, folder) >= 0)
-			return 1;
-		/* allowed single games still need their system */
-		for (int i = 0; i < l_allow_game.n; i++)
-			if (under_folder(l_allow_game.v[i], folder))
-				return 1;
-		return 0;
-	default:
-		return list_find(&l_block_sys, folder) < 0;
-	}
+	/* a favorite, or a single game that is allowed, needs its system */
+	return sec_system_rule(folder) || list_under(&l_fav, folder) ||
+	       (mode == SEC_MODE_ALLOW && list_under(&l_allow_game, folder));
 }
 
 int sec_game_visible(const char *folder, const char *entry)
@@ -1964,10 +1976,12 @@ int sec_game_visible(const char *folder, const char *entry)
 
 	if (!child || !folder || !entry)
 		return 1;
-	if (!sec_system_visible(folder))
-		return 0;
 	if (game_key(key, sizeof(key), folder, entry))
 		return 0;
+	/* a favorite of the child's shows whatever the lists say, in a system
+	 * that is blocked too (where it brings no other game with it) */
+	if (list_find(&l_fav, key) >= 0)
+		return 1;
 	/* an entry for a folder covers the games in it (list_has_parent): a
 	 * hidden or blocked folder takes its games with it, and in allow
 	 * mode a hidden entry beats an allowed one at any depth */
@@ -1978,7 +1992,8 @@ int sec_game_visible(const char *folder, const char *entry)
 			return 1;
 		return list_covers(&l_allow_game, folder, key);
 	}
-	return !list_covers(&l_block_game, folder, key);
+	return list_find(&l_block_sys, folder) < 0 &&
+	       !list_covers(&l_block_game, folder, key);
 }
 
 /* --------------------------------------------------------- child mode */
@@ -2073,6 +2088,8 @@ int sec_system_set(const char *folder, int on)
 	mask = mode == SEC_MODE_ALLOW ?
 	       (SNAP_ALLOW_SYS | SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) :
 	       SNAP_BLOCK_SYS;
+	if (!on)
+		mask |= SNAP_FAV;
 	if (snap_take(&s, mask))
 		return SEC_IO;
 	if (mode == SEC_MODE_ALLOW) {
@@ -2098,6 +2115,8 @@ int sec_system_set(const char *folder, int on)
 		snap_free(&s);
 		return -1;
 	}
+	if (!on)		/* its favorites too, or it would still show */
+		list_del_prefix(&l_fav, folder, 0);
 	return snap_commit(&s);
 }
 
@@ -2110,6 +2129,8 @@ int sec_game_rule(const char *folder, const char *entry)
 		return 1;
 	if (game_key(key, sizeof(key), folder, entry))
 		return 1;
+	if (list_find(&l_fav, key) >= 0)
+		return 1;	/* a favorite is always on */
 	if (mode == SEC_MODE_ALLOW) {
 		if (list_covers(&l_allow_hide_game, folder, key))
 			return 0;
@@ -2132,6 +2153,8 @@ int sec_game_set(const char *folder, const char *entry, int on)
 		return -1;
 	mask = mode == SEC_MODE_ALLOW ?
 	       (SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) : SNAP_BLOCK_GAME;
+	if (!on)
+		mask |= SNAP_FAV;
 	if (snap_take(&s, mask))
 		return SEC_IO;
 	rc = 0;
@@ -2163,6 +2186,40 @@ int sec_game_set(const char *folder, const char *entry, int on)
 	if (rc) {
 		snap_free(&s);
 		return -1;
+	}
+	if (!on)
+		list_del(&l_fav, key);	/* off is off: no favorite either */
+	return snap_commit(&s);
+}
+
+/* is the game one of the child's favorites? (The game itself: an entry for a
+ * folder covers nothing here, a favorite is one game.) */
+int sec_game_fav(const char *folder, const char *entry)
+{
+	char key[ITEM_MAX];
+
+	return l_fav.n && folder && entry &&
+	       !game_key(key, sizeof(key), folder, entry) &&
+	       list_find(&l_fav, key) >= 0;
+}
+
+/* Mark it, or take the mark away. The other lists stay as they are: without
+ * the mark the game is what they say again. */
+int sec_game_fav_set(const char *folder, const char *entry, int on)
+{
+	char key[ITEM_MAX];
+	struct sec_snap s;
+
+	if (!folder || !entry || strlen(folder) >= FOLDER_MAX ||
+	    game_key(key, sizeof(key), folder, entry))
+		return -1;
+	if (snap_take(&s, SNAP_FAV))
+		return SEC_IO;
+	if (!on) {
+		list_del(&l_fav, key);
+	} else if (list_add(&l_fav, key)) {
+		snap_free(&s);
+		return -1;	/* the list is full */
 	}
 	return snap_commit(&s);
 }
@@ -2262,6 +2319,8 @@ int sec_list_count(int kind)
 	case SEC_LIST_APP:
 		return mode == SEC_MODE_ALLOW ? l_allow_app.n :
 						l_block_app.n;
+	case SEC_LIST_FAV:
+		return l_fav.n;
 	}
 	return 0;
 }
@@ -2281,6 +2340,8 @@ const char *sec_list_item(int kind, int i)
 	case SEC_LIST_APP:
 		return list_item(mode == SEC_MODE_ALLOW ? &l_allow_app :
 							&l_block_app, i);
+	case SEC_LIST_FAV:
+		return list_item(&l_fav, i);
 	}
 	return NULL;
 }
@@ -2317,6 +2378,10 @@ int sec_list_remove(int kind, const char *entry)
 	case SEC_LIST_APP:
 		l = mode == SEC_MODE_ALLOW ? &l_allow_app : &l_block_app;
 		mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_APP : SNAP_BLOCK_APP;
+		break;
+	case SEC_LIST_FAV:
+		l = &l_fav;
+		mask = SNAP_FAV;
 		break;
 	default:
 		return -1;

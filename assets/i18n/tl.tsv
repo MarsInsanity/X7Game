@@ -921,6 +921,8 @@ Added to favorites	Naidagdag sa paborito
 Could not save the favorites.	Hindi ma-save ang mga paborito.
 Could not save the favorites: the card refused the write.	Hindi ma-save ang mga paborito: tinanggihan ng card ang pagsusulat.
 Favorites	Mga Paborito
+FAVORITE	PABORITO
+Only favorites	Mga paborito lang
 gamelist.xml is damaged: favorites not saved	Nasira ang gamelist.xml: hindi na-save ang mga paborito
 Remove from favorites	Alisin sa paborito
 Removed from favorites	Naalis sa paborito
