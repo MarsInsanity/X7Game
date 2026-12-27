@@ -1098,6 +1098,33 @@ XML
 sf_run sf9zc "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
 ck "SF9 fav: games Customization hides are no entries to delete, nor is their folder" \
    bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Other.sfc on]" && ! echo "$sf" | grep -qF "Old" && ! echo "$sf" | grep -qF "[?"' "$LOG/sf9zc.err"
+# ...but a mark of that folder itself is no game's: a row, though the block of
+# the same key has none, and X takes the mark alone
+sf_sec "$S9H/sec" mode=block block_game=psx/Old fav_game=psx/Old
+sed -i 's/^child=1/child=0/' "$S9H/sec/security"
+sf_run sf9zd "$S9H" "$SF9_SYS,${SF9_DN}X,w500,R,w150,A,w600,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 fav: the mark of a folder whose games are all hidden has a row" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[?Old]"' "$LOG/sf9zd.err"
+ck "SF9 fav: X on it and Delete: the mark goes, the folder's block stays" \
+   sf_sec_is "$S9H" block_game=psx/Old
+# every game of the system hidden: the system has no row, and what the lists
+# say about it is not "Not on the card" (gba has no folder: that one is)
+sf_sec "$S9H/sec" mode=allow allow_sys=psx fav_game=psx/Other.sfc \
+	allow_game=psx/Cat/Sub allow_hide_game=psx/Cat/y.sfc fav_game=gba/Lost.gba
+sed -i 's/^child=1/child=0/' "$S9H/sec/security"
+{
+	printf '<?xml version="1.0"?>\n<gameList>\n'
+	for g in 'Old/Disc 1.cue' 'Old/Disc 2.cue' Other.sfc Cat/Sub Cat/y.sfc; do
+		printf '  <game><path>./%s</path><name>N</name><hidden>true</hidden></game>\n' "$g"
+	done
+	echo '</gameList>'
+} >"$S9H/share/roms/psx/gamelist.xml"
+sf_run sf9ze "$S9H" "${SF9_SYS%,A,w800},sSF9-allhid,q" X7FE_SEC_DIR="$S9H/sec" \
+	X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1
+ck "SF9 fav: a system whose games Customization hides has no row here" \
+   sf_drew SF9-allhid 'No systems with games'
+ck "SF9 fav: and its entries are not offered to delete, one of a system that is gone is" \
+   bash -c 'grep -qF "Not on the card" "$0" && grep -qF Lost.gba "$0" && ! grep -qE "psx|Other|Sub|y\.sfc" "$0"' "$OUT/SF9-allhid.draw"
 # the line under the page is the one place that says what Y does, and a line
 # too long for the screen drops its first hint: it fits in every language
 sf_sec_tree "$S9F" mode=block 'fav_game=psx/Old/Disc 1.cue'

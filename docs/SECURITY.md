@@ -610,6 +610,9 @@ is built from the card and the lists together, not from the lists alone:
   exactly this (`SEC_LIST_SYS`, `SEC_LIST_GAME`, `SEC_LIST_GAME_HIDDEN`,
   `SEC_LIST_APP`, `SEC_LIST_FAV`). A game that is both on a game list and a
   favorite has one row, and Remove takes both entries in one save.
+  What Customization hides is on the card: it is never one of these rows,
+  nor is a system whose games are all hidden (neither has a row at all until
+  it is shown again).
 - The list is capped by the card's own size (64 systems, 4096 entries per
   list); a name longer than 340 bytes is skipped rather than cut.
 

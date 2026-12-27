@@ -132,9 +132,11 @@ static void child_changed(void)
 
 /* ------------------------------------------------------- the card */
 
-/* the systems the card has games for, by games_sys() index. With child
+/* the systems the card has games for (1), by games_sys() index. With child
  * mode on, games.c counts a hidden system's games as none, so those are
- * counted here without the rule (only they: the rest have their count) */
+ * counted here without the rule (only they: the rest have their count).
+ * 0: no game to show. card_names() makes that 2, Customization hides them
+ * all, or 3, there is none */
 static unsigned char card_has[G_MAX_SYSTEMS];
 
 static void card_scan(void)
@@ -162,23 +164,30 @@ static void card_scan(void)
 /* the i-th system when the card has games for it, else NULL */
 static const struct gsystem *card_sys(int i)
 {
-	if (i < 0 || i >= G_MAX_SYSTEMS || !card_has[i])
+	if (i < 0 || i >= G_MAX_SYSTEMS || card_has[i] != 1)
 		return NULL;
 	return games_sys(i);
 }
 
-/* the card system whose folder is f, -1 none */
-static int card_folder(const char *f)
+/* the card has games in the folder f, be it only ones that Customization
+ * hides now (looked at once a visit; no memory for it: nothing is said to be
+ * gone) */
+static int card_names(const char *f)
 {
-	int i;
+	int i, n = games_total();
 
-	for (i = 0; i < G_MAX_SYSTEMS; i++) {
-		const struct gsystem *s = card_sys(i);
+	for (i = 0; i < n && i < G_MAX_SYSTEMS; i++) {
+		struct ggame *g = NULL;
 
-		if (s && !strcmp(s->folder, f))
-			return i;
+		if (strcmp(games_sys(i)->folder, f))
+			continue;
+		if (!card_has[i]) {
+			card_has[i] = games_scan_all(f, &g) ? 2 : 3;
+			free(g);
+		}
+		return card_has[i] != 3;
 	}
-	return -1;
+	return 0;
 }
 
 /* the app whose id is id, -1 none */
@@ -745,8 +754,9 @@ static void sg_stale_scan(void)
 			cover = sg_covers(e + fl + 1);
 			if (kinds[k] == SEC_LIST_FAV) {
 				/* a favorite is one game: a folder that sorts
-				 * games now is none, and it covers nothing */
-				if (fav_listed(e))
+				 * games now is none, and it covers nothing.
+				 * (cover -1: a list's entry has no row) */
+				if (fav_listed(e) && cover >= 0)
 					continue;
 				cover = 0;
 			} else if (cover < 0) {
@@ -1149,13 +1159,13 @@ static int is_stale(int kind, const char *e)
 	case SEC_LIST_APP:
 		return app_index(e) < 0;
 	case SEC_LIST_SYS:
-		return card_folder(e) < 0;
+		return !card_names(e);
 	}
 	slash = strchr(e, '/');
 	if (!slash || (size_t)(slash - e) >= sizeof(f))
 		return 1;
 	snprintf(f, sizeof(f), "%.*s", (int)(slash - e), e);
-	return card_folder(f) < 0;
+	return !card_names(f);
 }
 
 static void review_build(struct page *p)
