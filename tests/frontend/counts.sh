@@ -148,7 +148,8 @@ sed -i 's/^snes 3 /snes -3 /' "$CNF"; cn_bad cn15 "a number below 0"
 sed -i 's/^snes 3 /snes 99999999 /' "$CNF"; cn_bad cn16 "a number too big"
 head -c 5000 /dev/urandom >"$CNF"; cn_bad cn17 "garbage"
 : >"$CNF"; cn_bad cn18 "empty"
-{ head -1 "$CNF"; for i in $(seq 300); do echo "s$i 1 1 0 0 0"; done; echo end; } >"$CNF"
+h=$(head -1 "$CNF")
+{ echo "$h"; for i in $(seq 300); do echo "s$i 1 1 0 0 0"; done; echo end; } >"$CNF"
 cn_bad cn19 "too many systems"
 # (as many as there can be, with Ports)
 cp "$PGROOT/usr/share/x7game/systems.txt" "$FE/cn.systems"

@@ -1027,7 +1027,7 @@ begin "the AVP memory's word for 'on its way'"
 copy $INIT/S40x7ram 'echo ' 'pending' ' > "\$S"'
 copy $INIT/S41x7zram 'test "\$s" = ' '[a-z]+'
 copies "$LAUNCH_SH" 'test "\$ram" = ' '[a-z]+'
-copies "$LAUNCH_C" 'ram_pending = !strcmp\(buf, "' '[a-z]+' '"\)'
+copies "$LAUNCH_C" 'ram_pending = .*!strcmp\(buf, "' '[a-z]+' '"\)'
 agree 5
 
 # the accent: x7-launch reads the keys theme.c writes, and the variables

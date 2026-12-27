@@ -166,8 +166,13 @@ static void on_translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
 		uint8_t code[4096];
 
 		for (i = 0; i < n && len + 4 <= sizeof(code); i++, len += 4)
+#if QEMU_PLUGIN_VERSION >= 3	/* from QEMU 9.1 on */
+			qemu_plugin_insn_data(qemu_plugin_tb_get_insn(tb, i),
+					      code + len, 4);
+#else
 			memcpy(code + len, qemu_plugin_insn_data(
 			       qemu_plugin_tb_get_insn(tb, i)), 4);
+#endif
 		if (running >= 0 && is_of(&prog[running], va, code, len))
 			p = running;
 		for (i = 0; p < 0 && (int)i < nprog; i++)

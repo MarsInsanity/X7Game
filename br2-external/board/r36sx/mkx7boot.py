@@ -130,7 +130,7 @@ def kernel_image(vmlinux, dtb, cross, tmp, system_map=None):
     payload_raw = (raw + dtb).ljust(shim - LOAD, b'\0') + stub
     # What the bootloader loads next to it, and what it works with, must stay
     # out of the kernel's way: a console that starts it shows nothing at all
-    end = max(LOAD + len(payload_raw), address + memsize) & 0x1fffffff
+    end = (LOAD & 0x1fffffff) + max(len(payload_raw), memsize)
     assert end <= AVP_LOAD & 0x1fffffff, 'the kernel reaches the AVP stand-in'
     assert end <= HEAP, 'the kernel reaches the bootloader heap'
     payload = gzip.compress(payload_raw, compresslevel=9, mtime=0)

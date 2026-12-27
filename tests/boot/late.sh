@@ -61,6 +61,14 @@ late_gone() {	# late_gone <pid> <tenths>: 0 once it is gone
 	while kill -0 "$1" 2> /dev/null && [ $i -lt "$2" ]; do sleep 0.1; i=$((i + 1)); done
 	! kill -0 "$1" 2> /dev/null
 }
+late_until() {	# late_until <command>: 0 as soon as it says yes, 10 s at most
+	local i=0
+	until "$@"; do
+		[ $i -lt 100 ] || return 1
+		sleep 0.1
+		i=$((i + 1))
+	done
+}
 late_ran() { cut -d' ' -f1 "$T/ran" | tr '\n' ' '; }
 
 t_late() {
@@ -82,9 +90,11 @@ t_late() {
 	cp "$T/tty1" "$T/tty1.was"
 	late_bg "$T/out" rcL
 	p=$SI_PID
+	check "LATE rcL writes its pid down" \
+		late_until eval '[ "$(cat "$T/run/x7-late.pid" 2> /dev/null)" = "$p" ]'
 	sleep 1
-	check "LATE rcL waits for the menu's first picture" \
-		eval '[ "$(late_ran)" = "$first" ] && kill -0 "$p" && [ "$(cat "$T/run/x7-late.pid")" = "$p" ]'
+	check "LATE ...and waits for the menu's first picture" \
+		eval '[ "$(late_ran)" = "$first" ] && kill -0 "$p"'
 	echo 3.21 > "$T/run/x7-menu-up"
 	check "LATE ...then runs the memory, the sound, the others by name, the report last" \
 		eval 'late_gone "$p" 60 && [ "$(late_ran)" = "$first$second" ]'
@@ -182,11 +192,12 @@ EOF
 	late_rc rcL
 	check "LATE ...one that is at it stops before its next script" \
 		eval '[ "$lrc" = 0 ] && [ "$(late_ran)" = "S40x7ram S30x7audio S02pkg " ] && [ ! -e "$T/run/x7-late.pid" ]'
-	# ...or while it waits for the menu
+	# ...or while it waits for the menu (its copy here says when it does)
 	late_env late8
+	sed -i "s|^	sleep 0.2 |	echo w >> $T/waits; &|" "$T/libexec/rcL"
 	late_bg "$T/out" rcL
 	p=$SI_PID
-	sleep 0.5
+	check "LATE rcL is at its wait for the menu (test setup)" late_until test -s "$T/waits"
 	echo stopping > "$T/run/x7-stopping"
 	check "LATE ...and one that waits for the menu ends at once" \
 		eval 'late_gone "$p" 20 && [ ! -s "$T/ran" ]'
