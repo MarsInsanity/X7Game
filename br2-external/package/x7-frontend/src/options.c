@@ -31,12 +31,22 @@
 #include "search.h"
 #include "security.h"
 #include "settings.h"
+#include "statusbar.h"
 #include "toast.h"
 #include "views.h"
 
 static int panel_home;		/* the options panel was opened on
 					   Home (else on the Game page) */
 static int opts_sel;			/* the selected options row */
+
+/* the card system behind the game on the Game page (Favorites: its own) */
+static const struct gsystem *game_sys(void)
+{
+	int rs = games_game_sys(cur_sys, sel_game);
+
+	return games_get(rs >= 0 ? rs : cur_sys);
+}
+static int shown_by_folder(const char *f);
 static int del_sel;			/* the delete confirmation choice:
 					   0 Cancel (selected first),
 					   1 Delete */
@@ -129,9 +139,9 @@ static const char *emu_started(const struct gsystem *s)
  * the Game page adds Rename, the colour choice and Delete. */
 static void opt_emu_row(char *dst, size_t n, const struct gsystem *s);
 
-#define OPT_MAX_ROWS	6
+#define OPT_MAX_ROWS	8
 enum { ROW_EMU, ROW_RENAME, ROW_COLOUR, ROW_SEARCH, ROW_DELETE, ROW_AUTO,
-       ROW_INFO };
+       ROW_INFO, ROW_FAV };
 
 /* "Automatic colors for <system>: < On >": the system's name up to its
  * " / " (Super Nintendo / Super Famicom: Super Nintendo), cut to the
@@ -180,6 +190,18 @@ static int opt_rows(const struct gsystem *s, int sys,
 		labels[n] = lab[n];
 		n++;
 	}
+	/* the favourite switch: not for folders or ports, and child mode
+	 * leaves it to the parent */
+	if (!panel_home && !port && !sec_child_on() &&
+	    sel_game >= 0 && sel_game < cur_ngames &&
+	    !cur_games[sel_game].dir) {
+		snprintf(lab[n], sizeof(lab[n]), "%s",
+			 cur_games[sel_game].fav ? T("Remove from favorites") :
+						   T("Add to favorites"));
+		kinds[n] = ROW_FAV;
+		labels[n] = lab[n];
+		n++;
+	}
 	/* child mode touches no game on the card: no Rename, no Delete
 	 * (docs/SECURITY.md 4; the review's SF8). The Emulator choice and
 	 * the cartridge colour still save there - settings, not games */
@@ -193,7 +215,9 @@ static int opt_rows(const struct gsystem *s, int sys,
 	kinds[n] = ROW_SEARCH;
 	labels[n] = lab[n];
 	n++;
-	if (!panel_home && colors_shell_ref(sys, NULL)) {
+	if (!panel_home &&
+	    colors_shell_ref(games_game_sys(sys, sel_game) >= 0 ?
+			     games_game_sys(sys, sel_game) : sys, NULL)) {
 		snprintf(lab[n], sizeof(lab[n]), "%s",
 			 T("Change cartridge color"));
 		kinds[n] = ROW_COLOUR;
@@ -273,7 +297,7 @@ static char od_title[160], od_msg[640], od_row[OPT_MAX_ROWS][128];
 
 static void options_dlg(struct dlg *d)
 {
-	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
+	const struct gsystem *s = panel_home ? games_get(sel_sys) : game_sys();
 	const char *labels[OPT_MAX_ROWS];
 	char line[560], elab[96];
 	int kinds[OPT_MAX_ROWS], nrows, i;
@@ -329,7 +353,7 @@ static void options_dlg(struct dlg *d)
 void draw_options(void)
 {
 	static struct dlg d;
-	const struct gsystem *s = games_get(panel_home ? sel_sys : cur_sys);
+	const struct gsystem *s = panel_home ? games_get(sel_sys) : game_sys();
 	const char *const *l, *const *n;
 	int k;
 
@@ -426,7 +450,10 @@ void open_opts(int home)
 	const char *saved = NULL;
 	int idx;
 
-	s = games_get(home ? sel_sys : cur_sys);
+	/* Favorites has no options of its own on Home */
+	if (home && games_is_favorites(sel_sys))
+		return;
+	s = home ? games_get(sel_sys) : game_sys();
 	if (!s || (!home && (cur_ngames <= 0 || sel_game >= cur_ngames)))
 		return;
 	/* a folder that sorts games has no options of its own: its games
@@ -481,8 +508,7 @@ void open_opts(int home)
  * write the choice stays as it was and a toast says so */
 static void emu_cycle(int right)
 {
-	const struct gsystem *s = games_get(panel_home ? sel_sys :
-					   cur_sys);
+	const struct gsystem *s = panel_home ? games_get(sel_sys) : game_sys();
 	char entry[G_ENTRY_MAX];
 	int idx[G_MAX_EMU], next, k;
 
@@ -528,7 +554,8 @@ static void do_delete(void)
 	const struct gsystem *s;
 	/* the name stays short: every message adds a fixed part to it
 	 * and both msg and the toast hold 160 bytes */
-	char folder[32], name[120];
+	char folder[32], name[120], homef[32];
+	const struct gsystem *hs;
 	struct games_del d;
 	int n, j, k;
 
@@ -547,6 +574,8 @@ static void do_delete(void)
 	 * with the whole 119 chars, inside the 160 of msg and toast) */
 	snprintf(name, sizeof(name), "%.119s", cur_games[sel_game].name);
 	snprintf(folder, sizeof(folder), "%s", s->folder);
+	hs = games_get(sel_sys);
+	snprintf(homef, sizeof(homef), "%s", hs ? hs->folder : "");
 	d.i = cur_sys;
 	d.g = sel_game;
 	d.name = name;
@@ -596,6 +625,12 @@ static void do_delete(void)
 		if (sel_game < 0)
 			sel_game = 0;
 		gscroll = gscroll_target = (float)sel_game;
+	}
+	/* Home stays on its system (Favorites coming or going moved them) */
+	j = shown_by_folder(homef);
+	if (j >= 0) {
+		sel_sys = j;
+		scroll = scroll_target = (float)j;
 	}
 	set_toast(d.msg);
 	ui_seq++;
@@ -677,9 +712,11 @@ static void open_color_page(void)
 {
 	const char *own;
 	uint16_t ref;
-	int i;
+	int i, ms = games_game_sys(cur_sys, sel_game);
 
-	if (!colors_shell_ref(cur_sys, &ref))
+	if (ms < 0)
+		ms = cur_sys;
+	if (!colors_shell_ref(ms, &ref))
 		return;
 	/* Auto is offered only with a picture: try the game's label now,
 	 * so the choice does not depend on whether the carousel had got
@@ -697,7 +734,7 @@ static void open_color_page(void)
 	own = colors_choice(cur_sys, sel_game);
 	i = own ? col_find_value(own) : -1;
 	if (i < 0)
-		i = colors_auto_for(cur_sys) && col_has_auto ? 1 : 0;
+		i = colors_auto_for(ms) && col_has_auto ? 1 : 0;
 	col_sel = i;
 	panel = 3;
 	colors_preview_set(col_sys, col_game, col_tint(col_sel));
@@ -759,13 +796,107 @@ static void auto_toggle(int sys)
 	ui_seq++;
 }
 
+static int shown_by_folder(const char *f)
+{
+	int i;
+
+	for (i = 0; i < games_nshown(); i++) {
+		const struct gsystem *s = games_get(i);
+
+		if (s && !strcmp(s->folder, f))
+			return i;
+	}
+	return -1;
+}
+
+/* Add to favorites / Remove from favorites: the panel closes, the
+ * gamelist is written, a toast says it, the list is in order again with
+ * the same game selected. Favorites coming or going moves every shown
+ * system by one: both pages are found again by their folders. */
+static void do_favorite(void)
+{
+	const struct ggame *g;
+	const struct gsystem *ps, *hs;
+	char pagef[32], homef[32], file[512];
+	int on, rc, k, n = 0, j;
+
+	if (cur_ngames <= 0 || sel_game < 0 || sel_game >= cur_ngames) {
+		panel = 0;
+		ui_seq++;
+		return;
+	}
+	g = &cur_games[sel_game];
+	if (g->dir || g->port || sec_child_on()) {
+		panel = 0;
+		ui_seq++;
+		return;
+	}
+	snprintf(file, sizeof(file), "%s", g->file);
+	on = !g->fav;
+	ps = games_get(cur_sys);
+	hs = games_get(sel_sys);
+	snprintf(pagef, sizeof(pagef), "%s", ps ? ps->folder : "");
+	snprintf(homef, sizeof(homef), "%s", hs ? hs->folder : "");
+	rc = games_fav_set(cur_sys, sel_game, on);
+	panel = 0;
+	ui_seq++;
+	if (rc) {
+		if (rc == -2)
+			set_toast(T("gamelist.xml is damaged: favorites not "
+				    "saved"));
+		else if (rc == -3)
+			set_toast(T("Could not save the favorites: the card "
+				    "refused the write."));
+		else if (rc == -4)
+			set_toast(T("gamelist.xml is too big to edit"));
+		else
+			set_toast(T("Could not save the favorites."));
+		return;
+	}
+	views_release();
+	k = shown_by_folder(pagef);
+	if (k < 0) {
+		/* Favorites lost its last game: back to Home */
+		cur_games = NULL;
+		cur_ngames = 0;
+		state = ST_HOME;
+		trans_t = 0;
+		float_a = 0;
+		n = games_nshown();
+		if (sel_sys >= n)
+			sel_sys = n > 0 ? n - 1 : 0;
+	} else {
+		cur_sys = k;
+		cur_games = games_list(k, &cur_ngames);
+		for (j = 0; cur_games && j < cur_ngames; j++)
+			if (!strcmp(cur_games[j].file, file))
+				break;
+		if (cur_games && j < cur_ngames)
+			sel_game = j;
+		else if (sel_game >= cur_ngames)
+			sel_game = cur_ngames > 0 ? cur_ngames - 1 : 0;
+		if (sel_game < 0)
+			sel_game = 0;
+		gscroll = gscroll_target = (float)sel_game;
+		letter_badge = 0;
+	}
+	/* Home stays on its system */
+	n = games_nshown();
+	j = shown_by_folder(homef);
+	if (j < 0)
+		j = sel_sys < n ? sel_sys : n > 0 ? n - 1 : 0;
+	sel_sys = j;
+	scroll = scroll_target = (float)sel_sys;
+	set_toast(on ? T("Added to favorites") : T("Removed from favorites"));
+	ui_seq++;
+}
+
 /* the options panel and the delete confirmation own the buttons:
  * Up/Down move, A chooses, B (or X) closes; the Emulator and Auto rows
  * cycle with Left/Right */
 void panel_key(int k)
 {
-	const struct gsystem *s = games_get(panel_home ? sel_sys :
-					   cur_sys);
+	const struct gsystem *s = panel_home ? games_get(sel_sys) : game_sys();
 	int kinds[OPT_MAX_ROWS];
 	char lab[OPT_MAX_ROWS][128];
 	const char *labels[OPT_MAX_ROWS];
@@ -883,6 +1014,9 @@ void panel_key(int k)
 		switch (kinds[opts_sel]) {
 		case ROW_INFO:
 			ginfo_open(cur_sys, sel_game);
+			break;
+		case ROW_FAV:
+			do_favorite();
 			break;
 		case ROW_RENAME:
 			panel = 0;

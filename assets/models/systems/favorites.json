@@ -1,0 +1,13 @@
+{
+  "console": "../consoles/favorites.obj",
+  "media": "../media/favorites.obj",
+  "view": [24, 20],
+  "parts": {},
+  "path": [
+    {"pos": [0, 12, 3], "rot": [0, 0, 0]},
+    {"pos": [0, 12, 0], "rot": [0, 0, 0]}
+  ],
+  "steps": [
+    {"time": 0.6, "media": [0, 1]}
+  ]
+}

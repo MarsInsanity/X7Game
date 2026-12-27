@@ -34,6 +34,7 @@
 #include "nav.h"
 #include "options.h"
 #include "search.h"
+#include "stars.h"
 #include "sysclock.h"
 #include "sysconf.h"
 #include "switcher.h"
@@ -289,6 +290,11 @@ static void draw_letter_badge(void)
 	char s[2] = { letter_badge, 0 };
 
 	gfx_round_rect(288, 208, 64, 64, 12, C_SEL);
+	if (letter_badge == VIEWS_FAV_LETTER) {
+		/* the favourites group: a star, the font has no glyph */
+		star_draw(310, 230, 20, C_ACCENT);
+		return;
+	}
 	gfx_text_center(320, 228, 20, C_ACCENT, s);
 }
 
@@ -459,19 +465,42 @@ void draw_ui(int textvis)
 			/* a set no core here runs: greyed, and why */
 			int un = views_game_unsupported(cur_sys, sel_game);
 			int isdir = cur_games[sel_game].dir;
+			int fav = cur_games[sel_game].fav;
+			int tw;
 
-			gfx_text_fit(buf, sizeof(buf), 20, 600,
+			gfx_text_fit(buf, sizeof(buf), 20, fav ? 580 : 600,
 				     cur_games[sel_game].name);
-			gfx_text_center(320, 367, 20, un ? C_INK3 : C_INK, buf);
+			tw = gfx_text_width(20, buf);
+			if (fav) {
+				/* the star at the name's start side (mirrored) */
+				int total = tw + 20;
+				int sx = rtl_on() ? 320 + total / 2 - 14 :
+						    320 - total / 2;
+
+				gfx_text_center(rtl_on() ? 310 : 330, 367, 20,
+						un ? C_INK3 : C_INK, buf);
+				star_draw(sx, 370, 14, C_ACCENT);
+			} else {
+				gfx_text_center(320, 367, 20,
+						un ? C_INK3 : C_INK, buf);
+			}
 			/* the rating, year and genre: a line of its own under
 			 * the name, only when the game has them (the name
 			 * stays where it is either way); a folder: how many
-			 * games are in it */
+			 * games are in it; Favorites: the game's console */
 			if (isdir) {
 				snprintf(buf, sizeof(buf),
 					 i18n_ntr("%d Games",
 						  cur_games[sel_game].nsub),
 					 cur_games[sel_game].nsub);
+				gfx_text_center(320, 395, 15, C_INK2, buf);
+			} else if (games_is_favorites(cur_sys)) {
+				int ms = games_game_sys(cur_sys, sel_game);
+				const struct gsystem *cs =
+					ms >= 0 ? games_get(ms) : NULL;
+
+				gfx_text_fit(buf, sizeof(buf), 15, 600,
+					     cs ? cs->name : "");
 				gfx_text_center(320, 395, 15, C_INK2, buf);
 			} else if (un || cur_games[sel_game].port == GPORT_FILES) {
 				gfx_text_center(320, 395, 15, C_INK2,

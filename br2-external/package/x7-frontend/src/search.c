@@ -54,12 +54,12 @@ static int srch_home;			/* Home opened the page: leaving
 static int search_ren;		/* 1 the Rename page (no results) */
 static int res_sel;			/* the selected result row */
 static char srch_text[REN_LIMIT + 5];	/* the typed text */
-static const struct ggame *srch_g[G_MAX_SYSTEMS];
+static const struct ggame *srch_g[G_SHOWN_MAX];
 					/* the game list of every searched
 					   system (kept, as on the Game
 					   page) */
-static int srch_n[G_MAX_SYSTEMS];
-static int srch_base[G_MAX_SYSTEMS];	/* the flat index of the system's
+static int srch_n[G_SHOWN_MAX];
+static int srch_base[G_SHOWN_MAX];	/* the flat index of the system's
 					   first game in srch_lowp */
 static char *srch_low;			/* every lowercased name, NUL
 					   separated, built once per
@@ -107,17 +107,19 @@ static void open_search(int all, int sys)
 	srch_low = NULL;
 	srch_lowp = NULL;
 	srch_rank = NULL;
-	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+	for (i = 0; i < G_SHOWN_MAX; i++) {
 		srch_g[i] = NULL;
 		srch_n[i] = 0;
 		srch_base[i] = 0;
 	}
-	for (i = 0; i < n && i < G_MAX_SYSTEMS; i++) {
-		if (all || i == sys)
-			/* every game of the system, in every folder */
-			srch_g[i] = games_all(i, &srch_n[i]);
-		else
+	for (i = 0; i < n && i < G_SHOWN_MAX; i++) {
+		/* Search all games does not count Favorites' games twice:
+		 * they are in their own systems' lists */
+		if ((all && games_is_favorites(i)) ||
+		    (!all && i != sys))
 			srch_n[i] = 0;
+		else		/* every game of the system, in every folder */
+			srch_g[i] = games_all(i, &srch_n[i]);
 		srch_base[i] = k;
 		for (g = 0; g < srch_n[i]; g++)
 			len += (int)strlen(srch_g[i][g].name) + 1;
@@ -144,7 +146,7 @@ static void open_search(int all, int sys)
 			srch_rank = NULL;
 		} else {
 			p = srch_low;
-			for (i = 0; i < G_MAX_SYSTEMS; i++) {
+			for (i = 0; i < G_SHOWN_MAX; i++) {
 				for (g = 0; g < srch_n[i]; g++) {
 					const char *nm = srch_g[i][g].name;
 
@@ -262,17 +264,17 @@ static int res_next(int si, int g, int rank, const char *q,
  * so a short query over thousands of games stays quick */
 static void res_fill(const char *q, const char *const *words, int nwords)
 {
-	int head[G_MAX_SYSTEMS];
+	int head[G_SHOWN_MAX];
 	int rank, si;
 
 	for (rank = 0; rank < 3 && res_n < RES_MAX; rank++) {
-		for (si = 0; si < G_MAX_SYSTEMS; si++)
+		for (si = 0; si < G_SHOWN_MAX; si++)
 			head[si] = srch_g[si] ? res_next(si, 0, rank, q,
 							 words, nwords) : 0;
 		while (res_n < RES_MAX) {
 			int best = -1;
 
-			for (si = 0; si < G_MAX_SYSTEMS; si++) {
+			for (si = 0; si < G_SHOWN_MAX; si++) {
 				if (!srch_g[si] || head[si] >= srch_n[si])
 					continue;
 				if (best < 0 ||
@@ -355,7 +357,7 @@ static void search_run(void)
 			w += strcspn(w, " ");
 			*w = 0;
 		}
-		for (si = 0; si < G_MAX_SYSTEMS; si++) {
+		for (si = 0; si < G_SHOWN_MAX; si++) {
 			if (!srch_g[si])
 				continue;
 			for (g = 0; g < srch_n[si]; g++) {

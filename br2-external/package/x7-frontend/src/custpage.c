@@ -370,7 +370,7 @@ static void systems_build(struct page *p)
 	for (i = 0; i < n; i++) {
 		const struct gsystem *s = games_get(i);
 
-		if (s)
+		if (s && !games_is_favorites(i))
 			wl_toggle(l, 1 + i, s->name, NULL, colors_auto_sys(i));
 	}
 	if (!n)

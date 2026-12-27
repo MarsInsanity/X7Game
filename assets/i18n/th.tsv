@@ -915,3 +915,11 @@ Safe start: settings and game positions are not saved	เริ่มแบบ�
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	ต้องใช้ไฟล์ BIOS ดูที่ การตั้งค่า > ระบบ > รายการตรวจสอบ BIOS
 MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 เริ่มเกมนี้ไม่ได้ ต้องใช้ชุด ROM ของ MAME 0.37b5
 Used if True Drive Emulation is turned on	ใช้ก็ต่อเมื่อเปิด True Drive Emulation
+Add to favorites	เพิ่มในรายการโปรด
+Added to favorites	เพิ่มในรายการโปรดแล้ว
+Could not save the favorites.	บันทึกรายการโปรดไม่ได้.
+Could not save the favorites: the card refused the write.	บันทึกรายการโปรดไม่ได้: การ์ดปฏิเสธการเขียน.
+Favorites	รายการโปรด
+gamelist.xml is damaged: favorites not saved	gamelist.xml เสียหาย: ไม่ได้บันทึกรายการโปรด
+Remove from favorites	ลบออกจากรายการโปรด
+Removed from favorites	ลบออกจากรายการโปรดแล้ว

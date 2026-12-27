@@ -50,12 +50,12 @@ int games_label_auto(int i, int g, uint16_t *out);
 
 /* games.c's tables, shared with labels.c only: it keys its cache by
  * them */
-extern int shown[G_MAX_SYSTEMS];	/* the ones with at least 1 game */
+extern int shown[G_SHOWN_MAX];	/* the ones with at least 1 game */
 extern int nshown;
 
 /* the game lists, built when a system is first opened and kept; keyed
  * by the system's own index, as the models are */
-extern struct ggame *lists[G_MAX_SYSTEMS];
-extern int listn[G_MAX_SYSTEMS];
+extern struct ggame *lists[G_SLOTS];
+extern int listn[G_SLOTS];
 
 #endif

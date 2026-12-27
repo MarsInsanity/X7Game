@@ -4,7 +4,9 @@ Low-poly models of each system's console and its cartridge (or disc, card,
 disk or board) for the frontend game list. When a game is selected, its
 media moves into the console, while lids, doors and trays open and close.
 
-- `consoles/<id>.obj` + `.mtl`: the 65 consoles. Three are upright arcade
+- `consoles/<id>.obj` + `.mtl`: the 65 consoles, and `favorites` for the
+  Games page's own Favorites entry (a thick golden star, no hardware).
+  Three are upright arcade
   cabinets: `arcade` (MAME) is a two-player multi-game cabinet in the look
   of MAME's branding (indigo space, a blue planet, chrome-blue strokes, no
   logo), `fbneo` a classic single-game one, and `openbor` a wide four-player
@@ -42,7 +44,9 @@ media moves into the console, while lids, doors and trays open and close.
     built to its manual's own words: a handheld with a pad, two buttons and
     a little rubber keyboard below a touchscreen that slides. `vaporspec` is
     a console of the 1980s with a striped sunset on it
-- `media/<id>.obj` + `.mtl`: the 65 cartridges/media. The disc systems (segacd,
+- `media/<id>.obj` + `.mtl`: the 65 cartridges/media, and `favorites` (a
+  small golden star; a favourite wears its own system's cartridge). The
+  disc systems (segacd,
   pcenginecd, psx, pcfx, scummvm) are bare discs, `fds` is a disk card, and
   `ports` is a microSD card, which goes into the R36S's TF1 slot. `pico` is
   a Storyware book, and `pico8`'s cartridge is a `.p8.png` made solid (see

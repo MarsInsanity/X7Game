@@ -41,7 +41,8 @@
 
 struct gl_entry {
 	const char *path, *name;	/* decoded, into the file buffer */
-	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1 */
+	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1; ns
+					   NULL: it has no name */
 	char *rating, *rating_e;	/* the extra elements' raw ranges */
 	char *date, *date_e;
 	char *genre, *genre_e;
@@ -51,6 +52,7 @@ struct gl_entry {
 	char *desc, *desc_e;		/* raw, never decoded here: its place
 					   in the file is what is kept */
 	char *hidden, *hidden_e;	/* EmulationStation's <hidden> */
+	char *favorite, *favorite_e;	/* EmulationStation's <favorite> */
 	int seq;			/* its place in the file, for ties */
 };
 
@@ -492,6 +494,54 @@ static const struct gl_entry *gl_hit_legacy(const struct gl_entry *ent,
 	return hit && hit->name[0] ? hit : NULL;
 }
 
+static int by_str(const void *a, const void *b)
+{
+	return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* is the path of the first l bytes of p, or with inside one below it, in
+ * the sorted list m? */
+static int mark_at(const char *const *m, size_t n, const char *p, size_t l,
+		   int inside)
+{
+	char key[514];
+	size_t lo = 0, hi = n;
+
+	if (l + 2 > sizeof(key))
+		return 0;
+	memcpy(key, p, l);
+	if (inside)
+		key[l++] = '/';
+	key[l] = 0;
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+
+		if (strcmp(m[mid], key) < 0)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo < n && !(inside ? strncmp(m[lo], key, l) :
+				    strcmp(m[lo], key));
+}
+
+/* Is the game a favourite? m has the paths of the marked elements. The mark
+ * counts in each element that stands for the game, whichever its name comes
+ * from and with no name in it, too (a Rename to nothing takes them away):
+ * its file's, its folder's or one inside that (klen as in gl_hit_for()),
+ * the one its folder had as one game (lklen). gamelist_set_favorite() takes
+ * it out of all of these */
+static int gl_marked(const char *const *m, size_t n, const char *rel,
+		     size_t klen, size_t lklen)
+{
+	size_t rl = strlen(rel), fl = klen ? klen : strcspn(rel, "/");
+
+	return n && (mark_at(m, n, rel, rl, 0) ||
+		     (fl < rl && (mark_at(m, n, rel, fl, 0) ||
+				  mark_at(m, n, rel, fl, 1))) ||
+		     (lklen && mark_at(m, n, rel, lklen, 0)));
+}
+
 /* The gamelist.xml of the system folder <base>: its <name>s replace the
  * file-name-derived display names of the games of g[]. Matching is on
  * the <path> (relative to the folder, a leading "./" stripped), best
@@ -506,15 +556,18 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	char path[700];
 	char *buf, *end, *p;
 	struct gl_entry *ent = NULL;
-	size_t nent = 0, ecap = 0, bl = strlen(base);
+	const char **mark = NULL;	/* the paths of the marked ones */
+	size_t nent = 0, ecap = 0, nmark = 0, bl = strlen(base), k;
 	int i, j, parsing = 1;
 	FILE *f;
 
 	/* an entry the gamelist does not know keeps empty fields; rating
 	 * -1 is "none", which calloc's zeroes would say is a zero-star
 	 * rating */
-	for (i = 0; i < ng; i++)
+	for (i = 0; i < ng; i++) {
 		gmeta_clear(&g[i].meta);
+		g[i].fav = 0;
+	}
 	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
 	f = fopen(path, "re");
 	if (!f)
@@ -588,7 +641,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	p = buf;
 	while (parsing && (p = find_elem(p, end)) != NULL) {
 		char *o = (char *)tag_end(p + 1, end);	/* the '>' */
-		char *lim, *ps, *pe, *ns, *ne;
+		char *lim, *ps, *pe, *ns, *ne, *fs, *fe;
 
 		if (!o) {
 			p++;		/* malformed tag: skip it */
@@ -599,9 +652,11 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		lim = find_elem(o + 1, end);
 		if (!lim)
 			lim = end;
-		if (tag_text(o + 1, lim, "path", &ps, &pe) &&
-		    tag_text(o + 1, lim, "name", &ns, &ne) &&
-		    ps < pe && ns < ne) {
+		opt_text(o + 1, lim, "path", &ps, &pe);
+		opt_text(o + 1, lim, "name", &ns, &ne);
+		opt_text(o + 1, lim, "favorite", &fs, &fe);
+		/* (without a name it is no entry, only its mark counts) */
+		if (ps < pe && (ns < ne || fs)) {
 			if (nent == GAMELIST_ENTRIES) {
 				parsing = 0;	/* keep the first ones */
 			} else if (nent == ecap) {
@@ -619,7 +674,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 			if (parsing) {
 				ent[nent].ps = ps;
 				ent[nent].pe = pe;
-				ent[nent].ns = ns;
+				ent[nent].ns = ns < ne ? ns : NULL;
 				ent[nent].ne = ne;
 				opt_text(o + 1, lim, "rating",
 					 &ent[nent].rating,
@@ -642,6 +697,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 				opt_text(o + 1, lim, "hidden",
 					 &ent[nent].hidden,
 					 &ent[nent].hidden_e);
+				ent[nent].favorite = fs;
+				ent[nent].favorite_e = fe;
 				ent[nent].seq = (int)nent;	/* file order */
 				nent++;
 			}
@@ -657,8 +714,10 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	for (j = 0; j < (int)nent; j++) {
 		gl_decode(ent[j].ps, ent[j].pe);
 		ent[j].path = gl_trim(ent[j].ps);
-		gl_decode(ent[j].ns, ent[j].ne);
-		ent[j].name = gl_squeeze(ent[j].ns);
+		if (ent[j].ns) {
+			gl_decode(ent[j].ns, ent[j].ne);
+			ent[j].name = gl_squeeze(ent[j].ns);
+		}
 		opt_decode(&ent[j].rating, ent[j].rating_e);
 		opt_decode(&ent[j].date, ent[j].date_e);
 		opt_decode(&ent[j].genre, ent[j].genre_e);
@@ -666,7 +725,21 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		opt_decode(&ent[j].developer, ent[j].developer_e);
 		opt_decode(&ent[j].publisher, ent[j].publisher_e);
 		opt_decode(&ent[j].hidden, ent[j].hidden_e);
+		opt_decode(&ent[j].favorite, ent[j].favorite_e);
+		nmark += gmeta_true(ent[j].favorite) != 0;
 	}
+	if (nmark)
+		mark = malloc(nmark * sizeof(*mark));
+	nmark = 0;
+	for (k = 0, j = 0; j < (int)nent; j++) {
+		if (mark && gmeta_true(ent[j].favorite))
+			mark[nmark++] = gl_path(&ent[j]);
+		if (ent[j].ns)
+			ent[k++] = ent[j];
+	}
+	nent = k;
+	if (nmark > 1)
+		qsort(mark, nmark, sizeof(*mark), by_str);
 	if (nent > 1)
 		qsort(ent, nent, sizeof(*ent), by_path);
 
@@ -686,6 +759,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		rel = g[i].file + bl + 1;
 		if (!rel[0])
 			continue;
+		g[i].fav = (unsigned char)gl_marked(mark, nmark, rel,
+						    g[i].klen, g[i].lklen);
 		hit = gl_hit_for(ent, nent, rel, g[i].klen);
 		if (!hit && g[i].lklen)
 			hit = gl_hit_legacy(ent, nent, rel, g[i].lklen);
@@ -709,6 +784,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		g[i].meta.gl_size = (uint32_t)st.st_size;
 	}
 
+	free(mark);
 	free(ent);
 	free(buf);
 }
@@ -727,6 +803,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 
 struct gl_welem {
 	char *open;		/* the '<' that opens the element */
+	char *cclose;		/* the '<' that opens its closing tag, or NULL */
 	char *close;		/* past the '>' that closes it, or NULL */
 	char *body;		/* past the opening tag */
 	char *lim;		/* the next element, or the scan end */
@@ -843,6 +920,10 @@ static int gl_read(const char *base, char **bufp, size_t *lenp)
 	fclose(f);
 	if (n != (size_t)st.st_size) {
 		free(buf);	/* short read: not a gamelist */
+		return -2;
+	}
+	if (memchr(buf, 0, n)) {
+		free(buf);	/* NUL byte: not XML text */
 		return -2;
 	}
 	buf[n] = 0;
@@ -1182,6 +1263,16 @@ static int gl_write(const char *path, const char *buf, size_t len)
 	return 0;
 }
 
+/* the edited file onto the card: 0 ok, -3 the card refused it, -4 it has
+ * grown past what the reader takes (it would ignore the whole file). The
+ * old file stays then */
+static int gl_save(const char *path, const char *buf, size_t len)
+{
+	if (len > GAMELIST_MAX)
+		return -4;
+	return gl_write(path, buf, len) ? -3 : 0;
+}
+
 /* a copy of the file with its comments blanked to spaces, as the
  * reader does (the same length, so the offsets of the copy are the
  * offsets of the original); *endp: the scan end - an unclosed comment
@@ -1222,6 +1313,58 @@ static char *gl_blank_copy(char *buf, size_t len, char **endp)
 	}
 	*endp = end;
 	return scan;
+}
+
+/* the list's </gameList> in that copy: not one that a CDATA text holds.
+ * NULL: there is none, the file is damaged */
+static char *gl_root_end(char *p, char *end)
+{
+	for (; (p = next_lt(p, end)) < end; p++) {
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if (p + 1 < end && p[1] == '/' &&
+		    tag_is(p + 2, end, "gameList") && tag_end(p + 2, end))
+			return p;
+	}
+	return NULL;
+}
+
+/* 0 bytes, or only spaces and line ends: no list yet */
+static int gl_blank(const char *buf, size_t len)
+{
+	size_t i;
+
+	for (i = 0; i < len; i++)
+		if (buf[i] != ' ' && buf[i] != '\t' &&
+		    buf[i] != '\r' && buf[i] != '\n')
+			return 0;
+	return 1;
+}
+
+/* <gameList/> or <gameList .../> is a good empty list: open the root in
+ * the buffer before the scan (its attributes stay). scan is the
+ * comment-blanked copy, so its offsets are the original file's. 0 ok, -1 no
+ * such root or no memory */
+static int gl_open_root(char **bufp, size_t *lenp, const char *scan,
+			const char *end)
+{
+	const char *p;
+
+	for (p = scan; p < end; p++) {
+		const char *gt;
+
+		if (*p != '<' || !tag_is(p + 1, end, "gameList"))
+			continue;
+		gt = tag_end(p + 1, end);
+		if (!gt || gt[-1] != '/')
+			return -1;
+		return gl_splice(bufp, lenp, (size_t)(gt - 1 - scan),
+				 (size_t)(gt + 1 - scan),
+				 ">\n</gameList>") ? -1 : 0;
+	}
+	return -1;
 }
 
 /* the raw <path> text as the reader's match key: decoded (into a
@@ -1296,13 +1439,13 @@ static int gl_name_shown(const struct gl_welem *e)
 	return vis;
 }
 
-/* the <name> element within [p, end): *s the '<' that opens it, *e the
+/* the <tag> element within [p, end): *s the '<' that opens it, *e the
  * character past the '>' that closes it, *ts and *te the raw text
  * range;
  * 1 when the element is there and whole, 0 when there is none or it is
  * malformed (a game may well have no name element) */
-static int gl_name_elem(char *p, char *end, char **s, char **e,
-			char **ts, char **te)
+static int gl_tag_elem(char *p, char *end, const char *tag, char **s,
+		       char **e, char **ts, char **te)
 {
 	for (; p < end; p++) {
 		char *o, *gt, *c;
@@ -1313,7 +1456,7 @@ static int gl_name_elem(char *p, char *end, char **s, char **e,
 			p = cdata_end(p, end) - 1;
 			continue;
 		}
-		if (!tag_is(p + 1, end, "name"))
+		if (!tag_is(p + 1, end, tag))
 			continue;
 		o = (char *)tag_end(p + 1, end);
 		if (!o)
@@ -1340,10 +1483,10 @@ static int gl_name_elem(char *p, char *end, char **s, char **e,
 			}
 			break;		/* a stray '<': the text ends */
 		}
-		/* the closing tag: the next </name at or after the text */
+		/* the closing tag: the next </tag at or after the text */
 		for (c = *te; c < end; ) {
 			if (*c == '<' && c + 1 < end && c[1] == '/' &&
-			    c + 2 <= end && tag_is(c + 2, end, "name")) {
+			    c + 2 <= end && tag_is(c + 2, end, tag)) {
 				gt = (char *)tag_end(c + 2, end);
 				if (!gt)
 					return 0;
@@ -1397,8 +1540,8 @@ static struct gl_welem *gl_welem_scan(char *p, char *end, size_t *nout,
 		e.has_path = tag_text(o + 1, e.lim, "path", &e.ps, &e.pe);
 		e.ms = e.me = NULL;
 		e.ns = e.ne = NULL;	/* no name element: nothing to read */
-		e.has_name = gl_name_elem(o + 1, e.lim, &e.ms, &e.me,
-					  &e.ns, &e.ne);
+		e.has_name = gl_tag_elem(o + 1, e.lim, "name", &e.ms, &e.me,
+					 &e.ns, &e.ne);
 		e.rs = e.re = NULL;
 		e.listed = e.has_path && e.ps < e.pe &&
 			   tag_text(o + 1, e.lim, "name", &e.rs, &e.re) &&
@@ -1420,6 +1563,7 @@ static struct gl_welem *gl_welem_scan(char *p, char *end, size_t *nout,
 					    (char *)tag_end(c + 2, e.lim);
 
 					if (gt) {
+						e.cclose = c;
 						e.close = gt + 1;
 						break;
 					}
@@ -1509,6 +1653,10 @@ static int gl_tier(const char *p, const char *entry, const char *rel)
 {
 	size_t el = strlen(entry);
 
+	/* when entry is a folder's own key (entry == rel), nothing is
+	 * "inside" it: those elements are other games */
+	if (!strcmp(entry, rel))
+		return !strcmp(p, rel) ? GL_FILE : -1;
 	if (!strcmp(p, rel))
 		return GL_FILE;
 	if (!strchr(rel, '/'))
@@ -1600,7 +1748,8 @@ static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
 		if (t < 0)
 			continue;
 		for (c = el[i].body;
-		     gl_name_elem(c, el[i].lim, &s, &e, &ts, &te); c = e) {
+		     gl_tag_elem(c, el[i].lim, "name", &s, &e, &ts, &te);
+		     c = e) {
 			if (n == cap) {
 				size_t ncap = cap ? cap * 2 : 8;
 				struct gl_rm *nr =
@@ -1627,6 +1776,68 @@ static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
 	return rc;
 }
 
+/* the text [ts, te) of an element becomes <text> (escaped). A comment in
+ * there is blank in the copy: it goes behind the new text, for the file
+ * keeps its comments. 0 ok, -1 out of memory */
+static int gl_text_put(char **bufp, size_t *lenp, const char *scan,
+		       const char *ts, const char *te, const char *text)
+{
+	size_t i = (size_t)(ts - scan), to = (size_t)(te - scan);
+	size_t n = strlen(text), e;
+	char *all = malloc(n + (to - i) + 1);
+	int rc;
+
+	if (!all)
+		return -1;
+	memcpy(all, text, n);
+	for (; i < to; i++) {
+		if ((*bufp)[i] == scan[i])
+			continue;
+		for (e = i + 4; memcmp(*bufp + e, "-->", 3); )
+			e++;
+		e += 3;
+		memcpy(all + n, *bufp + i, e - i);
+		n += e - i;
+		i = e - 1;
+	}
+	all[n] = 0;
+	rc = gl_splice(bufp, lenp, (size_t)(ts - scan), to, all);
+	free(all);
+	return rc;
+}
+
+/* the element e gets the name nm (escaped): in place of the text of its
+ * <name>; in its empty <name/>, when that is the one the reader stops at (a
+ * name behind it would never be read); after </path> when it has none.
+ * 0 ok, -1 malformed (left alone), -2 out of memory */
+static int gl_name_put(char **bufp, size_t *lenp, const char *scan,
+		       const char *end, const struct gl_welem *e,
+		       const char *nm)
+{
+	const char *c = e->pe;
+	char ins[6 * 160 + 32];
+
+	if (e->rs && e->rs[-2] == '/') {
+		/* i18n: no */
+		snprintf(ins, sizeof(ins), ">%s</name>", nm);
+		return gl_splice(bufp, lenp, (size_t)(e->rs - 2 - scan),
+				 (size_t)(e->rs - scan), ins) ? -2 : 0;
+	}
+	if (e->has_name)
+		return gl_text_put(bufp, lenp, scan, e->ns, e->ne, nm) ?
+		       -2 : 0;
+	if (c + 1 >= end || c[0] != '<' || c[1] != '/' ||
+	    !tag_is(c + 2, end, "path"))
+		return -1;
+	c = tag_end(c + 2, end);
+	if (!c)
+		return -1;
+	c++;
+	snprintf(ins, sizeof(ins), "\n\t\t<name>%s</name>", nm);
+	return gl_splice(bufp, lenp, (size_t)(c - scan), (size_t)(c - scan),
+			 ins) ? -2 : 0;
+}
+
 /* write a display name for a game of the system <folder> into its
  * gamelist.xml. <entry> is the game's file or sub-folder name, <rel>
  * the path of the file the scan starts, relative to the system folder.
@@ -1637,7 +1848,8 @@ static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
  * byte; the file is written through a temp file + rename.
  * 0 ok, -1 the file is damaged (it is left alone), -2 out of
  * memory, -3 the card refused the write (the file is left alone),
- * -4 the file has more elements than this build writes */
+ * -4 the file has more elements than this build writes, or would grow
+ * past what it reads */
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name)
 {
@@ -1656,10 +1868,10 @@ int gamelist_set_name(const char *folder, const char *entry,
 	gl_escape(nm_esc, sizeof(nm_esc), name ? name : "");
 
 	rc = gl_read(base, &buf, &len);
-	if (rc == -1 || (rc == 0 && len == 0)) {
-		/* no gamelist yet: write one with this game. An empty
-		 * name has no element to remove and no file to make:
-		 * there is nothing to do */
+	if (rc == -1 || (rc == 0 && gl_blank(buf, len))) {
+		/* no gamelist yet (or nothing in it): write one with this
+		 * game. An empty name has no element to remove and no file
+		 * to make: there is nothing to do */
 		if (!name || !name[0]) {
 			free(buf);
 			return 0;
@@ -1681,8 +1893,7 @@ int gamelist_set_name(const char *folder, const char *entry,
 		 * card refusing a write, it is a file left alone */
 		if (n <= 0 || (size_t)n >= sizeof(file))
 			return -1;
-		rc = gl_write(path, file, (size_t)n);
-		return rc ? -3 : 0;
+		return gl_save(path, file, (size_t)n);
 	}
 	if (rc)
 		return rc == -3 ? -2 : -1;
@@ -1692,10 +1903,19 @@ int gamelist_set_name(const char *folder, const char *entry,
 		return -2;
 	}
 	/* a file without the closing tag is not a gamelist this build
-	 * writes: leave it alone and say so */
-	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
-		rc = -1;
-		goto out;
+	 * writes: leave it alone and say so, unless it is an empty
+	 * self-closing <gameList/> */
+	if (!gl_root_end(scan, end)) {
+		if (gl_open_root(&buf, &len, scan, end)) {
+			rc = -1;
+			goto out;
+		}
+		free(scan);
+		scan = gl_blank_copy(buf, len, &end);
+		if (!scan) {
+			rc = -2;
+			goto out;
+		}
 	}
 	el = gl_welem_scan(scan, end, &nel, &oom, &toolong);
 	if (toolong) {
@@ -1728,13 +1948,16 @@ int gamelist_set_name(const char *folder, const char *entry,
 	if (!hit) {
 		/* the gamelist does not know the game: a new element
 		 * before </gameList> */
-		char *q = memmem(scan, (size_t)(end - scan),
-				 "</gameList>", 11);
+		char *q = gl_root_end(scan, end);
 		char ins[6 * 288 + 6 * 128 + 64];
 		int n = snprintf(ins, sizeof(ins),
 				 "\t<game>\n\t\t<path>./%s</path>\n",
 				 ent_esc);
 
+		if (nel >= GL_WRITE_MAX) {
+			rc = -4;	/* one more could not be edited */
+			goto out;
+		}
 		if (!q || n <= 0 || (size_t)n >= sizeof(ins)) {
 			rc = -1;	/* not a gamelist this build writes */
 			goto out;
@@ -1751,39 +1974,14 @@ int gamelist_set_name(const char *folder, const char *entry,
 			goto out;
 		}
 		rc = gl_splice(&buf, &len, (size_t)(q - scan),
-			       (size_t)(q - scan), ins);
-	} else if (hit->has_name) {
-		/* the new name replaces the text of the element */
-		rc = gl_splice(&buf, &len, (size_t)(hit->ns - scan),
-			       (size_t)(hit->ne - scan), nm_esc);
+			       (size_t)(q - scan), ins) ? -2 : 0;
 	} else {
-		/* no <name> yet: one goes after </path> */
-		char *c = hit->pe;
-		char *gt;
-		char ins[6 * 128 + 32];
-
-		if (c >= end || *c != '<' || c + 1 >= end || c[1] != '/' ||
-		    c + 2 > end || !tag_is(c + 2, end, "path")) {
-			rc = -1;	/* malformed: left alone */
-			goto out;
-		}
-		gt = (char *)tag_end(c + 2, end);
-		if (!gt) {
-			rc = -1;
-			goto out;
-		}
-		snprintf(ins, sizeof(ins), "\n\t\t<name>%s</name>", nm_esc);
-		rc = gl_splice(&buf, &len, (size_t)(gt + 1 - scan),
-			       (size_t)(gt + 1 - scan), ins);
+		rc = gl_name_put(&buf, &len, scan, end, hit, nm_esc);
 	}
-	if (rc) {
-		rc = -2;
-		goto out;
-	}
-write:
-	rc = gl_write(path, buf, len);
 	if (rc)
-		rc = -3;	/* the card refused: the old file stays */
+		goto out;
+write:
+	rc = gl_save(path, buf, len);
 out:
 	free(el);
 	free(scan);
@@ -1822,7 +2020,7 @@ static int gl_remove(const char *folder, const char *entry, int inside)
 	}
 	/* a file without the closing tag is not a gamelist this build
 	 * writes: leave it alone and say so */
-	if (!memmem(scan, (size_t)(end - scan), "</gameList>", 11)) {
+	if (!gl_root_end(scan, end)) {
 		rc = -1;
 		goto out;
 	}
@@ -1906,4 +2104,385 @@ int gamelist_remove_entry(const char *folder, const char *entry)
 int gamelist_remove_exact(const char *folder, const char *entry)
 {
 	return gl_remove(folder, entry, 0);
+}
+
+/* the next <favorite> element in [p, end): *s its '<', *e past the '>' that
+ * ends it, *ts and *te its raw text (NULL when it is <favorite/>), selfc 1
+ * for <favorite/>. 1 found, 0 none left. Reads the comment-blanked copy, so
+ * a comment's text is no element, and jumps over CDATA sections. */
+static int gl_fav_elem(char *p, char *end, char **s, char **e, char **ts,
+		       char **te, int *selfc)
+{
+	while (p < end) {
+		char *o, *c, *gt;
+
+		if (*p != '<') {
+			p++;
+			continue;
+		}
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end);
+			continue;
+		}
+		if (!tag_is(p + 1, end, "favorite")) {
+			p++;
+			continue;
+		}
+		o = (char *)tag_end(p + 1, end);
+		if (!o) {
+			p++;
+			continue;	/* malformed opening tag */
+		}
+		if (o[-1] == '/') {
+			*s = p;
+			*e = o + 1;
+			*ts = *te = NULL;
+			*selfc = 1;
+			return 1;
+		}
+		o++;
+		for (c = o; c < end; ) {
+			if (*c != '<') {
+				c++;
+				continue;
+			}
+			if ((size_t)(end - c) >= 9 &&
+			    !memcmp(c, "<![CDATA[", 9)) {
+				c = cdata_end(c, end);
+				continue;
+			}
+			break;		/* the text ends at a tag */
+		}
+		for (gt = c; gt < end; ) {
+			if (*gt == '<' && gt + 1 < end && gt[1] == '/' &&
+			    tag_is(gt + 2, end, "favorite")) {
+				char *z = (char *)tag_end(gt + 2, end);
+
+				if (!z)
+					break;
+				*s = p;
+				*e = z + 1;
+				*ts = o;
+				*te = c;
+				*selfc = 0;
+				return 1;
+			}
+			if (*gt == '<' && (size_t)(end - gt) >= 9 &&
+			    !memcmp(gt, "<![CDATA[", 9)) {
+				gt = cdata_end(gt, end);
+				continue;
+			}
+			gt++;
+		}
+		p = o;			/* malformed: look on after it */
+	}
+	return 0;
+}
+
+/* the file's line end: "\r\n" when it has one, else "\n" */
+static void gl_nl(const char *buf, size_t len, char nl[3])
+{
+	size_t i;
+
+	for (i = 0; i < len; i++)
+		if (buf[i] == '\n') {
+			if (i && buf[i - 1] == '\r')
+				snprintf(nl, 3, "\r\n");
+			return;		/* nl already "\n" */
+		}
+}
+
+/* put <favorite>true</favorite> as the last child of the opening element
+ * e, before its closing tag, on a line of its own with its neighbours'
+ * indentation (or inline when the closing tag is not on a line of its
+ * own). 0 ok, -1 out of memory or no room */
+static int gl_fav_add_elem(char **bufp, size_t *lenp, const char *scan,
+			   const struct gl_welem *e)
+{
+	char nl[3] = "\n", ind[72], ins[200];
+	size_t cs = (size_t)(e->cclose - scan);
+	size_t ls = cs, pe, ps, pi, cl, pl;
+	int own, has_open, n;
+
+	gl_nl(*bufp, *lenp, nl);
+	while (ls > 0 && ((*bufp)[ls - 1] == ' ' || (*bufp)[ls - 1] == '\t'))
+		ls--;
+	own = ls == 0 || (*bufp)[ls - 1] == '\n';
+	if (!own)
+		return gl_splice(bufp, lenp, cs, cs,
+				 "<favorite>true</favorite>");
+	/* the closing tag's line: its indent; the previous line's */
+	cl = cs - ls;
+	pe = ls;
+	if (pe > 0 && (*bufp)[pe - 1] == '\n') {
+		pe--;
+		if (pe > 0 && (*bufp)[pe - 1] == '\r')
+			pe--;
+	}
+	ps = pe;
+	while (ps > 0 && (*bufp)[ps - 1] != '\n')
+		ps--;
+	pi = ps;
+	while (pi < pe && ((*bufp)[pi] == ' ' || (*bufp)[pi] == '\t'))
+		pi++;
+	has_open = (size_t)(e->open - scan) >= ps &&
+		   (size_t)(e->open - scan) < pe;
+	if (has_open || pi >= pe) {
+		if (cl > 64)
+			cl = 64;
+		memcpy(ind, *bufp + ls, cl);
+		ind[cl] = '\t';
+		ind[cl + 1] = 0;
+	} else {
+		pl = pi - ps;
+		if (pl > 64)
+			pl = 64;
+		memcpy(ind, *bufp + ps, pl);
+		ind[pl] = 0;
+	}
+	/* i18n: no */
+	n = snprintf(ins, sizeof(ins), "%s<favorite>true</favorite>%s",
+		     ind, nl);
+	if (n <= 0 || (size_t)n >= sizeof(ins))
+		return -1;
+	return gl_splice(bufp, lenp, ls, ls, ins);
+}
+
+/* a new <game> element before </gameList>, with its path, name and
+ * favorite; 0 ok, -1 the file has no room or out of memory */
+static int gl_fav_new_elem(char **bufp, size_t *lenp, char *scan,
+			   char *end, const struct gl_welem *el, size_t nel,
+			   const char *rel_esc, const char *nm_esc)
+{
+	char *q = gl_root_end(scan, end);
+	char nl[3] = "\n";
+	char ind[80] = "\t";
+	char *ins;
+	size_t qs, qlen;
+	int n, own;
+
+	if (!q)
+		return -1;
+	gl_nl(*bufp, *lenp, nl);
+	if (nel > 0) {
+		size_t o = (size_t)(el[0].open - scan), ls = o, l;
+
+		while (ls > 0 && ((*bufp)[ls - 1] == ' ' ||
+				  (*bufp)[ls - 1] == '\t'))
+			ls--;
+		if ((ls == 0 || (*bufp)[ls - 1] == '\n') && o - ls < 64) {
+			l = o - ls;
+			memcpy(ind, *bufp + ls, l);
+			ind[l] = 0;
+		}
+	}
+	qs = (size_t)(q - scan);
+	while (qs > 0 && ((*bufp)[qs - 1] == ' ' || (*bufp)[qs - 1] == '\t'))
+		qs--;
+	own = qs == 0 || (*bufp)[qs - 1] == '\n';
+	if (!own)
+		qs = (size_t)(q - scan);
+	qlen = strlen(rel_esc) + strlen(nm_esc) + 8 * strlen(ind) + 256;
+	ins = malloc(qlen);
+	if (!ins)
+		return -1;
+	/* i18n: no */
+	if (own) {
+		n = snprintf(ins, qlen,
+			     "%s<game>%s%s\t<path>./%s</path>%s"
+			     "%s\t<name>%s</name>%s"
+			     "%s\t<favorite>true</favorite>%s"
+			     "%s</game>%s",
+			     ind, nl, ind, rel_esc, nl, ind, nm_esc, nl,
+			     ind, nl, ind, nl);
+	} else {
+		n = snprintf(ins, qlen,
+			     /* i18n: no */
+			     "<game><path>./%s</path><name>%s</name>"
+			     "<favorite>true</favorite></game>",
+			     rel_esc, nm_esc);
+	}
+	if (n <= 0 || (size_t)n >= qlen)
+		n = -1;
+	else
+		n = gl_splice(bufp, lenp, qs, qs, ins);
+	free(ins);
+	return n;
+}
+
+/* Add or remove the game's favourite mark in the gamelist.xml of <folder>,
+ * as EmulationStation keeps it (<favorite>true</favorite>). <entry> is the
+ * game's file or sub-folder name, <rel> the path of the file the scan
+ * starts, relative to the system folder, <name> the shown name for a new
+ * element. On: the element the reader shows gets its text changed or a
+ * <favorite> line added as its last child; a game the gamelist does not
+ * know gets a new element; no gamelist at all gets a new one. Off: every
+ * <favorite> of the game goes, and the one of the folder's own element, the
+ * path <old> (the key the game had when its folder was one game; NULL:
+ * none), each with its line when it stands alone (also from an element that
+ * is never closed: it ends at the next one, as the reader has it). A damaged
+ * gamelist is left alone; an empty one is no list yet. Comments and every
+ * other byte survive byte for byte; the file is written once, through a temp
+ * file and rename. 0 ok, -1 the file is damaged (left alone), -2 out of
+ * memory, -3 the card refused the write (left alone), -4 the file has more
+ * elements than this build writes, or would grow past what it reads. */
+int gamelist_set_favorite(const char *folder, const char *entry,
+			  const char *rel, const char *name, int on,
+			  const char *old)
+{
+	char tmp[600], base[600], path[700];
+	char ent_esc[6 * 600 + 1], nm_esc[6 * 160 + 1];
+	const char *nm, *rp;
+	char *buf = NULL, *scan = NULL, *end;
+	struct gl_welem *el = NULL;
+	size_t len = 0, nel = 0, i;
+	int rc, oom = 0, toolong = 0, found;
+
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), tmp);
+	snprintf(path, sizeof(path), "%s/gamelist.xml", base);
+	nm = name && name[0] ? name : entry;
+	rp = rel && rel[0] ? rel : entry;
+	gl_escape(ent_esc, sizeof(ent_esc), rp);
+	gl_escape(nm_esc, sizeof(nm_esc), nm);
+
+	rc = gl_read(base, &buf, &len);
+	if (rc == -1 || (rc == 0 && gl_blank(buf, len))) {
+		/* no gamelist yet (or nothing in it): write one with this
+		 * game */
+		char file[6 * 600 + 6 * 160 + 160];
+		int n;
+
+		if (!on) {
+			free(buf);
+			return 0;
+		}
+		n = snprintf(file, sizeof(file),
+			     "<?xml version=\"1.0\"?>\n<gameList>\n"
+			     "\t<game>\n\t\t<path>./%s</path>\n"
+			     "\t\t<name>%s</name>\n"
+			     "\t\t<favorite>true</favorite>\n"
+			     "\t</game>\n</gameList>\n",
+			     ent_esc, nm_esc);
+		free(buf);
+		if (n <= 0 || (size_t)n >= sizeof(file))
+			return -1;
+		return gl_save(path, file, (size_t)n);
+	}
+	if (rc)
+		return rc == -3 ? -2 : -1;
+	scan = gl_blank_copy(buf, len, &end);
+	if (!scan) {
+		free(buf);
+		return -2;
+	}
+	if (!gl_root_end(scan, end)) {
+		/* <gameList/> is an empty, good list */
+		if (gl_open_root(&buf, &len, scan, end)) {
+			rc = -1;
+			goto out;
+		}
+		free(scan);
+		scan = gl_blank_copy(buf, len, &end);
+		if (!scan) {
+			rc = -2;
+			goto out;
+		}
+	}
+	el = gl_welem_scan(scan, end, &nel, &oom, &toolong);
+	if (toolong || oom) {
+		rc = toolong ? -4 : -2;
+		goto out;
+	}
+	if (on) {
+		const struct gl_welem *hit;
+		char *s, *e, *ts, *te;
+		int selfc;
+
+		/* the element the reader shows gets the mark */
+		if (gl_find_shown(el, nel, entry, rel, &found)) {
+			rc = -2;
+			goto out;
+		}
+		if (found < 0) {
+			/* (one more than it takes could not be edited) */
+			rc = nel >= GL_WRITE_MAX ? -4 :
+			     gl_fav_new_elem(&buf, &len, scan, end, el, nel,
+					     ent_esc, nm_esc) ? -2 : 0;
+			if (rc)
+				goto out;
+			goto write;
+		}
+		hit = &el[found];
+		if (!hit->close || !hit->cclose) {
+			rc = -1;	/* malformed: alone */
+			goto out;
+		}
+		if (!gl_fav_elem(hit->body, hit->cclose, &s, &e, &ts, &te,
+				 &selfc))
+			rc = gl_fav_add_elem(&buf, &len, scan, hit);
+		else if (selfc)
+			rc = gl_splice(&buf, &len, (size_t)(s - scan),
+				       (size_t)(e - scan),
+				       "<favorite>true</favorite>");
+		else
+			rc = gl_text_put(&buf, &len, scan, ts, te, "true");
+		if (rc) {
+			rc = -2;
+			goto out;
+		}
+	} else {
+		/* every <favorite> of every element of the game */
+		struct gl_rm *rm = NULL;
+		size_t nrm = 0, cap = 0;
+
+		for (i = 0; i < nel && !rc; i++) {
+			char *p, *s, *e, *ts, *te;
+			int its, selfc;
+
+			if (!el[i].has_path)
+				continue;
+			p = gl_path_str(el[i].ps, el[i].pe);
+			if (!p) {
+				rc = -2;
+				break;
+			}
+			its = gl_tier(p, entry, rel) >= 0 ||
+			      (old && !strcmp(p, old));
+			free(p);
+			for (p = el[i].body;
+			     its && gl_fav_elem(p, el[i].lim, &s, &e, &ts, &te,
+						&selfc); p = e) {
+				if (nrm == cap) {
+					struct gl_rm *nr;
+
+					cap = cap ? cap * 2 : 8;
+					nr = realloc(rm, cap * sizeof(*nr));
+					if (!nr) {
+						rc = -2;
+						break;
+					}
+					rm = nr;
+				}
+				rm[nrm].from = (size_t)(s - scan);
+				rm[nrm++].to = (size_t)(e - scan);
+			}
+		}
+		/* the last goes first: the offsets before it stay valid */
+		for (i = nrm; i-- > 0 && !rc; )
+			if (gl_splice(&buf, &len,
+				      gl_line_start(buf, rm[i].from),
+				      rm[i].to, NULL))
+				rc = -2;
+		free(rm);
+		if (rc || !nrm)
+			goto out;	/* none: nothing to write */
+	}
+write:
+	rc = gl_save(path, buf, len);
+out:
+	free(el);
+	free(scan);
+	free(buf);
+	return rc;
 }

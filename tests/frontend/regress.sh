@@ -167,7 +167,7 @@ ck "the snes games are untouched" \
    test -s "$R/share/roms/snes/mario.smc" -a -s "$R/share/roms/snes/sonic.smc"
 
 echo "== run D: delete Sonic from the snes list =="
-rrun d 'A,w800,R,X,D,D,D,D,A,w50,sd06-deleted,R,A,w400,sd07-game,B,w1000,sd08-home,X,B'
+rrun d 'A,w800,R,X,D,D,D,D,D,A,w50,sd06-deleted,R,A,w400,sd07-game,B,w1000,sd08-home,X,B'
 
 echo "== run E: the emulator choices on fbneo, then the launch =="
 # Home wraps now: with two systems left (snes, fbneo) one R reaches fbneo;

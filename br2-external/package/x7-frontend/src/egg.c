@@ -923,7 +923,8 @@ static void random_game(void)
 	int n = games_nshown(), sys, ng = 0, total = 0, pick, k;
 
 	for (sys = 0; sys < n; sys++)
-		if (games_get(sys) && games_get(sys)->ngames > 0)
+		if (games_get(sys) && !games_is_favorites(sys) &&
+		    games_get(sys)->ngames > 0)
 			total += games_get(sys)->ngames;
 	if (total <= 0) {
 		set_toast(T("There are no games in your library yet."));
@@ -931,7 +932,8 @@ static void random_game(void)
 	}
 	pick = (int)(rnd() % (uint32_t)total);
 	for (sys = 0; sys < n; sys++) {
-		int c = games_get(sys) ? games_get(sys)->ngames : 0;
+		int c = games_get(sys) && !games_is_favorites(sys) ?
+			games_get(sys)->ngames : 0;
 
 		if (c <= 0)
 			continue;

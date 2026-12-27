@@ -135,7 +135,7 @@ for name, mark in (("sonic.smc", 0x001F), ("zelda.smc", 0x07E0)):
         f.write(b"X7L1" + struct.pack("<HH", w, h))
         f.write(struct.pack("<%dH" % len(px), *px))
 EOF
-run g3dellab "$PGROOT" "A,w800,D,w1500,X,D,D,D,D,A,w50,R,A,w1500,q" \
+run g3dellab "$PGROOT" "A,w800,D,w1500,X,D,D,D,D,D,A,w50,R,A,w1500,q" \
     ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=0
 g3_ck "Sonic was deleted" test ! -e "$PGROOT/share/roms/snes/sonic.smc"
 g3_ck "the shelf drew Zelda's label, in Sonic's place" \

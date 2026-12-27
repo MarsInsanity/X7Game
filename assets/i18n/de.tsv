@@ -915,3 +915,11 @@ Safe start: settings and game positions are not saved	Sicherer Start: Einstellun
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Dieses System braucht eine BIOS-Datei; siehe Einstellungen > System > BIOS-Checkliste.
 MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 konnte dieses Spiel nicht starten. Es braucht das Romset von MAME 0.37b5.
 Used if True Drive Emulation is turned on	Verwendet, wenn True Drive Emulation eingeschaltet ist
+Add to favorites	Zu Favoriten hinzufügen
+Added to favorites	Zu Favoriten hinzugefügt
+Could not save the favorites.	Die Favoriten konnten nicht gespeichert werden.
+Could not save the favorites: the card refused the write.	Die Favoriten konnten nicht gespeichert werden: Die Karte verweigerte das Schreiben.
+Favorites	Favoriten
+gamelist.xml is damaged: favorites not saved	gamelist.xml ist beschädigt: Favoriten nicht gespeichert
+Remove from favorites	Aus Favoriten entfernen
+Removed from favorites	Aus Favoriten entfernt

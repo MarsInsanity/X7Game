@@ -18,6 +18,15 @@
  * always has its place. What is past either limit is named on stderr. */
 #define G_MAX_SYSTEMS	96
 #define G_MAX_EMU	8
+/* Favorites is a system of the Games page that is not in systems.txt: its
+ * own index lies past the card's systems and Ports, so the tables behind
+ * the shown systems have one more slot than there are card systems. */
+#define G_FAV		G_MAX_SYSTEMS
+#define G_SLOTS		(G_MAX_SYSTEMS + 1)
+#define G_SHOWN_MAX	(G_MAX_SYSTEMS + 2)
+/* the most favourites the menu shows and the cache keeps (the gamelist
+ * stays the truth; shortcut: more than this are not listed) */
+#define G_FAV_MAX	2048
 /* the entry key buffer: one file or folder name plus the path of a
  * sub-folder game; every caller that holds an entry uses this size so
  * no name is cut short on the way from the list to the writer */
@@ -54,6 +63,11 @@ struct ggame {
 	unsigned char port;	/* GPORT_*: a port of the Ports system
 				   (ports.h) and what it is; 0 any other */
 	unsigned char port_native;	/* a native port (else libretro) */
+	unsigned char fav;	/* a favourite (gamelist.xml <favorite>) */
+	unsigned char osys;	/* Favorites' entries: the real system's own
+				   index in games.c's table */
+	unsigned char fav_meta;	/* Favorites' entries: meta was filled from
+				   the real game */
 	/* Sub-folders (README of the ROM layout, docs/USER-GUIDE.md): the
 	 * path of the file below the system's folder starts with the game's
 	 * entry key (its first klen bytes: the file's own path, or its
@@ -120,10 +134,51 @@ struct gkept {
 		char folder[32];
 		struct gcount c;
 	} s[G_MAX_SYSTEMS];
+	struct {
+		char folder[32];
+		char entry[G_ENTRY_MAX];
+		char name[128];
+	} *fav;
+	int nfav, favcap;
 };
 int  games_init_kept(const struct gkept *k);
+/* Take freshly read counts and favourites from a cache into the running
+ * menu (returns 2, as games_count_set() does for a system that came or
+ * went); -1 when the file is incomplete or out of memory */
+int  games_kept_take(const struct gkept *k);
 int  games_nshown(void);		/* systems with at least 1 game */
 const struct gsystem *games_get(int i);	/* i-th shown system */
+/* the i-th shown system is the Favorites entry (always first when there
+ * is a favourite to show) */
+int  games_is_favorites(int i);
+/* the shown system whose model and settings a game of the i-th shown
+ * system belongs to: Favorites gives the game's own system, any other i
+ * itself. -1 none. */
+int  games_game_sys(int i, int g);
+/* The real card system of the game g of shown system i (Favorites: its
+ * own system, else i), and the game's entry key. 0 ok, -1 none. */
+int  games_real(int i, int g, int *ri, char *entry, size_t n);
+/* the game behind a Favorites entry: its real system's entry in that
+ * system's list (read if needed), *ri the real system's shown index; NULL
+ * when it is gone. The entry's meta is filled from it once and kept
+ * (games_real_meta()). */
+const struct ggame *games_real_game(int i, int g, int *ri);
+const struct gmeta *games_real_meta(int i, int g);
+/* Favourites as gamecount.c's file keeps them: its folder (a system's rom
+ * folder), entry key and shown name. games_fav_clear frees them all;
+ * games_fav_add adds one (0 ok, -1 out of memory or full);
+ * games_fav_count / games_fav_get read them back. */
+int  games_fav_clear(void);
+int  games_fav_add(const char *folder, const char *entry, const char *name);
+int  games_fav_count(const char *folder);
+int  games_fav_get(const char *folder, int k, char *entry, size_t en,
+		   char *name, size_t nn);
+/* Add or remove the game g of shown system i as a favourite: the gamelist
+ * is written first, then the list and Favorites follow. 0 ok, -1 bad
+ * arguments or out of memory, -2 the gamelist is damaged or not readable
+ * (not saved), -3 the card refused the write (nothing changed), -4 the
+ * gamelist is too big to edit (not saved). */
+int  games_fav_set(int i, int g, int on);
 /* The order of a game list: the names that do not start with an ASCII
  * letter first (the '#' group of the letter jump), then A-Z, without
  * case; equal names by their file. <0, 0, >0 as strcmp(). Whoever finds a
@@ -160,9 +215,9 @@ void games_dir_top(int i);
  * changed the open folder puts it back; one that is gone opens the nearest
  * folder above it that still holds games */
 void games_dir_goto(int i, const char *dir);
-/* every game of the system, in all its folders, sorted by name as a
- * top-level list is (the search); folder entries are not in it. A game's
- * index here is not its index in games_list() */
+/* every game of the system, in all its folders, sorted by name (the search):
+ * no folder entries, no favourites first. A game's index here is not its
+ * index in games_list() */
 const struct ggame *games_all(int i, int *n);
 /* open the folder that holds the game <file> (a path as ggame.file has
  * it): games_list() is that folder's list afterwards; the game's index in
@@ -246,6 +301,9 @@ int games_setting_set(int i, int g, const char *key, const char *val);
 void games_labels_frame(void);
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name);
+int gamelist_set_favorite(const char *folder, const char *entry,
+			  const char *rel, const char *name, int on,
+			  const char *old);
 int gamelist_remove_entry(const char *folder, const char *entry);
 /* the same for the element of exactly this path (nothing inside it) */
 int gamelist_remove_exact(const char *folder, const char *entry);

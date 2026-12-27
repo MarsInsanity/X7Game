@@ -915,3 +915,11 @@ Safe start: settings and game positions are not saved	セーフモード起動�
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	BIOS ファイルが必要です。設定 > システム > BIOS チェックリストを見てください。
 MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	MAME 2000 でこのゲームを起動できませんでした。MAME 0.37b5 の ROM セットが必要です。
 Used if True Drive Emulation is turned on	True Drive Emulation がオンのときだけ使う
+Add to favorites	おきにいりに追加
+Added to favorites	おきにいりに追加しました
+Could not save the favorites.	おきにいりを保存できませんでした。
+Could not save the favorites: the card refused the write.	おきにいりを保存できませんでした：カードが書き込みを拒否しました。
+Favorites	おきにいり
+gamelist.xml is damaged: favorites not saved	gamelist.xml が破損しています：おきにいりは保存されません
+Remove from favorites	おきにいりから削除
+Removed from favorites	おきにいりから削除しました

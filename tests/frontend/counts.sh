@@ -12,7 +12,8 @@
 #   - child mode and a safe start neither read nor write it;
 #   - a delete, a Hide switch: the file follows;
 #   - the process ends before a game starts and with the menu, and what it
-#     runs for Ports ends with it; what Home shows is in the file by then.
+#     runs for Ports ends with it; what Home shows is in the file by then;
+#   - a full card: Home has the new numbers all the same.
 # Sourced by pages.sh, or run alone (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -56,7 +57,7 @@ cn_run cn1 "$CNW"
 ck "no file yet: the games are counted first" cn_has cn1 'x7fe: game counts: counted'
 ck "and written down after the first picture" test -s "$CNF"
 ck "its first line has the version and the Hide switches" \
-	test "$(head -1 "$CNF")" = 'x7-games 1 1 0'
+	test "$(head -1 "$CNF")" = 'x7-games 2 1 0'
 ck "a line a system, the last one Ports, then end" \
 	sh -c "test \$(grep -cv -e '^x7-games ' -e '^end\$' '$CNF') = \$((\$(grep -vc -e '^#' -e '^\$' '$PGROOT/usr/share/x7game/systems.txt') + 1)) &&
 	       tail -2 '$CNF' | head -1 | grep -q '^ports 0 ' && test \"\$(tail -1 '$CNF')\" = end"
@@ -143,7 +144,7 @@ cn_run cn10 "$CNW"; cp "$CNF" "$FE/cn.first"
 sed -i '$d' "$CNF"; cn_bad cn11 "cut short"
 sed -i '/^snes /d' "$CNF"; cn_bad cn12 "without a system"
 sed -i '/^ports /d' "$CNF"; cn_bad cn13 "without Ports"
-sed -i '1s/.*/x7-games 2 1 0/' "$CNF"; cn_bad cn14 "another version"
+sed -i '1s/.*/x7-games 3 1 0/' "$CNF"; cn_bad cn14 "another version"
 sed -i 's/^snes 3 /snes -3 /' "$CNF"; cn_bad cn15 "a number below 0"
 sed -i 's/^snes 3 /snes 99999999 /' "$CNF"; cn_bad cn16 "a number too big"
 head -c 5000 /dev/urandom >"$CNF"; cn_bad cn17 "garbage"
@@ -174,10 +175,10 @@ printf 'hide_nongames=0\n' >>"$PGSHARE/system/x7-settings.cfg"
 cp "$FE/cn.first" "$CNF"
 cn_run cn21 "$CNW"
 ck "another Hide switch: the games are counted" cn_has cn21 'x7fe: game counts: counted'
-ck "and the file names it" test "$(head -1 "$CNF")" = 'x7-games 1 0 0'
+ck "and the file names it" test "$(head -1 "$CNF")" = 'x7-games 2 0 0'
 cn_fresh
 cn_run cn22a "$CNW"
-cn_run cn22 "w1,A,w800,X,w300,D,D,D,D,A,w300,R,A,w1500,q"
+cn_run cn22 "w1,A,w800,X,w300,D,D,D,D,D,A,w300,R,A,w1500,q"
 ck "a delete: the file has the new number" \
 	sh -c "test ! -e '$CNR/snes/mario.smc' && grep -q '^snes 2 2 ' '$CNF'"
 
@@ -246,6 +247,24 @@ cn_run cn29 "w300,sCN-ask,B,w300,q"
 ck "the question about X7DATA is answered: the loading line, then the count" \
 	sh -c "awk '/snapshot loading / { l = NR } /game counts: counted/ { c = NR } END { exit !(l && c > l) }' '$LOG/cn29.err' &&
 	       cmp -s '$OUT/loading.ppm' '$OUT/boot.ppm' && ! cmp -s '$OUT/loading.ppm' '$OUT/CN-ask.ppm'"
+
+# The card is full (the file's temp file cannot be made): the menu gets what
+# the process found from memory, the file stays as it was, and the next start
+# finds it again
+cn_fresh
+cn_run cn30a "$CNW"
+echo 4 >"$CNR/snes/kirby.smc"
+cp "$CNF" "$FE/cn.was"
+mkdir "$PGSHARE/system/.x7-games.cache.tmp"
+cn_run cn30 "$CNW"
+ck "a full card: Home has the new number" \
+	cn_order cn30 'game count snes 3 -> 4' 'game counts from the process'
+ck "...the file is as it was, and nothing stays in memory" \
+	sh -c "cmp -s '$CNF' '$FE/cn.was' && test ! -e '$PGROOT/run/x7-games.new'"
+rmdir "$PGSHARE/system/.x7-games.cache.tmp"
+cn_run cn31 "$CNW"
+ck "...the next start finds it again, and there is room now" \
+	sh -c "grep -q 'game count snes 3 -> 4' '$LOG/cn31.err' && grep -q '^snes 4 4 ' '$CNF'"
 
 if [ -n "${CN_ALONE:-}" ]; then
 	echo

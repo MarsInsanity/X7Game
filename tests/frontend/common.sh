@@ -11,12 +11,14 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=${X7_SRC:-$REPO/br2-external/package/x7-frontend/src}
 PG=$HERE		# this directory (the scripts and their igaux/)
-# PSXD: the Down a key script adds on a psx Game page for its Emulator
-# row. The panel lists [Emulator] only for a system with more than one
-# emulator (options.c, opt_rows); systems.txt gives psx two (PCSX4All,
-# PCSX-ReMIPSed), so its rows are [Emulator] [Game info] [Rename]
-# [Search this system] [Delete]. Empty again if psx goes back to one.
-PSXD=$(awk '$1 == "psx" { if ($2 ~ /,/) printf "D,"; exit }' \
+# PSXD: the Downs a key script adds on a psx Game page for its Emulator
+# row and the favourite row after Game info. The panel lists [Emulator]
+# only for a system with more than one emulator (options.c, opt_rows);
+# systems.txt gives psx two (PCSX4All, PCSX-ReMIPSed), so its rows are
+# [Emulator] [Game info] [Add to favorites] [Rename] [Search this system]
+# [Delete]. Empty again if psx goes back to one; the other tests add the
+# favourite row's Down themselves.
+PSXD=$(awk '$1 == "psx" { if ($2 ~ /,/) printf "D,D,"; exit }' \
 	"$REPO/br2-external/board/r36sx/overlay/usr/share/x7game/systems.txt")
 PGDIR=$PG
 X7_WORK_NO_TRAP=1	# the trap below removes the work directory

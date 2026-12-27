@@ -566,6 +566,11 @@ static char game_letter(int i)
 {
 	unsigned char c = (unsigned char)cur_games[i].name[0];
 
+	/* in a system's list the favourites are one group of their own,
+	 * at the top; on the Favorites page they are all favourites, so
+	 * the letters count there */
+	if (cur_games[i].fav && !games_is_favorites(cur_sys))
+		return VIEWS_FAV_LETTER;
 	return isalpha(c) ? (char)toupper(c) : '#';
 }
 
@@ -619,9 +624,13 @@ int views_game_unsupported(int sys, int game)
 
 int views_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref)
 {
+	int ms = games_game_sys(sys, game);
+
+	if (ms < 0)
+		ms = sys;
 	/* greyed: a cartridge that looks like no colour was ever picked for
 	 * it, whatever its label or the user's choice says */
-	if (views_game_unsupported(sys, game) && colors_shell_ref(sys, ref)) {
+	if (views_game_unsupported(sys, game) && colors_shell_ref(ms, ref)) {
 		*tint = VIEWS_GREY;
 		return 1;
 	}

@@ -54,6 +54,30 @@ const struct ggame *games_list(int i, int *n)
 	return NULL;
 }
 
+/* no Favorites page here: every system is its own */
+int games_is_favorites(int i)
+{
+	(void)i;
+	return 0;
+}
+
+int games_real(int i, int g, int *ri, char *entry, size_t n)
+{
+	(void)i;
+	(void)g;
+	(void)ri;
+	(void)entry;
+	(void)n;
+	return -1;
+}
+
+const struct gmeta *games_real_meta(int i, int g)
+{
+	(void)i;
+	(void)g;
+	return NULL;
+}
+
 void path_of(char *dst, size_t n, const char *path)
 {
 	snprintf(dst, n, "%s", path);

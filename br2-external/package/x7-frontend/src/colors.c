@@ -50,7 +50,7 @@ static void preset_init(void)
 /* the setting's mode, -1 until it has been read, and each system's own
  * switch (by its index in the full list: 0 not read, 1 off, 2 on) */
 static int auto_mode = -1;
-static signed char sys_auto[G_MAX_SYSTEMS];
+static signed char sys_auto[G_SLOTS];
 
 /* -------------------------------------------------------- the choices */
 
@@ -155,14 +155,14 @@ void colors_invalidate(void)
 
 const char *colors_choice(int sys, int game)
 {
-	const struct gsystem *s = games_get(sys);
 	struct choice *c;
 	char entry[G_ENTRY_MAX];
 	int si;
 
-	if (!s || (si = games_sys_index(sys)) < 0)
-		return NULL;
-	if (games_entry(sys, game, entry, sizeof(entry)))
+	/* (on the Favorites page too, the game's own system: two systems may
+	 * have a game of one name) */
+	if (games_entry(sys, game, entry, sizeof(entry)) ||
+	    (si = games_sys_index(games_game_sys(sys, game))) < 0)
 		return NULL;
 	c = cache_find(si, entry);
 	if (!c) {
@@ -177,13 +177,11 @@ const char *colors_choice(int sys, int game)
 
 int colors_set_choice(int sys, int game, const char *value)
 {
-	const struct gsystem *s = games_get(sys);
 	char entry[G_ENTRY_MAX];
 	int si;
 
-	if (!s || (si = games_sys_index(sys)) < 0)
-		return -1;
-	if (games_entry(sys, game, entry, sizeof(entry)))
+	if (games_entry(sys, game, entry, sizeof(entry)) ||
+	    (si = games_sys_index(games_game_sys(sys, game))) < 0)
 		return -1;
 	if (!value_known(value))
 		value = NULL;
@@ -276,7 +274,7 @@ int colors_auto_sys(int sys)
 	const struct gsystem *s = games_get(sys);
 	int si = games_sys_index(sys);
 
-	if (!s || si < 0)
+	if (!s || si < 0 || games_is_favorites(sys))
 		return 0;
 	if (!sys_auto[si]) {
 		const char *v = settings_get(s->folder, "*", "auto_colors");
@@ -299,7 +297,7 @@ int colors_auto_sys_set(int sys, int on)
 	const struct gsystem *s = games_get(sys);
 	int si = games_sys_index(sys);
 
-	if (!s || si < 0)
+	if (!s || si < 0 || games_is_favorites(sys))
 		return -1;
 	if (auto_materialize())
 		return -1;
@@ -336,8 +334,10 @@ int colors_auto_toggle_system(int sys)
 	} else {
 		/* All -> this one off, the others on; Off -> only this one */
 		for (i = 0; i < n; i++)
-			rc |= colors_auto_sys_set(i, mode == COLORS_AUTO_ALL ?
-						  i != sys : i == sys);
+			if (!games_is_favorites(i))
+				rc |= colors_auto_sys_set(i,
+					mode == COLORS_AUTO_ALL ? i != sys :
+					i == sys);
 		rc |= colors_auto_set_mode(COLORS_AUTO_SYSTEMS);
 	}
 	rc |= settings_release();
@@ -355,9 +355,9 @@ int colors_reset_choices(void)
 }
 /* ------------------------------------------------- the shell reference */
 
-static uint16_t sys_ref[G_MAX_SYSTEMS];
-static signed char sys_ref_ok[G_MAX_SYSTEMS];	/* 0 unknown, 1 none,
-						   2 has shell */
+static uint16_t sys_ref[G_SLOTS];
+static signed char sys_ref_ok[G_SLOTS];	/* 0 unknown, 1 none,
+					   2 has shell */
 
 int colors_shell_ref(int sys, uint16_t *ref)
 {
@@ -411,9 +411,11 @@ int colors_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref)
 {
 	const char *choice;
 	uint16_t r, a;
-	int i;
+	int i, ms = games_game_sys(sys, game);
 
-	if (!colors_shell_ref(sys, &r))
+	if (ms < 0)
+		ms = sys;
+	if (!colors_shell_ref(ms, &r))
 		return 0;
 	if (pv_on && sys == pv_sys && game == pv_game) {
 		if (!pv_tint)
@@ -436,7 +438,7 @@ int colors_game_tint(int sys, int game, uint16_t *tint, uint16_t *ref)
 		} else {
 			return 0;
 		}
-	} else if (colors_auto_for(sys) && colors_label_auto(sys, game, &a)) {
+	} else if (colors_auto_for(ms) && colors_label_auto(sys, game, &a)) {
 		/* the setting fills in a game with no own choice */
 	} else {
 		return 0;

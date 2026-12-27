@@ -915,3 +915,11 @@ Safe start: settings and game positions are not saved	Ligtas na pagsisimula: hin
 This system needs a BIOS file; see Settings > System > BIOS Checklist.	Kailangan ng system na ito ng BIOS file; tingnan ang Mga setting > System > Talaan ng pagsuri sa BIOS.
 MAME 2000 could not start this game. It needs the romset of MAME 0.37b5.	Hindi masimulan ng MAME 2000 ang larong ito. Kailangan nito ang romset ng MAME 0.37b5.
 Used if True Drive Emulation is turned on	Ginagamit lang kung naka-on ang True Drive Emulation
+Add to favorites	Idagdag sa paborito
+Added to favorites	Naidagdag sa paborito
+Could not save the favorites.	Hindi ma-save ang mga paborito.
+Could not save the favorites: the card refused the write.	Hindi ma-save ang mga paborito: tinanggihan ng card ang pagsusulat.
+Favorites	Mga Paborito
+gamelist.xml is damaged: favorites not saved	Nasira ang gamelist.xml: hindi na-save ang mga paborito
+Remove from favorites	Alisin sa paborito
+Removed from favorites	Naalis sa paborito

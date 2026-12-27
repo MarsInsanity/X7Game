@@ -341,7 +341,7 @@ rtl_walks_b5() {
 	RTL_CFG_b5game=''
 	RTL_TOKS_b5game="w300,A,w1300,X,w300,s@options,A,w600,s@info,B,w300${d10},U,A"
 	RTL_TOKS_b5game+=",w900,s@colour,R,w600,s@colour-next,B,w600,X,w300"
-	RTL_TOKS_b5game+="${d10},A,w300,s@delete,B,w300,B,w300,X,w300,D,A"
+	RTL_TOKS_b5game+="${d10},A,w300,s@delete,B,w300,B,w300,X,w300,D,D,A"
 	RTL_TOKS_b5game+=',w600,s@rename,SE,w600,q'
 	RTL_CFG_b5search=''
 	RTL_TOKS_b5search='w300,ST,w400,D,^R,^R,^R,^R,^R,^R,^R,^R,A,w300'

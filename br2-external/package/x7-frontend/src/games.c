@@ -39,42 +39,43 @@
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
 #define SHARE_LOW	(8ULL << 20)
 
-static struct gsystem sys[G_MAX_SYSTEMS];
+static struct gsystem sys[G_SLOTS];	/* G_FAV: the Favorites entry */
 static int nsys;				/* every system with an emulator */
 static struct gcount cnt[G_MAX_SYSTEMS];	/* their counts (G_PORTS) */
 unsigned games_counts_gen;
-int shown[G_MAX_SYSTEMS];	/* the ones with at least 1 game */
+int shown[G_SHOWN_MAX];		/* the ones with at least 1 game */
 int nshown;
+static void fav_invalidate(void);
 
 /* the models, loaded lazily and kept (all but the current one are freed
  * before a game is launched); keyed by the system's own index, so a
  * delete that shifts the shown list leaves them in place */
-static struct x7_system model_store[G_MAX_SYSTEMS];
-static int model_loaded[G_MAX_SYSTEMS];
-static int model_failed[G_MAX_SYSTEMS];	/* bad file or no memory */
+static struct x7_system model_store[G_SLOTS];
+static int model_loaded[G_SLOTS];
+static int model_failed[G_SLOTS];	/* bad file or no memory */
 
 /* the game lists, built when a system is first opened and kept; keyed
  * by the system's own index, as the models are. The whole list of a system
  * (allbuf: its games and its category folders, grouped by the folder they
  * are in) is one block; lists[]/listn[] are the slice of the folder that
  * is open (the top level at first), which is the list every page reads.
- * flat[] is the search's copy (games only, in the order of a top-level
- * list), made when asked for and only when there are folders. */
-struct ggame *lists[G_MAX_SYSTEMS];
+ * flat[] is the search's copy (games only, by name), made when asked for and
+ * only when the list has folders or favourites. */
+struct ggame *lists[G_SLOTS];
 unsigned games_lists_gen;
-int listn[G_MAX_SYSTEMS];
-static struct ggame *allbuf[G_MAX_SYSTEMS];
-static int alln[G_MAX_SYSTEMS];
-static struct ggame *flat[G_MAX_SYSTEMS];
-static int flatn[G_MAX_SYSTEMS];
-static int ndirs[G_MAX_SYSTEMS];
+int listn[G_SLOTS];
+static struct ggame *allbuf[G_SLOTS];
+static int alln[G_SLOTS];
+static struct ggame *flat[G_SLOTS];
+static int flatn[G_SLOTS];
+static int ndirs[G_SLOTS];
 /* the open folder: its path below the system's folder, "" at the top. It
  * outlives the list: a list made again (a reload, a delete) opens it
  * again, or the nearest folder above it that still has games */
-static char curdir[G_MAX_SYSTEMS][G_KEY_MAX + 1];
+static char curdir[G_SLOTS][G_KEY_MAX + 1];
 /* the length of the system's folder path the list was made under (a
  * game's path below it starts after that and a '/') */
-static size_t basel[G_MAX_SYSTEMS];
+static size_t basel[G_SLOTS];
 
 /* the cached labels are keyed by the game's place in its list: with the
  * list gone, or another folder's list there, they would show the wrong
@@ -159,7 +160,193 @@ static void view_open(int si, const char *dir)
 /* a list could not be built for lack of memory: remembered until the
  * next games_reload()/games_init() so a frame loop does not rescan and
  * log it every call (views.c asks every frame) */
-static int list_failed[G_MAX_SYSTEMS];
+static int list_failed[G_SLOTS];
+static int model_there(const char *id);
+
+/* ------------------------------------------------------------ favourites
+ *
+ * The favourites of each system as its gamelist says (ggame.fav), kept
+ * by rom folder: the cache file holds them from one start to the next,
+ * the background count fills them, and a switch in the options panel
+ * changes one. Favorites (the entry on Home) is their list. */
+struct gfav {
+	char entry[G_ENTRY_MAX];	/* the game's entry key */
+	char name[128];			/* its shown name */
+};
+struct favsys {
+	char folder[32];
+	struct gfav *v;
+	int n, cap;
+};
+static struct favsys favs[G_SLOTS];
+static int nfavsys;
+static int fav_total;
+static unsigned fav_gen = 1;	/* bumped when the store changes */
+static unsigned fav_list_gen;	/* the Favorites list is from fav_gen */
+static int fav_lang = -1;
+
+static struct favsys *fav_find(const char *folder, int make)
+{
+	int i;
+
+	for (i = 0; i < nfavsys; i++)
+		if (!strcmp(favs[i].folder, folder))
+			return &favs[i];
+	if (!make || nfavsys >= G_SLOTS)
+		return NULL;
+	i = nfavsys++;
+	memset(&favs[i], 0, sizeof(favs[i]));
+	snprintf(favs[i].folder, sizeof(favs[i].folder), "%s", folder);
+	return &favs[i];
+}
+
+static void fav_folder_clear(const char *folder)
+{
+	struct favsys *f = fav_find(folder, 0);
+
+	if (!f)
+		return;
+	fav_total -= f->n;
+	f->n = 0;
+	fav_gen++;
+}
+
+int games_fav_clear(void)
+{
+	int i;
+
+	for (i = 0; i < nfavsys; i++)
+		free(favs[i].v);
+	memset(favs, 0, sizeof(favs));
+	nfavsys = 0;
+	fav_total = 0;
+	fav_gen++;
+	return 0;
+}
+
+int games_fav_add(const char *folder, const char *entry, const char *name)
+{
+	struct favsys *f;
+	struct gfav *nf;
+	size_t el, nl;
+
+	if (!folder || !folder[0] || !entry || !entry[0] || !name)
+		return -1;
+	el = strlen(entry);
+	nl = strlen(name);
+	if (el >= G_ENTRY_MAX || nl >= sizeof(((struct gfav *)0)->name))
+		return -1;
+	if (fav_total >= G_FAV_MAX)
+		return -1;
+	f = fav_find(folder, 1);
+	if (!f)
+		return -1;
+	if (f->n == f->cap) {
+		int nc = f->cap ? f->cap * 2 : 8;
+
+		nf = realloc(f->v, (size_t)nc * sizeof(*nf));
+		if (!nf)
+			return -1;
+		f->v = nf;
+		f->cap = nc;
+	}
+	memcpy(f->v[f->n].entry, entry, el + 1);
+	memcpy(f->v[f->n].name, name, nl + 1);
+	f->n++;
+	fav_total++;
+	fav_gen++;
+	return 0;
+}
+
+int games_fav_count(const char *folder)
+{
+	struct favsys *f = folder ? fav_find(folder, 0) : NULL;
+
+	return f ? f->n : 0;
+}
+
+int games_fav_get(const char *folder, int k, char *entry, size_t en,
+		  char *name, size_t nn)
+{
+	struct favsys *f = folder ? fav_find(folder, 0) : NULL;
+
+	if (!f || k < 0 || k >= f->n)
+		return -1;
+	if (entry && en)
+		snprintf(entry, en, "%s", f->v[k].entry);
+	if (name && nn)
+		snprintf(name, nn, "%s", f->v[k].name);
+	return 0;
+}
+
+/* the store's entry of a game of folder, changed in place (a rename) */
+static void fav_rename(const char *folder, const char *entry,
+		       const char *newname)
+{
+	struct favsys *f = fav_find(folder, 0);
+	int i;
+
+	if (!f || !entry)
+		return;
+	for (i = 0; f && i < f->n; i++)
+		if (!strcmp(f->v[i].entry, entry)) {
+			snprintf(f->v[i].name, sizeof(f->v[i].name), "%s",
+				 newname);
+			fav_gen++;
+			return;
+		}
+}
+
+static void fav_remove(const char *folder, const char *entry)
+{
+	struct favsys *f = fav_find(folder, 0);
+	int i;
+
+	if (!f || !entry)
+		return;
+	for (i = 0; i < f->n; i++)
+		if (!strcmp(f->v[i].entry, entry)) {
+			memmove(&f->v[i], &f->v[i + 1],
+				(size_t)(f->n - i - 1) * sizeof(f->v[0]));
+			f->n--;
+			fav_total--;
+			fav_gen++;
+			return;
+		}
+}
+
+/* the Favorites entry's system record: a system not in systems.txt, its
+ * model <id>.x7s as any other's */
+static struct gsystem *fav_sys(void)
+{
+	struct gsystem *s = &sys[G_FAV];
+
+	if (!s->folder[0]) {
+		memset(s, 0, sizeof(*s));
+		snprintf(s->folder, sizeof(s->folder), "%s", "favorites");
+		s->has_model = model_there(s->folder);
+	}
+	if (fav_lang != i18n_current()) {
+		fav_lang = i18n_current();
+		snprintf(s->name, sizeof(s->name), "%s", T("Favorites"));
+	}
+	return s;
+}
+
+/* the favourites of the shown card systems, as Favorites counts them */
+static int fav_shown_n(void)
+{
+	int i, n = 0;
+
+	for (i = 0; i < nsys; i++) {
+		if (sys[i].ngames <= 0 || ports_is(sys[i].folder))
+			continue;
+		n += games_fav_count(sys[i].folder);
+		if (n >= G_FAV_MAX)
+			return G_FAV_MAX;
+	}
+	return n;
+}
 
 /* prefix every absolute path with $X7FE_ROOT in a headless build */
 void path_of(char *dst, size_t n, const char *path)
@@ -543,7 +730,8 @@ static int read_dir(const char *path, int md, struct ent **out, int *cd,
 }
 
 /* the display name: the file name without its extension, then without
- * trailing (...) / [...] groups and spaces */
+ * trailing (...) / [...] groups and spaces; never empty: the file name when
+ * nothing is left (" (USA).nes") */
 static void display_name(char *dst, size_t n, const char *file)
 {
 	char buf[256];
@@ -593,7 +781,29 @@ static void display_name(char *dst, size_t n, const char *file)
 			}
 		}
 	}
-	snprintf(dst, n, "%s", buf);
+	snprintf(dst, n, "%s", buf[0] ? buf : file);
+}
+
+/* The file the scan before the sub-folders started for a top-level folder
+ * (the folder was one game, its key the folder's name): the first .m3u,
+ * else .cue, .chd, .pbp, .iso, else the first file that is not a track of
+ * the folder's CD image (icd). in: what read_dir() found in it. NULL: none */
+static const char *legacy_start(const struct ent *in, int m, int icd)
+{
+	static const char *const pri[] = {
+		/* i18n: no */	/* file extensions, not text */
+		"m3u", "cue", "chd", "pbp", "iso", NULL,
+	};
+	int i, j;
+
+	for (j = 0; pri[j]; j++)
+		for (i = 0; i < m; i++)
+			if (!in[i].dir && ext_is(in[i].name, pri[j]))
+				return in[i].name;
+	for (i = 0; i < m; i++)
+		if (!in[i].dir && !(icd && ext_is_track(in[i].name)))
+			return in[i].name;
+	return NULL;
 }
 
 /* the length of the entry key of the game <g>, whose path below the
@@ -663,6 +873,10 @@ static int scan_games(const char *base, const char *folder,
 		      struct ggame **out, int *nall, int sec_filter, int tree,
 		      int *oom, int *skips);
 static int scan_skips;		/* the entries games_tally() left out */
+static int folder_kind(const char *path, int md, const char *key,
+		       char *start, size_t sn);
+static void other_cores_run(const char *folder, struct ggame *g, int ng);
+static int scan_favs;		/* games_tally(): fill the favourite store */
 
 /* the model id is the folder, except the "Arcade" system: its folder is
  * mame, its model the MAME cabinet called arcade */
@@ -752,12 +966,19 @@ static void ports_system(void)
 	basel[ports_si] = strlen(full);
 }
 
-/* the shown systems: the ones with a game */
+/* the shown systems: the ones with a game, Favorites first when at least
+ * one favourite can be shown */
 void games_counts_show(void)
 {
-	int i;
+	int i, fn = fav_shown_n();
 
 	nshown = 0;
+	if (fn > 0) {
+		struct gsystem *fs = fav_sys();
+
+		fs->ngames = fn;
+		shown[nshown++] = G_FAV;
+	}
 	for (i = 0; i < nsys; i++)
 		if (sys[i].ngames > 0)
 			shown[nshown++] = i;
@@ -805,6 +1026,46 @@ static const struct gcount *kept_of(const struct gkept *k, const char *folder)
 	return NULL;
 }
 
+#ifdef X7_HEADLESS
+/* a test: no memory for this one of a cache file's favourites */
+static int fav_oom(const char *entry)
+{
+	const char *t = getenv("X7FE_FAV_OOM");
+
+	return t && !strcmp(t, entry);
+}
+#else
+#define fav_oom(entry)	0
+#endif
+
+/* the favourites of a cache file, into the store: all of them, or it stays
+ * as it was (-1, out of memory) */
+static int kept_favs(const struct gkept *k)
+{
+	struct favsys was[G_SLOTS];
+	int i, n = nfavsys, total = fav_total;
+
+	memcpy(was, favs, sizeof(was));
+	memset(favs, 0, sizeof(favs));
+	nfavsys = fav_total = 0;
+	for (i = 0; i < k->nfav; i++)
+		if (fav_oom(k->fav[i].entry) ||
+		    games_fav_add(k->fav[i].folder, k->fav[i].entry,
+				  k->fav[i].name))
+			break;
+	if (i < k->nfav) {
+		games_fav_clear();
+		memcpy(favs, was, sizeof(favs));
+		nfavsys = n;
+		fav_total = total;
+		return -1;
+	}
+	while (n-- > 0)
+		free(was[n].v);
+	fav_gen++;
+	return 0;
+}
+
 /* games_init(), or with <k> games_init_kept() */
 static int systems_init(const struct gkept *k)
 {
@@ -817,6 +1078,18 @@ static int systems_init(const struct gkept *k)
 	ports_si = -1;
 	memset(list_failed, 0, sizeof(list_failed));
 	memset(curdir, 0, sizeof(curdir));	/* the systems are counted again */
+	/* Favorites starts over; its favourites come from the cache when k
+	 * has them, else from the counting below */
+	list_drop(G_FAV);
+	drop_labels(G_FAV);
+	memset(&sys[G_FAV], 0, sizeof(sys[G_FAV]));
+	fav_lang = -1;
+	fav_list_gen = 0;
+	if (k) {
+		if (kept_favs(k))
+			return -1;
+	} else
+		games_fav_clear();
 	path_of(full, sizeof(full), SYSTEMS_FILE);
 	f = fopen(full, "re");
 	if (!f)
@@ -954,6 +1227,33 @@ int games_init_kept(const struct gkept *k)
 	return systems_init(k);
 }
 
+/* the process looked at the card: take its counts and favourites into the
+ * running menu (nothing on the card is read here), then show them.
+ * 2: the shown systems may have changed (as when one comes or goes); -1:
+ * nothing is taken */
+int games_kept_take(const struct gkept *k)
+{
+	int i;
+
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		const char *folder = games_count_folder(i);
+
+		if (folder && !kept_of(k, folder))
+			return -1;
+	}
+	if (kept_favs(k))
+		return -1;
+	for (i = 0; i < G_MAX_SYSTEMS; i++) {
+		const char *folder = games_count_folder(i);
+
+		if (folder)
+			games_count_set(i, kept_of(k, folder));
+	}
+	fav_invalidate();
+	games_counts_show();
+	return 2;
+}
+
 const struct gsystem *games_sys_folder(const char *folder)
 {
 	int i;
@@ -973,10 +1273,35 @@ const struct gsystem *games_get(int i)
 {
 	if (i < 0 || i >= nshown)
 		return NULL;
-	/* "Ports" is a word: in the language shown now */
+	/* "Ports" and "Favorites" are words: in the language shown now */
+	if (shown[i] == G_FAV)
+		return fav_sys();
 	if (shown[i] == ports_si)
 		ports_name(&sys[ports_si]);
 	return &sys[shown[i]];
+}
+
+int games_is_favorites(int i)
+{
+	return i >= 0 && i < nshown && shown[i] == G_FAV;
+}
+
+int games_game_sys(int i, int g)
+{
+	int si, own, j;
+
+	if (i < 0 || i >= nshown)
+		return -1;
+	si = shown[i];
+	if (si != G_FAV)
+		return i;
+	if (!lists[si] || g < 0 || g >= listn[si])
+		return -1;
+	own = lists[si][g].osys;
+	for (j = 0; j < nshown; j++)
+		if (shown[j] == own)
+			return j;
+	return -1;
 }
 
 /* the system's own index behind the i-th shown system: the caches
@@ -1056,6 +1381,125 @@ int games_key_of(const char *folder, const struct ggame *g,
 	return game_key_of(base, g, dst, n);
 }
 
+/* ggame.lklen of a favourite as mark_legacy() gives it: the length of its
+ * folder's name when it is the game "Folder/file" that the folder used to
+ * start, else 0. last: the folder looked into last and that file, for the
+ * next favourite in it */
+static size_t fav_legacy(const char *base, int md, const char *entry,
+			 char last[2][256])
+{
+	const char *slash = strchr(entry, '/');
+	size_t l = slash ? (size_t)(slash - entry) : 0;
+
+	if (!l || l >= sizeof(last[0]) || strchr(slash + 1, '/'))
+		return 0;
+	if (strncmp(last[0], entry, l) || last[0][l]) {
+		char path[1400];
+		struct ent *in;
+		const char *start;
+		int m, icd, oom;
+
+		memcpy(last[0], entry, l);
+		last[0][l] = 0;
+		snprintf(path, sizeof(path), "%s/%s", base, last[0]);
+		m = read_dir(path, md, &in, &icd, &oom, NULL);
+		start = legacy_start(in, m, icd);
+		snprintf(last[1], sizeof(last[1]), "%s", start ? start : "");
+		free(in);
+	}
+	return strcmp(slash + 1, last[1]) ? 0 : l;
+}
+
+/* the Favorites list: the favourites of every shown system that are still
+ * on the card, by name (games_cmp), each knowing its real system. Built from
+ * the store, the gamelists are not read; only the folder of a game in one
+ * is looked into, for its startable file or its old key. */
+static struct ggame *fav_list_build(int *nout)
+{
+	struct ggame *g = NULL;
+	int n = 0, cap = 0, j, k;
+
+	*nout = 0;
+	for (j = 0; j < nshown && n < G_FAV_MAX; j++) {
+		int si = shown[j];
+		const struct gsystem *s;
+		struct favsys *f;
+		char tmp[300], base[600], last[2][256] = { "", "" };
+
+		if (si == G_FAV || si < 0 || si >= nsys)
+			continue;
+		s = &sys[si];
+		if (s->ngames <= 0 || ports_is(s->folder))
+			continue;
+		f = fav_find(s->folder, 0);
+		if (!f)
+			continue;
+		snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
+		path_of(base, sizeof(base), tmp);
+		for (k = 0; k < f->n && n < G_FAV_MAX; k++) {
+			struct ggame *e;
+			struct stat st;
+			char full[1400], start[256];
+			size_t el = strlen(f->v[k].entry);
+			int l;
+
+			if (!el || el > G_KEY_MAX)
+				continue;
+			l = snprintf(full, sizeof(full), "%s/%s", base,
+				     f->v[k].entry);
+			if (l <= 0 || (size_t)l >= sizeof(full))
+				continue;
+			/* (deleted on a PC, and not counted again yet) */
+			if (stat(full, &st))
+				continue;
+			if (S_ISDIR(st.st_mode)) {
+				/* a folder of one game: its startable file */
+				if (folder_kind(full, md_roms(s->folder),
+						f->v[k].entry, start,
+						sizeof(start)) == 1) {
+					l = snprintf(full, sizeof(full),
+						     "%s/%s/%s", base,
+						     f->v[k].entry, start);
+					if (l <= 0 || (size_t)l >= sizeof(full))
+						continue;
+				}
+			}
+			if (strlen(full) >= sizeof(g[0].file))
+				continue;
+			if (n == cap) {
+				int nc = cap ? cap * 2 : 16;
+				struct ggame *ng = realloc(g,
+					(size_t)nc * sizeof(*ng));
+
+				if (!ng) {
+					free(g);
+					return NULL;
+				}
+				g = ng;
+				cap = nc;
+			}
+			e = &g[n];
+			memset(e, 0, sizeof(*e));
+			gmeta_clear(&e->meta);
+			set_name(e, f->v[k].name);
+			memcpy(e->file, full, strlen(full) + 1);
+			e->klen = (unsigned short)el;
+			e->lklen = (unsigned short)fav_legacy(base,
+				md_roms(s->folder), f->v[k].entry, last);
+			e->fav = 1;
+			e->osys = (unsigned char)si;
+			e->meta.flags = GMETA_LISTED;
+			arcadedb_apply_folder(s->folder, e, 1);
+			other_cores_run(s->folder, e, 1);
+			n++;
+		}
+	}
+	if (n > 1)
+		qsort(g, (size_t)n, sizeof(*g), by_game);
+	*nout = n;
+	return g;
+}
+
 const struct ggame *games_list(int i, int *n)
 {
 	char path[300], full[600];
@@ -1065,6 +1509,24 @@ const struct ggame *games_list(int i, int *n)
 	if (i < 0 || i >= nshown)
 		return NULL;
 	si = shown[i];
+	if (si == G_FAV) {
+		if (!lists[si] || fav_list_gen != fav_gen) {
+			struct ggame *ng;
+			int nn = 0;
+
+			ng = fav_list_build(&nn);
+			list_drop(si);
+			drop_labels(si);
+			allbuf[si] = lists[si] = ng;
+			alln[si] = listn[si] = nn;
+			ndirs[si] = 0;
+			basel[si] = 0;
+			fav_list_gen = fav_gen;
+			games_lists_gen++;
+		}
+		*n = listn[si];
+		return lists[si];
+	}
 	if (!list_failed[si] && !lists[si]) {
 		const struct gsystem *s = games_get(i);
 		struct ggame *g = NULL;
@@ -1112,17 +1574,61 @@ int games_entry(int i, int g, char *dst, size_t n)
 {
 	char tmp[600], base[600];
 	const struct gsystem *s;
-	int si;
+	int si, own;
 
 	if (i < 0 || i >= nshown)
 		return -1;
 	si = shown[i];
 	if (g < 0 || g >= listn[si] || !lists[si] || lists[si][g].dir)
 		return -1;
+	if (si == G_FAV) {
+		own = lists[si][g].osys;
+		if (own < 0 || own >= nsys)
+			return -1;
+		snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, sys[own].folder);
+		path_of(base, sizeof(base), tmp);
+		return game_key_of(base, &lists[si][g], dst, n);
+	}
 	s = games_get(i);
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);
 	return game_key_of(base, &lists[si][g], dst, n);
+}
+
+int games_real(int i, int g, int *ri, char *entry, size_t n)
+{
+	char tmp[600], base[600];
+	int si, own, j, k;
+	const struct ggame *gg;
+
+	if (i < 0 || i >= nshown)
+		return -1;
+	si = shown[i];
+	if (!lists[si] && !games_list(i, &k))
+		return -1;
+	if (g < 0 || g >= listn[si] || !lists[si])
+		return -1;
+	if (si != G_FAV) {
+		if (ri)
+			*ri = i;
+		return games_entry(i, g, entry, n);
+	}
+	gg = &lists[si][g];
+	own = gg->osys;
+	if (own < 0 || own >= nsys)
+		return -1;
+	for (j = 0; j < nshown; j++)
+		if (shown[j] == own)
+			break;
+	if (j >= nshown)
+		return -1;
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, sys[own].folder);
+	path_of(base, sizeof(base), tmp);
+	if (game_key_of(base, gg, entry, n))
+		return -1;
+	if (ri)
+		*ri = j;
+	return 0;
 }
 
 int games_is_dir(int i, int g)
@@ -1258,8 +1764,9 @@ const struct ggame *games_all(int i, int *n)
 	if (!games_list(i, n) || i < 0 || i >= nshown)
 		return NULL;
 	si = shown[i];
-	/* no folder: the list is the whole list */
-	if (!ndirs[si]) {
+	/* no folder, no favourite before the others (Favorites itself is by
+	 * name): the list is the whole list */
+	if (!ndirs[si] && (si == G_FAV || !*n || !allbuf[si][0].fav)) {
 		*n = alln[si];
 		return allbuf[si];
 	}
@@ -1372,14 +1879,12 @@ static int legacy_of(const struct ggame *g, size_t bl, char *dst, size_t n)
 
 int games_legacy_entry(int i, int g, char *dst, size_t n)
 {
-	int si;
-
-	if (i < 0 || i >= nshown)
+	/* its key is "Folder/file" and starts with the old one, also for a
+	 * game on the Favorites page */
+	if (games_entry(i, g, dst, n) || !lists[shown[i]][g].lklen)
 		return -1;
-	si = shown[i];
-	if (g < 0 || g >= listn[si] || !lists[si])
-		return -1;
-	return legacy_of(&lists[si][g], basel[si], dst, n);
+	dst[lists[shown[i]][g].lklen] = 0;
+	return 0;
 }
 
 int games_legacy_key(const char *folder, const char *entry, char *dst,
@@ -1409,10 +1914,11 @@ int games_legacy_key(const char *folder, const char *entry, char *dst,
 const char *games_setting_own(int i, int g, const char *key)
 {
 	char entry[G_ENTRY_MAX], old[G_ENTRY_MAX];
-	const struct gsystem *s = games_get(i);
+	const struct gsystem *s;
 	const char *v;
+	int ri;
 
-	if (!s || games_entry(i, g, entry, sizeof(entry)))
+	if (games_real(i, g, &ri, entry, sizeof(entry)) || !(s = games_get(ri)))
 		return NULL;
 	v = settings_get_own(s->folder, entry, key);
 	if (!v && !games_legacy_entry(i, g, old, sizeof(old)))
@@ -1423,10 +1929,10 @@ const char *games_setting_own(int i, int g, const char *key)
 int games_setting_set(int i, int g, const char *key, const char *val)
 {
 	char entry[G_ENTRY_MAX], old[G_ENTRY_MAX];
-	const struct gsystem *s = games_get(i);
-	int rc;
+	const struct gsystem *s;
+	int rc, ri;
 
-	if (!s || games_entry(i, g, entry, sizeof(entry)))
+	if (games_real(i, g, &ri, entry, sizeof(entry)) || !(s = games_get(ri)))
 		return -1;
 	rc = settings_set(s->folder, entry, key, val);
 	/* "System default" must not let the line of the folder's old key
@@ -1489,7 +1995,12 @@ struct x7_folder *games_folder(void)
 
 int games_loaded(int i)
 {
-	return i >= 0 && i < nshown && lists[shown[i]] != NULL;
+	if (i < 0 || i >= nshown)
+		return 0;
+	/* Favorites is made from the cache in a moment: no loading frame */
+	if (shown[i] == G_FAV)
+		return 1;
+	return lists[shown[i]] != NULL;
 }
 
 /* forget the list of the i-th system (it changed on the card): the
@@ -2295,34 +2806,18 @@ static int refs_inside(const struct tracks *t, const char *name,
 	return 0;
 }
 
-/* The file the scan before the sub-folders started for a top-level folder
- * (the folder was one game, its key the folder's name): the first .m3u,
- * else .cue, .chd, .pbp, .iso, else the first file that is not a track of
- * the folder's CD image (icd). When that file is a game of the folder
- * now, the folder's name is its legacy key (ggame.lklen). */
+/* When the file a top-level folder used to start (legacy_start()) is a game
+ * of the folder now, the folder's name is its legacy key (ggame.lklen). */
 static void mark_legacy(struct sctx *c, int mark, const struct ent *in, int m,
 			int icd, const char *rel)
 {
-	static const char *const pri[] = {
-		/* i18n: no */	/* file extensions, not text */
-		"m3u", "cue", "chd", "pbp", "iso", NULL,
-	};
-	const char *start = NULL;
+	const char *start = legacy_start(in, m, icd);
 	size_t rl = strlen(rel), bl;
-	int i, j;
+	int i;
 
-	if (!c->base || !rl || rl > G_KEY_MAX)
+	if (!start || !c->base || !rl || rl > G_KEY_MAX)
 		return;
 	bl = strlen(c->base);
-	for (j = 0; pri[j] && !start; j++)
-		for (i = 0; i < m && !start; i++)
-			if (!in[i].dir && ext_is(in[i].name, pri[j]))
-				start = in[i].name;
-	for (i = 0; i < m && !start; i++)
-		if (!in[i].dir && !(icd && ext_is_track(in[i].name)))
-			start = in[i].name;
-	if (!start)
-		return;
 	for (i = mark; i < c->n; i++) {
 		struct ggame *g = &c->g[i];
 
@@ -2599,8 +3094,8 @@ static void scan_top(struct sctx *c)
 }
 
 /* the order of a whole list: the games and folders of one folder together
- * (its path below the system's folder, bytewise), the folders first, then
- * as the lists always sorted */
+ * (its path below the system's folder, bytewise), the favourites first,
+ * then the folders, then the rest, as the lists always sorted */
 static size_t sort_bl;
 
 static int by_tree(const void *a, const void *b)
@@ -2613,6 +3108,8 @@ static int by_tree(const void *a, const void *b)
 		return c;
 	if (x->plen != y->plen)
 		return x->plen < y->plen ? -1 : 1;
+	if (x->fav != y->fav)
+		return x->fav ? -1 : 1;
 	if (x->dir != y->dir)
 		return x->dir ? -1 : 1;
 	return games_cmp(x, y);
@@ -2801,7 +3298,8 @@ static int scan_games(const char *base, const char *folder,
 	/* the games are made when a list is wanted, and for a count when
 	 * something can take some away: Customization's hiding (it needs
 	 * the gamelist) and child mode's rule */
-	c.collect = out || gmeta_hiding() || (sec_filter && sec_child_on());
+	c.collect = out || gmeta_hiding() || (sec_filter && sec_child_on()) ||
+		    scan_favs;
 	scan_top(&c);
 	scan_files = c.total;
 	scan_names = c.names;
@@ -2835,7 +3333,7 @@ static int scan_games(const char *base, const char *folder,
 	 * follows the new display names. The count at start needs the
 	 * gamelist and the arcade names only when Customization hides some
 	 * of what they mark (gmeta.h) */
-	if (ng && (out || gmeta_hiding())) {
+	if (ng && (out || gmeta_hiding() || scan_favs)) {
 		apply_gamelist(base, g, ng);
 		/* arcade sets no gamelist entry covers: the built-in names */
 		arcadedb_apply_folder(folder, g, ng);
@@ -2847,6 +3345,20 @@ static int scan_games(const char *base, const char *folder,
 		ng = gmeta_keep_shown(g, ng);
 	if (sec_filter)
 		ng = sec_keep_shown(g, ng, base, folder);
+	if (scan_favs) {
+		int k;
+
+		fav_folder_clear(folder);
+		for (k = 0; g && k < ng; k++) {
+			char entry[G_ENTRY_MAX];
+
+			if (!g[k].fav || g[k].dir || g[k].port)
+				continue;
+			if (!game_key_of(base, &g[k], entry, sizeof(entry)))
+				/* (full at G_FAV_MAX: the rest are not listed) */
+				games_fav_add(folder, entry, g[k].name);
+		}
+	}
 	if (!out) {
 		free(g);
 		return ng;
@@ -2932,8 +3444,10 @@ int games_tally(const char *folder, const struct gcount *was,
 			return 0;
 		}
 	}
+	scan_favs = 1;
 	now->games = scan_games(base, folder, NULL, NULL, 1, 0, &oom,
 				&scan_skips);
+	scan_favs = 0;
 	now->files = scan_files;
 	now->names = scan_names;
 	return oom ? -1 : 0;
@@ -3305,16 +3819,17 @@ int games_delete_kind(int i, int g)
 	char tmp[600], base[600], full[1400], entry[G_ENTRY_MAX], start[256];
 	const struct gsystem *s;
 	struct stat st, bst;
-	int sidx;
+	int sidx, ri;
 
 	if (i < 0 || i >= nshown)
 		return -1;
 	sidx = shown[i];
 	if (g < 0 || g >= listn[sidx] || !lists[sidx])
 		return -1;
-	s = games_get(i);
-	if (ports_is(s->folder) ||
-	    games_entry(i, g, entry, sizeof(entry)))
+	if (games_real(i, g, &ri, entry, sizeof(entry)))
+		return -1;
+	s = games_get(ri);
+	if (!s || ports_is(s->folder))
 		return -1;
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);
@@ -3333,6 +3848,174 @@ int games_delete_kind(int i, int g)
 	return -1;
 }
 
+/* the game behind a Favorites entry (or any game): its real system's
+ * entry in that system's list, read if needed */
+const struct ggame *games_real_game(int i, int g, int *ri)
+{
+	char entry[G_ENTRY_MAX];
+	int r, own, n, a;
+	const struct ggame *list;
+	size_t el;
+
+	if (games_real(i, g, &r, entry, sizeof(entry)))
+		return NULL;
+	if (ri)
+		*ri = r;
+	list = games_list(r, &n);
+	if (!list)
+		return NULL;
+	own = shown[r];
+	el = strlen(entry);
+	for (a = 0; a < alln[own]; a++) {
+		const struct ggame *e = &allbuf[own][a];
+		const char *rel = e->file + basel[own] + 1;
+		size_t kl = key_len(e, rel);
+
+		if (!e->dir && kl == el && !memcmp(rel, entry, kl))
+			return e;
+	}
+	return NULL;
+}
+
+const struct gmeta *games_real_meta(int i, int g)
+{
+	int si, r;
+	struct ggame *stub;
+	const struct ggame *rg;
+
+	if (i < 0 || i >= nshown)
+		return NULL;
+	si = shown[i];
+	if (si != G_FAV) {
+		int n;
+		const struct ggame *l = games_list(i, &n);
+
+		return l && g >= 0 && g < n ? &l[g].meta : NULL;
+	}
+	if (!lists[si] || g < 0 || g >= listn[si])
+		return NULL;
+	stub = &lists[si][g];
+	if (!stub->fav_meta) {
+		rg = games_real_game(i, g, &r);
+		if (!rg)
+			return NULL;
+		stub->meta = rg->meta;
+		stub->fav_meta = 1;
+	}
+	return &stub->meta;
+}
+
+/* the Favorites list and its label slots are stale */
+static void fav_invalidate(void)
+{
+	fav_gen++;
+	if (lists[G_FAV]) {
+		list_drop(G_FAV);
+		drop_labels(G_FAV);
+	}
+}
+
+int games_fav_set(int i, int g, int on)
+{
+	char entry[G_ENTRY_MAX], tmp[600], base[600], rel[700], old[G_ENTRY_MAX];
+	const struct gsystem *s;
+	const struct ggame *pg;
+	char folder[32], listp[700];
+	struct stat was, lst;
+	size_t bl, el;
+	int si, ri, own, grc, k, fresh, has_old;
+
+	if (i < 0 || i >= nshown)
+		return -1;
+	si = shown[i];
+	if (!lists[si] && !games_list(i, &k))
+		return -1;
+	if (g < 0 || g >= listn[si] || !lists[si])
+		return -1;
+	pg = &lists[si][g];
+	if (pg->dir || pg->port)
+		return -1;
+	if (games_real(i, g, &ri, entry, sizeof(entry)))
+		return -1;
+	s = games_get(ri);
+	if (!s || ports_is(s->folder))
+		return -1;
+	own = shown[ri];
+	snprintf(folder, sizeof(folder), "%s", s->folder);
+	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), tmp);
+	bl = strlen(base);
+	if (strncmp(pg->file, base, bl) || pg->file[bl] != '/' ||
+	    !pg->file[bl + 1] ||
+	    snprintf(rel, sizeof(rel), "%s", pg->file + bl + 1) >=
+	    (int)sizeof(rel))
+		return -1;
+	/* the folder's old key (lklen), before anything is written */
+	has_old = !on && !games_legacy_entry(i, g, old, sizeof(old));
+	snprintf(listp, sizeof(listp), "%s/gamelist.xml", base);
+	fresh = !stat(listp, &was) &&
+		was.st_size == cnt[own].list_size &&
+		was.st_mtime == cnt[own].list_time;
+	grc = gamelist_set_favorite(folder, entry, rel, pg->name, on,
+				    has_old ? old : NULL);
+	if (grc)
+		return grc == -1 ? -2 : grc == -2 ? -1 : grc;
+	/* the store the Favorites entry and the cache follow */
+	if (on) {
+		int have = 0;
+		struct favsys *f = fav_find(folder, 0);
+
+		for (k = 0; f && k < f->n; k++)
+			if (!strcmp(f->v[k].entry, entry)) {
+				have = 1;
+				break;
+			}
+		if (!have)
+			(void)games_fav_add(folder, entry, pg->name);
+	} else {
+		fav_remove(folder, entry);
+	}
+	/* a real system's list in memory: the flag and the order */
+	if (lists[own]) {
+		el = strlen(entry);
+		for (k = 0; k < alln[own]; k++) {
+			struct ggame *e = &allbuf[own][k];
+			const char *r2 = e->file + basel[own] + 1;
+			size_t kl = key_len(e, r2);
+
+			if (e->dir)
+				continue;
+			if (kl == el && !memcmp(r2, entry, kl)) {
+				e->fav = on ? 1 : 0;
+				break;
+			}
+		}
+		sort_bl = basel[own];
+		if (alln[own] > 1)
+			qsort(allbuf[own], (size_t)alln[own],
+			      sizeof(allbuf[own][0]), by_tree);
+		view_set(own);
+		free(flat[own]);
+		flat[own] = NULL;
+		flatn[own] = 0;
+		drop_labels(own);
+	}
+	fav_invalidate();
+	/* the gamelist's new size and date: the cache file is right only
+	 * when the store of this folder was right before the write; -1
+	 * makes the next look read it again */
+	if (fresh && !stat(listp, &lst)) {
+		cnt[own].list_size = (long long)lst.st_size;
+		cnt[own].list_time = (long long)lst.st_mtime;
+	} else {
+		cnt[own].list_time = -1;
+	}
+	games_counts_gen++;
+	games_counts_show();
+	games_lists_gen++;
+	return 0;
+}
+
 /* rename the game <g> of the system <i>: the gamelist of the system
  * folder gets the new name first (NULL or an empty name removes the
  * gamelist's one and the file name shows), then the in-memory list
@@ -3346,21 +4029,25 @@ int games_delete_kind(int i, int g)
  * (not saved). */
 int games_rename(int i, int g, const char *name)
 {
-	char entry[G_ENTRY_MAX], nm[256], file[512], tmp[600], base[600];
+	char entry[G_ENTRY_MAX], newname[128], nm[256], file[512], tmp[600];
+	char base[600];
 	const struct gsystem *s;
 	struct ggame *list;
 	const char *saved;
-	int ng, j, ni = -1, grc, si;
+	int ng, j, ni = -1, grc, si, ri, favpage;
+	size_t bl;
 
 	if (i < 0 || i >= nshown)
 		return -1;
 	si = shown[i];
 	if (g < 0 || g >= listn[si] || !lists[si])
 		return -1;
-	s = games_get(i);
+	favpage = si == G_FAV;
+	if (games_real(i, g, &ri, entry, sizeof(entry)))
+		return -1;
+	s = games_get(ri);
 	/* a port's name is its config.json's: the options offer no Rename */
-	if (ports_is(s->folder) ||
-	    games_entry(i, g, entry, sizeof(entry)))
+	if (!s || ports_is(s->folder))
 		return -1;
 	snprintf(file, sizeof(file), "%s", lists[si][g].file);
 	saved = name;
@@ -3370,25 +4057,54 @@ int games_rename(int i, int g, const char *name)
 		if (!saved[0])
 			saved = "";	/* spaces alone: the name goes */
 	}
-	/* games_entry() has checked that the file is under the system
-	 * folder */
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);
-	grc = gamelist_set_name(s->folder, entry, file + strlen(base) + 1,
-				saved);
+	bl = strlen(base);
+	if (strncmp(file, base, bl) || file[bl] != '/')
+		return -1;
+	grc = gamelist_set_name(s->folder, entry, file + bl + 1, saved);
 	if (grc)
 		return grc == -1 ? -2 : grc == -2 ? -1 : grc;
-	list = lists[si];
-	ng = listn[si];
-	if (saved && saved[0])
-		set_name(&list[g], saved);
-	else {
+	/* what a counting process has read has the old name in it */
+	if (lists[si][g].fav)
+		games_counts_gen++;
+	if (saved && saved[0]) {
+		snprintf(newname, sizeof(newname), "%s", saved);
+	} else {
 		/* (the key of a game in a folder is a path: its last part
 		 * is the game's file or folder) */
-		display_name(nm, sizeof(nm), strrchr(entry, '/') ?
-			     strrchr(entry, '/') + 1 : entry);
-		set_name(&list[g], nm);
+		const char *last = strrchr(entry, '/');
+
+		display_name(newname, sizeof(newname),
+			     last ? last + 1 : entry);
 	}
+	if (favpage) {
+		list = lists[si];
+		ng = listn[si];
+		set_name(&list[g], newname);
+		if (ng > 1)
+			qsort(list, (size_t)ng, sizeof(*list), by_game);
+		fav_rename(s->folder, entry, newname);
+		fav_list_gen = fav_gen;
+		drop_labels(si);
+		/* the real system's list in memory still has the old name */
+		if (lists[shown[ri]]) {
+			list_drop(shown[ri]);
+			drop_labels(shown[ri]);
+		}
+		games_lists_gen++;	/* the same array, its rows moved */
+		for (j = 0; j < ng; j++)
+			if (!strcmp(list[j].file, file)) {
+				ni = j;
+				break;
+			}
+		return ni;
+	}
+	list = lists[si];
+	ng = listn[si];
+	set_name(&list[g], newname);
+	if (list[g].fav)
+		fav_rename(s->folder, entry, newname);
 	/* the folder's entries only, which sort as they did */
 	sort_bl = basel[si];
 	if (ng > 1)
@@ -3403,6 +4119,11 @@ int games_rename(int i, int g, const char *name)
 	 * slots of this system go (keyed by the system, not by its
 	 * shown place, which a later delete may change) */
 	drop_labels(si);
+	/* Favorites holds the old name if it was built */
+	if (lists[G_FAV]) {
+		list_drop(G_FAV);
+		drop_labels(G_FAV);
+	}
 	for (j = 0; j < ng; j++)
 		if (!strcmp(list[j].file, file)) {
 			ni = j;
@@ -3459,7 +4180,7 @@ int games_delete(int i, int g)
 	char start[256];
 	const struct gsystem *s;
 	struct stat st, bst;
-	int sidx, rc = 0, tracks = 0;
+	int sidx, ri, rc = 0, tracks = 0;
 
 	del_bytes = 0;
 	if (i < 0 || i >= nshown)
@@ -3467,16 +4188,21 @@ int games_delete(int i, int g)
 	sidx = shown[i];
 	if (g < 0 || g >= listn[sidx] || !lists[sidx])
 		return -2;
-	s = games_get(i);
+	if (games_real(i, g, &ri, entry, sizeof(entry)))
+		return -2;
+	s = games_get(ri);
 	/* a port is a whole folder of someone's program: never from here
 	 * (the options offer no Delete) */
-	if (ports_is(s->folder) ||
-	    games_entry(i, g, entry, sizeof(entry)))
+	if (!s || ports_is(s->folder))
 		return -2;
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, s->folder);
 	path_of(base, sizeof(base), tmp);
 	snprintf(full, sizeof(full), "%s/%s", base, entry);
 	if (stat(base, &bst))
+		return -2;
+	/* (a row of Favorites is from the cache file, not from the card: only
+	 * a game that its system's list has goes) */
+	if (sidx == G_FAV && !games_real_game(i, g, NULL))
 		return -2;
 	/* the game itself: a plain file goes, a sub-folder that is one game
 	 * goes whole; a link or anything else is refused. A CD image sheet
@@ -3526,7 +4252,8 @@ int games_delete(int i, int g)
 	if (rc) {
 		/* what is left must show as it now is on the card */
 		sync();
-		games_recount(i);
+		games_recount(ri);
+		fav_invalidate();
 		return -3;
 	}
 	/* the label picture (a missing one is fine) */
@@ -3541,7 +4268,8 @@ int games_delete(int i, int g)
 		rc = -1;
 	sync();
 	/* the list and the counts follow the card */
-	games_recount(i);
+	games_recount(ri);
+	fav_invalidate();
 	return rc ? -1 : 0;
 }
 
@@ -3550,7 +4278,7 @@ int games_delete_game(struct games_del *d)
 	char folder[32], entry[G_ENTRY_MAX], old[G_ENTRY_MAX];
 	const char *name;
 	const struct gsystem *s;
-	int rc, has_old;
+	int rc, has_old, ri;
 
 	if (!d)
 		return -2;
@@ -3560,10 +4288,12 @@ int games_delete_game(struct games_del *d)
 		 T("Could not delete the game."));
 	if (d->i < 0 || d->i >= nshown)
 		return -2;
-	s = games_get(d->i);
-	if (!s || d->g < 0 || d->g >= listn[shown[d->i]] ||
+	if (!games_get(d->i) || d->g < 0 || d->g >= listn[shown[d->i]] ||
 	    !lists[shown[d->i]] ||
-	    games_entry(d->i, d->g, entry, sizeof(entry)))
+	    games_real(d->i, d->g, &ri, entry, sizeof(entry)))
+		return -2;
+	s = games_get(ri);
+	if (!s)
 		return -2;
 	snprintf(folder, sizeof(folder), "%s", s->folder);
 	/* the folder's old key, when this is the file the old scan started (read
@@ -3672,7 +4402,7 @@ void games_models_free(int keep)
 {
 	int i, k = keep >= 0 && keep < nshown ? shown[keep] : -1;
 
-	for (i = 0; i < nsys; i++) {
+	for (i = 0; i < G_SLOTS; i++) {
 		if (i != k && model_loaded[i]) {
 			x7s_free(&model_store[i]);
 			model_loaded[i] = 0;
@@ -3690,7 +4420,7 @@ void games_lists_free(int keep)
 {
 	int i, k = keep >= 0 && keep < nshown ? shown[keep] : -1;
 
-	for (i = 0; i < nsys; i++)
+	for (i = 0; i < G_SLOTS; i++)
 		if (i != k && lists[i]) {
 			list_drop(i);
 			/* the cached labels are keyed by the game's
