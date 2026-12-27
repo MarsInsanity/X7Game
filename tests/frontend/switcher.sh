@@ -469,6 +469,21 @@ sw_ck "its own reason at once, not \"no longer on the card\", and no slide first
 	       ! grep -q 'x7fe: switcher cart' '$LOG/swRefused.err' &&
 	       test ! -e '$PGROOT/run/game.log'"
 
+# a set in a folder, after its system was open at the top: the reason (and the
+# grey) of the top list's game in the same place is not this one's
+printf 'zip3' >"$PGROOT/share/roms/fbneo/nosuchset.zip"
+mkdir -p "$PGROOT/share/roms/fbneo/Cat"
+mv "$PGROOT/share/roms/fbneo/mslug.zip" "$PGROOT/share/roms/fbneo/sf2ce.zip" \
+	"$PGROOT/share/roms/fbneo/Cat/"
+rm -rf "$PGROOT/$SWPOS"; mkdir -p "$PGROOT/$SWPOS"
+sw_pos fbneo Cat/sf2ce.zip 1700000000 >/dev/null
+printf 'system=fbneo\n' >"$PGROOT/share/system/frontend.state"
+sw_run swFolder "w300,A,w900,B,w900,${SW_HOLD#w300,},A,w900,q"
+sw_ck "a set in a folder is not refused for the one in its place at the top" \
+	sh -c "grep -qF 'open fbneo \"\" sel=0 n=2: [Cat/] [nosuchset]' '$LOG/swFolder.err' &&
+	       grep -qF 'x7fe: switcher pick fbneo|Cat/sf2ce.zip' '$LOG/swFolder.err' &&
+	       ! grep -q 'pick refused' '$LOG/swFolder.err'"
+
 echo "== SW: not over the X7DATA repair question =="
 sw_fresh
 sw_pos snes mario.smc 1700000000 >/dev/null

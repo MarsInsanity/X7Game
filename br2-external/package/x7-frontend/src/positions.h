@@ -42,6 +42,8 @@ int positions_unmarked(const char *folder, const char *entry);
  * the game just left; 0 when found */
 int positions_record_entry(const char *folder, const char *entry, char *dst,
 			   size_t n);
+/* that record itself; 0 when found */
+int positions_get(const char *folder, const char *entry, struct position *p);
 /* The emulator that record's place was saved in (x7pos_emu_read()): 1 emu
  * filled (X7POS_EMU_LEN bytes), 0 nothing says it (a place from before this
  * was kept, or of an older system), -1 what says it is damaged */

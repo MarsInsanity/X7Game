@@ -260,6 +260,14 @@ static int game_record(const char *dir, const char *folder, const char *entry,
 	       !strcmp(p->folder, folder) && !strcmp(p->entry, old) ? 0 : -1;
 }
 
+int positions_get(const char *folder, const char *entry, struct position *p)
+{
+	char dir[600];
+
+	pos_dir(dir, sizeof(dir));
+	return game_record(dir, folder, entry, p);
+}
+
 int positions_record_entry(const char *folder, const char *entry, char *dst,
 			   size_t n)
 {

@@ -200,6 +200,17 @@ fl_ck "5 at most and 6 newer ones: the game just left is the fifth, has the focu
 	       grep 'x7fe: switcher pic ' '$LOG/flHoldLast.err' | tail -1 | grep -qF '$FL_MARIO' &&
 	       grep 'x7fe: switcher focus ' '$LOG/flHoldLast.err' | tail -1 | grep -qF '$FL_MARIO' &&
 	       grep -qx 'x7fe: switcher cart $FL_MARIO in' '$LOG/flHoldLast.err'"
+# ...nor do 100 newer ones, more than the list ever holds, take it away
+fl_game holdl
+for i in $(seq 100 199); do
+	fl_pos main snes "later$i.smc" "3$i" >/dev/null
+done
+fl_run flHoldLast2 "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC
+fl_ck "...and with 106 newer ones it is, too" \
+	sh -c "grep -qx 'x7fe: switcher open n=5' '$LOG/flHoldLast2.err' &&
+	       grep 'x7fe: switcher pic ' '$LOG/flHoldLast2.err' | tail -1 | grep -qF '$FL_MARIO' &&
+	       grep 'x7fe: switcher focus ' '$LOG/flHoldLast2.err' | tail -1 | grep -qF '$FL_MARIO' &&
+	       grep -qx 'x7fe: switcher cart $FL_MARIO in' '$LOG/flHoldLast2.err'"
 
 # ---- the way back arrives in one transition with the return stage: the
 # stage ends where the Game page would start coming back, and the switcher

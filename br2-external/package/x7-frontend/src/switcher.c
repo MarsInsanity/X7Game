@@ -420,10 +420,43 @@ void switcher_open_game(const char *folder, const char *entry)
 	open_at(folder, entry, 1);
 }
 
+/* A frame for the place <pos>: the next one - or with left, the game just
+ * left, the last one when there is no more room */
+static void pic_add(const struct position *pos, int left)
+{
+	int max = sysconf_gs_games(), w, h;
+	struct pic *p = &pics[npics < max ? npics : max - 1];
+	char path[700];
+
+	if (npics == max && !left)
+		return;
+	/* child mode: a game it does not allow is skipped, not deleted - its
+	 * position stays for the parent */
+	if (sec_child_on() && !sec_game_visible(pos->folder, pos->entry))
+		return;
+	positions_thumb_path(pos, path, sizeof(path));
+	if (pic_load(path, NULL, &w, &h))
+		return;		/* no picture, no frame */
+	memset(p, 0, sizeof(*p));
+	p->pos = *pos;
+	p->tw = w;
+	p->th = h;
+	p->phase = (float)(p - pics) * 0.8f;
+	p->sys = p->game = -1;
+	game_name(&p->pos, p->name, sizeof(p->name));
+	pic_stretch_init(p);
+	if (npics < max)
+		npics++;
+	if (left) {
+		focus = (int)(p - pics);
+		arrive_cart = 1;
+	}
+}
+
 static void open_at(const char *folder, const char *entry, int back)
 {
 	struct position pos[POS_MAX];
-	int i, n, max = sysconf_gs_games();
+	int i, n;
 
 	if (is_open)
 		return;
@@ -443,48 +476,20 @@ static void open_at(const char *folder, const char *entry, int back)
 	if (!sysconf_get_bool(SC_GAME_SWITCHER, 1))
 		return;
 	n = positions_list(pos, POS_MAX);
-	npics = 0;
-	focus = 0;
-	arrive_cart = 0;
-	for (i = 0; i < n; i++) {
-		/* the game just left: that one first, not whichever record's
-		 * saved= is the newest (a clock set back would put another
-		 * first, or this one past the last place: it takes that one
-		 * then). Not among them (its picture would not load): the
-		 * newest, and the arrival brings no cartridge - the one the
-		 * stage lifted is not that game's */
-		int left = folder && entry &&
-			   !strcmp(pos[i].folder, folder) &&
-			   !strcmp(pos[i].entry, entry);
-		struct pic *p = &pics[npics < max ? npics : max - 1];
-		char path[700];
-		int w, h;
-
-		if (npics == max && !left)
-			continue;
-		/* child mode: a game it does not allow is skipped, not
-		 * deleted - its position stays for the parent */
-		if (sec_child_on() &&
-		    !sec_game_visible(pos[i].folder, pos[i].entry))
-			continue;
-		positions_thumb_path(&pos[i], path, sizeof(path));
-		if (pic_load(path, NULL, &w, &h))
-			continue;	/* no picture, no frame */
-		memset(p, 0, sizeof(*p));
-		p->pos = pos[i];
-		p->tw = w;
-		p->th = h;
-		p->phase = (float)(p - pics) * 0.8f;
-		p->sys = p->game = -1;
-		game_name(&p->pos, p->name, sizeof(p->name));
-		pic_stretch_init(p);
-		if (npics < max)
-			npics++;
-		if (left) {
-			focus = (int)(p - pics);
-			arrive_cart = 1;
-		}
-	}
+	npics = focus = arrive_cart = 0;
+	/* the game just left: that one first, not whichever record's saved=
+	 * is the newest (a clock set back would put another first, or this
+	 * one past the last place: it takes that one then). Not among them
+	 * (its picture would not load): the newest, and the arrival brings no
+	 * cartridge - the one the stage lifted is not that game's */
+	for (i = 0; i < n; i++)
+		pic_add(&pos[i], folder && entry &&
+				 !strcmp(pos[i].folder, folder) &&
+				 !strcmp(pos[i].entry, entry));
+	/* (behind POS_MAX newer ones it is not in the list) */
+	if (n == POS_MAX && folder && entry && !arrive_cart &&
+	    !positions_get(folder, entry, &pos[0]))
+		pic_add(&pos[0], 1);
 	if (!npics)
 		return;
 	is_open = 1;
