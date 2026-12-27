@@ -1613,7 +1613,7 @@ static void test_battery_dc_feeds_top(void)
 		if (bat_written.charging != (bat_hyst_pct < 100) || !dc_feeds)
 			wrong++;
 	}
-	CHECK(wrong <= 1);	/* the tick that reaches 100 still says charging */
+	CHECK(wrong == 0);
 	CHECK(bat_hyst_pct == 100);
 	CHECK(bat_written.charging == 0 && bat_written.charger == 1);
 	/* the charge is done: the level sinks, the cable still carries it */
@@ -1625,6 +1625,58 @@ static void test_battery_dc_feeds_top(void)
 	}
 	CHECK(wrong != 99);
 	CHECK(bat_hyst_pct == 100);
+}
+
+/* a weak cable near the top: the driver's "Full" for one high reading is no
+ * power from it */
+static void test_battery_dc_feeds_full_sample(void)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	write_text(TROOT "/charger_online", "0\n");
+	for (i = 0; i < 30; i++) {
+		charge_write_level(172);
+		charge_step(1.0 + i);
+	}
+	charge_online(1);
+	for (i = 0; i < 120; i++) {
+		charge_write_level(i % 20 == 15 ? 175 : 172);
+		write_text(BATTERY_STATUS, i % 20 == 15 ? "Full\n" : "Charging\n");
+		charge_step(31.0 + i);
+		if (i >= BAT_SAMPLES)
+			CHECK(dc_feeds == 0 && !bat_written.charging);
+	}
+}
+
+/* half an hour without readings is no level that holds: the fall after it is
+ * found as fast as ever */
+static void test_battery_dc_feeds_outage(void)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	for (i = 0; i < 60; i++) {
+		charge_write_level(158);
+		charge_step(1.0 + i);
+	}
+	write_text(stock_levels, "no reading\n");
+	for (i = 60; i < 1860; i++)
+		charge_step(1.0 + i);
+	CHECK(dc_feeds == 1);
+	for (i = 0; dc_feeds && i < 3600; i++) {
+		charge_write_level(charge_between(158 - 9.0 * i / 3600, i));
+		charge_step(1861.0 + i);
+	}
+	CHECK(i >= 900 && i <= 1200);
 }
 
 /* the time without a cable counts from the cable, not from the supply */
@@ -5036,6 +5088,8 @@ int main(void)
 	test_battery_dc_feeds_feeds();
 	test_battery_dc_feeds_window();
 	test_battery_dc_feeds_top();
+	test_battery_dc_feeds_full_sample();
+	test_battery_dc_feeds_outage();
 	test_battery_dc_feeds_off_time();
 	test_battery_dc_feeds_warn();
 	test_battery_dc_feeds_log();

@@ -16,6 +16,7 @@ static long dc_before = -1;	/* the ring's average before the cable came */
 
 char stock_levels[256];	/* .../188184d0.power/stock_levels */
 int bat_samples[BAT_SAMPLES], bat_n, bat_i;
+static int bat_read;		/* the last battery_tick() got a reading */
 static int bat_shown = -1;	/* last percentage printed */
 static int battery_off_level = BATTERY_OFF_DEFAULT;	/* read once at start; 0 = off */
 static double critical_seconds = -1;	/* time spent at or below it; -1 = not low */
@@ -102,7 +103,8 @@ void battery_tick(int initial)
 {
 	int level = battery_level(), pct10, shown;
 
-	if (level > 0) {
+	bat_read = level > 0;
+	if (bat_read) {
 		bat_samples[bat_i] = level;
 		bat_i = (bat_i + 1) % BAT_SAMPLES;
 		if (bat_n < BAT_SAMPLES)
@@ -333,17 +335,17 @@ void dc_feeds_tick(double now)
 		feed_n = 0;
 		return;
 	}
-	/* at the top a finished charge lets the level sink a little */
-	if (!strcmp(battery_status(), "full")) {
-		feed_n = 0;
-		dc_before = -1;
-		dc_feeds_set(1);
-		return;
-	}
 	if (dc_before >= 0) {
 		dc_feeds_set(avg10 >= dc_before + FEEDS_JUMP);
 		dc_before = -1;
 	}
+	/* a charger that has filled the battery lets the level sink a little */
+	if (dc_feeds && !strcmp(battery_status(), "full")) {
+		feed_n = 0;
+		return;
+	}
+	if (!bat_read)		/* the old average again is no level that holds */
+		return;
 	window_add(now, avg10, FEEDS_EVERY, FEEDS_N, feed_win, &feed_n,
 	    &feed_at);
 	if (feed_n < FEEDS_MIN)

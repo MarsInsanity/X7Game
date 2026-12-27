@@ -417,7 +417,10 @@ static void battery_state_update(double now, int pct10, int percent,
 	memset(&v, 0, sizeof(v));
 	v.percent = bat_hyst_pct;
 	v.percent_raw = percent;
-	v.charging = charging && supply;
+	/* until the charge shown is there, not until the driver says "Full":
+	 * one reading at the top is enough for that, and the step a good
+	 * charger makes gives one from about 92 % on */
+	v.charging = charging && supply && bat_hyst_pct < 100;
 	v.charger = !!charger;
 	v.minutes_left = -1;
 	v.minutes_to_full = -1;
@@ -453,14 +456,10 @@ void battery_state_tick(double now)
 {
 	int charger = dc_online < 0 ? 0 : dc_online;
 	int supply = charger && dc_feeds;
-	int percent = battery_percent();
-	/* until the charge shown is there, not until the driver says "Full":
-	 * one reading at the top is enough for that, and the step a good
-	 * charger makes gives one from about 92 % on */
-	int charging = supply &&
-		(bat_hyst_pct < 0 ? percent : bat_hyst_pct) < 100;
 
-	battery_state_update(now, battery_pct10(), percent, charging, charger);
+	battery_state_update(now, battery_pct10(), battery_percent(), supply,
+			     charger);
 	/* the graph and the estimate follow the charge the header shows */
-	battlog_tick(now, bat_hyst_pct, bat_hyst_seeded, charging, supply);
+	battlog_tick(now, bat_hyst_pct, bat_hyst_seeded,
+		     supply && bat_hyst_pct < 100, supply);
 }

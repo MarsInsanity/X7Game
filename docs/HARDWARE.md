@@ -300,7 +300,7 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   | a weak charger | -8.8 an hour, as on battery alone, and no step when it goes in or out | 137 |
   | a power bank (5 V 2.8 A), plugged in while the console ran | no step, so nothing arrived; why is not known | 137 |
   | the same power bank for 20 min, the console off | 144 before, 166 after | |
-  | the same power bank, in since before the start | +3 to +7 an hour; 4 lower at once when pulled out, 4 higher at once when put back | 129 to 134 |
+  | the same power bank, in since before the start | +3 to +7 an hour at level 169, +1 at 171 (over 69 min); 4 lower at once when pulled out, 4 higher at once when put back | 129 to 135 |
 
   Full load on the processor changed nothing in the last case. The charging
   chip on a V2.7 board is an ETA9740: one pin takes the 5 V in and gives
