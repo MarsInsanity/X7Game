@@ -247,6 +247,12 @@ cn_run cn29 "w300,sCN-ask,B,w300,q"
 ck "the question about X7DATA is answered: the loading line, then the count" \
 	sh -c "awk '/snapshot loading / { l = NR } /game counts: counted/ { c = NR } END { exit !(l && c > l) }' '$LOG/cn29.err' &&
 	       cmp -s '$OUT/loading.ppm' '$OUT/boot.ppm' && ! cmp -s '$OUT/loading.ppm' '$OUT/CN-ask.ppm'"
+# it does not fade in: the rest of the console's start takes the core as soon
+# as the first picture is there
+cn_fresh
+: >"$PGROOT/run/x7-data.dirty"
+cn_run cn29b "w1,sCN-ask-first,q"
+ck "the question is all there at once" cmp -s "$OUT/CN-ask-first.ppm" "$OUT/CN-ask.ppm"
 
 # The card is full (the file's temp file cannot be made): the menu gets what
 # the process found from memory, the file stays as it was, and the next start

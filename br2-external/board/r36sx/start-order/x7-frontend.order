@@ -453,6 +453,7 @@
   *ginfo.o(.text.ginfo_tick)
   *ginfo.o(.text.ginfo_key)
   *dialog.o(.text.dialog_animating)
+  *dialog.o(.text.dialog_frame)
   *views.o(.text.views_tick)
   *views.o(.text.views_release)
   *views.o(.text.views_page_up)
