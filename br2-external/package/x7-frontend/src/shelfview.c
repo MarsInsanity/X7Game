@@ -587,7 +587,7 @@ static int big_name(int x, int y, const char *s, int fav)
  * model has the ledge alone, its box art standing flat on it. */
 #define SCENE_Y		(PAGE_TOP / 2)
 #define FACE_CUT	221	/* frame row: screen row 442 */
-#define FOLDER_KEY	G_MAX_SYSTEMS
+#define FOLDER_KEY	G_SHOWN_MAX	/* (no shown system's place) */
 /* the camera's pitch (degrees: low, so the ledge's top is a narrow band
  * under the model and the text above it), the model's share of the
  * display column's width (a tall one less: shelf_setup_room()) */

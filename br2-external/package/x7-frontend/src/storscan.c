@@ -496,7 +496,8 @@ static void stem_of(char *dst, size_t n, const char *name)
 }
 
 /* the shown name: no extension, no trailing (...) / [...] tags, no
- * trailing spaces (the same shape games.c shows) */
+ * trailing spaces (the same shape games.c shows); the file name when nothing
+ * is left */
 static void display_name(char *dst, size_t n, const char *name)
 {
 	char buf[128];
@@ -527,7 +528,7 @@ static void display_name(char *dst, size_t n, const char *name)
 		}
 	}
 	buf[len] = 0;
-	copy_str(dst, n, buf);
+	copy_str(dst, n, len ? buf : name);
 }
 
 /* ---------------------------------------------------------- the result */

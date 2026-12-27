@@ -1243,6 +1243,7 @@ static void test_long_names(void)
 	file(rel, 3000, 0);
 	snprintf(rel, sizeof(rel), "saves/gba/%s.srm", n150);
 	file(rel, 50, 0);
+	file("roms/gba/ (USA).gba", 2000, 0);
 	s = storscan_open(root);
 	if (!s || scan(s, 1000000)) {
 		fail("long: scan");
@@ -1279,6 +1280,12 @@ static void test_long_names(void)
 	snprintf(rel, sizeof(rel), "saves/gba/%s.srm", n150);
 	if (!exists(rel))
 		fail("long: the 150-character name's save is gone");
+	g = NULL;
+	for (i = 0; i < storscan_ngames(s); i++)
+		if (storscan_game(s, i)->game_bytes == 2000)
+			g = storscan_game(s, i);
+	ck_ok("names: with nothing but a tag it is the file's name",
+	      g && !strcmp(g->name, " (USA).gba"));
 	storscan_close(s);
 }
 

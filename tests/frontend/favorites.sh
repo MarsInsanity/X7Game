@@ -14,7 +14,9 @@
 #   FA6  child mode and hidden games: never in Favorites;
 #   FA7  the count cache (x7-games.cache) holds the favourites, a good
 #        cache starts without reading any gamelist, a damaged one is
-#        counted again, and a switch writes the file anew.
+#        counted again, and a switch writes the file anew;
+#   FA11 what a review found: odd lists, files that are gone, two systems
+#        with a game of one name, the pages before and after a launch.
 # Sourced by pages.sh, or run alone (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -1212,6 +1214,183 @@ ck "FA10: the early count's date is unknown (-1) in the file written later" \
 fav_run fa10c "w1500,A,w900,q" X7FE_COUNTS=1
 ck "FA10: the next start has both the PC's and the menu's favourites" \
 	sh -c "test \"\$(grep '^x7fe: view open favorites' '$LOG/fa10c.err' | head -1)\" = 'x7fe: view open favorites \"\" sel=0 n=3: [Mario] [Sonic] [zelda]'"
+
+# ------------------------------- FA11: odd lists, a changed card
+echo "== FA11: odd gamelists, a changed card, two systems with a game of one name =="
+# fav_edit <tag> <before> <after> <what>: the switch on the first game makes
+# the list <after> of <before> (both as printf has them)
+fav_edit() {
+	fav_fresh
+	printf "$2" >"$FAVG"
+	printf "$3" >"$FE/fa.want"
+	fav_run "$1" "w300,A,w900,X,w200,D,A,w400,q"
+	ck "FA11: $4" cmp -s "$FAVG" "$FE/fa.want"
+}
+FAVNEW='\t<game>\n\t\t<path>./mario.smc</path>\n\t\t<name>mario</name>\n\t\t<favorite>true</favorite>\n\t</game>\n'
+fav_edit fa11a \
+	'<gameList>\n\t<game><path>./sonic.smc</path><name>Sonic</name></game>\n</gameList >\n' \
+	"<gameList>\n\t<game><path>./sonic.smc</path><name>Sonic</name></game>\n$FAVNEW</gameList >\n" \
+	"a new element goes before </gameList >"
+fav_edit fa11b '<?xml version="1.0"?>\n<gameList version="2" lang="en"/>\n' \
+	"<?xml version=\"1.0\"?>\n<gameList version=\"2\" lang=\"en\">\n$FAVNEW</gameList>\n" \
+	"an empty <gameList .../> keeps its attributes"
+fav_edit fa11c \
+	'<gameList>\n\t<game>\n\t\t<name/>\n\t\t<path>./mario.smc</path>\n\t</game>\n</gameList>\n' \
+	'<gameList>\n\t<game>\n\t\t<name>mario</name>\n\t\t<path>./mario.smc</path>\n\t\t<favorite>true</favorite>\n\t</game>\n</gameList>\n' \
+	"an empty <name/> gets the name (one behind it would not be read)"
+fav_run fa11c2 "w300,A,w900,q"
+ck "FA11: ...and the game is in Favorites" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa11c2.err' | grep -q 'n=1: \[mario\]'"
+fav_edit fa11d \
+	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite><!-- mine -->false</favorite></game>\n</gameList>\n' \
+	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite>true<!-- mine --></favorite></game>\n</gameList>\n' \
+	"a comment inside <favorite> stays"
+# (it ends where the next one begins, for the reader too)
+fav_edit fa11e \
+	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite>\n\t<game><path>./sonic.smc</path><name>Sonic</name><favorite>true</favorite></game>\n</gameList>\n' \
+	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name>\n\t<game><path>./sonic.smc</path><name>Sonic</name><favorite>true</favorite></game>\n</gameList>\n' \
+	"a <game> that is never closed loses its own mark only"
+# the reader takes 16 MB, so nothing longer may be written
+fav_fresh
+python3 - "$FAVG" <<'PY'
+import sys
+a = b'<gameList>\n<!--'
+z = b'-->\n<game><path>./mario.smc</path><name>Mario</name></game>\n</gameList>\n'
+open(sys.argv[1], 'wb').write(a + b'x' * ((16 << 20) - len(a + z)) + z)
+PY
+cp "$FAVG" "$FE/fa.full"
+fav_run fa11f "w300,A,w900,X,w200,D,A,w400,q"
+ck "FA11: a gamelist.xml that would grow past 16 MB is left alone, and it says so" \
+	sh -c "cmp -s '$FAVG' '$FE/fa.full' && grep -qF 'x7fe: toast gamelist.xml is too big to edit' '$LOG/fa11f.err'"
+rm -f "$FE/fa.full"
+# a file name with nothing left of it but tags: the game has a name all the same
+fav_fresh
+rm -f "$FAVR"/snes/*.smc
+printf x >"$FAVR/snes/ (USA).smc"
+fav_run fa11g "w300,A,w900,X,w200,D,A,w1200,q" X7FE_COUNTS=1
+fav_run fa11g2 "w300,A,w900,q" X7FE_COUNTS=1
+ck "FA11: a favourite whose file name is only a tag: the next start takes the counts from the file" \
+	fav_has fa11g2 'x7fe: game counts: from the last time'
+ck "FA11: ...and Favorites has it by its file name" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa11g2.err' | grep -qF 'n=1: [ (USA).smc]'"
+# deleted on a PC: not in Favorites, before the count has seen it too
+fav_fresh
+printf '<gameList>\n<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game>\n<game><path>./sonic.smc</path><name>Sonic</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+fav_run fa11h "w1,w800,q" X7FE_COUNTS=1
+rm "$FAVR/snes/mario.smc"
+fav_run fa11h2 "w300,A,w900,q" X7FE_COUNTS=slow
+ck "FA11: a favourite whose file is gone is not in Favorites" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa11h2.err' | grep -q 'n=1: \[Sonic\]'"
+rm "$FAVR/snes/sonic.smc"
+for v in cartridges list shelf; do
+	printf 'games_view=%s\n' $v >"$FAVS/x7-settings.cfg"
+	fav_run fa11i$v "w300,A,w1200,sFAV-none-$v,A,w300,X,w300,D,w300,R2,w300,B,w900,sFAV-none-$v-home,q" X7FE_COUNTS=slow
+	ck "FA11: all of them gone ($v): an empty page, nothing starts, B goes back" \
+		sh -c "grep -q '^x7fe: view open favorites \"\" sel=0 n=0:' '$LOG/fa11i$v.err' && ! grep -qE 'launching |x7fe: options:' '$LOG/fa11i$v.err'"
+done
+# a system without a model: its favourite wears Favorites' own cartridge
+fav_two() {	# Mario and Zelda of snes are favourites
+	fav_fresh
+	printf '<gameList>\n<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game>\n<game><path>./sonic.smc</path><name>Sonic</name></game>\n<game><path>./zelda.smc</path><name>Zelda</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+}
+fav_two
+rm "$PGROOT/usr/share/x7game/frontend/models/snes.x7s"
+fav_run fa11j "w300,A,w1200,A,w4000,w3000,q" X7FE_FAKE_GAME="exit 0"
+ck "FA11: a favourite of a system without a model: its page, the game, the way back" \
+	fav_has fa11j 'x7fe: back in favorites sel=0 n=2'
+# out of the favourites on that page: the next one is picked, after the last
+# one Home is there
+fav_two
+fav_run fa11k "w300,A,w900,X,w200,D,A,w700,X,w300,D,A,w700,A,w900,q"
+ck "FA11: Remove from favorites in Favorites: the next one is picked" \
+	sh -c "grep '^x7fe: dialog title=' '$LOG/fa11k.err' | sed -n 2p | grep -q 'title=\[Zelda\]'"
+ck "FA11: ...and after the last one Home, without Favorites" \
+	sh -c "grep '^x7fe: view ' '$LOG/fa11k.err' | sed -n 2p | grep -q '^x7fe: view open snes '"
+# the folder was one game once, and its emulator was chosen then
+fav_fresh
+mkdir -p "$FAVR/psx/Cat"
+printf a >"$FAVR/psx/Cat/a.cue"
+printf b >"$FAVR/psx/Cat/b.cue"
+printf '<gameList>\n<game><path>./Cat/a.cue</path><name>Cat A</name><favorite>true</favorite></game>\n<game><path>./Cat/b.cue</path><name>Cat B</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVR/psx/gamelist.xml"
+printf '# frontend choices\npsx\tCat\temulator\tpcsx_rearmed\n' >"$FAVS/frontend-games.cfg"
+fav_run fa11l "w300,A,w900,X,w200,B,w300,R,w400,X,w200,q"
+ck "FA11: an emulator chosen for the folder is its game's in Favorites, not the other's" \
+	test "$(sed -n 's/^x7fe: options: \[\([^]]*\)\].*/\1/p' "$LOG/fa11l.err" | tr '\n' '|')" = \
+	"Emulator: < PCSX ReARMed >|Emulator: < System default (PCSX4All) >|"
+fav_run fa11m "w300,A,w900,X,w200,R,w300,B,w300,q"
+ck "FA11: ...and System default takes it away there" \
+	sh -c "! grep -q '^psx' '$FAVS/frontend-games.cfg'"
+# Search has a system's games by name, not the favourites first
+fav_fresh
+rm -f "$FAVR"/snes/*.smc
+for f in 1 2 3; do printf $f >"$FAVR/snes/Game $f.smc"; done
+printf '<gameList>\n<game><path>./Game 3.smc</path><name>Game 3</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+fav_run fa11n "w300,ST,w300,D,D,A,w300,ST,w300,A,w900,q"
+ck "FA11: Search shows equal matches by name (the first one is Game 1)" \
+	fav_has fa11n 'x7fe: view result snes "" sel=1 n=3: [Game 3] [Game 1] [Game 2]'
+# the launch: the Favorites page leaves (its one cartridge, not its system's
+# three), and is there for all of the way back
+fav_fresh
+printf '<gameList>\n<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+t="w300,A,w1200,A"
+for i in $(seq -w 1 30); do t="$t,w200,sFAV-l$i"; done
+fav_run fa11o "$t,q" X7FE_FAKE_GAME="exit 0"
+ck "FA11: a launch from Favorites: its page leaves, not the system's" \
+	fav_has fa11o 'x7fe: stage step1 items=1 '
+ck "FA11: ...and it is Favorites before the way back is drawn" \
+	sh -c "awk '/: launching / { g = 1 } g && /back in favorites/ { ok = 1 } g && !ok && /snapshot FAV-l/ { exit } END { exit !ok }' '$LOG/fa11o.err'"
+# (whole frames of 16 ms, for the same moment in both)
+rm "$FAVS/frontend.state"
+fav_run fa11o2 "w320,A,w1200,A,w1600,sFAV-stage-fav,q" X7FE_FAKE_GAME="exit 0"
+rm "$FAVS/frontend.state"
+fav_run fa11o3 "w320,R,w640,A,w1200,A,w1600,sFAV-stage-own,q" X7FE_FAKE_GAME="exit 0"
+ck "FA11: ...on the stage is the game's own console, as from its system" \
+	sh -c "cmp '$OUT/FAV-stage-fav.ppm' '$OUT/FAV-stage-own.ppm' && ! cmp -s '$OUT/FAV-stage-own.ppm' '$OUT/FAV-l01.ppm'"
+# pictures: a color, the star, the lifted cartridge
+fav_fresh
+mkdir -p "$FAVR/gb" "$FAVR/gbc"
+for f in gb gbc; do
+	printf $f >"$FAVR/$f/Game.zip"
+	printf '<gameList>\n<game><path>./Game.zip</path><name>Game %s</name><favorite>true</favorite></game>\n</gameList>\n' $f >"$FAVR/$f/gamelist.xml"
+done
+fav_run fa11p "w300,A,w1200,R,w900,sFAV-color-none,q"
+printf '# frontend choices\ngb\tGame.zip\tcolor\tred\n' >"$FAVS/frontend-games.cfg"
+fav_run fa11q "w300,A,w1200,R,w900,sFAV-color-gb,q"
+fav_two
+printf 'games_view=list\n' >>"$FAVS/x7-settings.cfg"
+fav_run fa11r "w300,R,w600,A,w900,D,w600,D,w900,sFAV-star,q"
+fav_run fa11s "w300,A,w1200,A,w48,sFAV-lift,w4000,w2000,q" X7FE_FAKE_GAME="exit 0"
+python3 -B - "$OUT" <<'PY' || fail=1
+import re, sys
+bad = 0
+def ck(ok, what):
+    global bad
+    print(('ok: ' if ok else 'FAIL: ') + 'FA11: ' + what)
+    bad |= not ok
+def load(name):
+    d = open('%s/FAV-%s.ppm' % (sys.argv[1], name), 'rb').read()
+    m = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', d)
+    w, h, o = int(m.group(1)), int(m.group(2)), m.end()
+    return [[tuple(d[k:k + 3]) for k in range(o + 3 * w * y, o + 3 * w * (y + 1), 3)]
+            for y in range(h)]
+def cut(p, x0, x1, y0, y1):
+    return [r[x0:x1] for r in p[y0:y1]]
+a, b = load('color-none'), load('color-gb')
+ck(cut(a, 0, 120, 160, 310) != cut(b, 0, 120, 160, 310),
+   'the color of a Game.zip is on its cartridge')
+ck(cut(a, 220, 420, 130, 360) == cut(b, 220, 420, 130, 360),
+   "...and not on another system's Game.zip")
+p = load('star')
+rows = [y for y in range(75, 125) if any(max(c) - min(c) > 60 for c in p[y][20:50])]
+ck(rows and len(rows) == rows[-1] - rows[0] + 1 and len(rows) < 13,
+   'one star on a row that has only a name (rows %s)' % (rows[:1] + rows[-1:]))
+p = load('lift')
+bg = p[60][300]
+full = [y for y in range(30, 150) if sum(c != bg for c in p[y][460:580]) > 60]
+ck(full and len(full) == full[-1] - full[0] + 1,
+   'the cartridge that lifts off the list has no gap (rows %s, %d)' % (full[:1] + full[-1:], len(full)))
+sys.exit(bad)
+PY
 
 if [ -n "${FAV_ALONE:-}" ]; then
 	echo

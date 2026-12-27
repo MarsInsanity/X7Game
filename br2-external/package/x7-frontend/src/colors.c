@@ -155,14 +155,14 @@ void colors_invalidate(void)
 
 const char *colors_choice(int sys, int game)
 {
-	const struct gsystem *s = games_get(sys);
 	struct choice *c;
 	char entry[G_ENTRY_MAX];
 	int si;
 
-	if (!s || (si = games_sys_index(sys)) < 0)
-		return NULL;
-	if (games_entry(sys, game, entry, sizeof(entry)))
+	/* (on the Favorites page too, the game's own system: two systems may
+	 * have a game of one name) */
+	if (games_entry(sys, game, entry, sizeof(entry)) ||
+	    (si = games_sys_index(games_game_sys(sys, game))) < 0)
 		return NULL;
 	c = cache_find(si, entry);
 	if (!c) {
@@ -177,13 +177,11 @@ const char *colors_choice(int sys, int game)
 
 int colors_set_choice(int sys, int game, const char *value)
 {
-	const struct gsystem *s = games_get(sys);
 	char entry[G_ENTRY_MAX];
 	int si;
 
-	if (!s || (si = games_sys_index(sys)) < 0)
-		return -1;
-	if (games_entry(sys, game, entry, sizeof(entry)))
+	if (games_entry(sys, game, entry, sizeof(entry)) ||
+	    (si = games_sys_index(games_game_sys(sys, game))) < 0)
 		return -1;
 	if (!value_known(value))
 		value = NULL;
