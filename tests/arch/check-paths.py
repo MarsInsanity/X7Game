@@ -159,6 +159,8 @@ ELSEWHERE = {
         "*/*.srm, */pcsx-card2.mcd, */.x7-copied.*, */.x7-copy",
     "PCSX4All":				# save states, pictures, known_bios[]
         ".*.sav, ./shot-*.ppm, *.bin",
+    "retroarch patches":		# cheat files in the core or system folder
+        "*/*.cht, */*/*.cht",
 }
 
 OVERLAY = "br2-external/board/r36sx/overlay"
@@ -188,7 +190,8 @@ PRESET = {IMAGE: {"fs": "/boot"}}
 PATCHES = [PACKAGE, "br2-external/board/r36sx/patches"]
 PATCH_NAMES = {"linux": "kernel patches"}
 # our code in X7 Game's PCSX4ALL fork (root in X7_PCSX4ALL_SRC): the port our
-# commits added; no other file of 3fa93ee..bf6d7bc names a contract path
+# commits added; no other file of 3fa93ee..8d2b2a4 names a contract path, but
+# for src/cheat.c, which only reads in the folder the port gives it
 FORK_SOURCES = [
     ("src/port/r36sx", "*.c", "c"),
     ("src/port/r36sx", "*.h", "c"),

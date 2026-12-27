@@ -543,7 +543,7 @@ Artwork for a game in a category goes in `media/x7/` under the same path:
 | `bios/` | BIOS files some systems need (table above) |
 | `saves/` | Game saves and save states (PlayStation: `saves/psx/memcards/` and `saves/psx/states/`; the others: `saves/<system>/<emulator>/`; games in sub-folders: `saves/.folders/<system>/<folders>/<emulator>/`; the emulators that are not the system's first: the same below `saves/.cores/`, but PCSX-ReMIPSed: `saves/psx/`) |
 | `screenshots/` | Screenshots you take in a game |
-| `cheats/` | Cheat files (RetroArch: `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
+| `cheats/` | Cheat files (RetroArch: `cheats/<system>/<game>.cht`, or `cheats/<core name>/<game>.cht`; PlayStation: `system/pcsx4all/cheats/`) |
 | `music/`, `videos/`, `photos/` | Media |
 | `system/` | The frontend's and the emulators' own settings and logs |
 
@@ -818,11 +818,126 @@ shows only **Continue** and **Exit App**.
 
 ### Cheats
 
-The cheats of the running game, each with On/Off. If the game has no
-cheats, the page says so and tells you where the file would go:
+The cheats of the running game, each with On/Off. A cheat you switch on
+takes effect at once. Some only work from the beginning of a game, such as a
+start level: switch them on, then choose **Reset Game**. If the game has no
+cheats, the page says so and tells you where the file goes; if the emulator
+cannot do cheats at all, it says that instead.
 
-- RetroArch: `X7DATA/cheats/<core name>/<game>.cht`
-- PlayStation: `X7DATA/system/pcsx4all/cheats/<disc ID>.txt`
+**RetroArch games** (every system except PlayStation). Put a cheat file in
+the folder of your game's system, named after the game file without its
+extension:
+
+    X7DATA/cheats/<system folder>/<game>.cht
+
+`<system folder>` is the folder under `X7DATA/roms/` that your games are
+in (`nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `mastersystem`,
+`gamegear`, `pcengine`, ...). For example:
+
+    X7DATA/roms/snes/Super Metroid (USA).sfc
+    X7DATA/cheats/snes/Super Metroid (USA).cht
+
+Copy a file from the `libretro-database` collection **as it is**: its name
+may end in ` (GameShark)`, ` (Action Replay)`, ` (Game Genie)`,
+` (Game Buster)`, ` (Code Breaker)`, ` (CodeBreaker)`, ` (Xploder)` or
+` (Pro Action Replay)`, in that fixed order. First `<game>.cht` is looked
+for, then `<game> (<ending>).cht` for those endings only; nothing else is
+searched and `(Rumbles)` files are not cheats. For example, next to
+`X7DATA/roms/gba/Advance Wars 2 - Black Hole Rising (USA, Europe).gba`,
+`Advance Wars 2 - Black Hole Rising (USA, Europe) (Code Breaker).cht`
+works without renaming.
+
+The older place, `X7DATA/cheats/<core name>/<game>.cht` (the core's own
+name, as libretro calls it, e.g. `FCEUmm` or `Snes9x 2005`), still works
+with the same names. If both folders have a file for the game, the one in
+the core's folder is used.
+
+The rest of the name must match the game file exactly, capitals and all.
+Up to version 0.5.0 a dot in the game's name cut the cheat file's name
+short: `Super Mario Bros. (World).nes` and `Super Mario Bros. 3 (USA).nes`
+both used `Super Mario Bros.cht`. Give such a file the full name now.
+The Cheats page names the file that is really used, and a switch is written
+back to that file.
+
+A cheat file is plain text in RetroArch's format, the same as the `.cht`
+files of `libretro-database`:
+
+    cheats = 2
+
+    cheat0_desc = "Enable Code (Must Be On)"
+    cheat0_code = "00009E1F+000A+1006FD98+0007"
+    cheat0_enable = true
+
+    cheat1_desc = "No Fog Of War"
+    cheat1_code = "33003FCD+0000"
+    cheat1_enable = false
+
+`cheat0_enable = true` switches a cheat on at the start. RetroArch gives
+each `cheatN_code` to the core whole: on Game Boy Advance and PlayStation
+`+` stands between address and value (`33003FCD+0000` writes `0000` at
+`33003FCD`), while on SNES the Snes9x cores split a `+` string into
+separate codes (`7E1F0077+7E1F0188`). The code format is the one the core
+supports (the same formats libretro-database uses for that system):
+
+- NES: raw `XXXX:YY` (or `XXXX?YY:ZZ`), Game Genie and Pro Action Replay —
+  FCEUmm and Nestopia (QuickNES cannot do cheats).
+- SNES: Game Genie (`C2B1-3765`) and Pro Action Replay (`7E000077`),
+  several codes joined with `+` — Snes9x 2005, 2005 Plus, 2010 and 2002.
+- Game Boy / Game Boy Color: Game Genie and GameShark (`017700C0`) —
+  Gambatte and Gearboy (TGB Dual cannot do cheats).
+- Game Boy Advance: CodeBreaker (`33003FCD+0000`, address `+` value) and
+  GameShark — gpSP, VBA Next and mGBA.
+- Mega Drive, Mega CD, 32X: Game Genie, Action Replay and RAM codes —
+  PicoDrive and Genesis Plus GX. If the collection has an
+  ` (Action Replay)` file for your game as well as `<game>.cht`, copy only
+  the first: its addresses are more exact. A RAM code of four digits that
+  begin with `00` (`FFFE12:0009`) sets the byte after that address, as most
+  lists mean it. If such a cheat does nothing, write two digits
+  (`FFFE12:09`): that sets the byte at the address itself.
+- Master System, Game Gear, SG-1000: Game Genie, Action Replay and RAM
+  codes — PicoDrive, Genesis Plus GX and Gearsystem.
+- PC Engine: raw `1Fxxxx:xx` codes — Beetle PCE Fast and SuperGrafx.
+- PlayStation in RetroArch (PCSX-ReMIPSed, PCSX-ReARMed) and many other
+  cores also have cheat support; emulators whose core cannot do cheats at
+  all (QuickNES, TGB Dual, FB Alpha 2012, MAME 2000, most computers and
+  handhelds without cheat support) say so on the Cheats page.
+
+Codes with a `?` or an `X` in them (`00D1-2BX?`) are templates: write the
+value you want in its place first, else nothing happens.
+
+In RetroArch the on/off choice is written into the game's cheat file when
+you switch a cheat in this menu, so a cheat left on is on at the next
+start. A file you never switch is never changed by the console.
+
+**PlayStation (PCSX4All).** PCSX4All reads its own file first:
+
+    X7DATA/system/pcsx4all/cheats/<disc ID>.txt
+
+A disc ID is the game's code without dashes or dots: `SLUS-00594` is
+`SLUS00594.txt`. The file is plain text: a line starting with `#` names a
+cheat, the lines below it are codes (`8 hex digits`, a space, `4 hex
+digits`):
+
+    #Infinite health
+    80012345 0064
+
+    #Have 99 lives
+    30012345 0063
+
+When there is no such `.txt`, PCSX4All reads a collection `.cht` in
+`X7DATA/cheats/psx/<game>.cht` (or `<game> (<ending>).cht` with the endings
+above). `<game>` is the name of the disc file you started, without its
+extension — also for `.m3u`, `.pbp`, `.chd` and games in a folder.
+`cheats`, `cheatN_desc`, `cheatN_code` (`XXXXXXXX+YYYY+...`, blanks
+allowed) and `cheatN_enable` are read, and PCSX4All makes its own cheat
+entries from them. The `.txt` wins when both exist; when neither exists
+the page names `X7DATA/cheats/psx/<game>.cht`. The `.cht` file is never
+written.
+
+PCSX4All applies only the cheats switched on in the Cheats page (and the
+`M` master codes, which are always on); the switch is not kept in the file
+for the next start. Several codes may follow a `#` name; a code with a
+`D` or `E` first digit may skip the next line as in Action Replay codes.
 
 ### Controls
 

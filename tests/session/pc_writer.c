@@ -49,6 +49,12 @@ static void pl_resume(void) {}
 static void CDR_stop(void) {}
 static void SPU_clear_running(void) {}
 static const char *GetIsoFile(void) { return "game.cue"; }
+static int cheat_cht_path(char *out, size_t len, int hint)
+{
+	(void)hint;
+	snprintf(out, len, "%s", cheatsdir);
+	return 0;
+}
 static void check_spec_bios(void) {}
 static void psxReset(void) {}
 static int LoadCdrom(void) { return 0; }

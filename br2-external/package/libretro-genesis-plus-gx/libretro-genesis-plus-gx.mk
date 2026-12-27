@@ -9,6 +9,13 @@ LIBRETRO_GENESIS_PLUS_GX_SITE = $(call github,libretro,Genesis-Plus-GX,$(LIBRETR
 LIBRETRO_GENESIS_PLUS_GX_LICENSE = Genesis Plus GX non-commercial, MAME non-commercial (parts), BSD-3-Clause (libchdr, Tremor), BSD-3-Clause (libFLAC), LGPL-2.1-or-later (Nuked OPN2/OPLL, blip_buf, NTSC filter), CC0-1.0 (minimp3), Zlib (zlib), Public Domain (LZMA SDK)
 LIBRETRO_GENESIS_PLUS_GX_LICENSE_FILES = LICENSE.txt core/cd_hw/libchdr/LICENSE.txt core/cd_hw/libchdr/deps/libFLAC/COPYING.Xiph core/sound/tremor/COPYING core/sound/minimp3/LICENSE.txt core/ntsc/license.txt
 
+# libretro.c is CRLF in the repository while the patch is LF: strip the CRs
+# before the patch is applied.
+define LIBRETRO_GENESIS_PLUS_GX_LF
+	$(SED) 's/\r$$//' $(@D)/libretro/libretro.c
+endef
+LIBRETRO_GENESIS_PLUS_GX_PRE_PATCH_HOOKS += LIBRETRO_GENESIS_PLUS_GX_LF
+
 # Plain C.
 #  - ENDIANNESS_DEFINES: the makefile's unix ones plus ALIGN_LONG, which it
 #    adds for ARM only: the VDP renderer writes 32 bits at odd addresses,

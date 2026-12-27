@@ -1,0 +1,21 @@
+A long cheat code is cut to fit, not copied past the buffer
+
+retro_cheat_set() copied the code string into a 256-byte stack buffer with
+strcpy(). libretro-database's PC Engine codes fit (up to 69 characters), but
+a damaged file can have any length: the copy smashed the stack and the game
+aborted before its first frame (qemu: stack protector abort with a
+999-character code). The same bounded copy Beetle PCE Fast already uses.
+
+diff --git a/libretro.cpp b/libretro.cpp
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -2060,7 +2060,8 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+       return;
+ 
+    sprintf(name, "N/A");
+-   strcpy(temp, code);
++   strncpy(temp, code, sizeof(temp) - 1);
++   temp[sizeof(temp) - 1] = 0;
+    codepart = strtok(temp, "+,;._ ");
+ 
+    while (codepart)

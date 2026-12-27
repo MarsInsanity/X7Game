@@ -723,6 +723,7 @@ Play time is over for today	انتهى وقت اللعب لهذا اليوم
 Only time in games and apps counts	يُحسب الوقت في الألعاب والتطبيقات فقط
 The two PINs did not match	رمزا PIN غير متطابقين
 This arcade game needs another emulator; see last-game.log.	تحتاج لعبة الأركيد هذه إلى محاك آخر؛ راجع last-game.log.
+This emulator cannot use cheats	لا يستطيع هذا المحاكي استخدام الغش
 Try again in %d:%02d	حاول مرة أخرى بعد %d:%02d
 tries left: %d	محاولات متبقية: %d
 The folder "%s" and everything in it are removed from X7DATA.	سيُحذف المجلد «%s» وكل ما فيه من X7DATA.

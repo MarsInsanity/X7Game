@@ -13,9 +13,17 @@ once it exists, also when you flash a newer X7 Game image onto the card
   bios\            BIOS files some systems need (e.g. PlayStation)
   saves\           game saves and save states
   screenshots\     screenshots
-  cheats\          RetroArch cheat files: cheats\<emulator core>\<game>.cht
-                   (a cheat that crashes its game at start: edit or delete
-                   that game's .cht file here)
+  cheats\          cheat files: cheats\<system>\<game>.cht, in the system's
+                   folder as in roms\ and with the game file's name (e.g.
+                   cheats\snes\Super Metroid (USA).cht); cheats\<emulator
+                   core>\<game>.cht also works. Files from
+                   libretro-database can be copied as they are: <game>.cht,
+                   then <game> (<ending>).cht for GameShark, Action Replay,
+                   Game Genie, Game Buster, Code Breaker, CodeBreaker,
+                   Xploder and Pro Action Replay
+                   (PlayStation: system\pcsx4all\cheats\<disc ID>.txt first,
+                   else cheats\psx\<game>.cht; a cheat that crashes its game
+                   at start: edit or delete that game's cheat file here)
   music\           music (mp3, flac, ogg, ...)
   videos\          videos (mp4, ...)
   photos\          pictures

@@ -1,0 +1,21 @@
+A snes9x2002 cheat code no longer writes past its stack copy
+
+retro_cheat_set() filtered the code into a variable-length array of
+strlen(in_code) bytes and then wrote its terminating NUL one past the end
+(for a code whose characters are all hex digits or '-', as every code is).
+On the console's MIPS that byte is part of the saved state: applying any
+valid code (7E000077, C2B1-3765) made the core crash at the next return
+(qemu: signal 11). One more byte holds the NUL.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -851,7 +851,7 @@ void retro_cheat_set(unsigned index, bool enable, const char* in_code)
+ #ifndef _MSC_VER
+     uint32 address;
+     uint8 byte;
+-    char clean_code[strlen(in_code)];
++    char clean_code[strlen(in_code) + 1];
+     int j =0;
+     unsigned i;
+     for (i = 0; i < strlen(in_code); i++)          

@@ -131,10 +131,7 @@ order_ok() {	# order_ok <file> <function> <pattern>...
 		BEGIN { n = split(pats, P, "|"); c = 0 }
 		{ sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
 		/^[ \t]*\*/ { next }
-		{
-			for (i = c + 1; i <= n; i++)
-				if (index($0, P[i]) > 0) { c = i; break }
-		}
+		{ while (c < n && index($0, P[c + 1]) > 0) c++ }
 		END { exit !(c == n) }'
 }
 
@@ -164,6 +161,15 @@ if read_first "$WORK/pc/src/port/r36sx/port.c" pad_update \
 	echo "ok: PCSX4All reads its commands before pad_update() can return"
 else
 	echo "FAIL: PCSX4All's pad_update() can return before it reads the commands"
+	rc=1
+fi
+# Exit Game: the in-game menu writes the switched cheats into the channel of
+# a stopped RetroArch and ends it with the same press
+if order_ok "$WORK/ra/runloop.c" runloop_iterate 'case RUNLOOP_STATE_QUIT:' \
+	'input_driver_poll();' 'command_event(CMD_EVENT_QUIT, NULL);'; then
+	echo "ok: RetroArch reads its commands once more before it quits"
+else
+	echo "FAIL: RetroArch quits without reading its last commands (a cheat switched before Exit Game is lost)"
 	rc=1
 fi
 
@@ -409,6 +415,75 @@ else
 fi
 
 RA_CMD=$WORK/ra/command.c
+
+# 0015: the cheat file is found in the game's system folder too (the core's
+# first, with the collection's endings in a fixed order), a name with dots
+# keeps them, cheat codes go to the core whole, a BOM is skipped, and the
+# file is saved back only when a cheat changed
+echo "== cheats: two places with endings, whole codes, names with dots, BOM, save on change =="
+mkdir -p "$WORK/cheats"
+{
+	echo "/* taken from the patched RetroArch */"
+	awk '/^static const char \*const x7_cheat_endings\[\]/ { p = 1 }
+		p { print }
+		p && /^};/ { exit }' "$WORK/ra/cheat_manager.c"
+	fn "$WORK/ra/cheat_manager.c" x7_cheat_system_folder
+	fn "$WORK/ra/cheat_manager.c" x7_cheat_file_exists
+	fn "$WORK/ra/cheat_manager.c" x7_cheat_candidate
+	fn "$WORK/ra/cheat_manager.c" x7_cheat_find
+	fn "$WORK/ra/cheat_manager.c" x7_cheat_used
+	fn "$WORK/ra/cheat_manager.c" cheat_manager_get_game_specific_path
+	fn "$WORK/ra/cheat_manager.c" cheat_manager_mark_modified
+	fn "$WORK/ra/cheat_manager.c" cheat_manager_load_game_specific_cheats
+	fn "$WORK/ra/cheat_manager.c" cheat_manager_save_game_specific_cheats
+	fn "$WORK/ra/cheat_manager.c" cheat_manager_apply_cheats
+	fn "$WORK/ra/runloop.c" runloop_path_set_names
+	fn "$WORK/ra/libretro-common/file/config_file.c" x7_config_strip_bom
+} > "$WORK/cheats/cheats_test.h"
+for f in x7_cheat_endings x7_cheat_system_folder x7_cheat_file_exists \
+	 x7_cheat_candidate x7_cheat_find x7_cheat_used \
+	 cheat_manager_get_game_specific_path cheat_manager_mark_modified \
+	 cheat_manager_load_game_specific_cheats \
+	 cheat_manager_save_game_specific_cheats cheat_manager_apply_cheats \
+	 runloop_path_set_names x7_config_strip_bom; do
+	grep -q "$f" "$WORK/cheats/cheats_test.h" ||
+		{ echo "FAIL: $f not found in RetroArch"; rc=1; }
+done
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -Wno-unused-variable \
+	-Wno-unused-parameter -O1 -I"$WORK/cheats" \
+	-o "$WORK/cheats/test_cheats" "$HERE/test_cheats.c"; then
+	"$WORK/cheats/test_cheats" || rc=1
+else
+	echo "FAIL: test_cheats does not build"
+	rc=1
+fi
+for f in cheat_manager_toggle cheat_manager_toggle_index \
+	 cheat_manager_set_code cheat_manager_add_new_code; do
+	fn "$WORK/ra/cheat_manager.c" "$f" | grep -q 'cheat_manager_modified' ||
+		{ echo "FAIL: $f does not mark the cheat list changed (the file would not be written back)"; rc=1; }
+done
+fn "$RA_CMD" command_cheat_set | grep -q 'cheat_manager_mark_modified' ||
+	{ echo "FAIL: CHEAT_SET does not mark the cheat list changed"; rc=1; }
+for f in config_file_load_internal config_file_from_string_internal; do
+	fn "$WORK/ra/libretro-common/file/config_file.c" "$f" |
+		grep -q 'x7_config_strip_bom' ||
+		{ echo "FAIL: $f does not skip a UTF-8 BOM"; rc=1; }
+done
+
+# PCSX4All's cheat file loader (X7 Game's fork): a BOM from
+# Windows Notepad keeps its first cheat, CRLF and blanks are read, bad
+# lines are skipped, an unreadable file leaves no cheats
+mkdir -p "$WORK/pccheat"
+cp "$WORK/pc/src/cheat.c" "$WORK/pc/src/cheat.h" "$WORK/pccheat/"
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter \
+	-O1 -I"$WORK/pccheat" -I"$HERE/pcstub" \
+	-o "$WORK/pccheat/test_pccheat" "$HERE/test_pccheat.c" \
+	"$WORK/pccheat/cheat.c"; then
+	"$WORK/pccheat/test_pccheat" || rc=1
+else
+	echo "FAIL: test_pccheat does not build"
+	rc=1
+fi
 
 # 0002: the info file's state= line is written only when the core can
 # serialize (the same test command_x7_run_state applies before it saves or
