@@ -359,9 +359,9 @@ Do not leave a game running (the console refuses) and keep the charger
 connected for long runs: the battery state is in the summary because a
 discharging console may clock differently from a charging one (it should
 not; the summary lets you check). The OTG cable to the PC does not charge
-the console; a charger in the DC port at the same time does, and the
-serial shell keeps working (HARDWARE.md, USB). Compare runs made in the
-same charger state.
+the console; a charger in the DC port at the same time can, though not every
+one does (HARDWARE.md, USB), and the serial shell keeps working. Compare runs
+made in the same charger state.
 
 ## 8. Device checks (not seen on a console yet)
 

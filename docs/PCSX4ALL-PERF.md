@@ -864,21 +864,18 @@ Measured during the same benchmarks; each is a system decision.
 - **Power during long runs: use both USB-C ports.** The OTG cable to the PC
   does not charge the R36SX (`charger=0`, battery status `Discharging`;
   this console went from 40 % to 34 % during the game sweep). A charger in
-  the DC port at the same time charges it (`charging=1 charger=1` in
-  `/run/x7-battery.state`, kernel status `Charging`) while the serial shell
-  keeps working; no USB disconnect or reset was logged when the charger
-  went in. Not tried: the USB network link while charging. Compare builds
-  measured in the same charger state.
-- **Charging is not enough for hours of benchmarking, and the shown
-  percentage hides it.** With the charger in, this console still ran flat
-  during back-to-back benchmarks (the rest of the 53-game sweep, the boot
-  checks and part of a suite run), while
-  `/run/x7-battery.state` kept showing `percent=36 charging=1`. x7-hwmon's
-  `percent` only moves up while a charger is connected (so the cable's
-  voltage step cannot jump it), so a charger that supplies less than the
-  benchmark draws shows a steady number while the battery empties. Watch
-  `percent_raw` instead (the kernel's single-sample level; it reads high on
-  the charger). `x7pcsx.py sweep` and `suite` read `percent_raw` before
+  the DC port at the same time can charge it, slowly and not every one
+  (HARDWARE.md, USB), while the serial shell keeps working; no USB
+  disconnect or reset was logged when the charger went in. Not tried: the
+  USB network link while charging. Compare builds measured in the same
+  charger state.
+- **A charger may not be enough for hours of benchmarking.** With one in,
+  this console still ran flat during back-to-back benchmarks (the rest of
+  the 53-game sweep, the boot checks and part of a suite run), while
+  `/run/x7-battery.state` kept showing `percent=36 charging=1`: up to 0.6.0
+  any cable counted as charging and `percent` could only rise on it. Newer
+  versions say `charging=0` with `charger=1` when nothing arrives, and
+  `percent` falls. `x7pcsx.py sweep` and `suite` read `percent_raw` before
   every game or scene and stop below 20 %, or below 30 % on the charger
   (`--min-battery`; `suite --no-battery-check` turns it off). Not measured:
   the charger's current or how much a benchmark draws, so whether a

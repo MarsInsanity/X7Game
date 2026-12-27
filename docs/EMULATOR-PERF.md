@@ -196,9 +196,8 @@ What is left of the sound path, for whoever goes on:
 ## Hardware facts found on the way
 
 - **The OTG port doesn't charge the console.** A charger in the DC port at
-  the same time does, and the USB shell keeps working. Under hours of
-  benchmarking the charger still lost, and the shown percentage hid it
-  (HARDWARE.md, USB).
+  the same time can, slowly and not every one (HARDWARE.md, USB), and the
+  USB shell keeps working.
 - **The CPU runs at 900 MHz on purpose:** at the stock 1188 MHz the FPU is
   unreliable. Don't raise it for speed.
 - **Write-combined framebuffer mappings lose some stores** on this console.
