@@ -477,7 +477,7 @@ static int hidden(const char *name, int md)
 	size_t n = strlen(name);
 	int i;
 
-	if (name[0] == '.')
+	if (name[0] == '.' || !strncasecmp(name, "gamelist.", 9))
 		return 1;
 	if (!dot)
 		return 0;

@@ -110,10 +110,11 @@ printf 'x' >"$S12BASE/share/roms/pico8/title.png"
 printf 'x' >"$S12BASE/share/roms/pico8/cart.p8d.txt"
 printf 'x' >"$S12BASE/share/roms/snes/stray.p8.png"
 # a read-me .md is no game anywhere but Mega Drive and Pico; Pico's notes.txt
-# is none either
+# is none either, nor is the copy another program left of the game list
 printf '# read me\n' >"$S12BASE/share/roms/colecovision/README.md"
 printf '# read me\n' >"$S12BASE/share/roms/pokemini/README.md"
 printf 'notes\n' >"$S12BASE/share/roms/pico/notes.txt"
+printf '<gameList/>\n' >"$S12BASE/share/roms/pico/gamelist.xml.bak"
 printf 'x' >"$S12BASE/share/roms/pico/second.md"
 S12N=$(echo "$S12SYS" | wc -l)
 S12ZX=$(echo "$S12SYS" | grep -n -x zxspectrum | cut -d: -f1)
@@ -268,8 +269,8 @@ ck("PICO-8: the cart picture whole on the cartridge (%s)"
    % re.findall(r"x7fe: (?:port art|p8 label).*", e)[:3],
    re.search(r"x7fe: port art done 112x144 \S*cart\.p8\.png", e) is not None
    and "p8 label" not in e)
-ck("Pico lists its two .md files, not notes.txt (pico=%s)" % cnt.get("pico"),
-   cnt.get("pico") == "2")
+ck("Pico lists its two .md files, not notes.txt or gamelist.xml.bak (pico=%s)"
+   % cnt.get("pico"), cnt.get("pico") == "2")
 ck("a read-me .md is no game of ColecoVision or the Pokemon mini (%s, %s)"
    % (cnt.get("colecovision"), cnt.get("pokemini")),
    cnt.get("colecovision") == "1" and cnt.get("pokemini") == "1")

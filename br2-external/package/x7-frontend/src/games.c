@@ -501,7 +501,7 @@ static int hidden(const char *name, int md)
 	const char *dot = strrchr(name, '.');
 	char ext[8];
 
-	if (name[0] == '.')
+	if (name[0] == '.' || !strncasecmp(name, "gamelist.", 9))
 		return 1;
 	if (!dot)
 		return 0;
