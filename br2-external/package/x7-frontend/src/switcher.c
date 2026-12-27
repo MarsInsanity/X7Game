@@ -420,23 +420,40 @@ void switcher_open_game(const char *folder, const char *entry)
 	open_at(folder, entry, 1);
 }
 
+/* the place can be shown: child mode allows its game and its picture can
+ * be read (only its head: the frame's shape). 0 ok */
+static int place_shape(const struct position *pos, int *w, int *h)
+{
+	char path[700];
+
+	/* child mode: a game it does not allow is skipped, not deleted - its
+	 * position stays for the parent */
+	if (sec_child_on() && !sec_game_visible(pos->folder, pos->entry))
+		return -1;
+	positions_thumb_path(pos, path, sizeof(path));
+	return pic_load(path, NULL, w, h);
+}
+
+/* positions_list_where()'s: a place the switcher can show */
+static int place_ok(const struct position *pos, void *ctx)
+{
+	int w, h;
+
+	(void)ctx;
+	return !place_shape(pos, &w, &h);
+}
+
 /* A frame for the place <pos>: the next one - or with left, the game just
  * left, the last one when there is no more room */
 static void pic_add(const struct position *pos, int left)
 {
 	int max = sysconf_gs_games(), w, h;
 	struct pic *p = &pics[npics < max ? npics : max - 1];
-	char path[700];
 
 	if (npics == max && !left)
 		return;
-	/* child mode: a game it does not allow is skipped, not deleted - its
-	 * position stays for the parent */
-	if (sec_child_on() && !sec_game_visible(pos->folder, pos->entry))
-		return;
-	positions_thumb_path(pos, path, sizeof(path));
-	if (pic_load(path, NULL, &w, &h))
-		return;		/* no picture, no frame */
+	if (place_shape(pos, &w, &h))
+		return;		/* not allowed, or no picture: no frame */
 	memset(p, 0, sizeof(*p));
 	p->pos = *pos;
 	p->tw = w;
@@ -475,7 +492,7 @@ static void open_at(const char *folder, const char *entry, int back)
 		return;
 	if (!sysconf_get_bool(SC_GAME_SWITCHER, 1))
 		return;
-	n = positions_list(pos, POS_MAX);
+	n = positions_list_where(pos, POS_MAX, place_ok, NULL);
 	npics = focus = arrive_cart = 0;
 	/* the game just left: that one first, not whichever record's saved=
 	 * is the newest (a clock set back would put another first, or this
@@ -486,7 +503,8 @@ static void open_at(const char *folder, const char *entry, int back)
 		pic_add(&pos[i], folder && entry &&
 				 !strcmp(pos[i].folder, folder) &&
 				 !strcmp(pos[i].entry, entry));
-	/* (behind POS_MAX newer ones it is not in the list) */
+	/* (behind the POS_MAX newest places it can show it is not in the
+	 * list) */
 	if (n == POS_MAX && folder && entry && !arrive_cart &&
 	    !positions_get(folder, entry, &pos[0]))
 		pic_add(&pos[0], 1);

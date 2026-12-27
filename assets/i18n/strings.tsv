@@ -10,17 +10,17 @@
 "%s": the game file, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	storage.c:867
 "%s": the game's folder with all its discs, its picture and %d save file or save state (%s) are removed from X7DATA. Child mode's saves stay. This cannot be undone.	storage.c:858
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:780
-%d days ago	switcher.c:950
+%d days ago	switcher.c:968
 %d files	storage.c:1648; storage.c:2392; storage.c:2609; storage.c:3379
 %d Games	listview.c:806; listview.c:1015; listview.c:1099; shelfview.c:1195; shelfview.c:1471; ui.c:456; ui.c:494
 %d games	options.c:314; search.c:561; secpage.c:996; storage.c:1640; storage.c:2238
 %d h ago	batpage.c:912
-%d hours ago	switcher.c:948
+%d hours ago	switcher.c:966
 %d kernel threads	mempage.c:223
 %d mAh	aboutcards.c:430
 %d MHz	aboutcards.c:395; aboutcards.c:567
 %d min ago	batpage.c:910
-%d minutes ago	switcher.c:944
+%d minutes ago	switcher.c:962
 %d old save state deleted: %s freed	storage.c:1260
 %d processes	mempage.c:291; mempage.c:493
 %d save file or save state stays: it may belong to another game.	storage.c:887; storage.c:990
@@ -131,7 +131,7 @@ Auto-sleep	dispage.c:82
 Automatic colors for %s: < %s >	options.c:160; options.c:163
 Automatic colors from the pictures	custpage.c:162
 Automatic colors, reset	custpage.c:53
-BACK	batpage.c:1266; batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; egg.c:1027; egg.c:1028; egg.c:1029; egg.c:1030; ginfo.c:570; ingame.c:1217; mempage.c:438; mempage.c:510; nav.c:307; nav.c:377; pinpick.c:274; secpage.c:1092; secpage.c:1343; storage.c:1823; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2460; storage.c:2698; storage.c:2701; storage.c:2849; storage.c:3311; switcher.c:1379; switcher.c:1381; ui.c:377; x7files.c:913; x7ui_core.c:1270; x7ui_core.c:1842
+BACK	batpage.c:1266; batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; egg.c:1027; egg.c:1028; egg.c:1029; egg.c:1030; ginfo.c:570; ingame.c:1217; mempage.c:438; mempage.c:510; nav.c:307; nav.c:377; pinpick.c:274; secpage.c:1092; secpage.c:1343; storage.c:1823; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2460; storage.c:2698; storage.c:2701; storage.c:2849; storage.c:3311; switcher.c:1397; switcher.c:1399; ui.c:377; x7files.c:913; x7ui_core.c:1270; x7ui_core.c:1842
 Back	egg.c:787; sfx.c:78
 Battery	about.c:161; aboutcards.c:474; batpage.c:1385; setpages.c:91
 Battery low	batpage.c:1409
@@ -166,7 +166,7 @@ Buttons	syspage.c:175
 Cache cleared: %s freed	storage.c:1248
 Calculating…	appspage.c:172; appspage.c:181; appspage.c:182; appspage.c:529
 CANCEL	about.c:338; appperm.c:1350; clockpick.c:269; dialog.c:513; dialog.c:515; options.c:787; search.c:518; storage.c:1568; x7ui_core.c:1031; x7ui_core.c:1040; x7ui_core.c:1142; x7ui_core.c:1399; x7ui_core.c:1462; x7ui_core.c:1842
-Cancel	appperm.c:993; appperm.c:1106; appperm.c:1128; appperm.c:1325; appperm.c:1521; apps.c:1039; apps.c:1046; appspage.c:811; appspage.c:914; custpage.c:452; options.c:401; reset.c:140; secpage.c:309; secpage.c:1549; secpage.c:1679; storage.c:1026; switcher.c:1517; usbxfer.c:885; usbxfer.c:899; x7files.c:1000; x7files.c:1037
+Cancel	appperm.c:993; appperm.c:1106; appperm.c:1128; appperm.c:1325; appperm.c:1521; apps.c:1039; apps.c:1046; appspage.c:811; appspage.c:914; custpage.c:452; options.c:401; reset.c:140; secpage.c:309; secpage.c:1549; secpage.c:1679; storage.c:1026; switcher.c:1535; usbxfer.c:885; usbxfer.c:899; x7files.c:1000; x7files.c:1037
 Cancelled	x7files.c:1058; x7files.c:1235
 Carousel	views.c:33
 Cartridge	sfx.c:109; sfx.c:111
@@ -234,7 +234,7 @@ Copying	x7files.c:1076
 Cores	aboutcards.c:563
 Could not clear everything: %s freed	appspage.c:844; storage.c:1246
 Could not create the bug report	syspage.c:545
-Could not delete %s	storage.c:1193; storage.c:1363; storage.c:1400; storage.c:1420; switcher.c:1467
+Could not delete %s	storage.c:1193; storage.c:1363; storage.c:1400; storage.c:1420; switcher.c:1485
 Could not delete all of the Neo Geo cache	syspage.c:498
 Could not delete every child mode save: %s freed	storage.c:1234
 Could not delete every old save state: %s freed	storage.c:1255
@@ -424,7 +424,7 @@ In scraped systems, files the scraper didn't find	custpage.c:186
 In standby %s	batpage.c:810
 It can change your PIN, your settings and the console's own software.	appperm.c:908; appperm.c:1118; appperm.c:1516
 It can read, change or delete every file: your games, saves, music, photos.	appperm.c:906; appperm.c:1116; appperm.c:1514
-Its saved position goes. The game, its saves and its save states stay.	switcher.c:1515
+Its saved position goes. The game, its saves and its save states stay.	switcher.c:1533
 Jack	sfx.c:91; sfx.c:93
 Japan	biospage.c:56; biospage.c:58
 Jump	sfx.c:97
@@ -476,7 +476,7 @@ Modified	x7files.c:1529
 Mono	sndpage.c:26
 Month	clockpick.c:128
 More than %s	appspage.c:115
-MOVE	batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; dialog.c:515; nav.c:330; switcher.c:1378; switcher.c:1381
+MOVE	batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; dialog.c:515; nav.c:330; switcher.c:1396; switcher.c:1399
 Move	sfx.c:72
 Move to the other panel	x7files.c:1563
 Moving	x7files.c:1076
@@ -515,7 +515,7 @@ No network: this console has none.	appperm.c:697
 No other files on the card	storage.c:2905
 No photos or screenshots on the card	storage.c:2901
 No preview	storage.c:3235
-No saved positions yet. Hold FN in a game to save one.	switcher.c:1692
+No saved positions yet. Hold FN in a game to save one.	switcher.c:1710
 No saves on the card	storage.c:2388
 No systems with games	custpage.c:377; secpage.c:477; secpage.c:1231
 No videos on the card	storage.c:2899
@@ -544,7 +544,7 @@ Nothing is allowed yet - add systems or games below	secpage.c:1637
 nothing to clear	storage.c:940
 nothing to delete	storage.c:940
 Nothing to do	x7files.c:1082; x7files.c:1135; x7files.c:1210; x7files.c:1258
-Now	batpage.c:908; switcher.c:938
+Now	batpage.c:908; switcher.c:956
 now	batpage.c:718
 Now set the time	clockpick.c:144
 of %s · %s free	mempage.c:280; storage.c:1604
@@ -599,7 +599,7 @@ PLAY	ui.c:377
 Play a random game from your library	egg.c:786
 Play sound	appperm.c:695
 Play time	secpage.c:1646; secpage.c:1725
-Play time is over for today	launch.c:743; launch.c:929; pinpick.c:467; switcher.c:1594
+Play time is over for today	launch.c:743; launch.c:929; pinpick.c:467; switcher.c:1612
 Players	ginfo.c:261; listview.c:1140
 Please wait...	usbxfer.c:760; usbxfer.c:802
 Plugged in	about.c:162; batpage.c:613; sfx.c:90
@@ -637,9 +637,9 @@ Reading mode	dispage.c:89
 Red	handheld.c:37; tint.c:424; viewcards.c:1005
 Reduce motion	dispage.c:92
 Released	ginfo.c:256; listview.c:1127
-REMOVE	secpage.c:1091; secpage.c:1343; switcher.c:1378
-Remove	secpage.c:310; secpage.c:312; secpage.c:372; switcher.c:1518
-Remove %s from the Game Switcher?	switcher.c:1513
+REMOVE	secpage.c:1091; secpage.c:1343; switcher.c:1396
+Remove	secpage.c:310; secpage.c:312; secpage.c:372; switcher.c:1536
+Remove %s from the Game Switcher?	switcher.c:1531
 Remove from favorites	options.c:199
 Remove PIN	secpage.c:1505; secpage.c:1620; secpage.c:1676; secpage.c:1679
 Remove the PIN?	secpage.c:1676
@@ -660,7 +660,7 @@ Reset, but not everything could be saved	reset.c:100
 Resolution	aboutcards.c:579
 Restart this game?	ingame.c:1031
 RESULTS	search.c:517
-RESUME	switcher.c:1379; switcher.c:1382
+RESUME	switcher.c:1397; switcher.c:1400
 Resume after power off	syspage.c:192
 RetroArch menu	ingame.c:1132
 RetroArch settings reset	apps.c:1121
@@ -824,7 +824,7 @@ This emulator cannot use cheats	ingame.c:1065
 This file is too big to view	x7files.c:1468; x7files.c:1487
 This folder is read-only	x7files.c:358
 This game cannot be deleted here. Delete it on a PC.	options.c:383; storage.c:987
-This game is no longer on the card	launch.c:716; launch.c:728; launch.c:1195; launch.c:1529; storage.c:1099; switcher.c:1573; switcher.c:1590
+This game is no longer on the card	launch.c:716; launch.c:728; launch.c:1195; launch.c:1529; storage.c:1099; switcher.c:1591; switcher.c:1608
 This is not a text file	x7files.c:1447; x7files.c:1461; x7files.c:1492
 This is the console's live system, not stored files. It cannot be changed, copied or measured here.	x7files.c:354
 this menu	ingame.c:1131; ingame.c:1144

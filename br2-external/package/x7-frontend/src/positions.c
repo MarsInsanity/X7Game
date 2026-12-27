@@ -68,7 +68,9 @@ static void keep_newest(struct position *out, int *n, int max,
 		out[old] = *p;
 }
 
-int positions_list(struct position *out, int max)
+int positions_list_where(struct position *out, int max,
+			 int (*take)(const struct position *p, void *ctx),
+			 void *ctx)
 {
 	char dir[600];
 	DIR *d;
@@ -97,11 +99,18 @@ int positions_list(struct position *out, int max)
 		/* the other profile's positions are not this one's states */
 		if (strcmp(p.profile, cur_profile()))
 			continue;
+		if (take && !take(&p, ctx))
+			continue;
 		keep_newest(out, &n, max, &p);
 	}
 	closedir(d);
 	qsort(out, (size_t)n, sizeof(out[0]), pos_cmp);
 	return n;
+}
+
+int positions_list(struct position *out, int max)
+{
+	return positions_list_where(out, max, NULL, NULL);
 }
 
 static int has_exact(const char *folder, const char *entry)

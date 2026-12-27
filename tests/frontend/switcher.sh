@@ -535,6 +535,20 @@ for v in 5:5 3:5 25:25 100:26 5000:26 many:20; do
 	sw_ck "gs_games=${v%:*}: ${v#*:} of the 26" \
 		grep -qx "x7fe: switcher open n=${v#*:}" "$LOG/swMax${v%:*}.err"
 done
+echo "== SW: a place without a picture takes no place, also past the newest hundred =="
+sw_fresh
+sw_cfg gs_games=100
+for i in $(seq 1 101); do
+	sw_pos snes "game$i.smc" "17000000$i" 16 16 >/dev/null
+done
+# the newest one's picture is gone: the hundred below it show, down to the oldest
+SW_NOPIC=$(sw_key snes game101.smc)
+rm -f "$PGROOT/$SWPOS/$SW_NOPIC.x7th"
+sw_run swNoPic100 "$SW_HOLD,q"
+sw_ck "101 places, the newest without its picture: the other 100 show" \
+	sh -c "grep -qx 'x7fe: switcher open n=100' '$LOG/swNoPic100.err' &&
+	       ! sed -n 's/^x7fe: switcher pic \([0-9a-f]*\) .*/\1/p' '$LOG/swNoPic100.err' | grep -qxF '$SW_NOPIC' &&
+	       grep -qF 'x7fe: switcher pic $(sw_key snes game1.smc) ' '$LOG/swNoPic100.err'"
 sw_ck "only the frames on the screen are drawn: 3 at rest, 4 at most in a move" \
 	sh -c "grep -q 'x7fe: switcher lo rows .* frames=' '$LOG/swMany.err' &&
 	       ! grep -qE 'x7fe: switcher lo rows .* frames=([5-9]|[1-9][0-9])' '$LOG/swMany.err' &&

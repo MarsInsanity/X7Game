@@ -28,6 +28,12 @@
 /* the current profile's positions on the card, newest first; returns how
  * many (<= max) */
 int positions_list(struct position *out, int max);
+/* as positions_list(), of the newest max records take() answers 1 for (take
+ * NULL: all of them; ctx is passed on): a record it refuses takes no place,
+ * so older ones come in */
+int positions_list_where(struct position *out, int max,
+			 int (*take)(const struct position *p, void *ctx),
+			 void *ctx);
 /* 1 when the game has a position the plain start may resume: a position
  * left by a game that quit itself is marked older and does not count, nor
  * does one whose mark the card cannot say */
