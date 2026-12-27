@@ -162,6 +162,11 @@ mkdir -p "$RCROOT/sys/bus/platform/devices/avp-free-ram"
 rc_run mslugearly "$RC_MSLUG"
 rc_ck "Metal Slug before the memory's script has run: the same line" \
 	rc_bands_are mslugearly "$KOFBAND"
+# (its file is there, but nothing is in it yet: the script has just begun)
+: >"$RCROOT/run/x7-ram.state"
+rc_run mslugempty "$RC_MSLUG"
+rc_ck "...the same line while its file is still empty" \
+	rc_bands_are mslugempty "$KOFBAND"
 printf 'released\n' >"$RCROOT/run/x7-ram.state"
 rc_run mslugrel "$RC_MSLUG"
 rc_ck "...and none once it is released" rc_bands_are mslugrel ""

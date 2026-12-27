@@ -47,7 +47,7 @@ new version of BusyBox or glibc, or when much of the menu's start has changed.
 3. Make the lists, and build again without `X7_START_MAPS`:
 
        for p in busybox x7-early x7-frontend; do
-           ./mkorder.py --until .../x7-frontend ../../br2-external/board/r36sx/start-order/$p.order \
+           python3 mkorder.py --until .../x7-frontend ../../br2-external/board/r36sx/start-order/$p.order \
                /some/folder/$p.map:start1 /some/folder/$p.map:start2
        done
 
