@@ -379,6 +379,7 @@ int main(int argc, char **argv)
 			if (next_battery <= now)
 				next_battery = now + 1.0;
 			battery_tick(0);
+			dc_feeds_tick(now);
 			fg_tick(now);
 			battery_state_tick(now);
 			critical_tick();

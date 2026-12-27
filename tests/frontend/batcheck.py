@@ -115,6 +115,22 @@ if ran('batL'):
         shots(name)
     r = re.findall(r'x7fe: battery render pct=(-?\d+) charging=(\d)', err('batlive'))
     ok(r[-1:] == [('62', '1')], 'batlive: the new state drawn (%s)' % r)
+    # the status line: a cable in that carries nothing is not "Fully charged"
+    def draw_tags(name):
+        p = os.path.join(OUT, name + '.draw')
+        if not os.path.exists(p):
+            return []
+        return [l.split('\t', 11)[-1] for l in
+                open(p, encoding='utf-8', errors='replace').read().splitlines()
+                if l[:1] in ('T', 'P') and '\t' in l]
+
+    shots('BAT-plugged-discharging')
+    nc = draw_tags('BAT-plugged-discharging')
+    ok('Plugged in' in nc and 'Discharging' in nc and 'Fully charged' not in nc,
+       'batnc: 97 %% on a cable that carries nothing says Discharging and '
+       'Plugged in, not Fully charged (%s)' % nc[-4:])
+    ok('Fully charged' in draw_tags('BAT-full'),
+       'batfull: 100 %% on the cable still says Fully charged')
     # the bar row mirrors the header row: the bar's left edge is the L
     # pill's, the subtitle's last ink column the header battery's
     def ink_cols(img, y0, y1, x0, x1, bgxy):

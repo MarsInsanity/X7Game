@@ -13,12 +13,14 @@
  * a reader never sees half of it:
  *
  *   percent=87           the charge to show: the 16-sample average with a
- *                        phone-like 1 % hysteresis (down on battery, up on
- *                        the charger), -1 = not known
+ *                        phone-like 1 % hysteresis (down on battery or a
+ *                        cable that does not carry the console, up while
+ *                        charging), -1 = not known
  *   percent_raw=86       the kernel's own single-sample capacity, for
  *                        diagnostics only, -1 = not readable
- *   charging=0|1         the battery is being charged right now
- *   charger=0|1          the DC port is powered
+ *   charging=0|1         the charger carries the console (dc_feeds) and
+ *                        the charge shown is below 100
+ *   charger=0|1          a cable is in the DC port
  *   minutes_left=214     running on battery: minutes to empty from the
  *                        drain of the last 10-30 min, -1 = not known yet
  *                        or more than a day away
@@ -277,7 +279,7 @@ static void battery_state_update(double now, int pct10, int percent,
 	struct bat_values v;
 	double slope, dt;
 	long whole;
-	int m, avg, up_ok;
+	int m, avg, up_ok, supply = charger && dc_feeds;
 
 	if (bat_save_at && now >= bat_save_at)
 		battery_save(now, 0);
@@ -286,31 +288,34 @@ static void battery_state_update(double now, int pct10, int percent,
 	 * the new direction, so start collecting again. The lowest average
 	 * starts over too, so the first reading on the new side is not
 	 * counted as a drop. */
-	if (bat_rate_charger != charger) {
+	if (bat_rate_charger != supply) {
 		rate_clear();
 		bat_low_pct10 = -1;
 		bat_high_since = -1;
-		if (charger == 0) {
+		bat_rate_charger = supply;
+	}
+	/* a new full charge only counts after a real drop, or after a while
+	 * without a cable */
+	if (charger == 0) {
+		if (bat_charger_off_at < 0)
 			bat_charger_off_at = now;
-		} else if (bat_charger_off_at >= 0) {
-			/* a new full charge only counts after a real drop */
-			if (now - bat_charger_off_at >= BAT_FULL_OFF_MIN)
-				bat_at_full = 0;
-			bat_charger_off_at = -1;
-		}
-		bat_rate_charger = charger;
+	} else if (bat_charger_off_at >= 0) {
+		if (now - bat_charger_off_at >= BAT_FULL_OFF_MIN)
+			bat_at_full = 0;
+		bat_charger_off_at = -1;
 	}
 
 	avg = pct10 >= 0 ? (pct10 + 5) / 10 : -1;
 
 	/* A phone-like charge for the header: the 16-sample average, not the
 	 * kernel's single noisy sample, and only one 1 % step every
-	 * BAT_HYST_STEP seconds, down while on battery and up on the charger.
+	 * BAT_HYST_STEP seconds, down while on battery (or on a cable that
+	 * doesn't carry the console) and up on the charger.
 	 * A charger change keeps the shown value (the cable makes the ADC
 	 * step) and only switches the allowed direction. At start the first
 	 * raw value stays until the ring has enough samples to average: the
 	 * menu is up by then, and single readings jump by a few percent. */
-	if (bat_hyst_charger != charger) {
+	if (bat_hyst_charger != supply) {
 		if (bat_hyst_charger < 0) {
 			bat_hyst_seeded = 0;
 			bat_hyst_pct = percent >= 0 ? percent : avg;
@@ -318,7 +323,7 @@ static void battery_state_update(double now, int pct10, int percent,
 			bat_high_since = -1;
 			bat_hyst_at = now;	/* the usual one-step delay */
 		}
-		bat_hyst_charger = charger;
+		bat_hyst_charger = supply;
 	}
 	if (!bat_hyst_seeded) {
 		if (bat_n >= BAT_SAMPLES && avg >= 0) {
@@ -334,7 +339,7 @@ static void battery_state_update(double now, int pct10, int percent,
 	/* a low start-up seed may correct itself slowly: on battery, an
 	 * average more than 3 % above the shown value for a full minute
 	 * allows the usual 1 % step up */
-	up_ok = charger;
+	up_ok = supply;
 	if (!up_ok && bat_hyst_seeded && avg >= 0 && bat_hyst_pct >= 0 &&
 	    avg > bat_hyst_pct + 3) {
 		if (bat_high_since < 0)
@@ -350,7 +355,7 @@ static void battery_state_update(double now, int pct10, int percent,
 
 		if (avg > bat_hyst_pct && up_ok)
 			next++;
-		else if (avg < bat_hyst_pct && !charger)
+		else if (avg < bat_hyst_pct && !supply)
 			next--;
 		if (next != bat_hyst_pct) {
 			bat_hyst_pct = next < 0 ? 0 : next > 100 ? 100 : next;
@@ -358,13 +363,13 @@ static void battery_state_update(double now, int pct10, int percent,
 		}
 	}
 
-	warn_check(bat_hyst_pct, bat_hyst_seeded, charger);
+	warn_check(bat_hyst_pct, bat_hyst_seeded, supply);
 
-	/* Only a new low since the charger was last changed is charge that
+	/* Only a new low since the supply was last changed is charge that
 	 * went out. The 16-sample average wanders by a fraction of a level
 	 * from ADC noise; summing every downward flicker added several fake
 	 * cycles an hour, while the running low only follows a real drain. */
-	if (pct10 >= 0 && charger == 0) {
+	if (pct10 >= 0 && supply == 0) {
 		if (bat_low_pct10 < 0) {
 			bat_low_pct10 = pct10;
 		} else if (pct10 < bat_low_pct10) {
@@ -412,12 +417,12 @@ static void battery_state_update(double now, int pct10, int percent,
 	memset(&v, 0, sizeof(v));
 	v.percent = bat_hyst_pct;
 	v.percent_raw = percent;
-	v.charging = !!charging;
+	v.charging = charging && supply;
 	v.charger = !!charger;
 	v.minutes_left = -1;
 	v.minutes_to_full = -1;
 	slope = battery_rate(now);
-	if (charger == 0 && pct10 >= 0 && slope < -BAT_RATE_EPS) {
+	if (supply == 0 && pct10 >= 0 && slope < -BAT_RATE_EPS) {
 		m = (int)(pct10 / -slope + 0.5);
 		if (m < 0)
 			m = 0;
@@ -425,7 +430,7 @@ static void battery_state_update(double now, int pct10, int percent,
 			m = -1;	/* defence in depth; cannot fire at this epsilon */
 		v.minutes_left = m;
 	}
-	if (charging && pct10 >= 0 && slope > BAT_RATE_EPS) {
+	if (v.charging && pct10 >= 0 && slope > BAT_RATE_EPS) {
 		m = (int)((1000 - pct10) / slope + 0.5);
 		if (m < 0)
 			m = 0;
@@ -446,11 +451,16 @@ static void battery_state_update(double now, int pct10, int percent,
 
 void battery_state_tick(double now)
 {
-	int charging = dc_online == 1 && !strcmp(battery_status(), "charging");
 	int charger = dc_online < 0 ? 0 : dc_online;
+	int supply = charger && dc_feeds;
+	int percent = battery_percent();
+	/* until the charge shown is there, not until the driver says "Full":
+	 * one reading at the top is enough for that, and the step a good
+	 * charger makes gives one from about 92 % on */
+	int charging = supply &&
+		(bat_hyst_pct < 0 ? percent : bat_hyst_pct) < 100;
 
-	battery_state_update(now, battery_pct10(), battery_percent(), charging,
-			     charger);
+	battery_state_update(now, battery_pct10(), percent, charging, charger);
 	/* the graph and the estimate follow the charge the header shows */
-	battlog_tick(now, bat_hyst_pct, bat_hyst_seeded, charging, charger);
+	battlog_tick(now, bat_hyst_pct, bat_hyst_seeded, charging, supply);
 }

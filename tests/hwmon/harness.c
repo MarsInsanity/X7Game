@@ -6,6 +6,7 @@
 #include "x7-hwmon-test.c"
 #undef main
 
+#include "charge-data.h"
 #include <sys/wait.h>
 
 static int fails;
@@ -177,6 +178,8 @@ static void clean_files(void)
 	unlink(BATTERY_SAVED_TMP);
 	unlink(BATTERY_CAPACITY);
 	unlink(BATTERY_STATUS);
+	unlink(TROOT "/charger_online");
+	unlink(TROOT "/stock_levels");
 	unlink(OVERLAY_STATE);
 	unlink(OVERLAY_STATE_TMP);
 	unlink(EMU_INFO);
@@ -224,6 +227,11 @@ static void reset_state(void)
 	powering_off = 0;
 	dc_online = 0;
 	dc_candidate = 0;
+	dc_feeds = 1;
+	dc_before = -1;
+	feed_n = 0;
+	feed_at = 0;
+	snprintf(stock_levels, sizeof(stock_levels), "%s/stock_levels", TROOT);
 	cycle_pct10 = 0;
 	bat_whole_seen = 0;
 	full_at = 0;
@@ -1393,6 +1401,318 @@ static void test_battery_slow_drain(void)
 	CHECK(bat_written.minutes_left <= BAT_EST_MAX);
 	/* last pct10 983 at a 1.5 pct10/min drain: about 655 min */
 	CHECK(bat_written.minutes_left >= 600 && bat_written.minutes_left <= 720);
+}
+
+/* one recorded ADC reading and one second of the monitor's battery ticks */
+static void charge_write_level(int level)
+{
+	char buf[64];
+
+	snprintf(buf, sizeof(buf), "battery=%d\n", level);
+	write_text(stock_levels, buf);
+}
+
+static void charge_step(double t)
+{
+	dc_tick(0);
+	battery_tick(0);
+	dc_feeds_tick(t);
+	battery_state_tick(t);
+}
+
+/* two equal readings, as dc_tick() requires before it reports a change */
+static void charge_online(int online)
+{
+	write_text(TROOT "/charger_online", online ? "1\n" : "0\n");
+	dc_tick(0);
+	dc_tick(0);
+}
+
+/* a weak charger: the kernel says Charging, the level falls as on battery,
+ * so dc_feeds goes 0 and the shown percentage follows it down */
+static void test_battery_dc_feeds_weak(void)
+{
+	int i, n = (int)(sizeof(chg_weak) / sizeof(chg_weak[0]));
+	int start_pct = -1, prev = -1, up_while_off = 0;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);			/* the cable was in before the monitor started */
+	for (i = 0; i < 2 * n; i++) {
+		double t = 1.0 + i;
+		int lvl = chg_weak[i % n] - (i >= n ? 2 : 0);
+
+		charge_write_level(lvl);
+		charge_step(t);
+		if (i == 0) {
+			CHECK(bat_written.charging == 1);
+			CHECK(bat_written.charger == 1);
+			start_pct = bat_hyst_pct;
+		}
+		if (!dc_feeds && prev >= 0 && bat_hyst_pct > prev)
+			up_while_off = 1;
+		prev = bat_hyst_pct;
+	}
+	CHECK(dc_feeds == 0);
+	CHECK(bat_hyst_pct < start_pct);
+	CHECK(!up_while_off);
+	CHECK(bat_written.charging == 0);
+	CHECK(bat_written.charger == 1);
+}
+
+/* a cable that gives nothing: no step when plugged in, so dc_feeds is 0
+ * as soon as the 16-sample ring is full again */
+static void test_battery_dc_feeds_idle(void)
+{
+	int i, n_out = (int)(sizeof(chg_idle_out) / sizeof(chg_idle_out[0]));
+	int n_in = (int)(sizeof(chg_idle_in) / sizeof(chg_idle_in[0]));
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	write_text(TROOT "/charger_online", "0\n");
+	for (i = 0; i < 30; i++) {
+		charge_write_level(chg_idle_out[i % n_out]);
+		charge_step(1.0 + i);
+	}
+	CHECK(bat_n == BAT_SAMPLES);
+	write_text(BATTERY_STATUS, "Charging\n");
+	charge_online(1);
+	CHECK(bat_n == 0);
+	CHECK(dc_feeds == 1);
+	for (i = 0; i < n_in; i++) {
+		charge_write_level(chg_idle_in[i]);
+		charge_step(31.0 + i);
+		if (i < BAT_SAMPLES - 1)
+			CHECK(dc_feeds == 1);
+	}
+	CHECK(bat_n == BAT_SAMPLES);
+	CHECK(dc_feeds == 0);
+	CHECK(bat_written.charger == 1);
+	CHECK(bat_written.charging == 0);
+}
+
+/* a power bank that carries the console: the step at plug-in and 20 min
+ * of its own trace both keep dc_feeds at 1 */
+static void test_battery_dc_feeds_feeds(void)
+{
+	int i, n, prev = -1, fell = 0;
+	int n_out = (int)(sizeof(chg_feeds_out) / sizeof(chg_feeds_out[0]));
+	int n_in = (int)(sizeof(chg_feeds_in) / sizeof(chg_feeds_in[0]));
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	write_text(TROOT "/charger_online", "0\n");
+	for (i = 0; i < 36; i++) {
+		charge_write_level(chg_feeds_out[i % n_out]);
+		charge_step(1.0 + i);
+	}
+	write_text(BATTERY_STATUS, "Charging\n");
+	charge_online(1);
+	for (i = 0; i < n_in; i++) {
+		charge_write_level(chg_feeds_in[i]);
+		charge_step(37.0 + i);
+		if (prev >= 0 && bat_hyst_pct < prev)
+			fell = 1;
+		prev = bat_hyst_pct;
+	}
+	CHECK(dc_feeds == 1);
+	CHECK(bat_written.charging == 1);
+	CHECK(!fell);
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	n = (int)(sizeof(chg_feeds) / sizeof(chg_feeds[0]));
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	for (i = 0; i < 1200; i++) {
+		charge_write_level(chg_feeds[i % n]);
+		charge_step(1.0 + i);
+		CHECK(dc_feeds == 1);
+	}
+}
+
+/* the raw readings whose average is a level between two whole ones */
+static int charge_between(double level, int i)
+{
+	return (int)(level + i * 7 % 16 / 16.0);
+}
+
+/* the seconds until dc_feeds is no longer what it was, -1 = it stayed: a
+ * cable in from the start, the level moving by per_h an hour, with one drop
+ * after 40 min */
+static int charge_until(int feeds, double per_h, int drop, int seconds)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	dc_feeds = feeds;
+	for (i = 0; i < seconds; i++) {
+		charge_write_level(charge_between(158 + per_h * i / 3600 -
+				   (i >= 2400 ? drop : 0), i));
+		charge_step(1.0 + i);
+		if (dc_feeds != feeds)
+			return i;
+	}
+	return -1;
+}
+
+/* the slow window: a fall or a rise decides, a level that holds and a
+ * single drop don't */
+static void test_battery_dc_feeds_window(void)
+{
+	int t;
+
+	CHECK(charge_until(1, 0, 0, 3 * 3600) == -1);
+	CHECK(charge_until(1, 3, 0, 3 * 3600) == -1);
+	CHECK(charge_until(1, 0, 2, 3 * 3600) == -1);	/* a brighter screen */
+	CHECK(charge_until(0, 0, 0, 3 * 3600) == -1);	/* holding is no proof */
+	CHECK(charge_until(0, -1.4, 0, 3 * 3600) == -1);
+	t = charge_until(1, -9, 0, 3600);
+	CHECK(t >= 900 && t <= 1200);
+	t = charge_until(1, -1.4, 0, 2 * 3600);	/* the slowest drain there is */
+	CHECK(t >= 900 && t <= 5400);
+	t = charge_until(0, 3, 0, 3600);
+	CHECK(t >= 900 && t <= 1800);
+}
+
+/* a good charger at 92 %: its step makes the driver say "Full" at once, but
+ * it charges until the charge shown is there */
+static void test_battery_dc_feeds_top(void)
+{
+	int i, wrong = 0;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	write_text(BATTERY_STATUS, "Discharging\n");
+	write_text(TROOT "/charger_online", "0\n");
+	for (i = 0; i < 30; i++) {
+		charge_write_level(171);
+		charge_step(1.0 + i);
+	}
+	CHECK(bat_hyst_pct == 91);
+	write_text(BATTERY_STATUS, "Full\n");
+	charge_online(1);
+	for (i = 0; i < 400; i++) {
+		charge_write_level(176);
+		charge_step(31.0 + i);
+		if (bat_written.charging != (bat_hyst_pct < 100) || !dc_feeds)
+			wrong++;
+	}
+	CHECK(wrong <= 1);	/* the tick that reaches 100 still says charging */
+	CHECK(bat_hyst_pct == 100);
+	CHECK(bat_written.charging == 0 && bat_written.charger == 1);
+	/* the charge is done: the level sinks, the cable still carries it */
+	for (i = 0; i < 3600; i++) {
+		charge_write_level(charge_between(179 - 3.0 * i / 3600, i));
+		charge_step(431.0 + i);
+		if (!dc_feeds)
+			wrong = 99;
+	}
+	CHECK(wrong != 99);
+	CHECK(bat_hyst_pct == 100);
+}
+
+/* the time without a cable counts from the cable, not from the supply */
+static void test_battery_dc_feeds_off_time(void)
+{
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	bat_n = BAT_SAMPLES;
+	battery_state_update(0.0, 1000, 100, 1, 1);
+	CHECK(bat_at_full == 1);
+	dc_feeds = 0;
+	battery_state_update(10.0, 980, 98, 0, 1);
+	dc_feeds = 1;
+	battery_state_update(20.0, 980, 98, 0, 0);
+	battery_state_update(20.0 + BAT_FULL_OFF_MIN, 970, 97, 0, 0);
+	CHECK(bat_at_full == 1);
+	battery_state_update(30.0 + BAT_FULL_OFF_MIN, 970, 97, 1, 1);
+	CHECK(bat_at_full == 0);
+	/* the cable in all the time: no matter how long nothing came from it */
+	battery_state_update(1000.0, 1000, 100, 1, 1);
+	CHECK(bat_at_full == 1);
+	dc_feeds = 0;
+	battery_state_update(1010.0, 990, 99, 0, 1);
+	dc_feeds = 1;
+	battery_state_update(1020.0 + BAT_FULL_OFF_MIN, 980, 98, 1, 1);
+	CHECK(bat_at_full == 1);
+}
+
+/* the low-battery warning belongs to the drain, not to the cable */
+static void test_battery_dc_feeds_warn(void)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	low_warn_pct = 15;
+	bat_n = BAT_SAMPLES;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	dc_feeds = 1;
+	for (i = 0; i < 20; i++)
+		battery_state_update(1.0 + i * 20.0, 200, 20, 1, 1);
+	CHECK(warn_seq == 0);
+
+	dc_feeds = 0;
+	for (i = 0; i < 10; i++) {
+		int pct10 = 140 - i * 10;
+
+		battery_state_update(500.0 + i * 20.0, pct10, pct10 / 10, 1, 1);
+	}
+	CHECK(warn_seq == 1);
+	CHECK(warn_armed == 0);
+	CHECK(file_has(BATTERY_STATE, "charging=0\ncharger=1\n"));
+}
+
+/* the charge log writes 'b' for a cable that carries nothing, not 'f' */
+static void test_battery_dc_feeds_log(void)
+{
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	for (i = 0; i < BAT_SAMPLES; i++)
+		bat_samples[i] = 145;
+	bat_n = BAT_SAMPLES;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	dc_feeds = 0;
+	battery_state_tick(10.0);
+	CHECK(file_has(BATTLOG_PUB, "36bo"));
+
+	clean_files();
+	reset_state();
+	bl_now = -1;
+	for (i = 0; i < BAT_SAMPLES; i++)
+		bat_samples[i] = 145;
+	bat_n = BAT_SAMPLES;
+	write_text(BATTERY_STATUS, "Charging\n");
+	write_text(TROOT "/charger_online", "1\n");
+	dc_tick(1);
+	dc_feeds = 1;
+	battery_state_tick(10.0);
+	CHECK(file_has(BATTLOG_PUB, "36co"));
 }
 
 static void make_emu(void)
@@ -4711,6 +5031,14 @@ int main(void)
 	test_battery_low_seed_correction();
 	test_battery_flat_no_estimate();
 	test_battery_slow_drain();
+	test_battery_dc_feeds_weak();
+	test_battery_dc_feeds_idle();
+	test_battery_dc_feeds_feeds();
+	test_battery_dc_feeds_window();
+	test_battery_dc_feeds_top();
+	test_battery_dc_feeds_off_time();
+	test_battery_dc_feeds_warn();
+	test_battery_dc_feeds_log();
 	test_overlay_state();
 	test_overlay_display_volume();
 	test_overlay_fifo();
