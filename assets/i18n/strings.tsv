@@ -12,7 +12,7 @@
 "%s": the game's folder, with all its discs and files, and its picture are removed from X7DATA. Its saves and save states stay, and so do child mode's.	storage.c:780
 %d days ago	switcher.c:847
 %d files	storage.c:1648; storage.c:2392; storage.c:2609; storage.c:3379
-%d Games	listview.c:809; listview.c:1018; listview.c:1102; shelfview.c:1195; shelfview.c:1471; ui.c:455; ui.c:493
+%d Games	listview.c:809; listview.c:1018; listview.c:1102; shelfview.c:1195; shelfview.c:1471; ui.c:456; ui.c:494
 %d games	options.c:314; search.c:561; secpage.c:955; storage.c:1640; storage.c:2238
 %d h ago	batpage.c:912
 %d hours ago	switcher.c:845
@@ -131,7 +131,7 @@ Auto-sleep	dispage.c:82
 Automatic colors for %s: < %s >	options.c:160; options.c:163
 Automatic colors from the pictures	custpage.c:162
 Automatic colors, reset	custpage.c:53
-BACK	batpage.c:1266; batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; egg.c:1027; egg.c:1028; egg.c:1029; egg.c:1030; ginfo.c:570; ingame.c:1216; mempage.c:438; mempage.c:510; nav.c:307; nav.c:377; pinpick.c:274; secpage.c:1039; secpage.c:1286; storage.c:1823; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2460; storage.c:2698; storage.c:2701; storage.c:2849; storage.c:3311; switcher.c:1275; switcher.c:1277; ui.c:376; x7files.c:913; x7ui_core.c:1270; x7ui_core.c:1842
+BACK	batpage.c:1266; batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1278; egg.c:1027; egg.c:1028; egg.c:1029; egg.c:1030; ginfo.c:570; ingame.c:1216; mempage.c:438; mempage.c:510; nav.c:307; nav.c:377; pinpick.c:274; secpage.c:1039; secpage.c:1286; storage.c:1823; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2460; storage.c:2698; storage.c:2701; storage.c:2849; storage.c:3311; switcher.c:1275; switcher.c:1277; ui.c:377; x7files.c:913; x7ui_core.c:1270; x7ui_core.c:1842
 Back	egg.c:787; sfx.c:78
 Battery	about.c:161; aboutcards.c:474; batpage.c:1385; setpages.c:91
 Battery low	batpage.c:1409
@@ -432,7 +432,7 @@ Keep %s of app data.	apps.c:1043; appspage.c:911
 Kernel	mempage.c:48; mempage.c:222
 Kernel version	about.c:150
 Key	sfx.c:76; sfx.c:79
-KEYBOARD	ui.c:378
+KEYBOARD	ui.c:379
 Knock	sfx.c:95
 L1 / R1	ingame.c:1148
 L2 / R2	ingame.c:1149
@@ -528,7 +528,7 @@ Not available yet	ingame.c:975
 Not covered: %s	biospage.c:138
 Not found	x7files.c:372
 Not in effect: the app changed	appperm.c:886
-NOT NOW	ui.c:321
+NOT NOW	ui.c:322
 Not offered: an app runs only while it is on the screen.	appperm.c:698
 Not on the card	secpage.c:293; secpage.c:297; secpage.c:945; secpage.c:1191
 Not permitted	x7files.c:368
@@ -560,12 +560,12 @@ Only give this to an app you trust completely. It is not checked by X7 Game.	app
 Only the first %d are shown	x7files.c:742
 Only time in games and apps counts	secpage.c:1593
 Only what is allowed	secpage.c:1576
-OPEN	apps.c:897; batpage.c:1270; ingame.c:908; mempage.c:439; nav.c:326; secpage.c:1287; storage.c:1823; storage.c:1828; storage.c:2276; storage.c:2460; storage.c:2699; ui.c:370; ui.c:378; ui.c:553; x7files.c:913; x7ui_core.c:1844
+OPEN	apps.c:897; batpage.c:1270; ingame.c:908; mempage.c:439; nav.c:326; secpage.c:1287; storage.c:1823; storage.c:1828; storage.c:2276; storage.c:2460; storage.c:2699; ui.c:371; ui.c:379; ui.c:554; x7files.c:913; x7ui_core.c:1844
 Open	apps.c:974; appspage.c:77; appspage.c:693
 Open the system's folders instead? This needs the PIN.	x7files.c:1799
 Open, confirm	sfx.c:75
 Optional	biospage.c:258
-OPTIONS	apps.c:896; storage.c:1822; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2698; storage.c:2849; storage.c:3311; ui.c:369; ui.c:375
+OPTIONS	apps.c:896; storage.c:1822; storage.c:1828; storage.c:2275; storage.c:2458; storage.c:2698; storage.c:2849; storage.c:3311; ui.c:370; ui.c:376
 Options	batpage.c:601
 Orange	tint.c:424; viewcards.c:1005
 Original	options.c:682
@@ -592,7 +592,7 @@ PID %d	mempage.c:236
 PIN	pinpick.c:282
 PIN, %d digits	secpage.c:1560
 Pink	tint.c:425; viewcards.c:1005
-PLAY	ui.c:376
+PLAY	ui.c:377
 Play a random game from your library	egg.c:786
 Play sound	appperm.c:695
 Play time	secpage.c:1588; secpage.c:1667
@@ -643,7 +643,7 @@ Remove the PIN?	secpage.c:1618
 Remove?	secpage.c:300
 Removed from favorites	options.c:890
 Rename	options.c:209; search.c:543; x7files.c:1269; x7files.c:1283; x7files.c:1566
-REPAIR	storage.c:1827; ui.c:322
+REPAIR	storage.c:1827; ui.c:323
 Required	biospage.c:258
 reset	ingame.c:1139
 Reset all settings	reset.c:117; reset.c:141; syspage.c:178
@@ -700,7 +700,7 @@ SD card	about.c:181
 SD card maker	about.c:186
 SD card name	about.c:184
 SD card size	about.c:179
-SEARCH	ui.c:369; ui.c:375
+SEARCH	ui.c:370; ui.c:376
 Search %s	search.c:549
 Search all games	search.c:545
 Search this system	options.c:214
