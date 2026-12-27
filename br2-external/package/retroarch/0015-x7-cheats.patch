@@ -22,6 +22,8 @@ X7 Game: cheats a user copies onto the card are found and work
 - The game's cheat file is only written back at the end when a cheat was
   switched or added (the menu, the hotkey, CHEAT_SET, a new code): a game
   that is just played leaves the user's file as it is.
+- The command channel is read once more before RetroArch quits: a cheat
+  switched right before Exit Game is in the game's file, too.
 
 diff --git a/cheat_manager.c b/cheat_manager.c
 --- a/cheat_manager.c
@@ -406,7 +408,20 @@ diff --git a/libretro-common/file/config_file.c b/libretro-common/file/config_fi
 diff --git a/runloop.c b/runloop.c
 --- a/runloop.c
 +++ b/runloop.c
-@@ -8224,11 +8224,16 @@ void runloop_path_set_names(void)
+@@ -7347,6 +7347,12 @@ int runloop_iterate(void)
+             netplay_allow_timeskip))
+    {
+       case RUNLOOP_STATE_QUIT:
++#ifdef HAVE_STDIN_CMD
++         /* X7 Game: Exit Game comes from the in-game menu, while this
++          * process is stopped: the cheats switched there wait in the
++          * command channel, and no frame would read them any more */
++         input_driver_poll();
++#endif
+          runloop_st->frame_limit_last_time = 0.0;
+          runloop_st->flags                &= ~RUNLOOP_FLAG_CORE_RUNNING;
+          command_event(CMD_EVENT_QUIT, NULL);
+@@ -8224,11 +8230,16 @@ void runloop_path_set_names(void)
  
  #ifdef HAVE_CHEATS
     if (!string_is_empty(runloop_st->runtime_content_path_basename))

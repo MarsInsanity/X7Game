@@ -1551,9 +1551,12 @@ void ingame_menu(struct game *g)
 		}
 	}
 
-	/* the one way out: whatever ended the menu, everything goes back */
-	if (m.done == DONE_FORCED && !g->exited)
-		send_commands(&m, NULL);	/* the cheats, if it can */
+	/* the one way out: whatever ended the menu, everything goes back. The
+	 * cheats, if the emulator can: Exit Game sends them, too, and
+	 * RetroArch reads them before it quits (its patch 0015), so a cheat
+	 * that only works from the start is on at the next one */
+	if ((m.done == DONE_FORCED || m.done == DONE_EXIT) && !g->exited)
+		send_commands(&m, NULL);
 	if (m.done == DONE_EXIT && !m.app && g->folder && g->entry &&
 	    !g->place_pending && !launch_from_switcher()) {
 		/* Exit Game leaves the game as before, but its old position

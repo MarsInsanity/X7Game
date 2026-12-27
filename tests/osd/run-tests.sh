@@ -131,10 +131,7 @@ order_ok() {	# order_ok <file> <function> <pattern>...
 		BEGIN { n = split(pats, P, "|"); c = 0 }
 		{ sub(/\/\/.*/, ""); sub(/\/\*.*/, "") }
 		/^[ \t]*\*/ { next }
-		{
-			for (i = c + 1; i <= n; i++)
-				if (index($0, P[i]) > 0) { c = i; break }
-		}
+		{ while (c < n && index($0, P[c + 1]) > 0) c++ }
 		END { exit !(c == n) }'
 }
 
@@ -164,6 +161,15 @@ if read_first "$WORK/pc/src/port/r36sx/port.c" pad_update \
 	echo "ok: PCSX4All reads its commands before pad_update() can return"
 else
 	echo "FAIL: PCSX4All's pad_update() can return before it reads the commands"
+	rc=1
+fi
+# Exit Game: the in-game menu writes the switched cheats into the channel of
+# a stopped RetroArch and ends it with the same press
+if order_ok "$WORK/ra/runloop.c" runloop_iterate 'case RUNLOOP_STATE_QUIT:' \
+	'input_driver_poll();' 'command_event(CMD_EVENT_QUIT, NULL);'; then
+	echo "ok: RetroArch reads its commands once more before it quits"
+else
+	echo "FAIL: RetroArch quits without reading its last commands (a cheat switched before Exit Game is lost)"
 	rc=1
 fi
 

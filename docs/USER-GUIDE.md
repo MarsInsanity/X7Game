@@ -778,9 +778,10 @@ shows only **Continue** and **Exit App**.
 ### Cheats
 
 The cheats of the running game, each with On/Off. A cheat you switch on
-takes effect at once. If the game has no cheats, the page says so and tells
-you where the file goes; if the emulator cannot do cheats at all, it says
-that instead.
+takes effect at once. Some only work from the beginning of a game, such as a
+start level: switch them on, then choose **Reset Game**. If the game has no
+cheats, the page says so and tells you where the file goes; if the emulator
+cannot do cheats at all, it says that instead.
 
 **RetroArch games** (every system except PlayStation). Put a cheat file in
 the folder of your game's system, named after the game file without its

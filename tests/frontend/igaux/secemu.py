@@ -40,6 +40,11 @@ if not os.environ.get('X7FE_NO_INFO'):
         # X7FE_CHEATS: the cheats= line (the cheat file the emulator uses)
         if os.environ.get('X7FE_CHEATS'):
             f.write('cheats=%s\n' % os.environ['X7FE_CHEATS'])
+    # X7FE_CHEAT_LIST: the game's cheats, "<on>:<name>;<on>:<name>..."
+    if os.environ.get('X7FE_CHEAT_LIST'):
+        with open(root + '/run/x7-emu.cheats', 'w') as f:
+            for i, c in enumerate(os.environ['X7FE_CHEAT_LIST'].split(';')):
+                f.write('%d\t%s\t%s\n' % (i, *c.split(':', 1)))
 
 
 def drain():

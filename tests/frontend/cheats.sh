@@ -60,6 +60,17 @@ ck "stella2014 (cannot use cheats): the Cheats page says so" \
 	sh -c "grep -q 'x7fe: ingame cheats support=no' '$LOG/ch_a26.err' &&
 	       grep -q 'x7fe: ingame no-cheats: emulator cannot use cheats' '$LOG/ch_a26.err'"
 
+# a cheat that only works from the start: switched on, then Exit Game at once.
+# The second one is switched on and off again: nothing to send
+ch_fresh nes
+run ch_exit "$PGROOT" "w300,A,w800,A,w4000,FN,w700,D,D,D,D,A,w400,A,D,A,A,w200,B,w400,D,D,D,A,w4000,q" \
+    X7FE_NOW="$CHNOW" X7FE_FAKE_GAME="$CH_NES" X7FE_CHEATS=/share/cheats/nes/nova.cht \
+    X7FE_CHEAT_LIST='0:Start in world 8;0:Infinite lives'
+cat "$PGROOT/run/game.log" 2>/dev/null
+ck "a cheat switched right before Exit Game reaches the emulator" \
+	sh -c "[ \"\$(grep '^command: CHEAT_SET' '$PGROOT/run/game.log')\" = 'command: CHEAT_SET 0 1' ] &&
+	       grep -q '^exit after 1 SIGTERM' '$PGROOT/run/game.log'"
+
 if [ -n "${CH_ALONE:-}" ]; then
 	echo "== cheats: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
 	exit "$fail"
