@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LIBRETRO_SNES9X2005_VERSION = ffcdfd54d8f0ead80a5f007e16235b3844945fa6
+LIBRETRO_SNES9X2005_VERSION = add0f95bffb6faaf1af839429adcbdbc2030c005
 LIBRETRO_SNES9X2005_SITE = $(call github,X7-Game,snes9x2005,$(LIBRETRO_SNES9X2005_VERSION))
 LIBRETRO_SNES9X2005_LICENSE = Snes9x non-commercial
 LIBRETRO_SNES9X2005_LICENSE_FILES = copyright

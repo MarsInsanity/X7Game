@@ -9,18 +9,27 @@ MAX_CHEATS; a bad part is skipped and the others still apply.
 They are taken back in the reverse order: with two for the same byte its own
 value comes back, not the one of the first cheat.
 
+Gold Finger codes are not taken: their number of bytes went into the game as
+the value. The collection has none, only three damaged codes of that length.
+
 diff --git a/libretro.c b/libretro.c
 --- a/libretro.c
 +++ b/libretro.c
-@@ -991,21 +991,41 @@ void retro_cheat_set(unsigned index, bool enabled, const char* code)
+@@ -991,21 +991,40 @@ void retro_cheat_set(unsigned index, bool enabled, const char* code)
  {
     uint32_t address;
     uint8_t val;
--
-    bool sram;
-    uint8_t bytes[3];/* used only by GoldFinger, ignored for now */
 +   const char* rest = code;
-+
+ 
+-   bool sram;
+-   uint8_t bytes[3];/* used only by GoldFinger, ignored for now */
+-
+-   if (S9xGameGenieToRaw(code, &address, &val) && S9xProActionReplayToRaw(code, &address, &val) && S9xGoldFingerToRaw(code, &address, &sram, &val, bytes))
+-      return; /* bad code, ignore */
+-   if (index > Cheat.num_cheats)
+-      return; /* cheat added in weird order, ignore */
+-   if (index == Cheat.num_cheats)
+-      Cheat.num_cheats++;
 +   (void)index; /* RetroArch counts cheats, not '+' parts */
 +   /* RetroArch passes the whole "A+B+..." code of a cheat; each part is
 +    * one more cheat at the end of the list, never past MAX_CHEATS. */
@@ -37,21 +46,15 @@ diff --git a/libretro.c b/libretro.c
 +      memcpy(part, start, n);
 +      part[n] = '\0';
 +
++      /* no Gold Finger codes: S9xGoldFingerToRaw() gives the number of
++       * their bytes where the others give the value */
 +      if (S9xGameGenieToRaw(part, &address, &val) == NULL ||
-+          S9xProActionReplayToRaw(part, &address, &val) == NULL ||
-+          S9xGoldFingerToRaw(part, &address, &sram, &val, bytes) == NULL)
++          S9xProActionReplayToRaw(part, &address, &val) == NULL)
 +      {
 +         if (Cheat.num_cheats < MAX_CHEATS)
 +         {
 +            unsigned c = Cheat.num_cheats++;
  
--   if (S9xGameGenieToRaw(code, &address, &val) && S9xProActionReplayToRaw(code, &address, &val) && S9xGoldFingerToRaw(code, &address, &sram, &val, bytes))
--      return; /* bad code, ignore */
--   if (index > Cheat.num_cheats)
--      return; /* cheat added in weird order, ignore */
--   if (index == Cheat.num_cheats)
--      Cheat.num_cheats++;
--
 -   Cheat.c[index].address = address;
 -   Cheat.c[index].byte = val;
 -   Cheat.c[index].enabled = enabled;

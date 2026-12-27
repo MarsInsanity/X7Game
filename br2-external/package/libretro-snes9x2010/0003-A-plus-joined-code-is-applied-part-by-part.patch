@@ -9,18 +9,21 @@ MAX_CHEATS; a bad part is skipped and the others still apply.
 They are taken back in the reverse order: with two for the same byte its own
 value comes back, not the one of the first cheat.
 
+Gold Finger codes are not taken: their number of bytes went into the game as
+the value. The collection has none, only three damaged codes of that length.
+
 diff --git a/libretro/libretro.c b/libretro/libretro.c
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -1964,28 +1964,41 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+@@ -1964,28 +1964,40 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
  {
  	uint32_t address;
  	uint8_t val;
--
- 	uint8_t sram;
- 	uint8_t bytes[3]; /* used only by GoldFinger, ignored for now */
 +	const char *rest = code;
  
+-	uint8_t sram;
+-	uint8_t bytes[3]; /* used only by GoldFinger, ignored for now */
+-
 -	if (S9xGameGenieToRaw(code, &address, &val) != NULL &&
 -		S9xProActionReplayToRaw(code, &address, &val) != NULL &&
 -		S9xGoldFingerToRaw(code, &address, &sram, &val, bytes) != NULL)
@@ -52,9 +55,10 @@ diff --git a/libretro/libretro.c b/libretro/libretro.c
 +		memcpy(part, start, n);
 +		part[n] = '\0';
 +
++		/* no Gold Finger codes: S9xGoldFingerToRaw() gives the number of
++		 * their bytes where the others give the value */
 +		if (S9xGameGenieToRaw(part, &address, &val) == NULL ||
-+			S9xProActionReplayToRaw(part, &address, &val) == NULL ||
-+			S9xGoldFingerToRaw(part, &address, &sram, &val, bytes) == NULL)
++			S9xProActionReplayToRaw(part, &address, &val) == NULL)
 +		{
 +			if (Cheat.num_cheats < MAX_CHEATS)
 +			{

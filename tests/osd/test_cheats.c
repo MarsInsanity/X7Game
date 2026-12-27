@@ -6,6 +6,8 @@
  *    the system folder's plain place as the hint when there is no file;
  *  - cheat codes go to the core whole, including '+' (address and value
  *    on GBA and PlayStation, or the snes9x cores' several codes);
+ *  - the card is searched when a game's cheats are loaded, not for every
+ *    question (the info file's check asks once per frame);
  *  - the cheat file's name keeps the dots of a game's name;
  *  - the file is only saved back when a cheat was changed, and then to the
  *    file that is used;
@@ -108,10 +110,12 @@ static size_t fill_pathname_join_special(char *s, const char *dir,
 	return l;
 }
 
+static int looks;	/* at the card */
 static bool path_is_valid(const char *path)
 {
 	struct stat st;
 
+	looks++;
 	return stat(path, &st) == 0;
 }
 static bool path_is_directory(const char *path)
@@ -165,6 +169,8 @@ static bool cheat_manager_save(const char *path, const char *db, bool overwrite)
 	return save_ok;
 }
 static bool cheat_manager_modified;
+static char x7_cheat_names[PATH_MAX_LENGTH], x7_cheat_answer[PATH_MAX_LENGTH];
+static int x7_cheat_found;
 #define RARCH_LOG(...) ((void)0)
 #define RARCH_WARN(...) ((void)0)
 
@@ -334,6 +340,7 @@ static void put(const char *base, const char *sub, const char *name)
 
 	snprintf(p, sizeof(p), "%s/%s/%s", base, sub, name);
 	mkfile(p);
+	x7_cheat_names[0] = '\0';	/* as at the game's next start */
 }
 
 static void rm(const char *base, const char *sub, const char *name)
@@ -342,6 +349,77 @@ static void rm(const char *base, const char *sub, const char *name)
 
 	snprintf(p, sizeof(p), "%s/%s/%s", base, sub, name);
 	unlink(p);
+	x7_cheat_names[0] = '\0';
+}
+
+/* the info file's check asks every frame: the card is looked at once for a
+ * game, and what is copied onto it meanwhile counts from the next start */
+static void test_one_search(const char *base)
+{
+	char db[512], got[600], a[600], b[600];
+	int i;
+
+	snprintf(db, sizeof(db), "%s/cheats", base);
+	mkdirs(db, "nes");
+	core_library = "Nestopia";
+	set_paths("/share/roms/nes/Frame.nes", "Frame");
+	snprintf(a, sizeof(a), "%s/nes/Frame (Game Genie).cht", db);
+	snprintf(b, sizeof(b), "%s/nes/Frame.cht", db);
+
+	/* no file: 18 names, once */
+	cheat_manager_load_game_specific_cheats(db);
+	looks = 0;
+	for (i = 0; i < 60; i++) {
+		cheat_manager_get_game_specific_path(got, sizeof(got), db);
+		CHECK(!strcmp(got, b));
+	}
+	CHECK(looks == 0);
+
+	/* a file that comes while the game runs counts from the next start */
+	mkfile(a);
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	CHECK(!strcmp(got, b) && looks == 0);
+	cheat_manager_load_game_specific_cheats(db);
+	CHECK(!strcmp(loaded, a));
+
+	/* and a switch goes into the file the cheats came from */
+	mkfile(b);
+	cheat_manager_mark_modified();
+	saved[0] = '\0';
+	cheat_manager_save_game_specific_cheats(db);
+	CHECK(!strcmp(saved, a));
+	cheat_manager_load_game_specific_cheats(db);
+	CHECK(!strcmp(loaded, b));
+
+	/* another core, another game, the same name in another system: the
+	 * answer changes at once, with no load in between */
+	mkdirs(db, "QuickNES");
+	snprintf(a, sizeof(a), "%s/QuickNES/Frame.cht", db);
+	mkfile(a);
+	core_library = "QuickNES";
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	CHECK(!strcmp(got, a));
+	core_library = "Nestopia";
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	CHECK(!strcmp(got, b));
+	set_paths("/share/roms/nes/Other.nes", "Other");
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	snprintf(a, sizeof(a), "%s/nes/Other.cht", db);
+	CHECK(!strcmp(got, a));
+	set_paths("/share/roms/nes/Frame.nes", "Frame");
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	CHECK(!strcmp(got, b));
+	set_paths("/share/roms/fds/Frame.fds", "Frame");
+	cheat_manager_get_game_specific_path(got, sizeof(got), db);
+	snprintf(a, sizeof(a), "%s/fds/Frame.cht", db);
+	CHECK(!strcmp(got, a));
+
+	/* the list saved into a new file: that is the file in use from now */
+	cheat_manager_mark_modified();
+	cheat_manager_save_game_specific_cheats(db);
+	CHECK(!strcmp(saved, a));
+	mkfile(a);
+	CHECK(x7_cheat_used(got, sizeof(got), db) == 1 && !strcmp(got, a));
 }
 
 static void test_paths(const char *base)
@@ -533,12 +611,13 @@ int main(int argc, char **argv)
 	CHECK(base != NULL);
 	if (base) {
 		test_paths(base);
+		test_one_search(base);
 		test_names();
 		test_bom();
 	}
 	if (fails)
 		printf("FAIL: %d check(s) failed\n", fails);
 	else
-		printf("ok: cheats: two places with collection endings, whole codes, dots in names, BOM, save only when changed\n");
+		printf("ok: cheats: two places with collection endings, one search per game, whole codes, dots in names, BOM, save only when changed\n");
 	return fails != 0;
 }

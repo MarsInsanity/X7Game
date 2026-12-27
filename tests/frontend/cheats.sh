@@ -59,3 +59,8 @@ run ch_a26 "$PGROOT" "$CH_TOKS" X7FE_NOW="$CHNOW" X7FE_FAKE_GAME="$CH_A26"
 ck "stella2014 (cannot use cheats): the Cheats page says so" \
 	sh -c "grep -q 'x7fe: ingame cheats support=no' '$LOG/ch_a26.err' &&
 	       grep -q 'x7fe: ingame no-cheats: emulator cannot use cheats' '$LOG/ch_a26.err'"
+
+if [ -n "${CH_ALONE:-}" ]; then
+	echo "== cheats: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="
+	exit "$fail"
+fi

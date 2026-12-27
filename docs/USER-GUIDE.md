@@ -807,8 +807,13 @@ works without renaming.
 
 The older place, `X7DATA/cheats/<core name>/<game>.cht` (the core's own
 name, as libretro calls it, e.g. `FCEUmm` or `Snes9x 2005`), still works
-with the same names: the core's folder goes before the system's folder.
+with the same names. If both folders have a file for the game, the one in
+the core's folder is used.
+
 The rest of the name must match the game file exactly, capitals and all.
+Up to version 0.5.0 a dot in the game's name cut the cheat file's name
+short: `Super Mario Bros. (World).nes` and `Super Mario Bros. 3 (USA).nes`
+both used `Super Mario Bros.cht`. Give such a file the full name now.
 The Cheats page names the file that is really used, and a switch is written
 back to that file.
 
@@ -834,9 +839,8 @@ supports (the same formats libretro-database uses for that system):
 
 - NES: raw `XXXX:YY` (or `XXXX?YY:ZZ`), Game Genie and Pro Action Replay —
   FCEUmm and Nestopia (QuickNES cannot do cheats).
-- SNES: Game Genie (`C2B1-3765`), Pro Action Replay (`7E000077`) and Gold
-  Finger, several codes joined with `+` — Snes9x 2005, 2005 Plus, 2010
-  and 2002.
+- SNES: Game Genie (`C2B1-3765`) and Pro Action Replay (`7E000077`),
+  several codes joined with `+` — Snes9x 2005, 2005 Plus, 2010 and 2002.
 - Game Boy / Game Boy Color: Game Genie and GameShark (`017700C0`) —
   Gambatte and Gearboy (TGB Dual cannot do cheats).
 - Game Boy Advance: CodeBreaker (`33003FCD+0000`, address `+` value) and
