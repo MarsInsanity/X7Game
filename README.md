@@ -10,7 +10,7 @@ Based on <a href="https://github.com/nzeuslab/nzeus-deck">NZEUS Deck</a> and Sia
   <a href="https://github.com/MarsInsanity/X7Game/releases/latest"><img src="https://img.shields.io/github/v/release/MarsInsanity/X7Game?include_prereleases&style=flat-square&label=download&color=5b4fcf" alt="Download release"></a>
   <a href="docs/USER-GUIDE.md"><img src="https://img.shields.io/badge/user_guide-read-7d72e0?style=flat-square" alt="User guide"></a>
   <a href="https://youtube.com/shorts/pt9wuKSl7C8"><img src="https://img.shields.io/badge/demo-YouTube-7d72e0?style=flat-square&logo=youtube&logoColor=white" alt="Demo video on YouTube"></a>
-  <a href="https://github.com/X7-Game/x7-scraper/releases"><img src="https://img.shields.io/badge/box_art-X7_Scraper_(beta)-7d72e0?style=flat-square" alt="X7 Scraper: box art, in development"></a>
+  <a href="https://github.com/X7-Game/x7-scraper/releases"><img src="https://img.shields.io/badge/box_art-X7_Scraper-7d72e0?style=flat-square" alt="X7 Scraper: box art for your games"></a>
   <a href="https://discord.gg/JYFsmBYFBd"><img src="https://img.shields.io/badge/chat-TreeFrogUI_Discord_(X7_Affiliated)-7d72e0?style=flat-square&logo=discord&logoColor=white" alt="TreeFrogUI Discord server (X7 Affiliated)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-9b93ea?style=flat-square" alt="GPL-3.0 licence"></a>
 </p>
@@ -28,30 +28,34 @@ can barely even run PS1. These are known as the SF3000/GB350 clones of the R36S,
 and they've become a widespread problem amongst new R36S buyers. Usually you
 should return these units, but if you can't, X7 Game OS is the solution.
 
-- **Fast boot times.** X7 Game OS boots in 13 s from a cold start. The
-  console's chip has no real sleep mode, so fast boot times make up for it.
-  There is also an optional standby (**Settings › Battery › Use standby**):
-  POWER turns the screen off and pauses the game, and holding POWER switches
-  the console off.
+- **On in 5 seconds.** X7 Game OS takes about 5 s from the power switch to your
+  games. The console's chip has no real sleep mode, so a fast start makes up
+  for it. There is also an optional standby (**Settings › Battery › Use
+  standby**): POWER turns the screen off and pauses the game, and holding POWER
+  switches the console off.
+- **Back where you left off.** Press POWER in the middle of a game: the next
+  start puts you back at the same spot, in about 7.5 s. Or hold FN: the Game
+  Switcher shows a picture of every game you left, and **A** goes back in.
 - **3D interactive effects.** X7 Game OS offers an interactive feast of
   animated 3D UI elements sprinkled throughout the OS: 3D cartridges and CDs
   going into their consoles, the storage, memory and battery bars expanding
   when their settings pages open, and a fun Easter egg tucked into the About
   page. It is supposed to remind you that this low-end device isn't entirely
   e-waste.
-- **Based on RetroArch.** Games run in the full RetroArch frontend instead of
-  a light libretro core frontend, which allows for various emulator cores and
-  a slew of customization options not typically available on other libretro
-  frontends. PlayStation runs in PCSX4All, or in PCSX-ReMIPSed under RetroArch. **30+ systems** are supported, from
-  NES, SNES, Game Boy, Game Boy Advance and Mega Drive to PlayStation, Neo Geo
-  and arcade (CPS-1, CPS-2); the
+- **58 systems.** From NES, SNES, Game Boy and Mega Drive to PlayStation, Neo
+  Geo and arcade, and computers such as the Commodore 64, the Amiga and DOS
+  PCs. Games run in the full RetroArch instead of a light libretro frontend, so
+  you get all its options. PlayStation runs in PCSX4All, or in PCSX-ReMIPSed
+  under RetroArch. Many systems have more than one emulator: pick another for a
+  whole system or for a single game. The
   [user guide](docs/USER-GUIDE.md#where-games-go) has the full list with the
-  BIOS files each one needs.
+  BIOS files each system needs.
 - **Parental controls.** For parents who decided to hand this hunk of junk
   down to their kids after realizing they've been scammed and figured "I'll
   just buy an Odin 3."
   - Block apps, games and even entire systems in child mode.
-  - Set a time limit; only the time actually spent playing counts.
+  - Set a play time limit; only the time actually spent playing counts. When
+    it is used up, only your PIN starts a new day.
   - Child mode and its settings are locked behind a PIN, so you are in
     control. Children's saves are kept apart from yours.
 - **Storage manager.** If you run out of storage, X7 Game OS helps you free
@@ -71,6 +75,14 @@ Each release has two images:
 | `x7game-r36sx-v27protected-<version>.img` | consoles on V2.7 or V3.0 firmware |
 
 If you don't know which firmware your console has, start with the first one.
+
+**With an app:** [R36S Installer](https://github.com/Jason3x/R36SInstaller) by
+Jason3x downloads X7 Game and writes the card for you. It runs on Windows, on
+macOS, and on Android phones with a USB card reader. Pick **X7 Game**, switch on
+**beta versions** (all releases so far are release candidates), and choose the
+image from the table. This erases the card, too. Then go on with step 2.
+
+**By hand:**
 
 1. Download the X7 Game image (`.img.zip`) from the
    [releases](https://github.com/MarsInsanity/X7Game/releases) and flash it to
@@ -101,52 +113,92 @@ From version 0.3 on:
 
 ## Features
 
-- **Customizability.** Light or dark mode, a carousel or list view, and a
-  choice of accent colors.
-- **16 languages.** English, Arabic (with full right-to-left support),
-  Chinese (Simplified), French, German, Indonesian, Italian, Japanese,
-  Montenegrin, Portuguese (Brazil), Russian, Spanish, Tagalog, Thai,
-  Ukrainian and Vietnamese. All languages except English are machine
-  translated and may not be accurate or native sounding.
-- **TreeFrogUI ports.** Play ports made for TreeFrogUI (a modified stock OS
-  for this device), including Bad Onion, ClassiCube, Minecraft PE, Gweled
-  and SuperTux. Ports aren't included: get them from the
+### Playing
+
+- **Favorites.** Press **X** on a game and choose **Add to favorites**. It gets
+  a star, goes to the top of its list, and joins the Favorites page on Home.
+- **In-game menu.** Tap FN to save, load, reset, switch cheats on or look up the
+  game's buttons. Each game has nine save slots and a quick save, except in a
+  few emulators that can't save states.
+- **Cheats.** The `.cht` files of
+  [libretro's collection](https://github.com/libretro/libretro-database/tree/master/cht)
+  work as they are, PlayStation included.
+- **Big Neo Geo games.** Metal Slug 3, Garou and The King of Fighters '98 don't
+  fit in the console's memory. They run anyway.
+- **A sharp picture.** Each system is scaled to suit the screen: in whole
+  pixels, or smoothed just enough to fill it.
+
+### Your games
+
+- **Box art, names and ratings.**
+  [X7 Scraper](https://github.com/X7-Game/x7-scraper/releases), a free app for
+  Windows, macOS and Linux, puts them on the card. The art goes on the 3D
+  cartridges and discs.
+- **Works with other frontends.** The game folders have RecalBox's names. Game
+  names, ratings, descriptions and favorites are kept in `gamelist.xml`, as in
+  EmulationStation.
+- **Search and tidy up.** Search one system or all of them, sort games into
+  folders of your own, rename or delete them, and read what a game is about.
+- **Copy over USB.** Connect the console to a computer and choose **Transfer
+  files**: your card shows up as a USB drive.
+- **BIOS checklist.** Shows which BIOS files are missing, and which are the
+  wrong ones.
+
+### Look and language
+
+- **Your colors.** Light or dark mode, eight accent colors, and cartridge colors
+  taken from the box art.
+- **Three views.** Systems and games as 3D models, as a list or on a shelf.
+- **16 languages.** English, Arabic (right to left), Chinese (Simplified),
+  French, German, Indonesian, Italian, Japanese, Montenegrin, Portuguese
+  (Brazil), Russian, Spanish, Tagalog, Thai, Ukrainian and Vietnamese. All
+  except English are machine translated and may not be accurate or native
+  sounding.
+
+### Battery and updates
+
+- **Battery page.** The last 24 hours as a graph, what used the most, and about
+  how long is left. The screen can dim and the console can switch off by
+  themselves.
+- **Your saves come first.** POWER writes the game's save before the console
+  goes off. When the battery is almost empty, the console warns you and does the
+  same.
+- **Easy, safe updates.** Drag an `.x7update` file into the **X7DATA** drive and
+  switch on. Games, saves and settings stay. The update goes onto a second
+  system partition, so a power cut can't break the running system, and you can
+  go back to the previous version.
+
+### Apps and ports
+
+- **Built-in apps.** A File Manager with two panels, and RetroArch and PCSX4All
+  with their own menus.
+- **Make your own.** Put a shell script or a compiled program into a folder in
+  `X7DATA/apps`, and it shows up in the Apps tab. There's a UI library with the
+  console's own dialogs and keyboard, and a ready-made prompt for vibe-coders in
+  the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app). Apps
+  run in a sandbox and see only their own files and what you allow. The SDK for
+  compiled apps isn't a download yet; the guide says how to build it.
+- **TreeFrogUI ports.** Play ports made for TreeFrogUI, a modified stock OS for
+  this console: Bad Onion, ClassiCube, Minecraft PE, Gweled, SuperTux and more.
+  They aren't included: get them from the
   [TreeFrogUI Ports Collection](https://github.com/tzubertowski/TreeFrogUI_PortsCollection).
-  Sound in ports isn't supported yet.
-- **RecalBox layout and gamelist.xml.** The ROM folders have RecalBox's
-  names, and `gamelist.xml` files are read for game names, star ratings,
-  years, genres, descriptions and more. Game pictures come from the separate
-  [x7-scraper](https://github.com/X7-Game/x7-scraper/releases) (in development),
-  not from the gamelist's image paths.
-- **Easy updating.** Just drag a `.x7update` file into the **X7DATA** drive
-  and switch on. Your games, saves and settings stay untouched. The update
-  goes onto a second system partition, so a power cut mid-update can't break
-  the running system, and you can always go back to the previous version.
-- **USB debugging.** Run Linux commands on the console in real time through
-  PuTTY (see [USB shell](#usb-shell)).
-- **App support.** Make apps for X7 Game OS with a shell script or a
-  compiled program. X7 Game OS offers an entire UI library for shell
-  scripters, with the console's own dialogs and keyboard, and a ready-made
-  prompt for vibe-coders in the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app).
-  Apps run in a sandbox that only sees their own files and the permissions
-  you give them. Copy an app's folder to `X7DATA/apps`, then start it from
-  the Apps tab (it asks for its permissions the first time) or manage it in
-  Settings > Apps. The SDK for compiled apps is not published yet; build it
-  from the image for now (section 8 of the guide).
-- **Game Switcher.** Hold FN on Home and every game you left comes up as a
-  picture of where you were: A goes back in, B closes it.
-- **Resume after power off.** POWER in a game saves your place, and the next
-  start goes straight back into it.
+- **For tinkerers.** A Linux shell and remote control over USB, and a way to
+  start an OS of your own (see [For developers](#for-developers)).
 
 ### In-game hotkeys
 
 | Hotkey | Action |
 |---|---|
 | FN | Menu |
+| FN (hold) | Save your place and open the Game Switcher |
+| FN + VOL+ / VOL- | Brightness |
 | FN + R1 | Save state |
 | FN + L1 | Load state |
 | FN + R2 | Fast-forward |
-| FN + VOL+ / VOL- | Brightness |
+| FN + Y | Screenshot |
+
+The last four are for RetroArch games: every system, except PlayStation in
+PCSX4All.
 
 ## Support
 

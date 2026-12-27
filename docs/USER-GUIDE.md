@@ -557,14 +557,16 @@ saves leaves them on the card.
 Re-flashing a newer X7 Game image keeps your games and saves: only the
 system part of the card is rewritten. Back up anyway before re-flashing.
 
-### Game names, box art and ratings: the scraper app (coming soon)
+### Game names, box art and ratings: X7 Scraper
 
-The **X7 Game scraper app** on your PC (coming soon) will fill in nice
-names, label pictures, stars, year and genre for your games. When its
-output is in place — a `gamelist.xml` and a `media/x7/` folder inside
-`roms/<system>/` — the console shows the scraped names and label pictures
-instead of the file names and the default pictures. Until then, every game
-keeps the name from its file and the default cartridge picture.
+[X7 Scraper](https://github.com/X7-Game/x7-scraper/releases) is a free app for
+Windows, macOS and Linux. It fills in nice names, label pictures, stars, year,
+genre and descriptions for your games. Put the card in the PC, or connect the
+console and choose **Transfer files**; then open the app and press START.
+
+It writes a `gamelist.xml` and a `media/x7/` folder inside `roms/<system>/`.
+The console then shows those names and label pictures instead of the file names
+and the default pictures.
 
 ## 3. Getting around: the three tabs
 
@@ -1561,7 +1563,8 @@ picks the default; X on a single game picks it just for that game.
 It isn't: each emulator has its own saves. Change back and it is there.
 
 **How do I get nicer names and box art?**
-The X7 Game scraper app on your PC — **coming soon**.
+With [X7 Scraper](https://github.com/X7-Game/x7-scraper/releases), a free app
+for your PC: see [Game names, box art and ratings](#game-names-box-art-and-ratings-x7-scraper).
 
 **Can I use the second card slot?**
 No. The R36SX's TF2 slot can't be used by this firmware; use TF1.
