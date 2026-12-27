@@ -45,9 +45,9 @@ What X7 Game relies on, and where each fact comes from. "NZEUS" = NZEUS Deck
   PC); NZEUS's console card had sector 0 XOR-scrambled with `DEADBEEF`.
   A second partition is tolerated (LilSmokeOS).
 - Our kernel: gzip uImage, load 0x80100000, DTB appended
-  (`CONFIG_MIPS_RAW_APPENDED_DTB`), entry: a shim right behind the DTB that
-  jumps to `kernel_entry` (at 0x81000000 until 0.5.0), below the bootloader
-  heap at 0x01da0000 (NZEUS).
+  (`CONFIG_MIPS_RAW_APPENDED_DTB`), entry: a shim right behind the DTB (at
+  0x81000000 until 0.5.0) that jumps to `kernel_entry`, all of it below the
+  bootloader heap at 0x01da0000 (NZEUS).
 
 ## Buttons (NZEUS `input/README.md`)
 

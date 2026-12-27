@@ -508,10 +508,10 @@ static void read_ram_state(void)
 		}
 		return;
 	}
-	if (fgets(buf, sizeof(buf), f)) {
-		buf[strcspn(buf, "\r\n")] = 0;
-		ram_pending = !strcmp(buf, "pending");
-	}
+	if (!fgets(buf, sizeof(buf), f))
+		buf[0] = 0;	/* S40x7ram has only just made it */
+	buf[strcspn(buf, "\r\n")] = 0;
+	ram_pending = !buf[0] || !strcmp(buf, "pending");
 	fclose(f);
 }
 
