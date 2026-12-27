@@ -15,7 +15,9 @@
 			   POS_MAIN and POS_CHILD */
 
 #define POS_DIR		"/share/system/positions"	/* through path_of() */
-#define POS_MAX		12		/* the switcher shows the newest ones */
+#define POS_MAX		100		/* the switcher shows the newest ones, as
+					   many as the setting says
+					   (sysconf_gs_games(), never more) */
 
 /* A position belongs to a profile (docs/GAME-SWITCHER.md, "Profiles"): in
  * child mode the emulators keep their saves, slot 99 too, in the child

@@ -8,7 +8,9 @@ Two features, each with its own switch in Settings > System:
 - **Game Switcher** (`game_switcher`, default on). Hold **FN** on the Home
   screen: the Game Switcher comes up over Home, with the games that have a
   saved position floating as framed 3D pictures of where you left them
-  (the newest first). Left/Right move, **A** picks one: the frames drop off
+  (the newest first; `gs_games`, Settings > System > "Games in the switcher",
+  says how many at most: 5 to 100, 20 by default). Left/Right move, **A**
+  picks one: the frames drop off
   the screen while its cartridge pops up out of the frame, then goes
   into the console (the usual launch animation), and the game goes on from
   that position. **Y** removes the focused one after asking (not in child
@@ -306,7 +308,8 @@ Storage counts and deletes a game's files in all of these folders.
    way.
 - Frontend `positions.c` (the profile, the list, a folder's old key; the files
   through `common/x7pos.c`), `switcher.c` (the UI, Home's FN
-  hold), `input.c` (FN on Home), Settings > System rows for both switches.
+  hold), `input.c` (FN on Home), Settings > System rows for both switches, the
+  hold time and the number of games.
 - The picture frame: a code-built model like the consoles
   (`assets/models/src/frame_switcher.py` writes `assets/models/switcher/
   frame.obj` + `.mtl` + `.json`, the conventions of assets/models/README.md).
@@ -325,6 +328,25 @@ Storage counts and deletes a game's files in all of these folders.
   it) and how long ago it was saved. Hints: D-pad MOVE, Y REMOVE, B BACK,
   A RESUME (no Y in child mode). Home is not drawn under it. Without the
   frame model (a damaged file) a flat frame stands in.
+- **How many, and what is read when.** The newest `gs_games` positions (one
+  without a picture, and one child mode does not allow, takes no place). The
+  game just left is always among them: past the last place it takes that one,
+  for a clock set back can make it the oldest. A position that has no place
+  stays on the card and comes back when there is room.
+  A hundred pictures are 15 MB and a system's list can take a second to read,
+  so neither is read for all of them:
+  - *Pictures.* The opening reads the head of each (its size, which gives the
+    frame its shape) and the pixels of those in view alone. After that one is
+    read a frame, the nearest first: at rest within 3.5 places of the focus,
+    in a move only what comes into view (2). Those more than 5.5 places away
+    are given back, so 11 are the most in memory. One that cannot be read
+    leaves its frame empty and is not tried again.
+  - *Games.* The one in front is looked up in its system's list at the
+    opening (its name as the Games tab has it, its cartridge). For the others
+    a move only takes a list that is in memory already; else the file's name
+    stands there until the focus has rested for 0.3 s: then the focused one
+    is looked up, then the one on its right and on its left, one a frame. **A**
+    looks it up at once.
 - **Open and close** are the dialogs' (`dialog.c`): 150 ms, the open
   decelerating (the pictures rise 2.5 cm and grow by a tenth into place),
   the close its mirror, the title and the hints fading with the frames;

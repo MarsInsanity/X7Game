@@ -46,6 +46,13 @@
 #define SC_GS_HOLD_MIN		500
 #define SC_GS_HOLD_MAX		5000
 #define SC_GS_HOLD_STEP		500
+#define SC_GS_GAMES	"gs_games"	/* how many games the Game Switcher
+					   shows at most, the newest ones:
+					   5..100, default 20 (Settings >
+					   System > Games in the switcher) */
+#define SC_GS_GAMES_DEFAULT	20
+#define SC_GS_GAMES_MIN		5
+#define SC_GS_GAMES_MAX		100
 #define SC_USB_CONNECT	"usb_connect"	/* "ask" (default), "files",
 					   "debug" or "charge": what a
 					   new cable connection does
@@ -115,6 +122,17 @@ static inline int sysconf_gs_hold_ms(void)
 	if (v > SC_GS_HOLD_MAX)
 		v = SC_GS_HOLD_MAX;
 	return (v + SC_GS_HOLD_STEP / 2) / SC_GS_HOLD_STEP * SC_GS_HOLD_STEP;
+}
+
+/* how many games the Game Switcher shows: gs_games clamped to
+ * SC_GS_GAMES_MIN..SC_GS_GAMES_MAX, the default when it is missing or is not
+ * a number */
+static inline int sysconf_gs_games(void)
+{
+	int v = sysconf_get_int(SC_GS_GAMES, SC_GS_GAMES_DEFAULT);
+
+	return v < SC_GS_GAMES_MIN ? SC_GS_GAMES_MIN :
+	       v > SC_GS_GAMES_MAX ? SC_GS_GAMES_MAX : v;
 }
 
 /* the device's name: device_name, or SC_DEVICE_DEFAULT while it is unset

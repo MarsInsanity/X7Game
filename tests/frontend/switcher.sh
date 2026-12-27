@@ -7,8 +7,10 @@
 # nowhere, A pops the cartridge out of its picture and picks the focused one
 # (launch_position is launch.c's), a game gone from the card says so and a
 # refused one its own reason; the setting off opens nothing; child mode
-# skips a blocked game; at most 12, only the frames on the screen drawn;
-# Reduce motion Max still; pictures of different aspects; a corrupt record
+# skips a blocked game; at most as many as the setting says, only the frames
+# on the screen drawn, only the pictures near the focus in memory and a game
+# looked up when the focus is near it; Reduce motion Max still; pictures of
+# different aspects; a corrupt record
 # or picture is skipped; and the unit test of positions.c (the key hash,
 # the profiles, the strict parsing, the boot marker taken once, the clear,
 # no FIFO or link followed). Snapshots SW-*. Sourced by pages.sh
@@ -500,19 +502,124 @@ sw_ck "Arabic: the next one is to the left (Right does nothing at the first)" \
 	       grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swRtl.err' &&
 	       grep -q 'x7fe: snapshot SW-rtl missing=0' '$LOG/swRtl.err'"
 
-echo "== SW: at most POS_MAX (12) positions, only the visible frames drawn =="
+echo "== SW: at most as many as the setting says, only the visible frames drawn =="
 sw_fresh
-for i in $(seq 10 23); do
-	sw_pos snes "game$i.smc" "17000000$i" 16 16 >/dev/null
+SW_KEYS=
+for i in $(seq 10 35); do
+	SW_KEYS="$(sw_pos snes "game$i.smc" "17000000$i" 16 16) $SW_KEYS"
 done
 sw_run swMany "$SW_HOLD,w300,R,R,R,w600,q" X7FE_SWITCHER_TRACE=1
-sw_ck "14 positions: the 12 newest open" \
-	grep -qF 'x7fe: switcher open n=12' "$LOG/swMany.err"
+sw_ck "26 positions: the 20 newest open, in their order" \
+	sh -c "grep -qx 'x7fe: switcher open n=20' '$LOG/swMany.err' &&
+	       k=\$(sed -n 's/^x7fe: switcher pic \([0-9a-f]*\) .*/\1/p' '$LOG/swMany.err' | tr '\n' ' ') &&
+	       [ \"\$k\" = \"\$(echo '$SW_KEYS' | cut -d' ' -f1-20) \" ]"
+for v in 5:5 3:5 25:25 100:26 5000:26 many:20; do
+	sed -i '/^gs_games=/d' "$PGROOT/$SWCFG"
+	sw_cfg "gs_games=${v%:*}"
+	sw_run "swMax${v%:*}" "$SW_HOLD,q"
+	sw_ck "gs_games=${v%:*}: ${v#*:} of the 26" \
+		grep -qx "x7fe: switcher open n=${v#*:}" "$LOG/swMax${v%:*}.err"
+done
 sw_ck "only the frames on the screen are drawn: 3 at rest, 4 at most in a move" \
 	sh -c "grep -q 'x7fe: switcher lo rows .* frames=' '$LOG/swMany.err' &&
 	       ! grep -qE 'x7fe: switcher lo rows .* frames=([5-9]|[1-9][0-9])' '$LOG/swMany.err' &&
 	       grep 'x7fe: switcher lo rows' '$LOG/swMany.err' | tail -1 |
 	       grep -qE 'frames=[1-3] '"
+
+echo "== SW: only the pictures near the focus are in memory =="
+sw_fresh
+sw_cfg gs_games=100
+for i in $(seq 100 199); do
+	sw_pos snes "game$i.smc" "1700000$i" 32 24 >/dev/null
+done
+# Right held to the last one, Left held back to the first; and a step in every
+# frame, with frames as late as the repeat (90 ms)
+sw_run swNear "$SW_HOLD,w300,+R,w9600,-R,w900,+L,w9600,-L,w900,q"
+sw_run swNearSlow "$SW_HOLD,w300,$(printf 'z74,R,%.0s' $(seq 1 60))w900,q"
+sw_ck "100 positions, there and back: the two in front read before it opens, never more than 11 of them there, none shown empty" \
+	python3 -I - "$LOG/swNear.err" <<'EOF'
+import re, sys
+l = open(sys.argv[1]).read().splitlines()
+o = l.index('x7fe: switcher open n=100')
+have = [(i, int(m.group(1))) for i, s in enumerate(l)
+        for m in [re.match(r'x7fe: switcher read [0-9a-f]+ have=(\d+)$', s)] if m]
+assert sum(i < o for i, _ in have) == 2, have[:4]
+assert max(n for _, n in have) <= 11, max(n for _, n in have)
+assert len(have) > 180, len(have)       # those far off were given back
+foc = [s.split()[-1] for s in l if s.startswith('x7fe: switcher focus ')]
+key = [s.split()[3] for s in l if s.startswith('x7fe: switcher pic ')]
+assert foc == key + key[-2::-1], len(foc)
+assert sum(s.startswith('x7fe: switcher frame ') for s in l) == 100
+assert not any(s.endswith(' empty') for s in l)
+EOF
+sw_ck "...nor with a step in every frame" \
+	sh -c "test \$(grep -c 'x7fe: switcher focus' '$LOG/swNearSlow.err') -eq 61 &&
+	       ! grep -q ' empty\$' '$LOG/swNearSlow.err'"
+
+echo "== SW: a picture that cannot be read is an empty frame =="
+sw_fresh
+for i in 1 2 3 4 5 6; do
+	sw_pos snes "game$i.smc" "170000010$i" 32 24 >/dev/null
+done
+sw_run swGonePic "$SW_HOLD,Wshare=0,R,w600,R,w600,R,w900,sSW-gonepic,B,w300,Wshare=1,q"
+sw_ck "the card is gone: each is tried once, its frame is there and empty, and B closes" \
+	sh -c "f=\$(grep -c 'x7fe: switcher read .* failed' '$LOG/swGonePic.err') &&
+	       [ \"\$f\" -ge 2 ] && [ \"\$f\" -le 4 ] &&
+	       [ \"\$f\" -eq \"\$(grep 'x7fe: switcher read .* failed' '$LOG/swGonePic.err' | sort -u | wc -l)\" ] &&
+	       grep -q 'x7fe: switcher frame .* 3d aspect=1.333 empty' '$LOG/swGonePic.err' &&
+	       grep -q 'x7fe: snapshot SW-gonepic missing=0' '$LOG/swGonePic.err' &&
+	       grep -qF 'x7fe: switcher close' '$LOG/swGonePic.err'"
+
+echo "== SW: a game is looked up when the focus is near it =="
+# four systems: a list read each, with a name of its own in the gamelist
+sw_look() {
+	sw_fresh
+	n=0
+	for s in gba:gba nes:nes gbc:gbc gb:gb; do
+		f=${s%:*}
+		mkdir -p "$PGROOT/share/roms/$f"
+		printf game >"$PGROOT/share/roms/$f/file-$f.${s#*:}"
+		printf '<gameList><game><path>./file-%s.%s</path><name>Name %s</name></game></gameList>\n' \
+			"$f" "${s#*:}" "$f" >"$PGROOT/share/roms/$f/gamelist.xml"
+		n=$((n + 1))
+		sw_pos "$f" "file-$f.${s#*:}" "170000020$((9 - n))" 32 24 >/dev/null
+	done
+}
+sw_names() {	# <shot> <text that is drawn> <text that is not>
+	grep -qF "$2" "$OUT/$1.draw" && ! grep -qF "$3" "$OUT/$1.draw"
+}
+sw_look
+sw_run swLook "$SW_HOLD,w900,sSW-look0,R,w32,sSW-look1,w1200,R,w32,sSW-look2,q" X7FE_DRAWLOG=1
+sw_ck "the opening reads the list of the first one's system alone" \
+	sh -c "sed '/x7fe: switcher open/q' '$LOG/swLook.err' >'$LOG/swLook.before' &&
+	       grep -q 'x7fe: games: gba: 1 games' '$LOG/swLook.before' &&
+	       [ \$(grep -c 'x7fe: games: [a-z]*: 1 games' '$LOG/swLook.before') -eq 1 ]"
+sw_ck "at rest the one beside it is looked up: its name is there at once" \
+	eval 'sw_names SW-look0 "Name gba" file-gba && sw_names SW-look1 "Name nes" file-nes &&
+	      sw_names SW-look2 "Name gbc" file-gbc'
+sw_ck "...and not the one after: three lists read, the fourth not" \
+	sh -c "grep -q 'x7fe: games: gbc: 1 games' '$LOG/swLook.err' &&
+	       ! grep -q 'x7fe: games: gb: 1 games' '$LOG/swLook.err'"
+sw_look
+sw_run swLookFast "$SW_HOLD,R,R,w32,sSW-raw,w900,sSW-named,q" X7FE_DRAWLOG=1
+sw_ck "moved at once: the file's name while it moves, the list's once it rests; the one passed by is not read first" \
+	eval 'sw_names SW-raw file-gbc "Name gbc" && sw_names SW-named "Name gbc" file-gbc &&
+	      [ "$(grep -o "x7fe: games: [a-z]*: 1 games" "$LOG/swLookFast.err" | sed -n 2p)" = "x7fe: games: gbc: 1 games" ]'
+sw_look
+rm -f "$PGROOT/run/game.log"
+sw_run swLookPick "$SW_HOLD,R,A,w3500,!term,w1200,q" \
+	X7FE_FAKE_GAME="exec python3 -I $PGDIR/igaux/secemu.py $PGROOT /share/saves/nes/file-nes.state%d"
+sw_ck "A before it was looked up starts it all the same" \
+	sh -c "grep -qF 'x7fe: switcher pick nes|file-nes.nes' '$LOG/swLookPick.err' &&
+	       ! grep -q 'pick refused' '$LOG/swLookPick.err' &&
+	       grep -q '^start' '$PGROOT/run/game.log' &&
+	       grep -qF 'command: LOAD_STATE_SLOT 99' '$PGROOT/run/game.log'"
+sw_look
+rm "$PGROOT/share/roms/nes/file-nes.nes"
+sw_run swLookGone "$SW_HOLD,R,A,w900,q"
+sw_ck "...and says so when it is gone from the card" \
+	sh -c "grep -qF 'x7fe: switcher pick refused nes|file-nes.nes' '$LOG/swLookGone.err' &&
+	       grep -qF 'x7fe: toast This game is no longer on the card' '$LOG/swLookGone.err'"
 
 echo "== SW: the setting off =="
 sw_fresh
@@ -539,6 +646,21 @@ sw_ck "the allowed one is focused" \
 	grep -qF "x7fe: switcher focus $SW_Z" "$LOG/swChild.err"
 sw_ck "the blocked one is never focused" \
 	sh -c "! grep -qF 'x7fe: switcher focus $SW_M' '$LOG/swChild.err'"
+# what it skips takes no place: 5 allowed ones behind 3 newer blocked ones
+SW_PROFILE=child
+for i in 1 2 3 4 5; do
+	sw_pos snes "ok$i.smc" "170000000$i" 16 16 >/dev/null
+done
+for i in 1 2 3; do
+	sw_pos snes "no$i.smc" "170000090$i" 16 16 >/dev/null
+done
+SW_PROFILE=main
+sw_cfg gs_games=5
+sw_sec "$PGROOT/swsec" block_game=snes/no1.smc block_game=snes/no2.smc \
+	block_game=snes/no3.smc
+sw_run swChildMax "$SW_HOLD,q" X7FE_SEC_DIR="$PGROOT/swsec"
+sw_ck "with 5 at most, 5 allowed ones show: a blocked one takes no place" \
+	grep -qx 'x7fe: switcher open n=5' "$LOG/swChildMax.err"
 
 echo "== SW: pictures of different aspects (square-pixel systems) =="
 sw_fresh

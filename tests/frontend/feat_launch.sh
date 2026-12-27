@@ -186,6 +186,21 @@ fl_ck "and its focus is the game the hold left (mario, not the newer zelda)" \
 fl_ck "...and not zelda, the newest" \
 	sh -c "! grep -qx 'x7fe: switcher focus $FL_ZELDA' '$LOG/flHoldFocus.err'"
 
+# ...and when so many newer ones are there that it is past the last place the
+# setting gives: it has that place
+fl_fresh; fl_game holdl
+FL_MARIO=$(fl_pos main snes mario.smc 1000)
+for i in 1 2 3 4 5 6; do
+	fl_pos main snes "later$i.smc" "200$i" >/dev/null
+done
+fl_cfg gs_games=5
+fl_run flHoldLast "$FLLAUNCH,!fnhold,w3200,!fnrelease,w6000,q" $FLREC
+fl_ck "5 at most and 6 newer ones: the game just left is the fifth, has the focus and its cartridge" \
+	sh -c "grep -qx 'x7fe: switcher open n=5' '$LOG/flHoldLast.err' &&
+	       grep 'x7fe: switcher pic ' '$LOG/flHoldLast.err' | tail -1 | grep -qF '$FL_MARIO' &&
+	       grep 'x7fe: switcher focus ' '$LOG/flHoldLast.err' | tail -1 | grep -qF '$FL_MARIO' &&
+	       grep -qx 'x7fe: switcher cart $FL_MARIO in' '$LOG/flHoldLast.err'"
+
 # ---- the way back arrives in one transition with the return stage: the
 # stage ends where the Game page would start coming back, and the switcher
 # takes over there - its frames rise from below while the cartridge drops
@@ -936,7 +951,7 @@ fl_ck "safe start: a setting changed says it was not saved and touches no file" 
 	       cmp -s '$FE/safe-was/x7-settings.cfg' '$PGSHARE/system/x7-settings.cfg' &&
 	       cmp -s '$FE/safe-was/frontend.state' '$PGSHARE/system/frontend.state' &&
 	       test ! -e '$PGSHARE/system/frontend-games.cfg'"
-# Reset all settings (the eighth row) touches nothing: not the settings, not
+# Reset all settings (the ninth row) touches nothing: not the settings, not
 # the developer options on the boot partition
 fl_fresh
 fl_cfg theme=dark
@@ -944,7 +959,7 @@ mkdir -p "$PGROOT/boot/x7game"
 printf 'usb_connect=charge\nboot_console=1\n' >"$PGROOT/boot/x7game/devopts"
 rm -rf "$FE/safe-was" && cp -a "$PGSHARE/system" "$FE/safe-was"
 cp "$PGROOT/boot/x7game/devopts" "$FE/safe-devopts"
-fl_run flSafeReset "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,A,w500,R,w200,A,w700,q" X7FE_SAFE=1
+fl_run flSafeReset "R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500,D,D,D,D,D,D,D,D,A,w500,R,w200,A,w700,q" X7FE_SAFE=1
 # the start's own toast says that line once: the reset says it again
 fl_ck "safe start: Reset all settings says it is a safe start, and changes nothing" \
 	sh -c "test \$(grep -cx 'x7fe: toast $FLSAFE' '$LOG/flSafeReset.err') = 2 &&

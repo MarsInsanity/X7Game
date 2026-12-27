@@ -27,8 +27,9 @@ fi
 # Security, System); A opens it
 F5SYS='R1,w500,R1,w600,D,D,D,D,D,D,D,D,A,w500'
 # on the System page: Languages, Time & date, Game Switcher, Hold FN for,
-# Resume after power off, When connected to a computer, Transfer files,
-# Reset all settings, BIOS Checklist (developer options are locked here)
+# Games in the switcher, Resume after power off, When connected to a computer,
+# Transfer files, Reset all settings, BIOS Checklist (developer options are
+# locked here)
 
 f5run() {	# f5run <tag> <tokens>
 	run "$1" "$F5T" "$2" X7FE_NOW='2026-03-04 10:11:12'
@@ -53,20 +54,21 @@ ck "A on each writes its key at once: game_switcher=0, power_resume=0" eval \
 	'f5key game_switcher 0 && f5key power_resume 0'
 
 # the same tree again: the rows come up off, so A turns them back on
-# (switching the Game Switcher on brings the Hold FN for row back between it
-# and Resume after power off: two rows down)
-f5run f5b "$F5SYS,D,D,A,w700,D,D,A,w700,q"
+# (switching the Game Switcher on brings its two rows back between it and
+# Resume after power off: three rows down)
+f5run f5b "$F5SYS,D,D,A,w700,D,D,D,A,w700,q"
 ck "...both read back as off and A writes 1: game_switcher=1, power_resume=1" \
 	eval 'f5key game_switcher 1 && f5key power_resume 1'
 
 # Reset all settings: both keys off first, then rows down to Reset, A, R
 # (off Cancel), A
-printf 'game_switcher=0\npower_resume=0\ngs_hold_ms=1500\n' >>"$F5CFG"
+printf 'game_switcher=0\npower_resume=0\ngs_hold_ms=1500\ngs_games=50\n' >>"$F5CFG"
 f5run f5c "$F5SYS,D,D,D,D,D,D,A,w500,R,w200,A,w700,q"
-ck "Reset all settings takes the keys away (the hold time too)" eval \
+ck "Reset all settings takes the keys away (the hold time and the number of games too)" eval \
 	'! grep -q "^game_switcher=" "$F5CFG" &&
 	 ! grep -q "^power_resume=" "$F5CFG" &&
-	 ! grep -q "^gs_hold_ms=" "$F5CFG"'
+	 ! grep -q "^gs_hold_ms=" "$F5CFG" &&
+	 ! grep -q "^gs_games=" "$F5CFG"'
 
 # and they come back on (the default): A on each writes 0 again
 f5run f5d "$F5SYS,D,D,A,w700,D,A,w700,q"
@@ -93,13 +95,36 @@ ck "Hold FN for is there under Game Switcher, and 2 s is saved as gs_hold_ms=200
 	'f5has "$LOG/f5f.err" "[Hold FN for]" && f5key gs_hold_ms 2000'
 printf 'game_switcher=0\n' >>"$F5CFG"
 f5run f5g "$F5SYS,w300,q"
-ck "with the Game Switcher off the Hold FN for row is gone" eval \
-	'! f5has "$LOG/f5g.err" "[Hold FN for]"'
+ck "with the Game Switcher off its two rows are gone" eval \
+	'! f5has "$LOG/f5g.err" "[Hold FN for]" &&
+	 ! f5has "$LOG/f5g.err" "[Games in the switcher]"'
 sed -i '/^game_switcher=/d;/^gs_hold_ms=/d' "$F5CFG"
 printf 'gs_hold_ms=9000\n' >>"$F5CFG"
 f5run f5h "$F5SYS,D,D,D,A,w600,U,U,A,w700,q"
 ck "a value out of range reads as 5 s: two up from it is 4 s" eval \
 	'f5key gs_hold_ms 4000'
+
+# Games in the switcher: the row under that one (5 to 100, 20 by default):
+# Right is the next number, A opens the list on the one in force
+sed -i '/^gs_hold_ms=/d' "$F5CFG"
+f5run f5i "$F5SYS,D,D,D,D,R,w900,q"
+ck "Games in the switcher is there, and Right from 20 is 25 (gs_games=25)" eval \
+	'f5has "$LOG/f5i.err" "[Games in the switcher]" && f5key gs_games 25'
+f5run f5j "$F5SYS,D,D,D,D,A,w600,D,D,D,D,D,A,w700,q"
+ck "its list opens on 25: five down is 100" eval 'f5key gs_games 100'
+for v in 33:40 9999:5 1:10 lots:25; do
+	sed -i '/^gs_games=/d' "$F5CFG"
+	printf 'gs_games=%s\n' "${v%:*}" >>"$F5CFG"
+	f5run "f5k${v%:*}" "$F5SYS,D,D,D,D,R,w900,q"
+	ck "gs_games=${v%:*} in the file: one to the right is ${v#*:}" f5key gs_games "${v#*:}"
+done
+sed -i '/^gs_games=/d' "$F5CFG"
+mkdir "$F5T/share/system/.x7-settings.cfg.tmp"
+f5run f5l "$F5SYS,D,D,D,D,R,w900,q"
+rmdir "$F5T/share/system/.x7-settings.cfg.tmp"
+ck "a refused write toasts, and the file has no such key" eval \
+	'f5has "$LOG/f5l.err" "toast Could not save the setting" &&
+	 ! grep -q "^gs_games=" "$F5CFG"'
 
 if [ -n "${F5_ALONE:-}" ]; then
 	echo "== fix5_system: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL) =="

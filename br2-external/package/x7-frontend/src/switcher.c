@@ -19,6 +19,11 @@
  * names and hints are the flat UI over them. When the model cannot be
  * loaded a flat frame stands in, at the same place and size.
  *
+ * How many it shows is a setting (sysconf_gs_games()). Only the pictures
+ * round the focus are in memory (pics_near()), and a game is looked up in its
+ * system's list once the focus is on it or beside it (games_near()): all of
+ * them at the opening would be 15 MB and many seconds of reading.
+ *
  * Nothing floats, slides or grows with Reduce motion Max, and the
  * frames are still then: a frame is redrawn only when something moved.
  */
@@ -106,17 +111,28 @@
 				   so, the one after off it; frame3d's box
 				   says for sure) */
 
+/* the pictures are read this near the focus while nothing moves (in a move
+ * only what comes into view, SW_VIEW), and given back this far from it */
+#define SW_NEAR		3.5f
+#define SW_FAR		5.5f
+/* the games beside the focus are looked up this long after the last move: no
+ * button is read while a system's list is */
+#define SW_REST_S	0.3f
+
 #define PIC_MAX_PIX	(320 * 240)	/* the picture bound, pixels */
 #define PIC_HDR		8
 #define PIC_MIN		16		/* each side at least */
 
 struct pic {
 	struct position pos;
-	uint16_t *tex;			/* the .x7th pixels, RGB565 */
+	uint16_t *tex;			/* the .x7th pixels, RGB565; NULL: not
+					   read (now), its frame is empty */
 	int tw, th;
+	int bad;			/* they could not be read: no new try */
 	/* 1: the raw framebuffer's pixels are not square: show the whole
 	 * picture stretched into a 4:3 opening (not centre-cropped) */
 	int stretch;
+	int looked;			/* find_game() was here */
 	int sys, game;			/* where the Games tab lists it, or -1 */
 	char dir[G_KEY_MAX + 1];	/* ... in the folder of that path: game
 					   is its place in that folder's list
@@ -132,6 +148,7 @@ struct pic {
 
 static void pic_stretch_init(struct pic *p);
 
+_Static_assert(SC_GS_GAMES_MAX <= POS_MAX, "every game has its place");
 static struct pic pics[POS_MAX];
 static int npics;
 static int is_open;
@@ -166,6 +183,9 @@ static char rm_title[300];
 static int gap_at = -1;
 static float gap_t = 1.0f;
 static long long last_ms;
+static float bob_s;			/* the floating's clock: a list that
+					   took long to read is no jump */
+static float rest_s;			/* since the last move */
 static struct frame3d_cam cam;
 static int cam_ok;
 static int frame_ok;			/* the frame model is loaded */
@@ -185,7 +205,7 @@ static int fn_block;		/* this hold already opened it: no reopen */
 /* The .x7th picture: "X7TH", u16 width, u16 height (little endian), then
  * width * height RGB565 pixels. It keeps the game's aspect, fitted in
  * 320 x 240, each side 16 at least; anything else is no picture. 0 ok
- * (malloc'd, the caller frees), -1. */
+ * (malloc'd, the caller frees; out NULL: only its size), -1. */
 static int pic_load(const char *path, uint16_t **out, int *ow, int *oh)
 {
 	unsigned char hdr[PIC_HDR];
@@ -194,8 +214,6 @@ static int pic_load(const char *path, uint16_t **out, int *ow, int *oh)
 	size_t want, got = 0;
 	int fd, w, h;
 
-	*out = NULL;
-	*ow = *oh = 0;
 	/* O_NONBLOCK: a FIFO would block the open; refused below */
 	fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
 	if (fd < 0)
@@ -204,6 +222,8 @@ static int pic_load(const char *path, uint16_t **out, int *ow, int *oh)
 	    st.st_size < (off_t)(PIC_HDR + PIC_MIN * PIC_MIN * 2) ||
 	    st.st_size > (off_t)(PIC_HDR + PIC_MAX_PIX * 2))
 		goto bad;
+	if (!out)		/* the head alone: nothing read ahead */
+		posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
 	for (got = 0; got < sizeof(hdr); ) {
 		ssize_t r = read(fd, hdr + got, sizeof(hdr) - got);
 
@@ -222,6 +242,12 @@ static int pic_load(const char *path, uint16_t **out, int *ow, int *oh)
 	want = (size_t)w * (size_t)h * 2;
 	if ((unsigned long long)st.st_size != PIC_HDR + (unsigned long long)want)
 		goto bad;
+	*ow = w;
+	*oh = h;
+	if (!out) {
+		close(fd);
+		return 0;
+	}
 	px = malloc(want);
 	if (!px)
 		goto bad;
@@ -240,12 +266,48 @@ static int pic_load(const char *path, uint16_t **out, int *ow, int *oh)
 		return -1;
 	}
 	*out = px;
-	*ow = w;
-	*oh = h;
 	return 0;
 bad:
 	close(fd);
 	return -1;
+}
+
+/* The nearest picture that is not there yet is read, one a call, and those
+ * far off are given back. rest: nothing moves, so the next ones, too - a move
+ * finds them there. 1 when one was read */
+static int pics_near(int rest)
+{
+	float most = rest ? SW_NEAR : SW_VIEW;
+	struct pic *p = NULL;
+	char path[700];
+	int i;
+
+	for (i = 0; i < npics; i++) {
+		float d = fabsf((float)i - focus_pos);
+
+		if (d > SW_FAR) {
+			free(pics[i].tex);
+			pics[i].tex = NULL;
+		} else if (d < most && !pics[i].tex && !pics[i].bad) {
+			most = d;
+			p = &pics[i];
+		}
+	}
+	if (!p)
+		return 0;
+	positions_thumb_path(&p->pos, path, sizeof(path));
+	p->bad = pic_load(path, &p->tex, &p->tw, &p->th) != 0;
+#ifdef X7_HEADLESS
+	{
+		int have = 0;
+
+		for (i = 0; i < npics; i++)
+			have += pics[i].tex != NULL;
+		fprintf(stderr, "x7fe: switcher read %s%s have=%d\n",
+			p->pos.key, p->bad ? " failed" : "", have);
+	}
+#endif
+	return 1;
 }
 
 /* the game's name as the position has it: its entry, the file's
@@ -275,22 +337,29 @@ static void game_name(const struct position *p, char *dst, size_t n)
 /* The game as the Games tab lists it (launch_position() finds it the
  * same way): its shown system, its place in that list and its name, so
  * the switcher says what the Games tab says and the pick can show the
- * game's own cartridge. -1 in sys/game when it is not listed. */
-static void find_game(struct pic *p)
+ * game's own cartridge. -1 in sys/game when it is not listed. wait 0: only
+ * when that system's list is in memory already - to read one can take a
+ * second */
+static void find_game(struct pic *p, int wait)
 {
 	char prev[G_KEY_MAX + 1];
 	const struct ggame *list;
 	int i, g, n = 0;
 
-	p->sys = p->game = -1;
-	p->dir[0] = 0;
-	game_name(&p->pos, p->name, sizeof(p->name));
+	if (p->looked)
+		return;
 	for (i = 0; i < games_nshown(); i++) {
 		const struct gsystem *s = games_get(i);
 
 		if (s && !strcmp(s->folder, p->pos.folder))
 			break;
 	}
+	if (!wait && i < games_nshown() && !games_loaded(i))
+		return;
+	p->looked = 1;
+#ifdef X7_HEADLESS
+	fprintf(stderr, "x7fe: switcher look %s\n", p->pos.key);
+#endif
 	if (i >= games_nshown())
 		return;
 	list = games_list(i, &n);
@@ -310,6 +379,24 @@ static void find_game(struct pic *p)
 				 list[g].name);
 	}
 	games_dir_goto(i, prev);
+}
+
+/* The focused picture's game, then the one on either side of it, is looked
+ * up, one a call; 1 when one was */
+static int games_near(void)
+{
+	static const int at[] = { 0, 1, -1 };
+	int k;
+
+	for (k = 0; k < 3; k++) {
+		int i = focus + at[k];
+
+		if (i >= 0 && i < npics && !pics[i].looked) {
+			find_game(&pics[i], 1);
+			return 1;
+		}
+	}
+	return 0;
 }
 
 /* the folder the picture's game is listed in is the open one, so its place
@@ -336,7 +423,7 @@ void switcher_open_game(const char *folder, const char *entry)
 static void open_at(const char *folder, const char *entry, int back)
 {
 	struct position pos[POS_MAX];
-	int i, n;
+	int i, n, max = sysconf_gs_games();
 
 	if (is_open)
 		return;
@@ -357,45 +444,57 @@ static void open_at(const char *folder, const char *entry, int back)
 		return;
 	n = positions_list(pos, POS_MAX);
 	npics = 0;
-	for (i = 0; i < n && npics < POS_MAX; i++) {
-		struct pic *p = &pics[npics];
+	focus = 0;
+	arrive_cart = 0;
+	for (i = 0; i < n; i++) {
+		/* the game just left: that one first, not whichever record's
+		 * saved= is the newest (a clock set back would put another
+		 * first, or this one past the last place: it takes that one
+		 * then). Not among them (its picture would not load): the
+		 * newest, and the arrival brings no cartridge - the one the
+		 * stage lifted is not that game's */
+		int left = folder && entry &&
+			   !strcmp(pos[i].folder, folder) &&
+			   !strcmp(pos[i].entry, entry);
+		struct pic *p = &pics[npics < max ? npics : max - 1];
 		char path[700];
+		int w, h;
 
+		if (npics == max && !left)
+			continue;
 		/* child mode: a game it does not allow is skipped, not
 		 * deleted - its position stays for the parent */
 		if (sec_child_on() &&
 		    !sec_game_visible(pos[i].folder, pos[i].entry))
 			continue;
 		positions_thumb_path(&pos[i], path, sizeof(path));
-		if (pic_load(path, &p->tex, &p->tw, &p->th))
+		if (pic_load(path, NULL, &w, &h))
 			continue;	/* no picture, no frame */
+		memset(p, 0, sizeof(*p));
 		p->pos = pos[i];
-		p->drawn = 0;
-		p->phase = (float)npics * 0.8f;
-		p->slide = 0.0f;
-		find_game(p);
+		p->tw = w;
+		p->th = h;
+		p->phase = (float)(p - pics) * 0.8f;
+		p->sys = p->game = -1;
+		game_name(&p->pos, p->name, sizeof(p->name));
 		pic_stretch_init(p);
-		npics++;
+		if (npics < max)
+			npics++;
+		if (left) {
+			focus = (int)(p - pics);
+			arrive_cart = 1;
+		}
 	}
 	if (!npics)
 		return;
 	is_open = 1;
-	focus = 0;
-	arrive_cart = 0;
-	/* the game just left: that one first, not whichever record's saved=
-	 * is the newest (a clock set back would put another first). Not
-	 * among them (its picture would not load): the newest, and the
-	 * arrival brings no cartridge - the one the stage lifted is not
-	 * that game's */
-	if (folder && entry)
-		for (i = 0; i < npics; i++)
-			if (!strcmp(pics[i].pos.folder, folder) &&
-			    !strcmp(pics[i].pos.entry, entry)) {
-				focus = i;
-				arrive_cart = 1;
-				break;
-			}
 	focus_pos = (float)focus;
+	/* what its first frame shows; the rest while it is open
+	 * (switcher_tick()) */
+	find_game(&pics[focus], 1);
+	while (pics_near(0))
+		;
+	bob_s = rest_s = 0.0f;
 	memset(&focus_glide, 0, sizeof(focus_glide));
 	/* from a game the arrival stands in for the open (Max: neither) */
 	arriving = back && motion_level() != MOTION_MAX;
@@ -536,8 +635,7 @@ static void slot_place(int i, float *x, float *y, float *z, float *yaw,
 		*yaw = -SW_YAW_MAX;
 	*scale = 1.0f / (1.0f + 0.20f * lt);
 	/* the floating: a slow bob of its own per picture */
-	*y += SW_BOB * sinf((float)last_ms * 0.0013f + pics[i].phase) *
-	      motion_float();
+	*y += SW_BOB * sinf(bob_s * 1.3f + pics[i].phase) * motion_float();
 	/* coming up (and going): from a little lower and smaller */
 	*y -= (1.0f - e) * SW_RISE;
 	*scale *= 1.0f - SW_GROW + SW_GROW * e;
@@ -1190,9 +1288,10 @@ void switcher_draw_lo(int dy0, int dy1)
 #ifdef X7_HEADLESS
 		/* once a picture: the frame it is drawn in takes its shape */
 		if (!pics[i].drawn)
-			fprintf(stderr, "x7fe: switcher frame %s %s aspect=%.3f\n",
+			fprintf(stderr, "x7fe: switcher frame %s %s aspect=%.3f%s\n",
 				pics[i].pos.key, frame_ok ? "3d" : "flat",
-				(double)pic_aspect(&pics[i]));
+				(double)pic_aspect(&pics[i]),
+				pics[i].tex ? "" : " empty");
 #endif
 		pics[i].drawn = 1;
 #ifdef X7_HEADLESS
@@ -1333,6 +1432,8 @@ static void focus_changed(void)
 	sfx_play(SFX_MOVE);
 	if (motion_level() == MOTION_MAX)
 		focus_pos = (float)focus;
+	rest_s = 0.0f;
+	find_game(&pics[focus], 0);
 	force_next_full = 1;
 	ui_seq++;
 #ifdef X7_HEADLESS
@@ -1391,6 +1492,8 @@ static void remove_focused(void)
 	}
 	for (i = 0; i < npics; i++)
 		pics[i].slide = i >= gap_at && gap_t < 1.0f ? 1.0f : 0.0f;
+	rest_s = 0.0f;
+	find_game(&pics[focus], 0);
 	force_next_full = 1;
 	ui_seq++;
 #ifdef X7_HEADLESS
@@ -1472,9 +1575,10 @@ static void pick_done(void)
  * refused here. */
 static int pick_refused(void)
 {
-	const struct pic *p = &pics[focus];
+	struct pic *p = &pics[focus];
 	const char *why = NULL;
 
+	find_game(p, 1);
 	if (p->game >= 0)
 		pic_folder(p);
 	if (p->game < 0)
@@ -1673,6 +1777,10 @@ void switcher_tick(long long now)
 	}
 	if (glide_step(&focus_glide, &focus_pos, (float)focus,
 		       (double)dt * (double)motion_speed(), EASE_SCROLL))
+		moving = 1;
+	bob_s += dt;
+	rest_s = moving ? 0.0f : rest_s + dt;
+	if (pics_near(!moving) || (rest_s > SW_REST_S && games_near()))
 		moving = 1;
 	/* the floating bob moves every frame unless Reduce motion Max (or
 	 * nobody is looking: the screen dimmed) */
