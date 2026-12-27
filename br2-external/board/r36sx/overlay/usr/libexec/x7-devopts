@@ -103,7 +103,7 @@ if test -e "$CHARGE"; then
 		rm -f "$AWAY"
 	fi
 else
-	rm -f "$AWAY"
+	test ! -e "$AWAY" || rm -f "$AWAY"
 fi
 # the standing setting's gate: only Charge only (or an unknown value, which
 # fails closed as Charge only) keeps the shell off; Ask follows the switch

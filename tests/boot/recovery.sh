@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # The recovery test: whatever happens to the main screen program, the console
 # still starts, still switches off, and an update file on the card is still
-# installed. The real rcS, rcK, all the start scripts and x7-update run in
-# order on the fake card, with an x7-frontend that
+# installed. The real rcS, rcL, rcK, all the start scripts and x7-update run
+# in order on the fake card, with an x7-frontend that
 #   works     only says that it ran (what the others are compared with)
 #   fails     exits with an error at once
 #   crashes   dies of a signal at once
@@ -20,7 +20,7 @@ rec_script() {
 	perl -pi -e '
 		BEGIN { $T = $ENV{T} }
 		s{^RUN=/run$}{RUN=$T/run};
-		s{/etc/init\.d/S\?\?\*}{$T/initd/S??*}g;
+		s{(?<![\w./-])/etc/init\.d(?![\w.-])}{$T/initd}g;
 		s{(?<![\w./-])/usr/libexec/}{$T/libexec/}g;
 		s{(?<![\w./-])/usr/bin/}{$T/bin/}g;
 		s{/proc/uptime}{$T/uptime}g;
@@ -35,7 +35,7 @@ rec_env() {	# rec_env <kind of frontend>
 	local f
 	new_env "recovery-$1"
 	mkdir -p "$T/bin"
-	for f in "$OVL"/etc/init.d/S??* "$OVL"/etc/init.d/rc[SK]; do rec_script "$f" "$T/initd/${f##*/}"; done
+	for f in "$OVL"/etc/init.d/S??* "$OVL"/etc/init.d/rc[SLK]; do rec_script "$f" "$T/initd/${f##*/}"; done
 	for f in "$OVL"/usr/libexec/*; do rec_script "$f" "$T/libexec/${f##*/}"; done
 	rec_script "$OVL/usr/sbin/x7-update" "$T/sbin/x7-update"
 	echo "100.00 50.00" > "$T/uptime"
@@ -81,9 +81,9 @@ echo "$p"'
 	fi
 }
 
-rec_rc() {	# rec_rc rcS|rcK: as init runs it; $lrc 124: it did not finish
+rec_rc() {	# rec_rc rcS|rcL|rcK: as init runs it; $lrc 124: it did not finish
 	si_run 20 env -i PATH="$T/stub:$T/real" HOME="$T" BP_ROOT="$T" BP_TTY="$T/tty1" \
-		INITRUN_TTY="$T/tty1" BP_HWMON="$WORK/x7-hwmon" "$T/initd/$1" > "$T/out" 2>&1
+		INITRUN_TTY="$T/tty1" "$T/initd/$1" > "$T/out" 2>&1
 	lrc=$?
 }
 rec_start() {	# the console is switched on: /run empty, nothing mounted
@@ -91,12 +91,18 @@ rec_start() {	# the console is switched on: /run empty, nothing mounted
 	: > "$T/mounted"
 	: > "$EV"
 	rec_rc rcS
-	# (S99x7done's report goes on in the background)
+	# (the update that is installed at a start restarts it from there)
+	! has '^reboot' || return
+	# the second half: beside the menu, and without one all the same (its
+	# waits are the stub's, so they take no time here)
+	[ "$1" != works ] || echo 3.21 > "$T/run/x7-menu-up"
+	[ "$lrc" != 0 ] || rec_rc rcL
+	# (S40x7ram and S41x7zram go on in the background)
 	si_settle
 }
-rec_ran() { sed -n 's/^== \(.*\) ==$/\1/p' "$T/run/x7-boot-console.log" | tr '\n' ' '; }
+rec_ran() { sed -n 's/^== \(.*\) == [0-9.]* s$/\1/p' "$T/run/x7-boot-console.log" | tr '\n' ' '; }
 # what the start scripts did, without what differs from run to run
-rec_did() { grep -vE '^(sha256|usleep|cmp) ' "$EV" | sed "s|$T||g"; }
+rec_did() { grep -vE '^(sha256|usleep|sleep|cmp) ' "$EV" | sed "s|$T||g"; }
 
 rec_init() {	# init's line for the screen: respawned four times, or left hanging
 	local i
@@ -114,8 +120,14 @@ rec_init() {	# init's line for the screen: respawned four times, or left hanging
 }
 
 t_recovery() {
-	local kind all left did
-	all=$(cd "$OVL/etc/init.d" && printf '%s ' S??*)
+	local kind all left did s first
+	# the first half by its list, then the memory, the sound, the others and the report
+	first=$(sed -n 's/^INITRUN_FIRST="\(.*\)"$/\1/p' "$OVL/usr/libexec/x7-initrun")
+	all="$first S40x7ram S30x7audio "
+	for s in $(cd "$OVL/etc/init.d" && echo S??*); do
+		case " $first S40x7ram S30x7audio S99x7done " in *" $s "*) ;; *) all="$all$s " ;; esac
+	done
+	all="${all}S99x7done "
 	did=$WORK/recovery.did
 	for kind in works fails crashes hangs missing garbage; do
 		rec_env $kind
@@ -124,7 +136,7 @@ t_recovery() {
 		[ $kind != works ] ||
 			check "RECOVERY every path of the start scripts is moved${left:+ ($(echo "$left" | head -n 3))}" [ -z "$left" ]
 
-		rec_start
+		rec_start $kind
 		check "RECOVERY $kind: every start script ran, in order, and the start ended" \
 			eval '[ "$lrc" = 0 ] && [ "$(rec_ran)" = "$all" ]'
 		check "RECOVERY $kind: ...with both cards mounted, without the frontend" \
@@ -161,7 +173,7 @@ t_recovery() {
 
 		# the way back: an update file put on the card with a PC
 		cp "$PKG" "$T/share/u.x7update"
-		rec_start
+		rec_start $kind
 		check "RECOVERY $kind: the next start installs the update file" \
 			eval '[ -f "$T/share/u.x7update.installed" ] && [ ! -e "$T/share/u.x7update" ] &&
 			has "^dd .*of=$T/dev/mmcblk0p3" && [ -s "$T/boot/x7game/update-installed" ]'

@@ -1,0 +1,353 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] soc: nzeus-ram: don't hold up the start with the AVP check
+ (X7 Game)
+
+The memory of the AVP co-processor is given to Linux only after two readings,
+10 s apart, have shown that nothing writes there. The readings were uncached,
+word by word: 16 MiB of them took the only core for 1.8 s of the first 3 s,
+while the card and the start scripts waited, and the full check for 8 s more
+later on.
+
+ - Read through the CPU cache, after its lines for the page have been written
+   back and dropped: the words still come from RAM, but as bursts. The hash is
+   xxh32(), made for that.
+ - Read in a thread at the lowest priority. Whatever the start needs goes
+   first.
+ - The start's reading covers all areas now, and "release" compares with it:
+   it waits only for what is left of the 10 s since each area was read. If
+   anything has changed since then, both readings are made again, as before.
+   Without the thread (no memory), too.
+
+What is checked stays the same: every byte of the region, twice, at least
+10 s apart.
+---
+ drivers/soc/Kconfig     |   3 +-
+ drivers/soc/nzeus-ram.c | 169 ++++++++++++++++++++++++++++++----------
+ 2 files changed, 128 insertions(+), 44 deletions(-)
+
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+index dc772b9..d0945b3 100644
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -37,6 +37,7 @@ endmenu
+ config NZEUS_R36S_RAM
+ 	bool "NZEUS R36S locked AVP-area RAM, released only when the AVP is off"
+ 	depends on MACH_HICHIP && OF_RESERVED_MEM
++	select XXHASH
+ 	help
+ 	  Keeps the AVP firmware's memory reserved at boot and gives it to Linux
+-	  only after an uncached check shows the AVP is not running.
++	  only after a check of that memory shows the AVP is not running.
+diff --git a/drivers/soc/nzeus-ram.c b/drivers/soc/nzeus-ram.c
+index aad196b..9fa7d1a 100644
+--- a/drivers/soc/nzeus-ram.c
++++ b/drivers/soc/nzeus-ram.c
+@@ -14,8 +14,10 @@
+  * framebuffer tail is in that table too, since the AVP keeps bookkeeping
+  * there, and release refuses if the rows don't cover the region exactly.
+  *
+- * sysfs (root only), all checks read through KSEG1 (uncached, unmapped), so
+- * neither the CPU cache nor the MMU setup can hide what the AVP writes:
++ * sysfs (root only). The checks read RAM itself: hash_ram() throws the lines
++ * out of the CPU cache before it reads them, mirror_check reads through KSEG1
++ * (uncached, unmapped). So neither the cache nor the MMU setup can hide what
++ * the AVP writes:
+  *   avp_check     hashes ALL the AVP's areas (sysmem, kshm rings, mmz0 pool)
+  *                 twice, 10 s apart. STATIC = nothing wrote them = AVP not
+  *                 running. Run it once with the AVP present: it must say
+@@ -24,10 +26,13 @@
+  *                 owns and writes these pages, so a hash means nothing.
+  *   mirror_check  reads the live jiffies counter and a block of kernel text
+  *                 at X and X + 128 MiB through KSEG1 (0xA0000000 window).
+- *   release       write "release": runs avp_check again and only if STATIC
+- *                 gives the whole region to the page allocator (once). Not
++ *   release       write "release": the same check, and only if STATIC gives
++ *                 the whole region to the page allocator (once). Not
+  *                 reversible until the next boot; it refuses if avp_areas[]
+- *                 leaves a hole in the region.
++ *                 leaves a hole in the region. The first of its two readings
++ *                 is the one made at the start of the kernel, so it only
++ *                 waits for what is left of the 10 s (X7 Game); if anything
++ *                 changed since then, both readings are made again.
+  * With the AVP running (normal setup) nothing here changes any memory.
+  *
+  * Brightness without the AVP: a backlight device "r36s-pwm" (0..255) that
+@@ -44,13 +49,18 @@
+  *
+  * X7 Game: registers the backlight early after a 1 s quiet check (the memory
+  * still waits for the full 10 s check).
++ * X7 Game: the hash reads through the CPU cache (emptied first, page by page).
++ * Uncached, it took the only core for 1.8 s of the first 3 s, while the card
++ * and the start scripts waited, and for 8 s more later on.
+  */
+ #include <linux/backlight.h>
++#include <linux/completion.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/io.h>
+ #include <linux/jiffies.h>
+ #include <linux/kernel.h>
++#include <linux/kthread.h>
+ #include <linux/mm.h>
+ #include <linux/module.h>
+ #include <linux/mod_devicetable.h>
+@@ -58,8 +68,9 @@
+ #include <linux/of.h>
+ #include <linux/of_reserved_mem.h>
+ #include <linux/platform_device.h>
++#include <linux/sched.h>
+ #include <linux/sysfs.h>
+-#include <linux/workqueue.h>
++#include <linux/xxhash.h>
+ #include <asm/addrspace.h>
+ #include <asm/sections.h>
+ 
+@@ -77,13 +88,23 @@
+ #define EARLY_GAP_MS	1000
+ #define PWM0_BASE	0x18818414	/* channel bytes; counter 0 at +8 */
+ 
++#define AVP_AREAS	4		/* the rows of avp_areas[] */
++
++/* what each area held, and when its last byte was read */
++struct avp_reading {
++	u32 hash[AVP_AREAS];
++	unsigned long at[AVP_AREAS];
++};
++
+ struct nzeus_ram {
+ 	struct device *dev;
+ 	phys_addr_t start, end;
+ 	struct mutex lock;
+ 	bool released;
+ 	bool bl;			/* backlight device registered */
+-	struct work_struct bl_work;
++	struct avp_reading first;	/* the start's: whole once first_read is done */
++	bool first_ok;			/* ...and there at all */
++	struct completion first_read;
+ 	void __iomem *pwm;
+ 	u32 period;			/* PWM0 ticks per cycle, from the firmware */
+ };
+@@ -143,16 +164,26 @@ static void pwm_bl_register(struct nzeus_ram *r)
+ 	}
+ }
+ 
+-static u64 hash_uncached(phys_addr_t start, size_t len)
++/*
++ * The hash of what RAM holds now. Linux never writes these areas, so the only
++ * thing the cache can have of them is a line from an earlier reading: each
++ * page's lines are written back (nothing to write) and dropped right before it
++ * is read, and every word comes from RAM. A page at a time, then others may
++ * run: the card's start-up waits for this core again and again.
++ */
++static u32 hash_ram(phys_addr_t start, size_t len)
+ {
+-	const volatile u32 *w = (const volatile u32 *)CKSEG1ADDR(start & ~3);
+-	u64 h = 1469598103934665603ULL;
+-	size_t i;
+-
+-	for (i = 0; i < len / 4; i++) {
+-		h = (h ^ w[i]) * 1099511628211ULL;
+-		if (!(i & 0xffff))
+-			cond_resched();
++	const u8 *p = phys_to_virt(start);
++	u32 h = 0;
++
++	while (len) {
++		size_t n = min_t(size_t, len, PAGE_SIZE - offset_in_page(p));
++
++		dma_cache_wback_inv((unsigned long)p, n);
++		h = xxh32(p, n, h);
++		p += n;
++		len -= n;
++		cond_resched();
+ 	}
+ 	return h;
+ }
+@@ -172,7 +203,7 @@ struct avp_area {
+ 	bool early;
+ };
+ 
+-static const struct avp_area avp_areas[] = {
++static const struct avp_area avp_areas[AVP_AREAS] = {
+ 	{ "GAP",    REGION_START, AVP_SYSMEM - REGION_START, false },
+ 	{ "SYSMEM", AVP_SYSMEM,   AVP_SYSMEM_LEN,            true  },
+ 	{ "KSHM",   AVP_KSHM,     AVP_KSHM_LEN,              true  },
+@@ -198,29 +229,45 @@ static bool avp_areas_tile(phys_addr_t start, phys_addr_t end)
+ 	return start == end;
+ }
+ 
+-/* true if the selected AVP areas were unchanged over gap ms. With buf, one
+- * line per area goes into the sysfs attribute. */
+-static bool avp_quiet(bool early_only, unsigned int gap, char *buf, ssize_t *len)
++/* the first reading of the early areas, or of the others */
++static void avp_read(struct avp_reading *a, bool early)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(avp_areas); i++) {
++		if (avp_areas[i].early != early)
++			continue;
++		a->hash[i] = hash_ram(avp_areas[i].start, avp_areas[i].len);
++		a->at[i] = jiffies;
++	}
++}
++
++/*
++ * The second reading, of each area at least gap ms after its first one: true
++ * if the areas (all, or the early ones) are what they were then. With buf, one
++ * line per area goes into the sysfs attribute.
++ */
++static bool avp_same(const struct avp_reading *a, bool early_only,
++		     unsigned int gap, char *buf, ssize_t *len)
+ {
+-	u64 before[ARRAY_SIZE(avp_areas)] = { };
+ 	bool quiet = true;
+ 	unsigned int i;
+ 
+-	for (i = 0; i < ARRAY_SIZE(avp_areas); i++)
+-		if (!early_only || avp_areas[i].early)
+-			before[i] = hash_uncached(avp_areas[i].start, avp_areas[i].len);
+-	msleep(gap);
+ 	for (i = 0; i < ARRAY_SIZE(avp_areas); i++) {
+-		u64 after;
++		/* (a jiffy more: the first reading may have ended right before a tick) */
++		unsigned long now, due = a->at[i] + msecs_to_jiffies(gap) + 1;
++		u32 after;
+ 
+ 		if (early_only && !avp_areas[i].early)
+ 			continue;
+-		after = hash_uncached(avp_areas[i].start, avp_areas[i].len);
+-		quiet &= after == before[i];
++		for (now = jiffies; time_in_range_open(now, a->at[i], due); now = jiffies)
++			msleep(jiffies_to_msecs(due - now));
++		after = hash_ram(avp_areas[i].start, avp_areas[i].len);
++		quiet &= after == a->hash[i];
+ 		if (buf)
+-			*len += sysfs_emit_at(buf, *len, "%s %016llx -> %016llx %s\n",
+-					      avp_areas[i].name, before[i], after,
+-					      after == before[i] ? "STATIC" : "CHANGED");
++			*len += sysfs_emit_at(buf, *len, "%s %08x -> %08x %s\n",
++					      avp_areas[i].name, a->hash[i], after,
++					      after == a->hash[i] ? "STATIC" : "CHANGED");
+ 	}
+ 	return quiet;
+ }
+@@ -228,22 +275,32 @@ static bool avp_quiet(bool early_only, unsigned int gap, char *buf, ssize_t *len
+ /* true if all AVP areas were unchanged over CHECK_GAP_MS. */
+ static bool avp_static(char *buf, ssize_t *len)
+ {
+-	return avp_quiet(false, CHECK_GAP_MS, buf, len);
++	struct avp_reading a;
++
++	avp_read(&a, true);
++	avp_read(&a, false);
++	return avp_same(&a, false, CHECK_GAP_MS, buf, len);
+ }
+ 
+ /*
+  * The backlight only needs to know that the AVP is not driving PWM0. Its
+- * memory stays reserved until release, so hashing only the two areas the
++ * memory stays reserved until release, so comparing only the two areas the
+  * firmware updates on its own over one second is enough for a brightness
+  * decision. A changed hash means the firmware may be running and owns the
+  * PWM bus, so leave the bootloader's backlight alone.
++ * The second in between is used for the first reading of the other areas:
++ * release compares with it. All of it at the lowest priority: the card, the
++ * start scripts and the game list go first.
+  */
+-static void nzeus_ram_bl_work(struct work_struct *work)
++static int nzeus_ram_start(void *data)
+ {
+-	struct nzeus_ram *r = container_of(work, struct nzeus_ram, bl_work);
++	struct nzeus_ram *r = data;
+ 	bool quiet;
+ 
+-	quiet = avp_quiet(true, EARLY_GAP_MS, NULL, NULL);
++	set_user_nice(current, MAX_NICE);
++	avp_read(&r->first, true);
++	avp_read(&r->first, false);
++	quiet = avp_same(&r->first, true, EARLY_GAP_MS, NULL, NULL);
+ 	mutex_lock(&r->lock);
+ 	if (!r->bl) {
+ 		if (quiet) {
+@@ -254,6 +311,13 @@ static void nzeus_ram_bl_work(struct work_struct *work)
+ 		}
+ 	}
+ 	mutex_unlock(&r->lock);
++	/*
++	 * Only now: release holds the lock while it waits for its 10 s, and
++	 * the backlight would wait with it.
++	 */
++	r->first_ok = true;
++	complete_all(&r->first_read);
++	return 0;
+ }
+ 
+ static ssize_t avp_check_show(struct device *dev, struct device_attribute *attr,
+@@ -323,9 +387,11 @@ static ssize_t release_store(struct device *dev, struct device_attribute *attr,
+ {
+ 	struct nzeus_ram *r = dev_get_drvdata(dev);
+ 	unsigned long pages;
++	bool quiet = false;
+ 
+ 	if (!sysfs_streq(buf, "release"))
+ 		return -EINVAL;
++	wait_for_completion(&r->first_read);
+ 	mutex_lock(&r->lock);
+ 	if (r->released) {
+ 		mutex_unlock(&r->lock);
+@@ -342,7 +408,19 @@ static ssize_t release_store(struct device *dev, struct device_attribute *attr,
+ 		mutex_unlock(&r->lock);
+ 		return -EINVAL;
+ 	}
+-	if (!avp_static(NULL, NULL)) {
++	/*
++	 * Unchanged since the start's reading, and that is 10 s ago (the wait
++	 * is in there) - or, when something did change (the last of the
++	 * bootloader's work?), unchanged over 10 s from now on.
++	 */
++	if (r->first_ok) {
++		quiet = avp_same(&r->first, false, CHECK_GAP_MS, NULL, NULL);
++		if (!quiet)
++			dev_info(dev, "AVP areas changed since the start: checking for another 10 s\n");
++	}
++	if (!quiet)
++		quiet = avp_static(NULL, NULL);
++	if (!quiet) {
+ 		/*
+ 		 * The early 1 s check may already have registered the backlight,
+ 		 * while the full check now says the firmware is running. Leave the
+@@ -389,6 +467,7 @@ static int nzeus_ram_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct reserved_mem *rmem;
++	struct task_struct *task;
+ 	struct device_node *np;
+ 	struct nzeus_ram *r;
+ 
+@@ -415,13 +494,17 @@ static int nzeus_ram_probe(struct platform_device *pdev)
+ 	mutex_init(&r->lock);
+ 	platform_set_drvdata(pdev, r);
+ 	/*
+-	 * Do the quick backlight check in the background: hashing 16 MiB
+-	 * uncached must not hold up boot. The driver is builtin and has
+-	 * suppress_bind_attrs, so the device cannot be removed while the work
+-	 * runs and the work needs no cancellation.
++	 * The start's reading and the quick backlight check in the background:
++	 * hashing 79 MiB must not hold up boot. The driver is builtin and has
++	 * suppress_bind_attrs, so the device cannot be removed while the thread
++	 * runs and it needs no stop. Without it release checks from scratch.
+ 	 */
+-	INIT_WORK(&r->bl_work, nzeus_ram_bl_work);
+-	queue_work(system_long_wq, &r->bl_work);
++	init_completion(&r->first_read);
++	task = kthread_run(nzeus_ram_start, r, "nzeus-ram");
++	if (IS_ERR(task)) {
++		dev_warn(dev, "no thread for the first check: %ld\n", PTR_ERR(task));
++		complete_all(&r->first_read);
++	}
+ 	dev_info(dev, "%pa..%pa locked (%llu KiB); released only after avp_check\n",
+ 		 &r->start, &r->end, (unsigned long long)rmem->size >> 10);
+ 	return 0;

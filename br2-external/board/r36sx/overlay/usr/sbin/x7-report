@@ -16,6 +16,9 @@ echo "== X7 Game $kind report =="
 cat /etc/x7game-release 2>/dev/null
 uname -a
 echo "uptime: $(cut -d' ' -f1 /proc/uptime) s"
+up=
+read -r up 2>/dev/null < /run/x7-menu-up
+echo "the menu was up after: ${up:-(not yet)} s (from the kernel's start)"
 echo
 echo "== developer options (/boot/x7game/devopts) =="
 /usr/libexec/x7-devopts 2>/dev/null
@@ -33,7 +36,9 @@ grep " /share \| /boot " /proc/mounts
 df -h /share /boot 2>/dev/null
 echo
 echo "== system slots / updates$note =="
-/usr/sbin/x7-update --status 2>&1
+quick=
+test "$kind" = boot && quick=quick
+/usr/sbin/x7-update --status $quick 2>&1
 echo
 echo "== processes =="
 ps

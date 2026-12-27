@@ -941,6 +941,29 @@ static void test_stop_flush(void)
 	CHECK(file_eq(DISPLAY_SAVED, "dim_after_s=120\noff_after_s=0\noff_after_standby_s=7200\nuse_standby=0\nlow_warn_pct=15"));
 }
 
+/* the saved brightness is there with the first picture: set before the
+ * monitor's first round, not half a second later */
+static void test_start_brightness(void)
+{
+	char *argv[] = { "x7-hwmon", NULL };
+	int status = 0;
+	pid_t pid;
+
+	clean_files();
+	reset_state();
+	write_text(BACKLIGHT, "153\n");
+	write_text(BL_SAVED, "77\n");
+	pid = fork();
+	if (pid == 0) {
+		stopping = 1;	/* it leaves before its first round */
+		hwmon_main(1, argv);
+		_exit(0);
+	}
+	CHECK(WAIT_UNTIL(waitpid(pid, &status, WNOHANG) == pid));
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	CHECK(file_eq(BACKLIGHT, "77"));
+}
+
 static void test_battery_state_contents(void)
 {
 	struct stat a, b;
@@ -961,11 +984,11 @@ static void test_battery_state_contents(void)
 	CHECK(a.st_ino == b.st_ino);
 
 	/* a changed value is written at once */
-	battery_state_update(1002.0, 500, 49, 1, 1);
+	battery_state_update(1002.0, 500, 49, 0, 1);
 	CHECK(stat(BATTERY_STATE, &b) == 0);
 	CHECK(a.st_ino != b.st_ino);
 	CHECK(file_eq(BATTERY_STATE,
-		      "percent=49\npercent_raw=49\ncharging=1\ncharger=1\n"
+		      "percent=50\npercent_raw=49\ncharging=0\ncharger=1\n"
 		      "minutes_left=-1\nminutes_to_full=-1\ncycles=0.0\n"
 		      "full_at=0\non_since_full_s=-1\nhealth=unknown\nwarn_seq=0\nwarn_armed=1"));
 }
@@ -1179,6 +1202,37 @@ static int pct10_of_level(int level)
 static int raw_pct_of_level(int level)
 {
 	return (level - LEVEL_EMPTY) * 100 / (LEVEL_FULL - LEVEL_EMPTY);
+}
+
+/* the first seconds after power-on, with the menu up already: single
+ * readings jump, the shown value moves once, when the average is there */
+static void test_battery_start(void)
+{
+	static const int raw[] = { 87, 91, 90, 89, 85, 88 };
+	int i;
+
+	clean_files();
+	reset_state();
+	bl_now = 200;
+	for (i = 0; i < (int)(sizeof(raw) / sizeof(raw[0])); i++) {
+		bat_n = i + 1;
+		battery_state_update(1.0 + i, 880, raw[i], 0, 0);
+		CHECK(bat_hyst_pct == 87);
+	}
+	CHECK(!bat_hyst_seeded);
+	bat_n = BAT_SAMPLES;
+	battery_state_update(16.0, 880, 91, 0, 0);
+	CHECK(bat_hyst_pct == 88);
+	CHECK(bat_hyst_seeded);
+
+	/* no reading at first: the first one that comes is shown */
+	reset_state();
+	bat_n = 0;
+	battery_state_update(1.0, -1, -1, 0, 0);
+	CHECK(bat_hyst_pct == -1);
+	battery_state_update(2.0, -1, 64, 0, 0);
+	battery_state_update(3.0, -1, 69, 0, 0);
+	CHECK(bat_hyst_pct == 64);
 }
 
 /* the owner's steady reading: the raw kernel value jumps 72..78, the
@@ -4521,6 +4575,107 @@ static void test_pin_presses_unlogged(void)
 	unlink(TROOT "/events.log");
 }
 
+/* how many lines of the event log hold <text>; the log is emptied */
+static int event_lines(const char *text)
+{
+	char line[256];
+	int n = 0;
+
+	fflush(event_log);
+	rewind(event_log);
+	while (fgets(line, sizeof(line), event_log))
+		n += strstr(line, text) != NULL;
+	CHECK(ftruncate(fileno(event_log), 0) == 0);
+	return n;
+}
+
+/* the start took what the frontend writes with its first picture, not what
+ * this program needed for its own */
+static void test_menu_line(void)
+{
+	FILE *f;
+
+	unlink(MENU_UP);
+	unlink(TROOT "/events.log");
+	event_log = fopen(TROOT "/events.log", "a+e");
+	CHECK(event_log != NULL);
+	if (!event_log)
+		return;
+	menu_due = 0;
+	status_lines(1);
+	CHECK(menu_due == 1);
+	CHECK(event_lines("Started in") == 0);
+	menu_tick(2.0);
+	menu_tick(59.9);
+	CHECK(event_lines("") == 0);
+	f = fopen(MENU_UP, "we");
+	if (f) {
+		fputs("3.21\n", f);
+		fclose(f);
+	}
+	menu_tick(4.0);
+	menu_tick(5.0);		/* once */
+	CHECK(event_lines("Started in 3.2 s") == 1);
+	/* a file that says nothing (yet) is looked at again */
+	menu_due = 1;
+	f = fopen(MENU_UP, "we");
+	if (f)
+		fclose(f);
+	menu_tick(4.0);
+	CHECK(menu_due == 1);
+	/* no menu within a minute is said, once */
+	unlink(MENU_UP);
+	menu_tick(60.0);
+	menu_tick(61.0);
+	CHECK(event_lines("did not come up") == 1);
+	/* started again by init: that is no start of the console */
+	status_lines(2);
+	CHECK(menu_due == 0);
+	fclose(event_log);
+	event_log = NULL;
+	unlink(TROOT "/events.log");
+}
+
+/* the start volume is volume_percent in x7game.cfg, and is there before the
+ * first line about it and the first display state */
+static void test_volume_start(void)
+{
+	static const struct { const char *conf; int level; } t[] = {
+		{ "volume_percent=25\n", 63 },
+		{ "volume_percent=25\nvolume_percent=40\n", 102 },	/* the last one wins */
+		{ "volume_percent=0\n", 0 },
+		{ "volume_percent=100\n", 255 },
+		{ "volume_percent=101\n", 255 },
+		{ "", 63 },
+		{ "volume_percent=\n", 63 },
+		{ "volume_percent=-5\n", 63 },
+		{ "volume_percent=loud\n", 63 },
+		{ "volume_percent=30%\n", 63 },
+		{ "volume_percent=99999999999999999999999\n", 63 },
+	};
+	size_t i;
+
+	clean_files();
+	reset_state();
+	for (i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+		write_text(CONF, t[i].conf);
+		set_volume(77);
+		volume_start();
+		if (fake_vol != t[i].level) {
+			printf("FAIL line %d: \"%s\" gives %d\n", __LINE__, t[i].conf, fake_vol);
+			fails++;
+		}
+	}
+	/* a card that refuses is no reason to stop */
+	write_text(CONF, "volume_percent=40\n");
+	set_volume(77);
+	fake_fail = 1;
+	volume_start();
+	fake_fail = 0;
+	CHECK(fake_vol == 77);
+	write_text(CONF, "");
+}
+
 int main(void)
 {
 	to_stdout = 0;
@@ -4548,6 +4703,7 @@ int main(void)
 	test_battery_cycles_real_drain();
 	test_battery_full();
 	test_battery_full_flap_saves();
+	test_battery_start();
 	test_battery_hysteresis_steady();
 	test_battery_hysteresis_drain();
 	test_battery_hysteresis_charge();
@@ -4590,6 +4746,7 @@ int main(void)
 	test_foreground_more();
 	test_warn_stale_pill();
 	test_stop_flush();
+	test_start_brightness();
 	test_auto_off_busy();
 	test_grab_held_key();
 	test_cutoff_on_charger();
@@ -4605,6 +4762,7 @@ int main(void)
 	test_power_off_not_done();
 	test_power_off_undo_continues();
 	test_mixer_control();
+	test_volume_start();
 	test_fn_console_keys_only();
 	test_app_pid_rule();
 	test_save_atomic();
@@ -4612,6 +4770,7 @@ int main(void)
 	test_bad_args();
 	test_saved_bad_lines();
 	test_battery_percent_cli();
+	test_menu_line();
 
 	if (fails) {
 		printf("FAILED: %d check(s)\n", fails);

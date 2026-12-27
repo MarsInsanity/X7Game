@@ -15,7 +15,6 @@
 
 #include "app.h"
 #include "bootfile.h"
-#include "cjkfont.h"
 #include "colors.h"
 #include "ease.h"
 #include "emptyhome.h"
@@ -25,6 +24,7 @@
 #include "devopts.h"
 #include "frame.h"
 #include "frametime.h"
+#include "gamecount.h"
 #include "games.h"
 #include "gfx.h"
 #include "hooktab.h"
@@ -356,11 +356,28 @@ void list_resync(void)
 #endif
 }
 
+/* The page while X7DATA is read: that takes a moment on a big set, and the
+ * screen must not look stuck. snap: its picture's name in the test build */
+static void loading_page(const char *snap)
+{
+	gfx_set_clip(0, 0, 640, 480);
+	gfx_fill(0, 0, 640, 480, C_BG);
+	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
+	fb_present(gfx_hi[0], 0, 480);
+	force_next_full = 1;
+#ifdef X7_HEADLESS
+	script_snapshot(snap);
+#else
+	(void)snap;
+#endif
+}
+
 /* read X7DATA: the systems and their game counts, the frontend's own
  * choices, the last selection, and whether saves would fail (only
  * after the repair question, if any). keep_page: the user is on the Apps
- * or Settings page, keep it up (the lists are read again under it) */
-static void load_games_in(int keep_page)
+ * or Settings page, keep it up (the lists are read again under it).
+ * first: the start of the program, the counts of the last time will do */
+static void load_games_in(int keep_page, int first)
 {
 	const char *warn;
 
@@ -368,7 +385,10 @@ static void load_games_in(int keep_page)
 	 * what the systems count */
 	sysconf_init();
 	usbx_settings_loaded();
-	games_init();
+	if (first)
+		gamecount_init();
+	else
+		games_init();
 	settings_init();
 	if (keep_page && state == ST_PAGE)
 		nav_reload();
@@ -382,7 +402,7 @@ static void load_games_in(int keep_page)
 
 static void load_games(void)
 {
-	load_games_in(0);
+	load_games_in(0, 1);
 }
 
 /* ---------------------------------------------------------- the loop */
@@ -403,15 +423,54 @@ static int sliding(void)
 		views_animating();
 }
 
-/* once the first frame is up: the CJK glyph tables are walked whole */
-static void first_frame_done(void)
+/* The first picture is up, or the game that POWER left is about to start: the
+ * second half of the start (rcL) waits for this file. It holds the uptime, as
+ * the kernel's log and x7-hwmon count it: what a start took is read there. */
+static void menu_up(void)
 {
 	static int done;
+	char path[300];
+	struct timespec ts;
+	FILE *f;
 
-	if (!done) {
-		done = 1;
-		cjk_verify();
-	}
+	if (done)
+		return;
+	done = 1;
+	path_of(path, sizeof(path), "/run/x7-menu-up");
+	if (!access(path, F_OK))
+		return;		/* not the console's start: the menu's own */
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	f = fopen(path, "we");
+	if (!f)
+		return;
+	fprintf(f, "%lld.%02ld\n", (long long)ts.tv_sec,
+		ts.tv_nsec / 10000000);
+	fclose(f);
+}
+
+/* the shown systems as gamecount_tick() left them. <was>: Home's system */
+static void counts_taken(const struct gsystem *was)
+{
+	int i, n = games_nshown();
+
+	for (i = 0; i < n && games_get(i) != was; i++)
+		;
+	if (i == n)		/* it went: the one in its place */
+		i = sel_sys < n ? sel_sys : n > 0 ? n - 1 : 0;
+	sel_sys = i;
+	scroll = scroll_target = (float)i;
+	/* the Game page's system is an index too: opened anew from Home */
+	cur_games = NULL;
+	cur_ngames = 0;
+	cur_sys = 0;
+	views_release();
+	if (!was)
+		read_state_file();	/* there was none before: as at the start */
+#ifdef X7_HEADLESS
+	was = games_get(sel_sys);
+	fprintf(stderr, "x7fe: systems changed: %d shown, on %s\n", n,
+		was ? was->folder : "-");
+#endif
 }
 
 /* the transitions end: called after draw_frame() */
@@ -424,6 +483,20 @@ static void tick_state(void)
 	 * there is one (it waits for x7-usb-transfer, so it stands here, after
 	 * the frame, and not in the middle of one) */
 	usbx_tick();
+	/* the games on the card counted again, beside the menu */
+	{
+		const struct gsystem *was = games_get(sel_sys);
+		int r = gamecount_tick(state == ST_HOME && !panel &&
+				       !repair_open && !sliding() &&
+				       !switcher_is_open() && !usbx_open());
+
+		if (r == 2)
+			counts_taken(was);
+		if (r) {
+			force_next_full = 1;
+			ui_seq++;
+		}
+	}
 	/* the security file could not be read whole (FP-1): said once
 	 * something other than the lock is up to say it on */
 	if (sec_boot_warn && state != ST_LOCK) {
@@ -684,7 +757,7 @@ static void share_back_in(int dirty, int keep_page)
 	if (dirty) {
 		repair_open = 1;
 	} else {
-		load_games_in(keep_page);
+		load_games_in(keep_page, 0);
 		share_restore();
 	}
 	force_next_full = 1;
@@ -798,7 +871,9 @@ static void handle_key(int k)
 			 * would turn one crash into a safe start */
 			if (!share_was.live)
 				safestart_again();
-			load_games_in(share_was.live && share_was.keep_page);
+			loading_page("loading");
+			load_games_in(share_was.live && share_was.keep_page,
+				      !share_was.live);
 			share_restore();
 		}
 		return;
@@ -1030,6 +1105,7 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 	/* the boot resume: the game before any frame of ours (Home, the
 	 * carousel, the cartridge); also when the start-up PIN just led to it */
 	if (launch_direct_due()) {
+		menu_up();
 		run_game();
 		*next_frame = 0;
 		return 1;
@@ -1048,7 +1124,7 @@ static int loop_turn(long long *next_frame, long long *last_frame)
 		draw_frame((double)(now - *last_frame) / 1000.0);
 		frametime_end();
 		*last_frame = now;
-		first_frame_done();
+		menu_up();
 		*next_frame = now + (sliding() ? 16 : 33);
 		tick_state();
 		if (state == ST_LAUNCH && black_done) {
@@ -1179,9 +1255,8 @@ int main(void)
 	 * stuck. The theme comes from its copy on the boot partition:
 	 * X7DATA, where the setting is, is not read yet */
 	theme_boot();
-	/* the language too, from its copy; the Chinese and Japanese glyphs
-	 * are mapped from their files first */
-	cjk_open();
+	/* the language too, from its copy (the glyphs of other scripts come
+	 * from their files when they are drawn: cjkfont.h) */
 	i18n_boot();
 	/* The start-up lock (read above), before anything else:
 	 *  - "Lock at start-up" on (a PIN; a file from before the switch:
@@ -1200,15 +1275,8 @@ int main(void)
 		state = ST_LOCK;
 		pinpick_lock_start(PP_LOCK_PLAY, boot_lock_done, NULL);
 	}
-	gfx_set_clip(0, 0, 640, 480);
-	gfx_fill(0, 0, 640, 480, C_BG);
-	gfx_text_center(320, 232, 16, C_INK2, T("Loading games..."));
-	fb_present(gfx_hi[0], 0, 480);
-#ifdef X7_HEADLESS
-	/* the test harness checks this frame: the loading line is up
-	 * before the card is read */
-	script_snapshot("boot");
-#endif
+	/* (the test harness checks this frame) */
+	loading_page("boot");
 	input_open(3000);
 	/* a transfer a frontend that died left (the computer still has
 	 * X7DATA): its screen is up and X7DATA is read when it ends; one the
@@ -1274,6 +1342,7 @@ int main(void)
 #endif
 	main_loop();
 
+	gamecount_stop();
 	sysconf_flush();	/* a settings change still waiting */
 	sec_play_flush();	/* the play counted since the last write */
 	sfx_release();

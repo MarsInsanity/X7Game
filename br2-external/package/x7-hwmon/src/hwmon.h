@@ -120,6 +120,7 @@
  * switches the speaker amp off (patch 0014) */
 #define MIXER_DEV		"/dev/snd/controlC0"
 #define MIXER_CTL		"Master Playback Volume"
+#define VOLUME_DEFAULT		25	/* the start volume in %, without a valid setting */
 
 enum cat { C_SYS, C_BTN, C_AUDIO, C_POWER, C_USB, C_CARDS };
 
@@ -191,6 +192,7 @@ extern char audio_sysfs[256];
 int volume_read(void);
 int mixer_set(int v);
 int volume_percent(void);
+void volume_start(void);
 void volume_step(int up);
 void report_headphones(int in, int initial);
 int headphones_now(void);

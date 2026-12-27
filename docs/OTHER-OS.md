@@ -102,13 +102,17 @@ section 7).
   (buttons, framebuffer, sound, battery, the AVP memory) come from
   [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck) by NZEUS LAB, who
   measured them on real consoles.
-- X7 Game adds 21 patches to it: `br2-external/board/r36sx/patches/linux/`
-  (`0001`…`0021`: timer, `nzclk`, the GMA framebuffer, the battery/power
+- X7 Game adds 32 patches to it: `br2-external/board/r36sx/patches/linux/`
+  (`0001`…`0023`: timer, `nzclk`, the GMA framebuffer, the battery/power
   driver, the AVP RAM release, MUSB, sound, headphones, page flipping and
-  scaling, and `UHI_BOOT` so that kexec hands over the device tree). Its configuration is `linux.config` (NZEUS Deck's public config) plus
-  `linux-x7.fragment`, both in `br2-external/board/r36sx/`. The build is
-  Buildroot (`scripts/build.sh`); the kernel ELF it leaves is
-  `output/images/vmlinux`.
+  scaling, and `UHI_BOOT` so that kexec hands over the device tree;
+  `0024`…`0032`: a faster start. Above all the SD card, which the kernel
+  takes over as the bootloader left it when the device tree says
+  `x7,sd-running`, and the AVP's memory, which comes without the long check
+  when the AVP has X7 Game's stand-in). Its configuration is `linux.config`
+  (NZEUS Deck's public config) plus `linux-x7.fragment`, both in
+  `br2-external/board/r36sx/`. The build is Buildroot (`scripts/build.sh`);
+  the kernel ELF it leaves is `output/images/vmlinux`.
 - The board description (device tree) your kernel needs is
   `br2-external/board/r36sx/x7game-r36sx.dts`. Start from it. Its
   `bootargs = "@BOOTARGS@"` is filled in by `mkx7boot.py` at build time, and
@@ -135,7 +139,7 @@ read in the GitHub mirror `horms/kexec-tools`, branch `master`). They were
   console) and not on top of the reserved boot picture
   (`0x02f92000`–`0x030bf000`). Loading over the address the running kernel
   sits at is fine: the copy is done at `kexec -e`, at the last moment.
-- **No shim.** X7 Game's own boot image has a small shim at `0x81000000` for
+- **No shim.** X7 Game's own boot image has a small shim behind the kernel for
   the bootloader. kexec jumps straight to your kernel's `e_entry`
   (`kernel_entry`), in the kernel's own segment (KSEG0), MMU on, caches as the
   running kernel left them.
@@ -297,8 +301,9 @@ up before the USB gadget starts.
 - **`0x02f92000`–`0x030bf000` is the bootloader's boot framebuffer and
   logo.** Keep out of it unless you have finished with the picture.
 - `0x030bf000`–`0x08000000` (about 79 MiB) is the area HiChip's AVP firmware
-  would use. X7 Game reserves it at boot and gives it to Linux only after
-  `S40x7ram` has proved for 10 seconds that nothing writes it. **That check
+  would use. X7 Game reserves it at boot and gives it to Linux only when
+  `S40x7ram` asks for it and a check has shown that nothing writes it: a short
+  one with X7 Game's stand-in on the AVP, else one of 10 seconds. **That check
   has not run yet when `S07x7kexec` runs**, so X7 Game has not proven this
   memory free in this boot. NZEUS measured that the stand-in leaves it alone,
   so your kernel can use it, but treat it as unproven until a test says
@@ -339,11 +344,13 @@ hardware directly. Your kernel must do the same, or use X7 Game's drivers
 - **Start scripts:** `S00x7boot` (X7GAME mounted, settings read, the clock put
   back), `S01x7power` (the battery check), `S05x7data` (X7DATA mounted, and
   formatted on a brand-new card), `S06x7update` (no update waiting).
-- **Not yet started:** the USB serial/network gadget (`S20x7usb`), sound
-  settings (`S30x7audio`), screen options such as write-combining and
-  hardware scaling (`S32x7display`), the AVP memory release (`S40x7ram`),
+- **Not yet started:** screen options such as write-combining and hardware
+  scaling (`S32x7display`, the last script before the menu), and the second
+  half of the start, which runs beside the menu (`rcL`): sound settings
+  (`S30x7audio`), X7DATA's missing folders (`S10x7folders`), the USB
+  serial/network gadget (`S20x7usb`), the AVP memory release (`S40x7ram`),
   zram swap (`S41x7zram`), `S90x7games` (power-off only) and `S99x7done` (the
-  boot report). The daemons that init starts **after** all start scripts are not running either:
+  boot report). The daemons that init starts **after** the first half are not running either:
   `x7-hwmon` (so no power-button handling, no idle off, no volume keys),
   `x7-padd`, the frontend, `x7-remoted`, and the USB shell.
 - **Unmounted cleanly:** X7DATA (`/dev/mmcblk0p4` in X7 Game's kernel, the

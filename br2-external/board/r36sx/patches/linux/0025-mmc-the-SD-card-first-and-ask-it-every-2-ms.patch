@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] mmc: the SD card first, and ask it every 2 ms (X7 Game)
+
+The root file system is on the SD card, and a card needs some 300 to 500 ms
+after its reset until it is ready. Its driver came late in the order of
+drivers/Makefile: the start went through all the others first and only then
+began to wait. Link it right behind pin control and GPIOs, which it needs, so
+that the card gets ready while the others start.
+
+__mmc_poll_for_busy() doubles the pause between two questions up to 80 ms, so
+the ready card was noticed that much too late. Ask every 2 ms instead, for
+the same 2 s at most.
+---
+ drivers/Makefile          |  4 +++-
+ drivers/mmc/core/sd_ops.c | 30 ++++++++++++++++++++++++------
+ 2 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/Makefile b/drivers/Makefile
+index 0841ea8..84d5276 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -15,6 +15,9 @@ obj-y				+= phy/
+ # GPIO must come after pinctrl as gpios may need to mux pins etc
+ obj-$(CONFIG_PINCTRL)		+= pinctrl/
+ obj-$(CONFIG_GPIOLIB)		+= gpio/
++# x7: the card first (it gets ready while everything below starts; only
++# clocks, pins and GPIOs have to be there before it)
++obj-y				+= mmc/
+ obj-y				+= pwm/
+ 
+ # LEDs must come before PCI, it is needed by NPEM driver
+@@ -129,7 +132,6 @@ obj-$(CONFIG_EISA)		+= eisa/
+ obj-$(CONFIG_PM_OPP)		+= opp/
+ obj-$(CONFIG_CPU_FREQ)		+= cpufreq/
+ obj-$(CONFIG_CPU_IDLE)		+= cpuidle/
+-obj-y				+= mmc/
+ obj-y				+= ufs/
+ obj-$(CONFIG_MEMSTICK)		+= memstick/
+ obj-$(CONFIG_INFINIBAND)	+= infiniband/
+diff --git a/drivers/mmc/core/sd_ops.c b/drivers/mmc/core/sd_ops.c
+index cd86463..5234199 100644
+--- a/drivers/mmc/core/sd_ops.c
++++ b/drivers/mmc/core/sd_ops.c
+@@ -25,7 +25,7 @@
+  * require an increased command timeout to be successfully
+  * initialized.
+  */
+-#define SD_APP_OP_COND_PERIOD_US	(10 * 1000) /* 10ms */
++#define SD_APP_OP_COND_PERIOD_US	(2 * 1000) /* 2ms */
+ #define SD_APP_OP_COND_TIMEOUT_MS	2000 /* 2s */
+ 
+ struct sd_app_op_cond_busy_data {
+@@ -177,6 +177,8 @@ int mmc_send_app_op_cond(struct mmc_host *host, u32 ocr, u32 *rocr)
+ 		.ocr = ocr,
+ 		.cmd = &cmd
+ 	};
++	unsigned long timeout;
++	bool expired, busy;
+ 	int err;
+ 
+ 	cmd.opcode = SD_APP_OP_COND;
+@@ -186,11 +188,27 @@ int mmc_send_app_op_cond(struct mmc_host *host, u32 ocr, u32 *rocr)
+ 		cmd.arg = ocr;
+ 	cmd.flags = MMC_RSP_SPI_R1 | MMC_RSP_R3 | MMC_CMD_BCR;
+ 
+-	err = __mmc_poll_for_busy(host, SD_APP_OP_COND_PERIOD_US,
+-				  SD_APP_OP_COND_TIMEOUT_MS, &sd_app_op_cond_cb,
+-				  &cb_data);
+-	if (err)
+-		return err;
++	/*
++	 * The start of the system waits here for the card with its root file
++	 * system. __mmc_poll_for_busy() doubles its pause up to 80 ms and
++	 * notices the ready card that much too late: ask every 2 ms.
++	 */
++	timeout = jiffies + msecs_to_jiffies(SD_APP_OP_COND_TIMEOUT_MS) + 1;
++	for (;;) {
++		expired = time_after(jiffies, timeout);
++		err = sd_app_op_cond_cb(&cb_data, &busy);
++		if (err)
++			return err;
++		if (!busy)
++			break;
++		if (expired) {
++			pr_err("%s: Card stuck being busy! %s\n",
++			       mmc_hostname(host), __func__);
++			return -ETIMEDOUT;
++		}
++		usleep_range(SD_APP_OP_COND_PERIOD_US,
++			     2 * SD_APP_OP_COND_PERIOD_US);
++	}
+ 
+ 	if (rocr && !mmc_host_is_spi(host))
+ 		*rocr = cmd.resp[0];

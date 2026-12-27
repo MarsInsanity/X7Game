@@ -1,11 +1,17 @@
 #!/bin/sh
 # X7 Game: give Linux the memory the AVP co-processor's firmware would use
 # (about 79 MiB). The AVP is replaced by a stand-in on the SD card; the
-# nzeus-ram driver checks for 10 s that nothing writes that memory before it
-# releases it, so this runs in the background after start-up.
+# nzeus-ram driver sees that it is there, has a second look at the memory and
+# releases it, in less than a second. With any other program on the AVP it
+# checks for 10 s that nothing writes that memory (counted from the start of
+# the kernel, where it took its first look; it takes them again when anything
+# changed since). So this runs in the background.
 # /run/x7-ram.state tells x7-launch how far it got, so a game started in the
 # meantime can wait for the memory: none (no driver), pending, released or
-# refused.
+# refused. No file yet and the driver there means "pending", too: this script
+# is in the second half of the start (rcL), and the game list is there first.
+# It goes from one to the next without being empty in between (1<>): a game
+# that starts right then would not wait.
 test "$1" = start || exit 0
 S=/run/x7-ram.state
 for D in /sys/bus/platform/devices/*avp-free-ram; do break; done
@@ -14,20 +20,26 @@ if ! test -e "$D"; then
 	exit 0
 fi
 echo pending > "$S"
+# KiB of memory Linux has now
+mem_total() {
+	while read -r k kib _; do
+		test "$k" = MemTotal: && echo "$kib" && break
+	done < /proc/meminfo
+}
 (
-	sleep 3
-	case "$(cat "$D/release" 2>/dev/null)" in RELEASED*) echo released > "$S"; exit 0 ;; esac
-	before=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
-	if echo release > "$D/release" 2>/dev/null; then
-		after=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+	was=
+	read -r was 2>/dev/null < "$D/release"
+	case "$was" in RELEASED*) echo released 1<> "$S"; exit 0 ;; esac
+	before=$(mem_total)
+	if echo release 2>/dev/null > "$D/release"; then
+		after=$(mem_total)
 		# The kernel sized min_free_kbytes (and with it the page allocator's
 		# watermarks) for the ~38 MiB it had at boot, and nothing redoes that
 		# when memory is added this way. Writing it makes the kernel
 		# recompute them; the value is the kernel's own formula,
-		# sqrt(KiB * 16), as an integer Newton loop in shell arithmetic
-		# (an awk version wrote 1 on the console). Written only when it is
-		# sane: too small a reserve can lock the console up when memory
-		# runs short.
+		# sqrt(KiB * 16), as an integer Newton loop in shell arithmetic.
+		# Written only when it is sane: too small a reserve can lock the
+		# console up when memory runs short.
 		n=$((after * 16))
 		x=$n
 		y=$(((x + 1) / 2))
@@ -38,12 +50,13 @@ echo pending > "$S"
 		if test "$x" -ge 128 && test "$x" -le 65536; then
 			echo "$x" > /proc/sys/vm/min_free_kbytes
 		fi
-		mfk=
-		read -r mfk < /proc/sys/vm/min_free_kbytes
-		echo released > "$S"
+		# (not read: it fetches one byte at a time, and the files in
+		# /proc/sys only answer the first - "1" of 1376)
+		mfk=$(cat /proc/sys/vm/min_free_kbytes)
+		echo released 1<> "$S"
 		echo "<5>x7game: AVP memory given to Linux (MemTotal $before -> $after KiB, min_free_kbytes $mfk)" > /dev/kmsg
 	else
-		echo refused > "$S"
+		echo refused 1<> "$S"
 		echo "<4>x7game: AVP memory not released (AVP running?), MemTotal $before KiB" > /dev/kmsg
 	fi
 ) > /dev/null 2>&1 &

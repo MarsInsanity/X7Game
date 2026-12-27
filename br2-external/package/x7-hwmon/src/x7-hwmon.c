@@ -68,6 +68,28 @@ static void data_status(void)
 	}
 }
 
+/* The start is over with the menu's first picture: the frontend writes the
+ * uptime of it into this file then. This program starts beside the menu, so
+ * its own start says nothing about that. */
+#define MENU_UP		"/run/x7-menu-up"
+static int menu_due;		/* the line below is still to be written */
+
+static void menu_tick(double now)
+{
+	char buf[32];
+	double up;
+
+	if (!menu_due)
+		return;
+	if (!read_file(MENU_UP, buf, sizeof(buf)) && sscanf(buf, "%lf", &up) == 1)
+		say(C_SYS, "Started in %.1f s (kernel + system; the bootloader's logo time is extra)", up);
+	else if (now < 60)
+		return;
+	else
+		say(C_SYS, "The menu did not come up within a minute");
+	menu_due = 0;
+}
+
 /* at_boot: 0 = --status, 1 = the monitor's first start, 2 = the monitor
  * started again by init (it had stopped) */
 static void status_lines(int at_boot)
@@ -98,7 +120,7 @@ static void status_lines(int at_boot)
 		say(C_SYS, "%s - Linux %s (%s), system slot %s", release, u.release, u.machine, slot);
 	}
 	if (at_boot == 1)
-		say(C_SYS, "Started in %.1f s (kernel + system; the bootloader's logo time is extra)", uptime());
+		menu_due = 1;	/* menu_tick() says how long the start took */
 	else if (at_boot == 2)
 		say(C_SYS, "Hardware monitor restarted (up for %.0f s)", uptime());
 	else
@@ -261,6 +283,8 @@ int main(int argc, char **argv)
 	restarted = access(EVENT_LOG, F_OK) == 0;
 	event_log = fopen(EVENT_LOG, "a+e");	/* +: cap_event_log() reads it back */
 	to_stdout = isatty(1) || !event_log;
+	if (!restarted)
+		volume_start();
 	status_lines(restarted ? 2 : 1);
 	read_battery_off_level();
 	display_load();
@@ -281,8 +305,11 @@ int main(int argc, char **argv)
 	ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
 	if (ino >= 0)
 		inotify_add_watch(ino, "/dev/input", IN_CREATE);
-	/* status_lines() did the first round: the ticks start from now on */
+	/* status_lines() did the first round: the ticks start from now on.
+	 * Only the brightness is set at once: the game list's first picture
+	 * comes now, and the bootloader's level is bright in a dark room */
 	idle_since = uptime();
+	backlight_tick(idle_since);
 	next_fast = uptime() + 0.5;
 	next_battery = next_fast + 0.5;
 	for (;;) {
@@ -355,6 +382,7 @@ int main(int argc, char **argv)
 			fg_tick(now);
 			battery_state_tick(now);
 			critical_tick();
+			menu_tick(now);
 		}
 	}
 	monitor_stop();

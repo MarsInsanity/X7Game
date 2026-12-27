@@ -138,8 +138,8 @@ paths is not here: `x7-lock.sh`, `x7-apppid.sh` and `x7-uptime.sh` are under
 | Library | Used by |
 |---|---|
 | `x7-bootpage` | S07x7kexec, rcS |
-| `x7-data.sh` | S05x7data, x7-datarepair, x7-usb-transfer |
-| `x7-initrun` | rcK, rcS |
+| `x7-data.sh` | S05x7data, S10x7folders, x7-datarepair, x7-usb-transfer |
+| `x7-initrun` | rcK, rcL, rcS |
 | `x7emu.c` | ingame.c, launch.c, x7-hwmon.c, x7-position.c |
 | `x7pos.c` | positions.c, x7-position.c |
 
@@ -153,13 +153,13 @@ paths is not here: `x7-lock.sh`, `x7-apppid.sh` and `x7-uptime.sh` are under
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/run/x7-usb-transfer` | x7-data.sh | x7-data.sh | x7-usb-transfer, x7-datarepair, x7-hwmon.c, x7files.c | The guard: the PC has X7DATA, or a start or stop is not finished. `<pid>` or `<pid> <exfat or fat32>`. x7-data.sh's mount refuses while it is there, except for a transfer that mounts back under its own guard (`mine`, and its pid is in it) | Missing: the card is ours. x7-data.sh's mount also asks the gadget's `lun.0/file`. Every reader but the owner only asks whether it is there |
+| `/run/x7-usb-transfer` | x7-data.sh | x7-data.sh | x7-usb-transfer, x7-datarepair, x7-hwmon.c, x7files.c, usbxfer.c | The guard: the PC has X7DATA, or a start or stop is not finished. `<pid>` or `<pid> <exfat or fat32>`. x7-data.sh's mount refuses while it is there, except for a transfer that mounts back under its own guard (`mine`, and its pid is in it) | Missing: the card is ours. x7-data.sh's mount also asks the gadget's `lun.0/file`. Every reader but the owner only asks whether it is there |
 | `/run/x7-usb-transfer.check` | x7-usb-transfer | x7-usb-transfer, usbxfer.c (removes an old one) | - | A mark, empty: a read-only check of X7DATA runs | Missing: the wait screen does not say that a check runs |
-| `/run/x7-usb-transfer.lock/` | x7-usb-transfer | x7-usb-transfer | - | Lock folder (x7-lock.sh): `pid` | Missing: free. Owner dead or another program: taken over |
+| `/run/x7-usb-transfer.lock/` | x7-usb-transfer | x7-usb-transfer | usbxfer.c | Lock folder (x7-lock.sh): `pid` | Missing: free. Owner dead or another program: taken over |
 | `/run/x7-data.dirty` | x7-data.sh | x7-data.sh | x7-datarepair, S07x7kexec, main.c, storage.c, x7-browser.c | X7DATA needs a check: `exfat` or `fat32`, or empty when the type is not known. S05x7data also writes the type its probe printed for a card it cannot mount | Missing: nothing to repair. Empty: x7-datarepair goes by its own probe. Another type than the probe's: x7-datarepair leaves the card alone (exit 3) |
 | `/run/x7-datarepair.lock/` | x7-data.sh | x7-data.sh | S90x7games | Lock folder (x7-lock.sh): `pid`. Held while a check runs, and while the card changes hands | Missing: free. The owner counts only when it lives and is one of the two programs. S90x7games waits 3 minutes at most, for x7-datarepair only |
 | `/run/x7-data.state` | x7-data.sh | x7-data.sh, S05x7data (at power-on, and when x7-data.sh is missing) | x7-hwmon.c, x7-report, emptyhome.c, x7-usb-transfer | One sentence for people | Missing: the line is left out or says so |
-| `/run/x7-usb-storage` | x7-usb-gadget | x7-usb-gadget | S20x7usb | The gadget is (or was becoming) a USB drive: the partition's device | Missing: the gadget says `off`, unless the drive is still set up in configfs |
+| `/run/x7-usb-storage` | x7-usb-gadget | x7-usb-gadget | S20x7usb, usbxfer.c | The gadget is (or was becoming) a USB drive: the partition's device | Missing: the gadget says `off`, unless the drive is still set up in configfs |
 | `/run/x7-usb-started` | usbxfer.c | usbxfer.c | - | A mark, `1`: the frontend has started once since power-on | Missing: this is the first start |
 
 ### The emulator session
@@ -228,10 +228,11 @@ real one.
 
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
-| `/share/system` | outside: S05x7data makes it from data-folders.txt | - | storscan.c | The folder | Missing: X7DATA is away, and no settings are written |
+| `/share/system` | outside: x7-data.sh makes it from data-folders.txt | - | S05x7data, storscan.c | The folder | Missing: X7DATA is away, and no settings are written |
 | `/share/system/x7-settings.cfg` | sysconf.c | sysconf.c | x7ui_core.c (through sysconf.c), x7-launch, x7-bugreport | `key=value` lines, 1 MiB at most. x7-launch has a parser of its own for `theme` and `language` | Missing: the defaults (theme and language: the copies on /boot). Not read whole: the defaults, and nothing is written over it |
 | `/share/system/frontend-games.cfg` | settings.c | settings.c | x7-bugreport | The games' settings, a line for each | Missing: the defaults. Not read whole: nothing is written over it |
 | `/share/system/frontend.state` | launch.c | launch.c | x7-bugreport | `system=`, `game=`, and `key=` for a game in a folder: the last game started | Missing: Home starts at its first system |
+| `/share/system/x7-games.cache` | gamecount.c | gamecount.c | - | The game counts Home shows at a start before the card is looked at: `x7-games 1 <hide non-games> <hide unscraped>`, a line for each system (its folder, the games it shows, its files, a sum of their names, its gamelist's size and date; Ports last), then `end`. Not read or written in child mode and in a safe start | Missing, cut short, another version, other Hide switches or other systems: the games are counted before Home shows, and the file is written again |
 | `/share/system/x7-storage.cache` | storscan.c | storscan.c | - | The Storage page's numbers, with a version | Missing or another version: counted again |
 | `/share/system/logs` | x7-launch | x7-launch, launch.c (makes it for switcher.log), x7-position.c (the same) | x7-bugreport | The folder | Missing: the writers make it |
 | `/share/system/logs/last-game.log` | x7-launch | x7-launch (and what it starts, as standard error) | x7-bugreport, launch.c (names it in messages), x7-browser.c (names it in messages) | Text: how the last game or app went | Missing: the bug report says so |
@@ -264,15 +265,19 @@ real one.
 | Path | Owner | Writers | Readers | Format | If missing or broken |
 |---|---|---|---|---|---|
 | `/run/x7game.conf` | S00x7boot | S00x7boot | S01x7power, S05x7data, S30x7audio, S32x7display, S41x7zram, x7-update, fb.c, x7-hwmon.c | `key=value` lines: `/etc/x7game.conf`, then the card's x7game.cfg. The last line of a key wins. The five start scripts run it as shell, the others parse it | Missing: each reader's defaults |
-| `/run/x7game.cfg` | S00x7boot | S00x7boot | - | x7game.cfg cleaned up. Gone after the start script | - |
 | `/boot/x7game/x7game.cfg` | audiomono.c | audiomono.c (one key; the user edits it on a PC), post-image.sh | S00x7boot, x7-bugreport | `key=value` lines with `#` comments. The image brings it | Missing: the defaults. S00x7boot skips a bad line and logs it |
 | `/boot/x7game/clock` | unclear: x7-clock or sysclock.c | x7-clock, sysclock.c | S00x7boot, x7-bugreport | One line, `YYYY-MM-DD HH:MM:SS` | Missing or another form: the clock stays in 1970 |
 | `/run/x7-boot-fat.state` | S00x7boot | S00x7boot | x7-update | `clean`, `checked` or `unchecked` | Missing: counts as good. `unchecked`: x7-update writes no kernel |
 | `/run/x7-boot-battery` | S01x7power | S01x7power | x7-bootpage | The battery's level at power-on, a number | Missing: the start page asks the driver, or leaves the line out |
 | `/run/x7-bootpage` | x7-bootpage | x7-bootpage, x7-say (empties it) | - | `1` while the start page is on the screen, else empty | Missing or empty: nothing is drawn or cleared |
 | `/run/x7-boot-console.log` | x7-initrun | x7-initrun, x7-say (adds lines) | x7-report, x7-bugreport | Text: what the start and stop scripts printed | Cannot be written: the scripts run without a log |
+| `/run/x7-boot-console.on` | S00x7boot | S00x7boot | rcS | A mark: `boot_console` was on when the console started | Missing: the start page, and no script text on the screen |
+| `/run/x7-menu-up` | main.c | main.c | rcL, x7-hwmon.c, x7-report | The uptime in seconds (`3.21`) of the menu's first picture, or of the game that goes on without it. Written once a start | Missing: rcL waits 15 s at most, x7-hwmon says after a minute that there was no menu |
+| `/run/x7-late.pid` | rcL | rcL | rcK | rcL's pid, which leads a group of its own: rcK ends it. Gone when rcL is through | Missing or no pid: there is nothing to end |
+| `/run/x7-late.done` | rcL | rcL | x7-after | A mark: the second half of the start is through, but for the report | Missing: x7-after waits, 40 s at most |
+| `/run/x7-stopping` | rcK | rcK | rcL | A mark: the console is being switched off. rcK makes it before it looks for rcL's pid, rcL looks for it after it wrote the pid and before each script | Missing: the start goes on |
 | `/run/x7-kexec.state` | S07x7kexec | S07x7kexec | - | One word, why the other OS was not started: docs/OTHER-OS.md | Missing: there is no other OS. No program reads it |
-| `/run/x7-ram.state` | S40x7ram | S40x7ram | S41x7zram, x7-launch, launch.c | `none`, `pending`, `released` or `refused` | Missing: nobody waits. S41x7zram then takes the small swap |
+| `/run/x7-ram.state` | S40x7ram | S40x7ram | S41x7zram, x7-launch, launch.c | `none`, `pending`, `released` or `refused` | Missing: as `pending` while the driver is there (`/sys/bus/platform/devices/*avp-free-ram`: S40x7ram has not come to it yet), else nobody waits. S41x7zram, which runs after S40x7ram, then takes the small swap |
 | `/run/x7-hwscale` | S32x7display | S32x7display | retroarch patches, PCSX4All, x7-bench | A mark, empty: the display hardware may scale | Missing: the emulators scale by themselves |
 | `/run/x7-asound.conf` | S30x7audio | S30x7audio, audiomono.c | asound.conf (loads it), x7-sandbox.c (box copy) | ALSA config, one of two texts, mono or stereo. The texts are in both writers | Missing: mono |
 | `/run/x7-audio.mode` | S30x7audio | S30x7audio, audiomono.c | x7-soundtest | `mono` or `stereo` | Missing: mono |
@@ -320,7 +325,7 @@ real one.
 | `/boot/x7game/logs/.keep` | post-image.sh | post-image.sh | - | Empty: the copy into the image needs a file in the folder | - |
 | `/boot/x7game/logs/boot.log` | S99x7done | S99x7done | x7-bugreport | x7-report's text | Missing: the report says so |
 | `/boot/x7game/logs/boot-previous.log` | S99x7done | S99x7done | x7-bugreport | The boot.log before | Missing: the report says so |
-| `/boot/x7game/logs/last-session.log` | S00x7boot | S00x7boot | x7-bugreport | x7-report's text, written at power-off | Missing: the report says so |
+| `/boot/x7game/logs/last-session.log` | S00x7boot | S00x7boot | x7-bugreport | x7-report's text, written at power-off. At the next start S20x7usb lets S00x7boot take the button presses an older system logged out of it (`scrub`), before the USB port opens | Missing: the report says so |
 | `/boot/x7game/logs/power.log` | S01x7power | S01x7power | - | Text, never cut: starts that were refused for the battery | - |
 | `/boot/x7game/logs/kexec.log` | S07x7kexec | S07x7kexec | - | Text | - |
 | `/boot/x7game/logs/kexec-previous.log` | S07x7kexec | S07x7kexec | - | The kexec.log before | - |

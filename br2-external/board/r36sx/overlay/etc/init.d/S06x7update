@@ -1,7 +1,13 @@
 #!/bin/sh
 # X7 Game: an update file (.x7update) on X7DATA is checked and installed at
 # start-up, then the console restarts into the new system (x7-update --boot).
-# Nothing happens when there is none.
+# Nothing happens when there is none: x7-update is not even started then (it
+# would look in the same two folders, find_update(), for a tenth of a second).
 test "$1" = start || exit 0
-/usr/sbin/x7-update --boot
+for f in /share/*.x7update /share/update/*.x7update; do
+	if test -f "$f"; then
+		/usr/sbin/x7-update --boot
+		break
+	fi
+done
 exit 0

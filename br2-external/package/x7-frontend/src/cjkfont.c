@@ -34,6 +34,7 @@ struct table {
 enum { SC, JP, AR, TH, NTAB };
 
 static struct table tab[NTAB];
+static unsigned char tried[NTAB];
 static const char *const tab_file[NTAB] = {
 	"NotoSansSC.x7f", "NotoSansJP.x7f", "NotoSansArabic.x7f",
 	"NotoSansThai.x7f",
@@ -52,7 +53,9 @@ static unsigned rd16(const uint8_t *p)
 }
 
 /* the header and the directory: every size's arrays inside the file; 0
- * when they hold together (the records are walked later, verify()) */
+ * when they hold together. The records are not walked, which would read
+ * half of every file from the card at each start: find() checks the one it
+ * takes */
 static int check(struct table *t)
 {
 	const uint8_t *m = t->map;
@@ -93,27 +96,6 @@ static int rec_ok(const struct size_tab *s, const uint8_t *g)
 	       (uint32_t)g[4] * g[5] <= s->alpha_len - off;
 }
 
-/* every record of t: the code points sorted, the bytes inside; 0 when
- * the table holds together */
-static int walk(const struct table *t)
-{
-	int i, j;
-
-	for (i = 0; i < t->nsizes; i++) {
-		const struct size_tab *s = &t->s[i];
-		uint32_t prev = 0;
-
-		for (j = 0; j < s->count; j++) {
-			uint32_t cp = rd32(s->cps + 4 * j);
-
-			if ((j && cp <= prev) || !rec_ok(s, s->glyphs + REC * j))
-				return -1;
-			prev = cp;
-		}
-	}
-	return 0;
-}
-
 static void drop_table(struct table *t, const char *why)
 {
 	fprintf(stderr, "x7-frontend: the glyph table %s %s: left out\n",
@@ -151,15 +133,16 @@ static void open_one(struct table *t, const char *file)
 		drop_table(t, "does not hold together");
 }
 
-void cjk_verify(void)
+/* a table, opened when it is asked for the first time: each one is a read
+ * of a fiftieth of a second from the card, and a start in a language with
+ * Latin letters needs none of them */
+static const struct table *need(int i)
 {
-	int i;
-
-	/* after the first frame: the walk reads every record's page, and
-	 * until it has run every record found is checked on its own */
-	for (i = 0; i < NTAB; i++)
-		if (tab[i].map && walk(&tab[i]))
-			drop_table(&tab[i], "has a broken record");
+	if (!tried[i]) {
+		tried[i] = 1;
+		open_one(&tab[i], tab_file[i]);
+	}
+	return &tab[i];
 }
 
 void cjk_open(void)
@@ -167,8 +150,7 @@ void cjk_open(void)
 	int i;
 
 	for (i = 0; i < NTAB; i++)
-		if (!tab[i].map)
-			open_one(&tab[i], tab_file[i]);
+		need(i);
 }
 
 void cjk_prefer_jp(int on)
@@ -253,12 +235,13 @@ int cjk_thai_raised(int cp)
  * size it was baked at (the raised copies are only there) */
 static int find_thai(int size, int cp, struct cjk_glyph *g)
 {
+	const struct table *t = need(TH);
 	int i, best = -1, bestd = 0;
 
-	if (find(&tab[TH], size, cp, g))
+	if (find(t, size, cp, g))
 		return 1;
-	for (i = 0; i < tab[TH].nsizes; i++) {
-		int s = tab[TH].s[i].size;
+	for (i = 0; i < t->nsizes; i++) {
+		int s = t->s[i].size;
 		int d = s > size ? s - size : size - s;
 
 		if (best < 0 || d < bestd || (d == bestd && s > best)) {
@@ -266,7 +249,7 @@ static int find_thai(int size, int cp, struct cjk_glyph *g)
 			bestd = d;
 		}
 	}
-	return best >= 0 && find(&tab[TH], best, cp, g);
+	return best >= 0 && find(t, best, cp, g);
 }
 
 int cjk_glyph_raised(int size, int cp, struct cjk_glyph *g)
@@ -282,27 +265,24 @@ int cjk_glyph_raised(int size, int cp, struct cjk_glyph *g)
  * -- clockpick's 48 px AM/PM then draws the 24 px glyph 10 px low) */
 static int glyph_at(int size, int cp, struct cjk_glyph *g, int exact)
 {
-	int first = prefer_jp ? JP : SC;
 	int own = arabic_cp(cp) ? AR : thai_cp(cp) ? TH : -1;
-	int sizes[NTAB * MAX_SIZES], n = 0, i, j, k;
+	/* a script table of its own: the CJK tables do not concern it */
+	const struct table *t[2] = { need(own >= 0 ? own : prefer_jp ? JP : SC),
+				     own >= 0 ? NULL : &tab[prefer_jp ? SC : JP] };
+	int sizes[2 * MAX_SIZES], n = 0, i, j, k;
 
-	if (own >= 0) {
-		/* a script table of its own: the CJK tables' order does not
-		 * concern it */
-		if (find(&tab[own], size, cp, g))
-			return 1;
-	} else if (find(&tab[first], size, cp, g) ||
-		   find(&tab[!first], size, cp, g)) {
+	if (find(t[0], size, cp, g))
 		return 1;
-	}
+	if (t[1] && find(need(prefer_jp ? SC : JP), size, cp, g))
+		return 1;
 	if (exact)
 		return 0;
 	/* not baked at this size (the common characters of game names are
 	 * at 16 and 20 only): the nearest size that has it, the larger one
 	 * when two are as near */
-	for (k = 0; k < NTAB; k++)
-		for (i = 0; i < tab[k].nsizes; i++) {
-			int s = tab[k].s[i].size;
+	for (k = 0; k < 2 && t[k]; k++)
+		for (i = 0; i < t[k]->nsizes; i++) {
+			int s = t[k]->s[i].size;
 
 			for (j = 0; j < n && sizes[j] != s; j++)
 				;
@@ -320,15 +300,10 @@ static int glyph_at(int size, int cp, struct cjk_glyph *g, int exact)
 				sizes[j] = a;
 			}
 		}
-	for (i = 0; i < n; i++) {
-		if (own >= 0) {
-			if (find(&tab[own], sizes[i], cp, g))
+	for (i = 0; i < n; i++)
+		for (k = 0; k < 2 && t[k]; k++)
+			if (find(t[k], sizes[i], cp, g))
 				return 1;
-		} else if (find(&tab[first], sizes[i], cp, g) ||
-			   find(&tab[!first], sizes[i], cp, g)) {
-			return 1;
-		}
-	}
 	return 0;
 }
 

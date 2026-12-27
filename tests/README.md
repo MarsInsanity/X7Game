@@ -197,7 +197,7 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   shell-started app's Force stop reaching its group with SIGTERM and
   removing the pid file; the SIGKILL-after-3 s half needs a real clock
   and is noted as phase E in the scenario); then `views.sh`,
-  `battery.sh`, `hide.sh` and `g4pages.sh`. Every part runs
+  `battery.sh`, `hide.sh`, `counts.sh` and `g4pages.sh`. Every part runs
   unconditionally: a checker fails when a run it expects is missing.
   `pgcheck2.py` checks the AP2/AP3/SE/ST snapshots and run logs (the
   `.perms` files, the launched-x7-launch arguments, the
@@ -211,6 +211,13 @@ generated with `tools/i18n/gen.py` against absolute `I18N_DIR` /
   work (one shelf per system, one drawing per pick, nothing slow while a
   button is held). `views_check.py` checks the snapshots `VW-*` and the
   logs.
+- `counts.sh` — the game counts of the last start (`x7-games.cache`),
+  sourced by `pages.sh` or run alone: the first start counts and writes
+  them down, the next one has them on Home before a game folder is read,
+  and a process of its own then looks at the card (a changed number, a
+  system that comes or goes, a changed gamelist); files that are cut
+  short, damaged or of other switches, child mode, a safe start, a delete
+  and the end of that process.
 - `shelf.sh` — the Shelf views (`shelfview.c`), sourced by `pages.sh` or
   run alone: Home's systems and a Game page's games as spines, the pick on
   the shelf above (the console; the box art, a folder's first pictures) in
@@ -590,7 +597,14 @@ short at many places, and removes it: the starts that need the part are refused
 (exit 3, the log names it), and all others start as before, with only the parts
 they need there. `X7_LAUNCH_CUTS=all` cuts at every line.
 
-The recovery test (`recovery.sh`): the real `rcS`, `rcK`, start scripts and
+The start in two halves (`late.sh`): which script runs before the menu (`rcS`)
+and which beside it (`rcL`), the wait for the menu's first picture, a start
+without a menu, without a log and without `x7-initrun`, a power-off while the
+second half still runs, and `x7-after`, which holds the USB services back. A new
+start script has to be put into one of the two rows there. Also the settings
+of `x7game.cfg`, X7DATA's folders and the look for an update file.
+
+The recovery test (`recovery.sh`): the real `rcS`, `rcL`, `rcK`, start scripts and
 `x7-update` with an `x7-frontend` that fails, crashes, hangs, is missing or
 left nonsense on the card. The console still starts and switches off, and an
 update file is installed. `standins.sh` ends what a test starts on purpose

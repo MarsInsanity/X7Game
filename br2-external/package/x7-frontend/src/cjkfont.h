@@ -55,12 +55,11 @@ struct cjk_glyph {
 	const uint8_t *alpha;
 };
 
-/* map the tables (once, at start): their headers are checked, and every
- * record found is checked on its own */
+/* map all the tables now. Not needed: a table is opened when a glyph is
+ * asked of it for the first time. For the apps' library, whose program may
+ * not see the files later. A table's header is checked when it is opened,
+ * and every record found on its own */
 void cjk_open(void);
-/* after the first frame: every record of the tables walked once; a
- * table with a broken one is left out */
-void cjk_verify(void);
 /* the Japanese table first (the UI is Japanese), else the Chinese one */
 void cjk_prefer_jp(int on);
 /* the glyph of cp at the pixel size of a text size's font (12, 15, 16,
@@ -80,7 +79,8 @@ int  cjk_glyph_raised(int size, int cp, struct cjk_glyph *g);
  * 0 when this size was not baked, where cjk_glyph() would take the
  * nearest one */
 int  cjk_glyph_exact(int size, int cp, struct cjk_glyph *g);
-/* the tables mapped, for the tests: 1 SC, 2 JP, 4 Arabic, 8 Thai, or'ed */
+/* the tables open by now, for the tests: 1 SC, 2 JP, 4 Arabic, 8 Thai,
+ * or'ed */
 int  cjk_loaded(void);
 
 #endif

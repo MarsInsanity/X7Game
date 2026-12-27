@@ -1,0 +1,273 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] mmc: sd: take over the card as the bootloader left it (X7
+ Game)
+
+The bootloader reads this kernel from the SD card: the card is set up and
+answers. Linux resets it all the same (CMD0), and the card does its power-on
+work again. With the console's 128 GB card that is about half a second in
+which everything waits for the root file system.
+
+With "x7,sd-running" in the host's device tree node, the first scan does
+without the reset. CMD7 with address 0 puts the card on standby, CMD3 makes it
+publish an address, CMD10 its CID. From there on it is the usual setup, only
+that the card is told what it knows by itself after a reset, at the points
+where it does: one data line (ACMD6), the default speed (CMD6), and, for cards
+of up to 2 GB, a block length of 512 bytes (CMD16). Without that last one, a
+card that was left with another block length gives wrong data and no error.
+
+Only once, and only if every step works: after any error the card is reset as
+before, and so it is each time it is set up again later (after an I/O error,
+after standby). The property is taken out of the tree then: a kernel that kexec
+starts gets this tree, but a card that Linux has used, so it resets it.
+
+Tested in QEMU with a card of 8 GB (SDHC) and one of 2 GB (SDSC): idle (goes
+the normal way), selected with four lines at high speed, the same with a block
+length of 256 bytes, and on standby (as another Linux leaves it).
+---
+ drivers/mmc/core/core.c    | 22 +++++++++
+ drivers/mmc/core/host.c    |  6 +++
+ drivers/mmc/core/mmc_ops.c |  6 +++
+ drivers/mmc/core/mmc_ops.h |  1 +
+ drivers/mmc/core/sd.c      | 91 +++++++++++++++++++++++++++++++++++---
+ include/linux/mmc/host.h   |  1 +
+ 6 files changed, 121 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/mmc/core/core.c b/drivers/mmc/core/core.c
+index 29e80e5..8530abc 100644
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -2105,6 +2105,28 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
+ 
+ 	mmc_power_up(host, host->ocr_avail);
+ 
++	/*
++	 * X7 Game: once, a card that is in use already (mmc_sd_take_over()).
++	 * If that fails, and from then on, the normal way.
++	 */
++	if (host->sd_running) {
++		int err = mmc_attach_sd(host);
++
++		host->sd_running = false;
++		/* kexec hands this tree to the next kernel, which gets a card we used */
++		of_remove_property(host->parent->of_node,
++				   of_find_property(host->parent->of_node,
++						    "x7,sd-running", NULL));
++		if (!err) {
++			pr_info("%s: took the running card over\n", mmc_hostname(host));
++			return 0;
++		}
++		pr_info("%s: no running card to take over (%d): starting it\n",
++			mmc_hostname(host), err);
++		mmc_power_off(host);
++		mmc_power_up(host, host->ocr_avail);
++	}
++
+ 	/*
+ 	 * Some eMMCs (with VCCQ always on) may not be reset after power up, so
+ 	 * do a hardware reset if possible.
+diff --git a/drivers/mmc/core/host.c b/drivers/mmc/core/host.c
+index b7ce313..afa8cd1 100644
+--- a/drivers/mmc/core/host.c
++++ b/drivers/mmc/core/host.c
+@@ -391,6 +391,12 @@ int mmc_of_parse(struct mmc_host *host)
+ 		host->caps2 |= MMC_CAP2_HS400_1_2V | MMC_CAP2_HS200_1_2V_SDR;
+ 	if (device_property_read_bool(dev, "mmc-hs400-enhanced-strobe"))
+ 		host->caps2 |= MMC_CAP2_HS400_ES;
++	/*
++	 * X7 Game: the bootloader has read this kernel from the card and left it
++	 * set up (mmc_sd_take_over()).
++	 */
++	if (device_property_read_bool(dev, "x7,sd-running"))
++		host->sd_running = true;
+ 	if (device_property_read_bool(dev, "no-sdio"))
+ 		host->caps2 |= MMC_CAP2_NO_SDIO;
+ 	if (device_property_read_bool(dev, "no-sd"))
+diff --git a/drivers/mmc/core/mmc_ops.c b/drivers/mmc/core/mmc_ops.c
+index a952cc8..e48a8ff 100644
+--- a/drivers/mmc/core/mmc_ops.c
++++ b/drivers/mmc/core/mmc_ops.c
+@@ -375,6 +375,12 @@ int mmc_send_cid(struct mmc_host *host, u32 *cid)
+ 	return mmc_send_cxd_native(host, 0, cid, MMC_ALL_SEND_CID);
+ }
+ 
++/* the CID of a card that has an address already and stands by */
++int mmc_send_cid_rca(struct mmc_host *host, unsigned int rca, u32 *cid)
++{
++	return mmc_send_cxd_native(host, rca << 16, cid, MMC_SEND_CID);
++}
++
+ int mmc_get_ext_csd(struct mmc_card *card, u8 **new_ext_csd)
+ {
+ 	int err;
+diff --git a/drivers/mmc/core/mmc_ops.h b/drivers/mmc/core/mmc_ops.h
+index 514c40f..22e27f7 100644
+--- a/drivers/mmc/core/mmc_ops.h
++++ b/drivers/mmc/core/mmc_ops.h
+@@ -34,6 +34,7 @@ int mmc_send_adtc_data(struct mmc_card *card, struct mmc_host *host, u32 opcode,
+ int mmc_send_csd(struct mmc_card *card, u32 *csd);
+ int __mmc_send_status(struct mmc_card *card, u32 *status, unsigned int retries);
+ int mmc_send_cid(struct mmc_host *host, u32 *cid);
++int mmc_send_cid_rca(struct mmc_host *host, unsigned int rca, u32 *cid);
+ int mmc_spi_read_ocr(struct mmc_host *host, int highcap, u32 *ocrp);
+ int mmc_spi_set_crc(struct mmc_host *host, int use_crc);
+ int mmc_bus_test(struct mmc_card *card, u8 bus_width);
+diff --git a/drivers/mmc/core/sd.c b/drivers/mmc/core/sd.c
+index 948948c..c047000 100644
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -902,6 +902,59 @@ int mmc_sd_get_cid(struct mmc_host *host, u32 ocr, u32 *cid, u32 *rocr)
+ 	return err;
+ }
+ 
++/*
++ * X7 Game: instead of mmc_sd_get_cid(), for a card that is set up already: the
++ * bootloader has just read this kernel from it. A reset (CMD0) makes a card go
++ * through its power-on work again, and the start of the system waits for that:
++ * half a second with the console's 128 GB card.
++ *
++ * The card is selected (or stands by, after another Linux). Deselected, it
++ * stands by; there it publishes an address, as often as it is asked, and
++ * tells its CID. A card that is not in one of these states doesn't answer, and
++ * the caller goes the normal way.
++ */
++static int mmc_sd_take_over(struct mmc_host *host, u32 *cid)
++{
++	unsigned int rca;
++	int err;
++
++	err = mmc_deselect_cards(host);
++	if (err)
++		return err;
++
++	err = mmc_send_relative_addr(host, &rca);
++	if (err)
++		return err;
++
++	return mmc_send_cid_rca(host, rca, cid);
++}
++
++/*
++ * ...and the rest of what a reset does: the bootloader may have switched the
++ * card to high speed. Back to the default speed, which the card has after a
++ * reset, before the host's clock goes up.
++ */
++static int mmc_sd_switch_default(struct mmc_card *card)
++{
++	u8 *status;
++	int err;
++
++	if (card->sw_caps.hs_max_dtr == 0)
++		return 0;
++
++	status = kmalloc(64, GFP_KERNEL);
++	if (!status)
++		return -ENOMEM;
++
++	err = mmc_sd_switch(card, SD_SWITCH_SET, 0, UHS_SDR12_BUS_SPEED, status);
++	if (!err && (status[16] & 0xF) != UHS_SDR12_BUS_SPEED)
++		err = -EIO;
++
++	kfree(status);
++
++	return err;
++}
++
+ int mmc_sd_get_csd(struct mmc_card *card, bool is_sduc)
+ {
+ 	int err;
+@@ -1427,7 +1480,10 @@ static int mmc_sd_init_card(struct mmc_host *host, u32 ocr,
+ 
+ 	WARN_ON(!host->claimed);
+ retry:
+-	err = mmc_sd_get_cid(host, ocr, cid, &rocr);
++	if (host->sd_running)
++		err = mmc_sd_take_over(host, cid);
++	else
++		err = mmc_sd_get_cid(host, ocr, cid, &rocr);
+ 	if (err)
+ 		return err;
+ 
+@@ -1497,10 +1553,25 @@ static int mmc_sd_init_card(struct mmc_host *host, u32 ocr,
+ 	/* Apply quirks prior to card setup */
+ 	mmc_fixup_device(card, mmc_sd_fixups);
+ 
++	/* One data line, as after a reset: the host has one, too, at this point */
++	if (host->sd_running) {
++		err = mmc_app_set_bus_width(card, MMC_BUS_WIDTH_1);
++		if (!err)	/* (only cards of up to 2 GB can have another one) */
++			err = mmc_set_blocklen(card, 512);
++		if (err)
++			goto free_card;
++	}
++
+ 	err = mmc_sd_setup_card(host, card, oldcard != NULL);
+ 	if (err)
+ 		goto free_card;
+ 
++	if (host->sd_running) {
++		err = mmc_sd_switch_default(card);
++		if (err)
++			goto free_card;
++	}
++
+ 	/*
+ 	 * If the card has not been power cycled, it may still be using 1.8V
+ 	 * signaling. Detect that situation and try to initialize a UHS-I (1.8V)
+@@ -1853,14 +1924,20 @@ static const struct mmc_bus_ops mmc_sd_ops = {
+  */
+ int mmc_attach_sd(struct mmc_host *host)
+ {
++	bool running = host->sd_running;
+ 	int err;
+ 	u32 ocr, rocr;
+ 
+ 	WARN_ON(!host->claimed);
+ 
+-	err = mmc_send_app_op_cond(host, 0, &ocr);
+-	if (err)
+-		return err;
++	if (running) {
++		/* (only a card after a reset tells its OCR) */
++		ocr = host->ocr_avail;
++	} else {
++		err = mmc_send_app_op_cond(host, 0, &ocr);
++		if (err)
++			return err;
++	}
+ 
+ 	mmc_attach_bus(host, &mmc_sd_ops);
+ 	if (host->ocr_avail_sd)
+@@ -1897,6 +1974,7 @@ int mmc_attach_sd(struct mmc_host *host)
+ 	 * Detect and init the card.
+ 	 */
+ 	err = mmc_sd_init_card(host, rocr, NULL);
++	host->sd_running = false;	/* an error from here on: a real reset */
+ 	if (err)
+ 		goto err;
+ 
+@@ -1915,8 +1993,9 @@ int mmc_attach_sd(struct mmc_host *host)
+ err:
+ 	mmc_detach_bus(host);
+ 
+-	pr_err("%s: error %d whilst initialising SD card\n",
+-		mmc_hostname(host), err);
++	if (!running)
++		pr_err("%s: error %d whilst initialising SD card\n",
++			mmc_hostname(host), err);
+ 
+ 	return err;
+ }
+diff --git a/include/linux/mmc/host.h b/include/linux/mmc/host.h
+index ba84f02..b06fcb8 100644
+--- a/include/linux/mmc/host.h
++++ b/include/linux/mmc/host.h
+@@ -515,6 +515,7 @@ struct mmc_host {
+ 	struct timer_list	retune_timer;	/* for periodic re-tuning */
+ 
+ 	bool			trigger_card_event; /* card_event necessary */
++	bool			sd_running;	/* the SD card is in use already: take it over */
+ 
+ 	struct mmc_card		*card;		/* device attached to this host */
+ 

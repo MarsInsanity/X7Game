@@ -11,7 +11,9 @@
 #                             if there is one, then restart by itself
 #   x7-update --rollback      go back to the system that ran before the last
 #                             update (then "reboot")
-#   x7-update --status        running system slot, versions
+#   x7-update --status [quick]
+#                             running system slot, versions; quick: only the
+#                             start of the kernel files is compared
 #
 # How it is safe: the card has two system slots (A /dev/mmcblk0p2, B
 # /dev/mmcblk0p3). The new system is written into the slot that is NOT
@@ -617,7 +619,7 @@ rollback() {
 	say "the previous system (slot $prev, $(sed -n 's/^version=//p' "$PREV/slot")) starts next: type reboot"
 }
 
-status() {
+status() {	# status [quick]
 	echo "running: X7 Game $(installed_version), system slot $(active_slot), $(variant_now) boot files"
 	if test -f "$PREV/slot"; then
 		echo "previous: $(sed -n 's/^version=//p' "$PREV/slot") in slot $(sed -n 's/^slot=//p' "$PREV/slot") (x7-update --rollback)"
@@ -631,14 +633,19 @@ status() {
 	# Only warn: which of the two starts isn't known here, so neither going
 	# back nor a waiting file (renamed, not installed, when its system runs
 	# already) is right in every case.
+	# "quick" (the report at every start) reads 4 KiB of each instead of 10 MB
+	# together, two seconds of the card: a kernel file begins with a checksum
+	# of all of it, so the files of two builds or two slots differ there.
+	n=
+	test "$1" = quick && n="-n 4096"
 	if test -f "$CUBE/advapi32.dll" && test -f "$CUBE/vmlinux.uImage" &&
-	   ! cmp -s "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
+	   ! cmp -s $n "$CUBE/advapi32.dll" "$CUBE/vmlinux.uImage"; then
 		echo "WARNING: cubegm/advapi32.dll and cubegm/vmlinux.uImage differ (an interrupted update or rollback?): the next completed update writes both again"
 	fi
 }
 
 case "$1" in
---status) status ;;
+--status) status "$2" ;;
 --rollback)
 	take_lock
 	rollback

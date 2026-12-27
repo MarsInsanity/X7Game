@@ -51,6 +51,7 @@ sed \
 	-e "s|^#define DISPLAY_STATE_TMP[[:space:]].*|#define DISPLAY_STATE_TMP \"$T/x7-display.state.tmp\"|" \
 	-e "s|^#define CONF[[:space:]].*|#define CONF \"$T/x7game.conf\"\n#define TROOT \"$T\"\n#define POWERED_OFF \"$T/poweroff.sh\"\n#define MARKER \"$T/powered_off\"|" \
 	-e "s|^#define EVENT_LOG[[:space:]].*|#define EVENT_LOG \"$T/x7-events.log\"|" \
+	-e "s|^#define MENU_UP[[:space:]].*|#define MENU_UP \"$T/x7-menu-up\"|" \
 	-e "s|^#define BATTERY_STATE_TMP[[:space:]].*|#define BATTERY_STATE_TMP \"$T/x7-battery.state.tmp\"|" \
 	-e "s|^#define BATTERY_STATE[[:space:]].*|#define BATTERY_STATE \"$T/x7-battery.state\"|" \
 	-e "s|^#define BATTERY_SAVED_TMP[[:space:]].*|#define BATTERY_SAVED_TMP \"$T/battery.tmp\"|" \
@@ -454,21 +455,30 @@ EOF
 		fi
 	}
 
-	echo 1970 > "$W/year"
-	echo "2026-12-09 12:34:56" > "$W/root/x7game/clock"
+	# The clock is behind the saved time when what the start writes is older
+	# than the file. (On the console it starts in 1970; here the file gets a
+	# date to come.)
+	saved() { cat > "$W/root/x7game/clock"; touch -d "${1:-2037-01-01}" "$W/root/x7game/clock"; }
+	echo "2026-12-09 12:34:56" | saved
 	run_script start
 	[ "$(cat "$W/set" 2>/dev/null)" = "2026-12-09 12:34:56" ] ||
 		{ echo "$shell: clock restore FAILED"; ok=0; }
 
 	rm -f "$W/set"
-	echo "not a clock" > "$W/root/x7game/clock"
+	echo "2026-12-09 12:34:56" | saved 2020-01-01
+	run_script start
+	[ ! -e "$W/set" ] ||
+		{ echo "$shell: a clock past the saved time was set back FAILED"; ok=0; }
+
+	rm -f "$W/set"
+	echo "not a clock" | saved
 	run_script start
 	[ ! -e "$W/set" ] ||
 		{ echo "$shell: malformed clock was applied FAILED"; ok=0; }
 
 	# a file written on a PC may have a Windows line end
 	rm -f "$W/set"
-	printf '2026-12-09 12:34:56\r\n' > "$W/root/x7game/clock"
+	printf '2026-12-09 12:34:56\r\n' | saved
 	run_script start
 	[ "$(cat "$W/set" 2>/dev/null)" = "2026-12-09 12:34:56" ] ||
 		{ echo "$shell: CRLF clock was not restored FAILED"; ok=0; }

@@ -901,6 +901,30 @@ copy $INIT/S41x7zram 'test -f ' "$word" ' && read'
 copies "$LAUNCH_SH" '^RAMSTATE=' "$word"
 copies "$LAUNCH_C" "#define${SP}RAM_STATE$SP\"" "$str"
 agree 4
+begin "the AVP memory's driver"
+copy $INIT/S40x7ram 'for D in ' '/sys/[^;]*' ';'
+copies "$LAUNCH_SH" 'for D in ' '/sys/[^;]*' ';'
+copies "$LAUNCH_C" "#define${SP}RAM_DRIVER$SP\"" "$str"
+agree 3
+begin "the mark of the menu's first picture"
+copy $FE/main.c 'path_of\(path, sizeof\(path\), "' '/run/x7-menu[^"]*' '"'
+copy $INIT/rcL '^MENU=' "$word"
+copies "$HWMON_C" "#define${SP}MENU_UP$SP\"" "$str"
+copy $SBIN/x7-report 'read -r up 2>/dev/null < ' "$word"
+agree 4
+begin "the mark of the start's second half"
+copy $INIT/rcL '^DONE=' "$word"
+copy $LIBEXEC/x7-after 'while ! test -e ' '/run/[^ ]*' ' &&'
+agree 2
+begin "the pid of the start's second half"
+copy $INIT/rcL '^PIDFILE=' "$word"
+copy $INIT/rcK 'test -f ' '/run/x7-late[^ ]*' ' && read'
+copy $INIT/rcK 'read -r late < ' "$word"
+agree 3
+begin "the mark of boot_console"
+copy $INIT/S00x7boot 'echo on 2>/dev/null > ' "$word"
+copy $INIT/rcS 'test -e ' '/run/x7-boot-console[^ ]*' ' && console=on'
+agree 2
 begin "the accent state file"
 copy $FE/theme.c "#define${SP}ACCENT_STATE$SP\"" "$str"
 copies "$LAUNCH_SH" '^ACCENT=' "$word"
@@ -1039,7 +1063,7 @@ begin "the AVP memory's word for 'on its way'"
 copy $INIT/S40x7ram 'echo ' 'pending' ' > "\$S"'
 copy $INIT/S41x7zram 'test "\$s" = ' '[a-z]+'
 copies "$LAUNCH_SH" 'test "\$ram" = ' '[a-z]+'
-copies "$LAUNCH_C" 'ram_pending = !strcmp\(buf, "' '[a-z]+' '"\)'
+copies "$LAUNCH_C" 'ram_pending = .*!strcmp\(buf, "' '[a-z]+' '"\)'
 agree 5
 
 # the accent: x7-launch reads the keys theme.c writes, and the variables

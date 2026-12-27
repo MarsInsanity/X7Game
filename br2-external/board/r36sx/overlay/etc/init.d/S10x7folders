@@ -1,0 +1,11 @@
+#!/bin/sh
+# X7 Game: X7DATA's folders, one for each system and kind of file: the ones
+# that are missing are made (a newer X7 Game knows more systems, or one was
+# deleted on a PC). In the second half of the start (rcL): S05x7data makes
+# them itself on a new card.
+test "$1" = start || exit 0
+X7DATA_LIB=
+test -r /usr/libexec/x7-data.sh && . /usr/libexec/x7-data.sh
+test "$X7DATA_LIB" = ok || exit 0
+x7_data_mounted && make_folders
+exit 0

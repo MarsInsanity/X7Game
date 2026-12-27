@@ -22,8 +22,7 @@
 #
 # It never slows the start: everything is read with the shell's own read,
 # printf and test (BusyBox ash has them built in), so the page costs no
-# process except one "x7-hwmon --battery-percent" for the battery line, and
-# nothing waits. Each line goes up with absolute cursor positions, so a
+# process, and nothing waits. Each line goes up with absolute cursor positions, so a
 # line can come in any order and nothing ever scrolls (80x30, the kernel's
 # 8x16 font). A tty1 that can't be written means no page, nothing else.
 #
@@ -42,7 +41,6 @@
 # the paths, moved under a test directory by the tests
 BP_ROOT=${BP_ROOT:-}
 BP_TTY=${BP_TTY:-/dev/tty1}
-BP_HWMON=${BP_HWMON:-/usr/bin/x7-hwmon}
 BP_FLAG=$BP_ROOT/run/x7-bootpage
 bp_on=
 
@@ -78,15 +76,9 @@ bp_live() {
 	test -n "$bp_on" && test -s "$BP_FLAG"
 }
 
-# bp_at ROW COL: the cursor (0-based)
-bp_at() {
-	bp_put '\033[%d;%dH' $(($1 + 1)) $(($2 + 1))
-}
-
 # bp_kv ROW LABEL VALUE: a label in its colour, the value in white
 bp_kv() {
-	bp_at "$1" 1
-	bp_put "$BP_L%s$BP_W%s" "$2" "$3"
+	bp_put "\033[%d;2H$BP_L%s$BP_W%s" $(($1 + 1)) "$2" "$3"
 }
 
 # bp_size BYTES: bp_sz = the size as the frontend writes it (decimal
@@ -137,8 +129,7 @@ bp_part() {
 	esac
 	bp_sectors "$bp_dev" || return 0
 	bp_size "$bp_bytes"
-	bp_at "$1" 1
-	bp_put "$BP_L%-9s$BP_W%-5s%8s" "$2" "$fs" "$bp_sz"
+	bp_put "\033[%d;2H$BP_L%-9s$BP_W%-5s%8s" $(($1 + 1)) "$2" "$fs" "$bp_sz"
 }
 
 # a plain word of at most N characters (version, card name): anything
@@ -155,58 +146,38 @@ bp_word() {	# bp_word TEXT N
 
 bp_logo() {
 	# the R36S, 23 columns at row 0, column 1; its rows in the six
-	# handheld colours top to bottom, the face white, X Y A B in theirs
-	bp_at 0 1
-	bp_put "$BP_H1%s" '.---------------------.'
-	bp_at 1 1
-	bp_put "$BP_H1%s" '|.-------------------.|'
-	bp_at 2 1
-	bp_put "$BP_H1%s" '||                   ||'
-	bp_at 3 1
-	bp_put "$BP_H2%s$BP_W%s$BP_H2%s" '||        ' '^_^' '        ||'
-	bp_at 4 1
-	bp_put "$BP_H2%s" '||                   ||'
-	bp_at 5 1
-	bp_put "$BP_H3%s" '||                   ||'
-	bp_at 6 1
-	bp_put "$BP_H3%s" "|'-------------------'|"
-	bp_at 7 1
-	bp_put "$BP_H3%s$BP_X%s$BP_H3%s" '|    _    = =    ' 'o' '    |'
-	bp_at 8 1
-	bp_put "$BP_H4%s$BP_Y%s$BP_H4%s$BP_A%s$BP_H4%s" '|  _| |_ = = = ' 'o' '   ' 'o' '  |'
-	bp_at 9 1
-	bp_put "$BP_H4%s$BP_B%s$BP_H4%s" '| |_   _| = =    ' 'o' '    |'
-	bp_at 10 1
-	bp_put "$BP_H5%s" '|   |_|    o          |'
-	bp_at 11 1
-	bp_put "$BP_H5%s" '|   .-.  o   o  .-.   |'
-	bp_at 12 1
-	bp_put "$BP_H5%s" '|  ( @ )       ( @ )  |'
-	bp_at 13 1
-	bp_put "$BP_H6%s" "|   '-'         '-'   |"
-	bp_at 14 1
-	bp_put "$BP_H6%s" "'---------------------'"
-	# "X7", white, rows 3 to 10 from column 27
-	bp_at 3 27
-	bp_put "$BP_W%s" ' ____      ____    ______________'
-	bp_at 4 27
-	bp_put '%s' ' \   \    /   /   |_________    /'
-	bp_at 5 27
-	bp_put '%s' '  \   \  /   /             /   /'
-	bp_at 6 27
-	bp_put '%s' '   \   \/   /             /   /'
-	bp_at 7 27
-	bp_put '%s' '    >      <             /   /'
-	bp_at 8 27
-	bp_put '%s' '   /   /\   \           /   /'
-	bp_at 9 27
-	bp_put '%s' '  /   /  \   \         /   /'
-	bp_at 10 27
-	bp_put '%s' ' /___/    \___\       /___/'
-	bp_at 12 34
-	bp_put "$BP_G%s" 'G     A     M     E'
+	# handheld colours top to bottom, the face white, X Y A B in theirs;
+	# "X7", white, rows 3 to 10 from column 27, and "G A M E". One printf
+	# for all of it (it goes through its format again for every two
+	# arguments): each write to tty1 has its price, and this page is up
+	# for about a second
+	bp_put '%b%s' \
+		"\033[1;2H$BP_H1" '.---------------------.' \
+		"\033[2;2H$BP_H1" '|.-------------------.|' \
+		"\033[3;2H$BP_H1" '||                   ||' \
+		"\033[4;2H$BP_H2" '||        ' "$BP_W" '^_^' "$BP_H2" '        ||' \
+		"\033[5;2H$BP_H2" '||                   ||' \
+		"\033[6;2H$BP_H3" '||                   ||' \
+		"\033[7;2H$BP_H3" "|'-------------------'|" \
+		"\033[8;2H$BP_H3" '|    _    = =    ' "$BP_X" 'o' "$BP_H3" '    |' \
+		"\033[9;2H$BP_H4" '|  _| |_ = = = ' "$BP_Y" 'o' "$BP_H4" '   ' \
+			"$BP_A" 'o' "$BP_H4" '  |' \
+		"\033[10;2H$BP_H4" '| |_   _| = =    ' "$BP_B" 'o' "$BP_H4" '    |' \
+		"\033[11;2H$BP_H5" '|   |_|    o          |' \
+		"\033[12;2H$BP_H5" '|   .-.  o   o  .-.   |' \
+		"\033[13;2H$BP_H5" '|  ( @ )       ( @ )  |' \
+		"\033[14;2H$BP_H6" "|   '-'         '-'   |" \
+		"\033[15;2H$BP_H6" "'---------------------'" \
+		"\033[4;28H$BP_W" ' ____      ____    ______________' \
+		'\033[5;28H' ' \   \    /   /   |_________    /' \
+		'\033[6;28H' '  \   \  /   /             /   /' \
+		'\033[7;28H' '   \   \/   /             /   /' \
+		'\033[8;28H' '    >      <             /   /' \
+		'\033[9;28H' '   /   /\   \           /   /' \
+		'\033[10;28H' '  /   /  \   \         /   /' \
+		'\033[11;28H' ' /___/    \___\       /___/' \
+		"\033[13;35H$BP_G" 'G     A     M     E'
 }
-
 # the lines known once /boot is there
 bp_lines() {
 	# the version (the build's, /etc/x7game-release)
@@ -217,10 +188,9 @@ bp_lines() {
 		done < "$BP_ROOT/etc/x7game-release"
 	fi
 	bp_word "$v" 20
-	bp_at 16 1
-	bp_put "$BP_W%s" "X7 Game $w  (C) 2026, GPL-3.0"
-	bp_at 18 1
-	bp_put "$BP_W%s" 'R36SX Handheld  HiChip E3100  Board HC16E3100V20'
+	bp_put '%b%s' \
+		"\033[17;2H$BP_W" "X7 Game $w  (C) 2026, GPL-3.0" \
+		"\033[19;2H$BP_W" 'R36SX Handheld  HiChip E3100  Board HC16E3100V20'
 	# the CPU clock from the kernel command line (nzclk=900)
 	clk=
 	cmdline=
@@ -279,9 +249,11 @@ bp_lines() {
 	bp_part 25 ' BOOT:' /boot
 }
 
-# the battery after S01x7power: the level it averaged at power-on, or on
-# the charger (where it reads none) one reading of the driver's level; the
-# percentage is x7-hwmon's own, the line is left out without a level
+# the battery after S01x7power: the level it read at power-on, or on the
+# charger (where it reads none) one reading of the driver's level; the
+# percentage is worked out as x7-hwmon does (level_pct10() and pct_shown() in
+# hwmon-battery.c; tests/boot compares the two at every level), the line is
+# left out without a level
 bp_battery() {
 	l=
 	read -r l 2>/dev/null < "$BP_ROOT/run/x7-boot-battery"
@@ -302,11 +274,10 @@ bp_battery() {
 	case $l in
 	''|*[!0-9]*) return 0 ;;
 	esac
-	test "$l" -gt 0 || return 0
-	pct=$("$BP_HWMON" --battery-percent "$l" 2>/dev/null)
-	case $pct in
-	''|*[!0-9]*) return 0 ;;
-	esac
+	test "$l" -gt 0 2>/dev/null || return 0
+	pct=0
+	test "$l" -gt 128 && pct=$((((l - 128) * 1000 / 47 + 5) / 10))
+	test "$pct" -gt 100 && pct=100
 	if test "$on" = 1; then
 		bp_kv 27 'Battery: ' "$pct% (charging)"
 	else
@@ -321,9 +292,10 @@ bp_start() {
 	bp_on=1
 	# the palette (not 0, the background, nor 7, plain text), then a
 	# clear screen with plain colours and no cursor
-	bp_put '\033]P1D6D2FF\033]P2C2BCFF\033]P3AAA2FA\033]P49389F2\033]P57D72E8\033]P66A5EE0'
-	bp_put '\033]P8B8BDCC\033]P9EB4646\033]PA50C85A\033]PBF5D23C\033]PC4682F0\033]PDB3ACFF\033]PFFFFFFF'
-	bp_put '\033[?25l\033[0m\033[H\033[2J'
+	bp_put '%b' \
+		'\033]P1D6D2FF\033]P2C2BCFF\033]P3AAA2FA\033]P49389F2\033]P57D72E8\033]P66A5EE0' \
+		'\033]P8B8BDCC\033]P9EB4646\033]PA50C85A\033]PBF5D23C\033]PC4682F0\033]PDB3ACFF\033]PFFFFFFF' \
+		'\033[?25l\033[0m\033[H\033[2J'
 	bp_logo
 	bp_lines
 }
@@ -338,8 +310,7 @@ bp_after() {
 
 bp_end() {
 	bp_live || return 0
-	bp_at 29 1
-	bp_put "$BP_W%s\033[0m\033[?25h" 'Starting X7 Game...'
+	bp_put "\033[30;2H$BP_W%s\033[0m\033[?25h" 'Starting X7 Game...'
 	bp_on=
 	# the page is over: x7-say no longer clears anything
 	printf '' 2>/dev/null > "$BP_FLAG"
@@ -351,8 +322,7 @@ bp_other_os() {
 	test -s "$BP_FLAG" || return 0
 	printf '' 2>/dev/null >> "$BP_TTY" || return 0
 	bp_on=1
-	bp_at 29 1
-	bp_put "$BP_W%s\033[0m\033[?25h" 'Starting the other OS...'
+	bp_put "\033[30;2H$BP_W%s\033[0m\033[?25h" 'Starting the other OS...'
 	bp_on=
 	printf '' 2>/dev/null > "$BP_FLAG"
 }

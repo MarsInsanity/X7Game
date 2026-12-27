@@ -17,7 +17,7 @@ PREFIX ?= /usr
 PROGRAM = x7-frontend
 SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	launch_play.c launch_fnhold.c launch_apps.c launch_emu.c \
-	games.c emus.c gamelist.c gmeta.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
+	games.c gamecount.c emus.c gamelist.c gmeta.c labels.c settings.c kbd.c fb.c input.c gfx.c r3d.c \
 	scene.c colors.c tint.c ingame.c setmodel.c icons.c sysconf.c sysinfo.c \
 	binreader.c cfgwrite.c \
 	slide.c wlist.c nav.c setpages.c about.c aboutcards.c legal.c radio.c widgetdemo.c \
@@ -89,9 +89,18 @@ I18N_TSV = $(wildcard $(I18N_DIR)/*.tsv)
 
 all: $(PROGRAM) x7ui x7-files
 
+# FRONTEND_CFLAGS and FRONTEND_LDFLAGS: what the package adds so that the
+# frontend starts fast (external.mk, X7_START_CFLAGS). It is then a program
+# for a fixed address, and libx7ui.a, which an app may load anywhere, needs
+# objects of its own: the frontend's go into fe/. Without them (by hand) both
+# are made of the same objects.
+FRONTEND_CFLAGS ?=
+FRONTEND_LDFLAGS ?=
+FRONTEND_OBJS = $(if $(strip $(FRONTEND_CFLAGS)),$(addprefix fe/,$(OBJS)),$(OBJS))
 # -pthread: the sounds are played by a thread of their own (sfx.c)
-$(PROGRAM): $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm -pthread
+$(PROGRAM): $(FRONTEND_OBJS)
+	$(CC) $(CFLAGS) $(FRONTEND_CFLAGS) $(LDFLAGS) $(FRONTEND_LDFLAGS) \
+		-o $@ $(FRONTEND_OBJS) -lm -pthread
 
 # the frontend's names inside move to x7ui__*; they stay global, as MIPS
 # position-independent code needs for what it calls through the GOT
@@ -118,8 +127,8 @@ x7-files: x7files.o fileops.o security.o libx7ui.a
 # generated translation header must be made before the one file that
 # includes it
 DEPFLAGS = -MMD -MP
--include $(wildcard *.d)
-i18n.o: i18n_data.h
+-include $(wildcard *.d fe/*.d)
+i18n.o fe/i18n.o: i18n_data.h
 
 arcadedb_lookup.o: arcadedb.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) -DARCADEDB_LOOKUP_ONLY -c -o $@ arcadedb.c
@@ -145,6 +154,17 @@ x7pos.o x7emu.o: %.o: $(X7_COMMON_DIR)/%.c
 
 %.o: %.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+# the translations' texts stay out of the pool of strings the linker makes of
+# all the others: 15 languages among them would spread the few the start needs
+# over half a megabyte
+fe/i18n.o: FE_EXTRA = -fno-merge-constants
+fe/x7pos.o fe/x7emu.o: fe/%.o: $(X7_COMMON_DIR)/%.c
+	@mkdir -p fe
+	$(CC) $(CFLAGS) $(FRONTEND_CFLAGS) $(DEPFLAGS) -c -o $@ $<
+fe/%.o: %.c
+	@mkdir -p fe
+	$(CC) $(CFLAGS) $(FRONTEND_CFLAGS) $(FE_EXTRA) $(DEPFLAGS) -c -o $@ $<
 
 i18n_data.h: $(I18N_TSV) $(I18N_GEN)
 	python3 -B $(I18N_GEN) $(I18N_DIR) $@
@@ -197,6 +217,7 @@ install-sdk: libx7ui.a
 
 clean:
 	rm -f $(PROGRAM) x7-frontend-host $(OBJS) $(OBJS:.o=.d) i18n_data.h
+	rm -rf fe
 	rm -f x7ui x7ui-host x7ui_main.o x7ui_core.o x7ui_lib.o \
 		x7ui_main.d x7ui_core.d \
 		x7ui_lib.syms libx7ui.a

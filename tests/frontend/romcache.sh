@@ -157,6 +157,20 @@ rc_ck "the memory line alone sits where the cache line does" \
 rc_ck "the two lines are not that one place" \
 	bash -c '! grep -qw -- "$1" <<<"$2"' _ "$KOFBAND" "$(rc_bands kofram)"
 rm -f "$RCROOT/run/x7-ram.state"
+# (nothing said about it yet, but its driver is there: the menu came first)
+mkdir -p "$RCROOT/sys/bus/platform/devices/avp-free-ram"
+rc_run mslugearly "$RC_MSLUG"
+rc_ck "Metal Slug before the memory's script has run: the same line" \
+	rc_bands_are mslugearly "$KOFBAND"
+# (its file is there, but nothing is in it yet: the script has just begun)
+: >"$RCROOT/run/x7-ram.state"
+rc_run mslugempty "$RC_MSLUG"
+rc_ck "...the same line while its file is still empty" \
+	rc_bands_are mslugempty "$KOFBAND"
+printf 'released\n' >"$RCROOT/run/x7-ram.state"
+rc_run mslugrel "$RC_MSLUG"
+rc_ck "...and none once it is released" rc_bands_are mslugrel ""
+rm -rf "$RCROOT/run/x7-ram.state" "$RCROOT/sys/bus/platform/devices/avp-free-ram"
 
 # the CJK, Arabic and Thai glyph tables have the line's characters, and
 # the longest translation (German) fits the screen

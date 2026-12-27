@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] mmc: dw_mmc: a descriptor ring of 4 KB with 16 KB pages, too
+ (X7 Game)
+
+The ring decides how many pieces a request may have (max_segs), and the MMC
+core allocates and clears a scatter list of that length for every request of
+its queue. With 16 KB pages these were 1024 pieces, 16 KB of list, for each
+of some 240 requests: 4 MB of memory, cleared at the start. Take the ring of
+a kernel with 4 KB pages: 256 pieces, 1 MB of memory. A request still holds
+up to 1 MB.
+---
+ drivers/mmc/host/dw_mmc.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/mmc/host/dw_mmc.c b/drivers/mmc/host/dw_mmc.c
+index d734d01..4a0b075 100644
+--- a/drivers/mmc/host/dw_mmc.c
++++ b/drivers/mmc/host/dw_mmc.c
+@@ -49,7 +49,13 @@
+ 				 SDMMC_IDMAC_INT_FBE | SDMMC_IDMAC_INT_RI | \
+ 				 SDMMC_IDMAC_INT_TI)
+ 
+-#define DESC_RING_BUF_SZ	PAGE_SIZE
++/*
++ * 4 KB also with larger pages: the ring decides how many pieces a request may
++ * have, and the MMC core keeps a list of that length for each of its some 240
++ * requests: 4 MB of memory with 16 KB pages, 1 MB with this. A request still
++ * gets up to 256 pieces, 1 MB.
++ */
++#define DESC_RING_BUF_SZ	SZ_4K
+ 
+ struct idmac_desc_64addr {
+ 	u32		des0;	/* Control Descriptor */

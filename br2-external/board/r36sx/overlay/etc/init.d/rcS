@@ -1,21 +1,26 @@
 #!/bin/sh
-# X7 Game: run the start scripts (BusyBox init calls this).
+# X7 Game: the first half of the start (BusyBox init calls this): the start
+# scripts the game list waits for, one at a time. The others run beside the
+# list (rcL). Every program started in here makes the console feel slower
+# (20 ms each), so what the shell can do itself, it does.
 #
-# The boot log and the runner that starts one script at a time with its
-# output in it (on the screen while boot_console is on) are in x7-initrun,
-# shared with rcK. This file keeps the order, the console switch and the
-# boot page.
+# The list of the scripts, the boot log and the runner that starts one with
+# its output in it (on the screen while boot_console is on) are in x7-initrun,
+# shared with rcL and rcK. This file keeps the console switch and the boot
+# page.
 #
 # With boot_console off (the default) the screen shows the boot page
 # instead (/usr/libexec/x7-bootpage): a logo and one line per thing found,
 # drawn as the scripts finish. With it on there is no page, only the text.
+INITRUN_DIR=/etc/init.d
+INITRUN_FIRST=
 if test -r /usr/libexec/x7-initrun; then
 	. /usr/libexec/x7-initrun
 	initrun_log start	# a fresh log for this start
 else
 	# a broken image: run the scripts uncaptured (as Buildroot does,
 	# and as the runner itself does when /run cannot be written) rather
-	# than not at all
+	# than not at all, and all of them here (rcL then runs none)
 	BOOTLOG=
 	run_one() {
 		initrun_act=$1
@@ -26,9 +31,12 @@ else
 		*) "$initrun_i" "$initrun_act" ;;
 		esac
 	}
+	for i in "$INITRUN_DIR"/S??*; do
+		INITRUN_FIRST="$INITRUN_FIRST ${i##*/}"
+	done
 fi
 
-# The option, read once S00x7boot has mounted /boot (before that it is
+# The option, as S00x7boot found it on the card (before that it is
 # unreadable, so off); it can't change while the console starts.
 console=off
 console_on() {
@@ -45,18 +53,22 @@ else
 	bp_end() { :; }
 fi
 
-for i in /etc/init.d/S??*; do
-	run_one start "$i"
-	case ${i##*/} in
+for i in $INITRUN_FIRST; do
+	run_one start "$INITRUN_DIR/$i"
+	case $i in
 	S00x7boot)
-		test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on &&
-			console=on
+		test -e /run/x7-boot-console.on && console=on
 		console_on || bp_start
 		;;
 	*)
-		bp_after "${i##*/}"
+		bp_after "$i"
 		;;
 	esac
 done
+
+# No kernel messages on the screen from here on: they would draw over the
+# game list. Also with boot_console on: that option is about the start and the
+# power-off only.
+echo 1 2>/dev/null > /proc/sys/kernel/printk
 bp_end
 exit 0

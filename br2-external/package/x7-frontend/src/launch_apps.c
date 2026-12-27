@@ -17,6 +17,7 @@
 #include "app.h"
 #include "fb.h"
 #include "frame.h"
+#include "gamecount.h"
 #include "games.h"
 #include "gfx.h"
 #include "i18n.h"
@@ -95,6 +96,7 @@ void run_app(void)
 	}
 	/* the same memory as for a game: the emulators need nearly all
 	 * of it. The Games tab's open system keeps its list */
+	gamecount_stop();
 	slide_end();
 	launch_release_pages();
 	games_models_free(cur_sys);

@@ -41,6 +41,8 @@
 
 static struct gsystem sys[G_MAX_SYSTEMS];
 static int nsys;				/* every system with an emulator */
+static struct gcount cnt[G_MAX_SYSTEMS];	/* their counts (G_PORTS) */
+unsigned games_counts_gen;
 int shown[G_MAX_SYSTEMS];	/* the ones with at least 1 game */
 int nshown;
 
@@ -272,6 +274,27 @@ static int p8_png(const char *name)
 	return n > 7 && !strcasecmp(name + n - 7, ".p8.png");
 }
 
+/* the extension at <dot> in lower case, "" when it is longer than any that
+ * is looked for: every file of the card is compared with some forty of them */
+static void ext_lower(const char *dot, char ext[8])
+{
+	int i;
+
+	for (i = 0; i < 7 && dot[1 + i]; i++)
+		ext[i] = (char)(dot[1 + i] >= 'A' && dot[1 + i] <= 'Z' ?
+				dot[1 + i] + 32 : dot[1 + i]);
+	ext[dot[1 + i] ? 0 : i] = 0;
+}
+
+/* <ext> (ext_lower()) is one of list's */
+static int ext_among(const char *ext, const char *const *list)
+{
+	for (; *list; list++)
+		if (*ext == **list && !strcmp(ext, *list))
+			return 1;
+	return 0;
+}
+
 /* x7-browser's hidden(); md: what the folder lists that others hide
  * (md_roms()) */
 static int hidden(const char *name, int md)
@@ -284,7 +307,7 @@ static int hidden(const char *name, int md)
 		"state5", "state6", "state7", "state8", "state9", NULL,
 	};
 	const char *dot = strrchr(name, '.');
-	int i;
+	char ext[8];
 
 	if (name[0] == '.')
 		return 1;
@@ -292,12 +315,10 @@ static int hidden(const char *name, int md)
 		return 0;
 	if ((md & ROMS_P8) && p8_png(name))
 		return 0;
-	if ((md & ROMS_MCD) && !strcasecmp(dot + 1, "mcd"))
+	ext_lower(dot, ext);
+	if ((md & ROMS_MCD) && !strcmp(ext, "mcd"))
 		return 0;
-	for (i = 0; skip[i]; i++)
-		if (!strcasecmp(dot + 1, skip[i]))
-			return 1;
-	if (!(md & ROMS_MD) && !strcasecmp(dot + 1, "md"))
+	if (ext_among(ext, skip) || (!(md & ROMS_MD) && !strcmp(ext, "md")))
 		return 1;
 	/* every save state slot, .state10 and up too: a save is never a
 	 * game, and Delete keeps exactly what is hidden this way */
@@ -313,13 +334,13 @@ static int save_like(const char *name)
 		"auto", "sta", NULL,
 	};
 	const char *dot = strrchr(name, '.');
-	int i;
+	char ext[8];
 
 	if (!dot)
 		return 0;
-	for (i = 0; sv[i]; i++)
-		if (!strcasecmp(dot + 1, sv[i]))
-			return 1;
+	ext_lower(dot, ext);
+	if (ext_among(ext, sv))
+		return 1;
 	/* .state (the first save state slot), .state1, .state12 ... */
 	return !strncasecmp(dot + 1, "state", 5) &&
 	       !dot[6 + strspn(dot + 6, "0123456789")];
@@ -641,6 +662,7 @@ static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 static int scan_games(const char *base, const char *folder,
 		      struct ggame **out, int *nall, int sec_filter, int tree,
 		      int *oom, int *skips);
+static int scan_skips;		/* the entries games_tally() left out */
 
 /* the model id is the folder, except the "Arcade" system: its folder is
  * mame, its model the MAME cabinet called arcade */
@@ -677,24 +699,11 @@ static void ports_name(struct gsystem *s)
 	}
 }
 
-static void ports_system(void)
+/* the Ports system with n games, no list of them yet */
+static void ports_place(int n)
 {
-	char path[300], full[600];
-	struct gsystem *s;
-	struct ggame *g = NULL;
-	int n;
+	struct gsystem *s = &sys[nsys];
 
-	ports_si = -1;
-	if (nsys >= G_MAX_SYSTEMS)
-		return;
-	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
-	path_of(full, sizeof(full), path);
-	n = scan_games(full, PORTS_FOLDER, &g, NULL, 0, 0, NULL, NULL);
-	if (n <= 0) {
-		free(g);
-		return;
-	}
-	s = &sys[nsys];
 	memset(s, 0, sizeof(*s));
 	snprintf(s->folder, sizeof(s->folder), "%s", PORTS_FOLDER);
 	ports_lang = -1;
@@ -703,6 +712,28 @@ static void ports_system(void)
 	s->nemu = 1;
 	ports_own_model = model_there(PORTS_MODEL);
 	s->has_model = model_there(model_id(PORTS_FOLDER));
+	s->ngames = n;
+	list_drop(nsys);
+	curdir[nsys][0] = 0;
+	games_lists_gen++;
+	ports_si = nsys++;
+}
+
+static void ports_system(void)
+{
+	char path[300], full[600];
+	struct ggame *g = NULL;
+	int n;
+
+	memset(&cnt[G_PORTS], 0, sizeof(cnt[G_PORTS]));
+	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
+	path_of(full, sizeof(full), path);
+	n = scan_games(full, PORTS_FOLDER, &g, NULL, 0, 0, NULL, NULL);
+	if (n <= 0) {
+		free(g);
+		return;
+	}
+	ports_place(n);
 	/* child mode's rule on the list read: what it hides goes */
 	{
 		int all = n;
@@ -715,22 +746,72 @@ static void ports_system(void)
 		(void)all;
 #endif
 	}
-	s->ngames = n;
-	list_drop(nsys);
-	allbuf[nsys] = lists[nsys] = g;
-	alln[nsys] = listn[nsys] = n;
-	basel[nsys] = strlen(full);
-	curdir[nsys][0] = 0;
-	games_lists_gen++;
-	ports_si = nsys++;
+	sys[ports_si].ngames = cnt[G_PORTS].games = n;
+	allbuf[ports_si] = lists[ports_si] = g;
+	alln[ports_si] = listn[ports_si] = n;
+	basel[ports_si] = strlen(full);
 }
 
-int games_init(void)
+/* the shown systems: the ones with a game */
+void games_counts_show(void)
+{
+	int i;
+
+	nshown = 0;
+	for (i = 0; i < nsys; i++)
+		if (sys[i].ngames > 0)
+			shown[nshown++] = i;
+}
+
+const char *games_count_folder(int i)
+{
+	if (i == G_PORTS)
+		return PORTS_FOLDER;
+	return i >= 0 && i < (ports_si >= 0 ? ports_si : nsys) ?
+	       sys[i].folder : NULL;
+}
+
+const struct gcount *games_count_get(int i)
+{
+	return &cnt[i];
+}
+
+int games_count_set(int i, const struct gcount *c)
+{
+	int si = i == G_PORTS ? ports_si : i, was;
+
+	cnt[i] = *c;
+	if (si < 0) {
+		if (c->games <= 0)
+			return 0;
+		ports_place(c->games);
+		return 2;
+	}
+	was = sys[si].ngames;
+	sys[si].ngames = c->games;
+	if (was == c->games)
+		return 0;
+	return (was > 0) != (c->games > 0) ? 2 : 1;
+}
+
+/* the counts kept from before for one folder; NULL: none */
+static const struct gcount *kept_of(const struct gkept *k, const char *folder)
+{
+	int i;
+
+	for (i = 0; i < k->n; i++)
+		if (!strcmp(k->s[i].folder, folder))
+			return &k->s[i].c;
+	return NULL;
+}
+
+/* games_init(), or with <k> games_init_kept() */
+static int systems_init(const struct gkept *k)
 {
 	char full[600], toast_name[64] = "";
 	FILE *f;
 	char line[512];
-	int i, long_skips = 0;
+	int long_skips = 0;
 
 	nsys = nshown = 0;
 	ports_si = -1;
@@ -793,14 +874,19 @@ int games_init(void)
 		/* in the list before it is counted: the arcade names find
 		 * its cores by its folder (games_sys_folder()) */
 		nsys++;
-		{
-			char path[300];
+		if (k) {
+			const struct gcount *c = kept_of(k, folder);
 
-			snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
-			path_of(full, sizeof(full), path);
-			s->ngames = scan_games(full, folder, NULL, NULL, 1, 0,
-					       &oom, &skips);
+			if (!c) {
+				fclose(f);
+				return -1;
+			}
+			cnt[nsys - 1] = *c;
+		} else {
+			oom = games_tally(folder, NULL, &cnt[nsys - 1]);
+			skips = scan_skips;
 		}
+		s->ngames = cnt[nsys - 1].games;
 		long_skips += skips;
 		/* a folder too big to count is not the same as an empty
 		 * one: say so (stderr) and show it (a toast below) */
@@ -813,10 +899,17 @@ int games_init(void)
 		}
 	}
 	fclose(f);
-	ports_system();
-	for (i = 0; i < nsys; i++)
-		if (sys[i].ngames > 0)
-			shown[nshown++] = i;
+	if (!k) {
+		ports_system();
+		games_counts_gen++;
+	} else {
+		const struct gcount *c = kept_of(k, PORTS_FOLDER);
+
+		if (!c)
+			return -1;
+		games_count_set(G_PORTS, c);
+	}
+	games_counts_show();
 	if (toast_name[0])
 	{
 		char msg[160];
@@ -835,7 +928,7 @@ int games_init(void)
 			"long, or too many in folders\n", long_skips);
 #ifdef X7_HEADLESS
 	{
-		int models = 0;
+		int i, models = 0;
 
 		for (i = 0; i < nsys; i++)
 			if (sys[i].ngames > 0)
@@ -849,6 +942,16 @@ int games_init(void)
 	}
 #endif
 	return 0;
+}
+
+int games_init(void)
+{
+	return systems_init(NULL);
+}
+
+int games_init_kept(const struct gkept *k)
+{
+	return systems_init(k);
 }
 
 const struct gsystem *games_sys_folder(const char *folder)
@@ -1970,8 +2073,11 @@ struct sctx {
 	int nested;		/* of them, in folders two or more deep */
 	int oom;
 	int skips;		/* entries left out: a path too long, a cap */
+	uint32_t names;		/* a sum over the names read (names_add()) */
 	int cut;		/* folders below G_MAX_DEPTH not looked into */
 };
+static int scan_files;		/* what the last scan met (struct gcount) */
+static uint32_t scan_names;
 
 static int ctx_grow(struct sctx *c)
 {
@@ -1986,6 +2092,26 @@ static int ctx_grow(struct sctx *c)
 	c->g = ng;
 	c->cap = ncap;
 	return 0;
+}
+
+/* the entries of the folder <rel> (NULL: the top level) go into the sum
+ * over the names (struct gcount): of their order on the card it says
+ * nothing */
+static void names_add(struct sctx *c, const char *rel, const struct ent *e,
+		      int n)
+{
+	uint32_t top = 2166136261u, h;
+	const char *s;
+	int i;
+
+	for (s = rel ? rel : ""; *s; s++)
+		top = (top ^ (unsigned char)*s) * 16777619u;
+	for (i = 0; i < n; i++) {
+		h = (top ^ (e[i].dir ? '/' : '|')) * 16777619u;
+		for (s = e[i].name; *s; s++)
+			h = (h ^ (unsigned char)*s) * 16777619u;
+		c->names += h;
+	}
 }
 
 /* one game: the file <fname> of the folder <dir>, whose path below the
@@ -2254,6 +2380,7 @@ static int analyze_folder(struct sctx *c, const char *path, const char *rel,
 	}
 	if (m <= 0)
 		goto out;
+	names_add(c, rel, in, m);
 	for (i = 0; inh && i < (int)inh->n; i++)
 		if (tracks_put(&refs, inh->v[i], strlen(inh->v[i]))) {
 			c->oom = 1;
@@ -2440,6 +2567,7 @@ static void scan_top(struct sctx *c)
 		free(e);
 		return;
 	}
+	names_add(c, NULL, e, n);
 	if (cd && (c->md & ROMS_DOS)) {
 		for (i = 0; i < n && !c->oom; i++)
 			if (!e[i].dir && ext_is_image(e[i].name) &&
@@ -2675,6 +2803,8 @@ static int scan_games(const char *base, const char *folder,
 	 * the gamelist) and child mode's rule */
 	c.collect = out || gmeta_hiding() || (sec_filter && sec_child_on());
 	scan_top(&c);
+	scan_files = c.total;
+	scan_names = c.names;
 	if (skips)
 		*skips += c.skips;
 #ifdef X7_HEADLESS
@@ -2761,6 +2891,52 @@ static int scan_games(const char *base, const char *folder,
 		*nall = ng;
 	*out = g;
 	return ng;
+}
+
+int games_tally(const char *folder, const struct gcount *was,
+		struct gcount *now)
+{
+	char path[300], base[600], list[640];
+	struct stat st;
+	int oom = 0;
+
+	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
+	path_of(base, sizeof(base), path);
+	memset(now, 0, sizeof(*now));
+	scan_skips = 0;
+	if (ports_is(folder)) {
+		now->games = scan_games(base, folder, NULL, NULL, 1, 0, &oom,
+					NULL);
+		return oom ? -1 : 0;
+	}
+	/* (its size and date first: one that is written while it is read is
+	 * read again the next time) */
+	snprintf(list, sizeof(list), "%s/gamelist.xml", base);
+	if (!stat(list, &st)) {
+		now->list_size = (long long)st.st_size;
+		now->list_time = (long long)st.st_mtime;
+	}
+	if (was) {
+		struct sctx c;
+
+		memset(&c, 0, sizeof(c));
+		c.base = base;
+		c.md = md_roms(folder);
+		scan_top(&c);
+		if (c.oom)
+			return -1;
+		if (c.total == was->files && c.names == was->names &&
+		    now->list_size == was->list_size &&
+		    now->list_time == was->list_time) {
+			*now = *was;
+			return 0;
+		}
+	}
+	now->games = scan_games(base, folder, NULL, NULL, 1, 0, &oom,
+				&scan_skips);
+	now->files = scan_files;
+	now->names = scan_names;
+	return oom ? -1 : 0;
 }
 
 /* how many folders deep the game with the entry key <key> is: its parts */
@@ -3237,13 +3413,14 @@ int games_rename(int i, int g, const char *name)
 
 /* the files of the i-th shown system changed: forget its list, count
  * it again and rebuild the shown systems */
-static void games_recount(int i, const char *base)
+static void games_recount(int i)
 {
-	int si = shown[i], j, oom = 0;
+	int si = shown[i], oom;
 
 	games_reload(i);
-	sys[si].ngames = scan_games(base, sys[si].folder, NULL, NULL, 1, 0,
-				    &oom, NULL);
+	oom = games_tally(sys[si].folder, NULL, &cnt[si]);
+	sys[si].ngames = cnt[si].games;
+	games_counts_gen++;
 	if (oom) {
 		char msg[160];
 
@@ -3253,10 +3430,7 @@ static void games_recount(int i, const char *base)
 			 sys[si].name);
 		set_toast(msg);
 	}
-	nshown = 0;
-	for (j = 0; j < nsys; j++)
-		if (sys[j].ngames > 0)
-			shown[nshown++] = j;
+	games_counts_show();
 }
 
 /* what the files the last games_delete() removed held (0 for a game in a
@@ -3352,7 +3526,7 @@ int games_delete(int i, int g)
 	if (rc) {
 		/* what is left must show as it now is on the card */
 		sync();
-		games_recount(i, base);
+		games_recount(i);
 		return -3;
 	}
 	/* the label picture (a missing one is fine) */
@@ -3367,7 +3541,7 @@ int games_delete(int i, int g)
 		rc = -1;
 	sync();
 	/* the list and the counts follow the card */
-	games_recount(i, base);
+	games_recount(i);
 	return rc ? -1 : 0;
 }
 

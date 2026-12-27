@@ -13,6 +13,16 @@
 # CONFIG_CRONTAB is not set
 # CONFIG_KLOGD is not set
 
+# The start is mostly shell scripts. Two things make them faster: the shell
+# looks a character's meaning up in a table (3 KB) instead of searching for it,
+# and BusyBox is one static program without relocations, so that starting it
+# means no other files, no symbols and no patched pages (5 instead of 12 ms on
+# the console, a few dozen times per start). Nothing in it loads a library
+# later (NSS): the root has no other user database than /etc/passwd.
+# CONFIG_ASH_OPTIMIZE_FOR_SIZE is not set
+CONFIG_STATIC=y
+# CONFIG_PIE is not set
+
 # Added: timeout (x7-soundtest) and conveniences for the USB shell.
 CONFIG_TIMEOUT=y
 CONFIG_FEATURE_VI_REGEX_SEARCH=y

@@ -1,7 +1,7 @@
 #!/bin/sh
 # X7 Game: stop the services at power-off (BusyBox init calls this).
 #
-# Like rcS: the boot log and the runner are x7-initrun, and the scripts run
+# Like rcS and rcL: the boot log and the runner are x7-initrun, and the scripts run
 # one at a time with their output in the log, on the screen while the
 # card's developer option boot_console is on. S00x7boot runs last and
 # unmounts the card, so the option is readable for every script before it.
@@ -24,11 +24,34 @@ else
 	}
 fi
 
+# Switched off in the first seconds: the second half of the start (rcL) still
+# runs. It would start what is stopped below, and its report is written to
+# the card that S00x7boot unmounts. Init made it the leader of a group of its
+# own, so its scripts and what they left waiting (S40x7ram, S41x7zram) go with
+# it. One second at most: the check of the AVP's memory cannot be cut short,
+# but it holds nothing on the cards. An rcL that has only just begun and has
+# no pid there yet finds the mark, and starts nothing.
+echo stopping 2>/dev/null > /run/x7-stopping
+late=
+test -f /run/x7-late.pid && read -r late < /run/x7-late.pid
+case $late in
+''|*[!0-9]*|0*|1) ;;
+*)
+	# (BusyBox wants no "--" before the group, dash wants one)
+	kill -s TERM -- "-$late" 2>/dev/null || kill -s TERM "-$late" 2>/dev/null
+	i=0
+	while kill -0 "$late" 2>/dev/null && test $i -lt 10; do
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	;;
+esac
+
 console_on() {
 	test "$(/usr/libexec/x7-devopts boot_console 2>/dev/null)" = on
 }
 
-# Kernel messages during shutdown follow the same switch. S99x7done turned
+# Kernel messages during shutdown follow the same switch. rcS turned
 # them off for the game list; open them again only for this shutdown when
 # the card asks for the console (the card is still mounted here).
 if console_on; then

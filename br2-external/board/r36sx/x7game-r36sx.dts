@@ -148,6 +148,13 @@
 		max-frequency = <20000000>;
 		broken-cd;
 		card-detect-delay = <200>;
+		/*
+		 * The bootloader has just read this kernel from the card: take it
+		 * over as it is, a reset costs half a second (kernel patch 0027).
+		 * Its supply can't be switched: 1 ms is enough where 10 are waited.
+		 */
+		x7,sd-running;
+		post-power-on-delay-ms = <1>;
 	};
 
 	/* UART0: its TX pin L12 is the Vol- button, so it stays off. */
@@ -222,6 +229,12 @@
 		#size-cells = <1>;
 		ranges;
 
+		/* what the bootloader gave the AVP to run (mkx7boot.py): kept,
+		 * so the driver below can see that it is X7 Game's stand-in */
+		avp_code: avp-code@1100000 {
+			reg = <0x01100000 0x4000>;
+		};
+
 		avp_area: avp-area@30bf000 {
 			reg = <0x030bf000 0x04f41000>;
 		};
@@ -229,7 +242,7 @@
 
 	avp-free-ram {
 		compatible = "nzeus,r36s-avp-free-ram";
-		memory-region = <&avp_area>;
+		memory-region = <&avp_area>, <&avp_code>;
 	};
 
 	/* Face buttons, D-pad, L1/R1, Select/Start: the 12-bit shift register. */

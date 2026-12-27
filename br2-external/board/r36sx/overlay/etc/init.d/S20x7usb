@@ -5,12 +5,19 @@
 # the same and the switch works without re-plugging. If the USB controller
 # is not ready yet, x7-usb-gadget waits for it in the background.
 #
+# Before the port opens, the last session's report loses the button presses an
+# older system may have logged in it (S00x7boot scrub).
+#
 # At power-off, a USB drive still on the PC (Transfer files) is taken back
 # first: the PC sees the drive go before the console does, and what it had
 # sent is on the card. X7DATA itself stays unmounted (S05x7data's stop has
 # nothing to do); the next start finds out whether the PC closed it.
+
 case "$1" in
-start) /usr/sbin/x7-usb-gadget ;;
+start)
+	/etc/init.d/S00x7boot scrub
+	/usr/sbin/x7-usb-gadget
+	;;
 stop)
 	if test -e /run/x7-usb-storage; then
 		/usr/sbin/x7-usb-gadget storage-off > /dev/null 2>&1

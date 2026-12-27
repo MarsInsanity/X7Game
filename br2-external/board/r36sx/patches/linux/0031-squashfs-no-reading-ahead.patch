@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: X7 Game build <x7game@invalid>
+Date: Sat, 26 Dec 2026 12:00:00 +0000
+Subject: [PATCH] squashfs: no reading ahead (X7 Game)
+
+squashfs reads and unpacks a block (128 KB) in the context of whoever asks for
+it. What the page cache adds by reading ahead does not arrive in the
+background, as with other file systems: the program waits for that, too,
+whether it ever uses it or not. The start of the console is full of small
+programs that need a few pages of a file here and there.
+
+Give squashfs a backing_dev_info of its own, without reading ahead. It is what
+9eec1d897139 ("squashfs: provide backing_dev_info in order to disable
+read-ahead") did until squashfs got a readahead function. The card's other
+file systems keep theirs.
+
+A file that is read from its beginning to its end is read as before, block by
+block. In a model of the console's start (QEMU, with the speed of its card),
+the menu is there 0.18 s earlier.
+---
+ fs/squashfs/super.c | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/fs/squashfs/super.c b/fs/squashfs/super.c
+index 5dabc57..c762b96 100644
+--- a/fs/squashfs/super.c
++++ b/fs/squashfs/super.c
+@@ -28,6 +28,7 @@
+ #include <linux/init.h>
+ #include <linux/module.h>
+ #include <linux/magic.h>
++#include <linux/backing-dev.h>
+ #include <linux/xattr.h>
+ 
+ #include "squashfs_fs.h"
+@@ -177,6 +178,25 @@ static const struct squashfs_decompressor *supported_squashfs_filesystem(
+ }
+ 
+ 
++static int squashfs_bdi_init(struct super_block *sb)
++{
++	int err;
++	unsigned int major = MAJOR(sb->s_dev);
++	unsigned int minor = MINOR(sb->s_dev);
++
++	bdi_put(sb->s_bdi);
++	sb->s_bdi = &noop_backing_dev_info;
++
++	err = super_setup_bdi_name(sb, "squashfs_%u_%u", major, minor);
++	if (err)
++		return err;
++
++	sb->s_bdi->ra_pages = 0;
++	sb->s_bdi->io_pages = 0;
++
++	return 0;
++}
++
+ static int squashfs_fill_super(struct super_block *sb, struct fs_context *fc)
+ {
+ 	struct squashfs_mount_opts *opts = fc->fs_private;
+@@ -191,6 +211,18 @@ static int squashfs_fill_super(struct super_block *sb, struct fs_context *fc)
+ 
+ 	TRACE("Entered squashfs_fill_superblock\n");
+ 
++	/*
++	 * squashfs reads and unpacks a block at once, in the context of whoever
++	 * asked for it: reading ahead only makes that program wait for blocks it
++	 * may never use. An own backing_dev_info switches it off for squashfs
++	 * alone (the card's other file systems keep theirs).
++	 */
++	err = squashfs_bdi_init(sb);
++	if (err) {
++		errorf(fc, "squashfs init bdi failed");
++		return err;
++	}
++
+ 	if (!devblksize) {
+ 		errorf(fc, "squashfs: unable to set blocksize\n");
+ 		return -EINVAL;

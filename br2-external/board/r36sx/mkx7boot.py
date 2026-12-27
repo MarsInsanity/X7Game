@@ -9,7 +9,8 @@
 Writes to DIR:
   x7game.dtb          our board description (appended to the kernel)
   kernel.uImage       the kernel: gzip legacy uImage, load 0x80100000, entry
-                      0x81000000 (a small shim that jumps to kernel_entry)
+                      the small shim behind the board description, which
+                      jumps to kernel_entry
   avp.uImage          a 5-instruction stand-in for the AVP co-processor
                       firmware: Linux gets the AVP's memory
   kernel-v27.dll, avp-v27.dll
@@ -38,8 +39,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOAD = 0x80100000          # where the kernel runs
-SHIM = 0x81000000          # the bootloader jumps here; the shim jumps to kernel_entry
-PAD = SHIM - LOAD          # kernel + dtb are padded to this, then the shim follows
 HEAP = 0x1da0000           # the bootloader's heap starts here (stock DT bootmem)
 AVP_LOAD = 0xA1100000
 UIMAGE_MAGIC = 0x27051956
@@ -117,20 +116,28 @@ def kernel_image(vmlinux, dtb, cross, tmp, system_map=None):
     assert symbols['__appended_dtb'] == address + size, \
         'the raw image does not end at __appended_dtb (CONFIG_MIPS_RAW_APPENDED_DTB?)'
     assert symbols['__appended_dtb'] + len(dtb) <= symbols['__bss_start'], 'DTB overlaps .bss'
-    assert address + memsize < SHIM, 'kernel (with .bss) reaches the entry shim'
-    assert len(raw) + len(dtb) < PAD, 'kernel + DTB too big'
 
+    # The shim: the bootloader jumps to it, it jumps to kernel_entry. It lies
+    # behind the DTB, in the room the kernel leaves for that (1 MiB, below its
+    # .bss, given back with the init memory). It was at 0x81000000 once, and
+    # the bootloader unpacked 7 MB of zeros for it at every start.
+    shim = (address + size + len(dtb) + 0xfff) & ~0xfff
     template = (HERE / 'entry.S.in').read_text()
     stub = assemble(cross, template.replace('@ENTRY_HI@', hex(entry >> 16))
-                    .replace('@ENTRY_LO@', hex(entry & 0xffff)), SHIM, tmp, 'entry')
+                    .replace('@ENTRY_LO@', hex(entry & 0xffff)), shim, tmp, 'entry')
     assert 0 < len(stub) < 4096
-    payload_raw = (raw + dtb).ljust(PAD, b'\0') + stub
-    assert 0x100000 + len(payload_raw) < HEAP, 'kernel would overwrite the bootloader heap'
+    assert shim + len(stub) <= symbols['__bss_start'], 'the entry shim overlaps .bss'
+    payload_raw = (raw + dtb).ljust(shim - LOAD, b'\0') + stub
+    # What the bootloader loads next to it, and what it works with, must stay
+    # out of the kernel's way: a console that starts it shows nothing at all
+    end = (LOAD & 0x1fffffff) + max(len(payload_raw), memsize)
+    assert end <= AVP_LOAD & 0x1fffffff, 'the kernel reaches the AVP stand-in'
+    assert end <= HEAP, 'the kernel reaches the bootloader heap'
     payload = gzip.compress(payload_raw, compresslevel=9, mtime=0)
-    image = uimage(payload, LOAD, SHIM, 5, 2, 1, 'X7 Game kernel')
-    assert check_uimage(image) == (LOAD, SHIM)
+    image = uimage(payload, LOAD, shim, 5, 2, 1, 'X7 Game kernel')
+    assert check_uimage(image) == (LOAD, shim)
     assert gzip.decompress(image[64:]) == payload_raw
-    return image, dict(kernel_entry=hex(entry), load=hex(LOAD), entry_shim=hex(SHIM),
+    return image, dict(kernel_entry=hex(entry), load=hex(LOAD), entry_shim=hex(shim),
                        raw_bytes=len(raw), dtb_bytes=len(dtb), memsize=memsize)
 
 

@@ -86,8 +86,8 @@ static int bat_written_valid;
  * only in the direction the battery is going (down on battery, up while
  * charging; on battery a value more than 3 % above the shown one may climb
  * slowly after a minute, so a low start-up seed can correct itself). Seeded
- * at start once the 16-sample ring is full; before that the raw kernel value
- * is shown. A charger change keeps the shown value and only switches the
+ * at start once the 16-sample ring is full; before that the first raw kernel
+ * value is shown. A charger change keeps the shown value and only switches the
  * allowed direction, so the charger's voltage step cannot move it. */
 static int bat_hyst_pct = -1;
 static int bat_hyst_seeded;
@@ -307,8 +307,9 @@ static void battery_state_update(double now, int pct10, int percent,
 	 * kernel's single noisy sample, and only one 1 % step every
 	 * BAT_HYST_STEP seconds, down while on battery and up on the charger.
 	 * A charger change keeps the shown value (the cable makes the ADC
-	 * step) and only switches the allowed direction. At start the raw
-	 * value is shown until the ring has enough samples to average. */
+	 * step) and only switches the allowed direction. At start the first
+	 * raw value stays until the ring has enough samples to average: the
+	 * menu is up by then, and single readings jump by a few percent. */
 	if (bat_hyst_charger != charger) {
 		if (bat_hyst_charger < 0) {
 			bat_hyst_seeded = 0;
@@ -324,7 +325,7 @@ static void battery_state_update(double now, int pct10, int percent,
 			bat_hyst_pct = avg;
 			bat_hyst_seeded = 1;
 			bat_hyst_at = now;
-		} else if (percent >= 0) {
+		} else if (bat_hyst_pct < 0) {
 			bat_hyst_pct = percent;
 		}
 	}

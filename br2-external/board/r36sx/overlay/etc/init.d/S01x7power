@@ -6,12 +6,9 @@ test "$1" = start || exit 0
 test -f /run/x7game.conf && . /run/x7game.conf
 for P in /sys/bus/platform/devices/*.power; do break; done
 test -e "$P" || exit 0
-test "$(cat /sys/class/power_supply/charger/online 2>/dev/null)" = 1 && exit 0
-# averaged over reads 50 ms apart (the same reading x7-update uses)
-level=$(/usr/libexec/x7-battery)
-test -n "$level" || exit 0
-# for the boot page's battery line (x7-bootpage): no second reading
-echo "$level" > /run/x7-boot-battery 2>/dev/null
+on=
+read -r on 2>/dev/null < /sys/class/power_supply/charger/online
+test "$on" = 1 && exit 0
 cutoff=${battery_boot_level:-132}
 # x7game.cfg is untrusted text. As x7-update's power_ok() does, take a bad
 # value as the default: a non-number makes the -le test fail (so the boot
@@ -24,6 +21,24 @@ esac
 if test "$cutoff" -ge 175 2>/dev/null; then
 	cutoff=132
 fi
+# One reading is enough for a battery that is well above that (12 steps are a
+# quarter of the whole scale, single readings are a few steps apart). Closer
+# to it, or without a reading, the average of eight decides, taken over a
+# third of a second (x7-battery, the same reading x7-update uses).
+level=
+read -r line 2>/dev/null < "$P/stock_levels"
+case $line in
+*battery=[0-9]*)
+	level=${line#*battery=}
+	level=${level%%[!0-9]*}
+	;;
+esac
+if test -z "$level" || ! test $((level - 12)) -gt "$cutoff"; then
+	level=$(/usr/libexec/x7-battery)
+fi
+test -n "$level" || exit 0
+# for the boot page's battery line (x7-bootpage): no second reading
+echo "$level" 2>/dev/null > /run/x7-boot-battery
 if test "$level" -le "$cutoff"; then
 	/usr/libexec/x7-say "X7 Game: the battery is too low to start (level $level, needs more than $cutoff)."
 	/usr/libexec/x7-say "Plug a charger into the DC port, then switch on again."

@@ -191,7 +191,7 @@ start() {
 	test -e "$GUARD" && return 6
 	x7_data_mounted || return 4
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null) || return 4
-	fs=$(probe_get fs)
+	probe_read
 	case "$fs" in
 	exfat|fat32) ;;
 	*) return 4 ;;
@@ -253,16 +253,17 @@ start() {
 		klog "USB drive: X7DATA could not be read after the unmount: mounted back, repair offered" 4
 		return 1
 	}
-	fs=$(probe_get fs)
+	probe_read
 	state=clean
-	test "$(probe_get dirty)" = 1 && state=dirty
+	test "$dirty" = 1 && state=dirty
 	klog "USB drive: X7DATA $state when handed to the PC"
 	if test "$state" = dirty && test "$fs" = exfat; then
 		if check_exfat; then
 			# only log the state after the check when the probe worked
 			if probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null); then
+				probe_read
 				state=clean
-				test "$(probe_get dirty)" = 1 && state=dirty
+				test "$dirty" = 1 && state=dirty
 				klog "USB drive: X7DATA $state after the check" 5
 			fi
 		else
@@ -356,7 +357,7 @@ stop() {
 	test -n "$old_fs" || old_fs=$pre_fs
 	probe=$(/usr/sbin/x7-datapart probe /dev/mmcblk0 2097152 2>/dev/null)
 	prc=$?
-	fs=$(probe_get fs)
+	probe_read
 	if test "$prc" -ne 0; then
 		# unverified: a failed probe is "no check", never clean; the
 		# fs type comes from the guard or whatever the probe printed
@@ -364,7 +365,7 @@ stop() {
 		x7_data_dirty "$fs"
 		rc=1
 		klog "X7DATA could not be read after the PC: repair offered" 4
-	elif test "$(probe_get dirty)" = 1; then
+	elif test "$dirty" = 1; then
 		if test "$fs" = exfat; then
 			if ! check_exfat; then
 				x7_data_dirty "$fs"

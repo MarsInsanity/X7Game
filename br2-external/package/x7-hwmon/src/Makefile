@@ -1,5 +1,6 @@
-# x7-hwmon, x7-datapart, x7-padd, x7-browser, x7-fbspeed, x7-perfstat,
-# x7-position and x7-keyheld (built by Buildroot with the target toolchain)
+# x7-hwmon, x7-datapart and x7-padd (as one program, x7-early), x7-browser,
+# x7-fbspeed, x7-perfstat, x7-position and x7-keyheld (built by Buildroot with
+# the target toolchain)
 CFLAGS ?= -O2
 # override: Buildroot passes CFLAGS on the command line, which would drop a
 # plain += (these are added after its flags)
@@ -12,8 +13,10 @@ HWMON_SOURCES = x7-hwmon.c hwmon-util.c hwmon-input.c hwmon-audio.c \
 	hwmon-light.c hwmon-osd.c hwmon-power.c hwmon-standby.c \
 	hwmon-battery.c hwmon-batstate.c hwmon-battlog.c hwmon-ports.c
 
-PROGRAMS = x7-hwmon x7-datapart x7-padd x7-browser x7-fbspeed x7-perfstat \
-	x7-position x7-keyheld
+PROGRAMS = x7-early x7-browser x7-fbspeed x7-perfstat x7-position x7-keyheld
+# the three in x7-early, each as a program of its own: only by name, for a
+# test by hand
+SINGLE = x7-hwmon x7-datapart x7-padd
 
 all: $(PROGRAMS)
 
@@ -40,6 +43,30 @@ x7-hwmon: $(HWMON_SOURCES) hwmon.h $(X7EMU) $(X7EMU:.c=.h) | hwmon-check
 	$(CC) $(CFLAGS) -I$(X7_COMMON_DIR) $(ONLY_USED) $(LDFLAGS) -o $@ \
 		$(HWMON_SOURCES) $(X7EMU)
 
+# The three programs the start needs before the menu, in one file (x7-early.c).
+# EARLY_CFLAGS and EARLY_LDFLAGS: what the package adds so that it starts fast
+# (external.mk, X7_START_CFLAGS).
+EARLY_CFLAGS ?=
+EARLY_LDFLAGS ?=
+EARLY_OBJS = $(addprefix early/,x7-early.o $(HWMON_SOURCES:.c=.o) x7emu.o \
+	x7-padd.o x7-datapart.o)
+early/x7-hwmon.o: EARLY_MAIN = -Dmain=hwmon_main
+early/x7-padd.o: EARLY_MAIN = -Dmain=padd_main
+early/x7-datapart.o: EARLY_MAIN = -Dmain=datapart_main
+
+early/%.o: %.c hwmon.h $(X7EMU:.c=.h) | hwmon-check
+	@mkdir -p early
+	$(CC) $(CFLAGS) $(EARLY_CFLAGS) $(EARLY_MAIN) -I$(X7_COMMON_DIR) \
+		-ffunction-sections -c -o $@ $<
+early/x7emu.o: $(X7EMU) $(X7EMU:.c=.h)
+	@mkdir -p early
+	$(CC) $(CFLAGS) $(EARLY_CFLAGS) -I$(X7_COMMON_DIR) \
+		-ffunction-sections -c -o $@ $(X7EMU)
+
+x7-early: $(EARLY_OBJS)
+	$(CC) $(CFLAGS) $(EARLY_CFLAGS) $(LDFLAGS) -Wl,--gc-sections \
+		$(EARLY_LDFLAGS) -o $@ $(EARLY_OBJS)
+
 # x7-perfstat uses llround()
 x7-perfstat: x7-perfstat.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -lm
@@ -49,16 +76,19 @@ x7-position: x7-position.c $(X7POS) $(X7POS:.c=.h) $(X7EMU) $(X7EMU:.c=.h)
 		x7-position.c $(X7POS) $(X7EMU)
 
 install: $(PROGRAMS)
-	install -D -m 0755 x7-hwmon $(DESTDIR)$(PREFIX)/bin/x7-hwmon
-	install -D -m 0755 x7-datapart $(DESTDIR)$(PREFIX)/sbin/x7-datapart
-	install -D -m 0755 x7-padd $(DESTDIR)$(PREFIX)/sbin/x7-padd
+	install -D -m 0755 x7-early $(DESTDIR)$(PREFIX)/libexec/x7-early
 	install -D -m 0755 x7-browser $(DESTDIR)$(PREFIX)/bin/x7-browser
+	install -d -m 0755 $(DESTDIR)$(PREFIX)/sbin
+	ln -sf ../libexec/x7-early $(DESTDIR)$(PREFIX)/bin/x7-hwmon
+	ln -sf ../libexec/x7-early $(DESTDIR)$(PREFIX)/sbin/x7-datapart
+	ln -sf ../libexec/x7-early $(DESTDIR)$(PREFIX)/sbin/x7-padd
 	install -D -m 0755 x7-fbspeed $(DESTDIR)$(PREFIX)/bin/x7-fbspeed
 	install -D -m 0755 x7-perfstat $(DESTDIR)$(PREFIX)/bin/x7-perfstat
 	install -D -m 0755 x7-position $(DESTDIR)$(PREFIX)/libexec/x7-position
 	install -D -m 0755 x7-keyheld $(DESTDIR)$(PREFIX)/libexec/x7-keyheld
 
 clean:
-	rm -f $(PROGRAMS)
+	rm -f $(PROGRAMS) $(SINGLE)
+	rm -rf early
 
 .PHONY: all install clean hwmon-check

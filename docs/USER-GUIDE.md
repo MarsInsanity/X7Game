@@ -699,9 +699,8 @@ Cancel is selected first.
 switches off like an old TV before the game starts. After the game, the
 cartridge comes back out.
 
-In the first 15–20 seconds after switching the console on, a game may wait
-a few seconds ("Preparing memory…") until all of the memory is available.
-This is normal.
+A game that starts right after the console was switched on may show "Preparing
+memory…" for a moment. This is normal.
 
 ### Search
 

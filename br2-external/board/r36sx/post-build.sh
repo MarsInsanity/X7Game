@@ -7,7 +7,7 @@ mkdir -p "$TARGET/boot" "$TARGET/root" "$TARGET/share" "$TARGET/usr/share/x7game
 # the legacy uImage magic, for x7-update (plain or V2.7-wrapped boot files)
 printf '\047\005\031\126' > "$TARGET/usr/share/x7game/uimage-magic"
 chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
-	"$TARGET"/etc/init.d/rcK "$TARGET"/usr/bin/x7-* \
+	"$TARGET"/etc/init.d/rcL "$TARGET"/etc/init.d/rcK "$TARGET"/usr/bin/x7-* \
 	"$TARGET/usr/sbin/x7-usb-gadget" "$TARGET/usr/sbin/x7-report" "$TARGET/usr/sbin/x7-update" "$TARGET/usr/sbin/x7-datarepair" \
 	"$TARGET/usr/sbin/x7-bugreport" \
 	"$TARGET/usr/libexec/x7-launch-userapp.sh" \
@@ -16,7 +16,8 @@ chmod 0755 "$TARGET"/etc/init.d/S*x7* "$TARGET"/etc/init.d/rcS \
 	"$TARGET/usr/libexec/x7-usb-shell" "$TARGET/usr/libexec/x7-devopts" \
 	"$TARGET/usr/libexec/x7-say" "$TARGET/usr/libexec/x7-clock" \
 	"$TARGET/usr/libexec/x7-battery" "$TARGET/usr/libexec/x7-padd-log" \
-	"$TARGET/usr/libexec/x7-fe-start" "$TARGET/usr/libexec/x7-keyscrub" \
+	"$TARGET/usr/libexec/x7-fe-start" "$TARGET/usr/libexec/x7-after" \
+	"$TARGET/usr/libexec/x7-keyscrub" \
 	"$TARGET/usr/libexec/x7-childmode" "$TARGET/usr/libexec/x7-apppid.sh" \
 	"$TARGET/usr/libexec/x7-uptime.sh"
 
