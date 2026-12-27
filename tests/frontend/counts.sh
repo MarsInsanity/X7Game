@@ -13,7 +13,7 @@
 #   - a delete, a Hide switch: the file follows;
 #   - the process ends before a game starts and with the menu, and what it
 #     runs for Ports ends with it; what Home shows is in the file by then;
-#   - its file cannot be read back: it is looked at again, and stays.
+#   - a full card: Home has the new numbers all the same.
 # Sourced by pages.sh, or run alone (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -248,28 +248,23 @@ ck "the question about X7DATA is answered: the loading line, then the count" \
 	sh -c "awk '/snapshot loading / { l = NR } /game counts: counted/ { c = NR } END { exit !(l && c > l) }' '$LOG/cn29.err' &&
 	       cmp -s '$OUT/loading.ppm' '$OUT/boot.ppm' && ! cmp -s '$OUT/loading.ppm' '$OUT/CN-ask.ppm'"
 
-# The process wrote its file and the menu cannot read it back (the card, or no
-# memory): it looks again after 5 s, three times in a row at most, and saves
-# nothing over that file, which is newer than what it shows
-cn_lost() { grep -c 'could not be read back' "$LOG/$1.err"; }
-cn_looks() { grep -c 'game counts looked at again' "$LOG/$1.err"; }
+# The card is full (the file's temp file cannot be made): the menu gets what
+# the process found from memory, the file stays as it was, and the next start
+# finds it again
 cn_fresh
 cn_run cn30a "$CNW"
 echo 4 >"$CNR/snes/kirby.smc"
-cn_run cn30 "w1,w800,w3000,scn30-wait,w3000,q" X7FE_COUNTS=lost1
-ck "the process's file cannot be read back: a second look" \
-	test "$(cn_lost cn30) $(cn_looks cn30)" = "1 2"
-ck "...some seconds later, and then the new number is there" \
-	cn_order cn30 'snapshot cn30-wait' 'game counts from the process'
-cn_fresh
-cn_run cn31a "$CNW"
-echo 4 >"$CNR/snes/kirby.smc"
-cn_run cn31 "w1,w800,w30000,A,w900,A,w4000,w2000,q" X7FE_COUNTS=lost9 \
-	X7FE_FAKE_GAME="cp '$CNF' '$FE/cn.lost'; exit 0"
-ck "never: three looks, then none in this session" \
-	test "$(cn_lost cn31) $(cn_looks cn31)" = "3 3"
-ck "...Home keeps its numbers, and the process's file stays (a game was started, too)" \
-	sh -c "! grep -q 'game counts from the process' '$LOG/cn31.err' && grep -q 'launching ' '$LOG/cn31.err' && grep -q '^snes 4 4 ' '$FE/cn.lost' && cmp -s '$CNF' '$FE/cn.lost'"
+cp "$CNF" "$FE/cn.was"
+mkdir "$PGSHARE/system/.x7-games.cache.tmp"
+cn_run cn30 "$CNW"
+ck "a full card: Home has the new number" \
+	cn_order cn30 'game count snes 3 -> 4' 'game counts from the process'
+ck "...the file is as it was, and nothing stays in memory" \
+	sh -c "cmp -s '$CNF' '$FE/cn.was' && test ! -e '$PGROOT/run/x7-games.new'"
+rmdir "$PGSHARE/system/.x7-games.cache.tmp"
+cn_run cn31 "$CNW"
+ck "...the next start finds it again, and there is room now" \
+	sh -c "grep -q 'game count snes 3 -> 4' '$LOG/cn31.err' && grep -q '^snes 4 4 ' '$CNF'"
 
 if [ -n "${CN_ALONE:-}" ]; then
 	echo
