@@ -921,6 +921,8 @@ Added to favorites	Добавлено в избранное
 Could not save the favorites.	Не удалось сохранить избранное.
 Could not save the favorites: the card refused the write.	Не удалось сохранить избранное: карта отклонила запись.
 Favorites	Избранное
+FAVORITE	ИЗБРАННОЕ
+Only favorites	Только избранное
 gamelist.xml is damaged: favorites not saved	gamelist.xml повреждён: избранное не сохранено
 Remove from favorites	Убрать из избранного
 Removed from favorites	Убрано из избранного

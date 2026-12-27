@@ -921,6 +921,8 @@ Added to favorites	おきにいりに追加しました
 Could not save the favorites.	おきにいりを保存できませんでした。
 Could not save the favorites: the card refused the write.	おきにいりを保存できませんでした：カードが書き込みを拒否しました。
 Favorites	おきにいり
+FAVORITE	おきにいり
+Only favorites	おきにいりだけ
 gamelist.xml is damaged: favorites not saved	gamelist.xml が破損しています：おきにいりは保存されません
 Remove from favorites	おきにいりから削除
 Removed from favorites	おきにいりから削除しました

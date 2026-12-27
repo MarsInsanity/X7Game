@@ -370,6 +370,19 @@ fl_ck "a killed x7-position: exit -1 in the log" \
 fl_ck "...the FN menu opens and says why" fl_bad_said flKilled
 fl_ck "...and Continue there goes back to the game, its run file back" \
 	fl_bad_back killed
+# the message fades in over 150 ms: a frame that is slow just then (100 ms, or
+# longer than all of it) leaves it neither pale nor out
+for t in 0 100 200; do
+	fl_fresh
+	fl_bad_game late$t
+	fl_run flLate$t "$FLLAUNCH,!fnhold,w3200,!fnrelease,w1200,sFL-say$t,w4000,sFL-said$t,B,w1200,q" \
+		X7FE_POSITION_RC=-9 X7FE_INGAME_LATE=$t
+done
+fl_ck "...and is there whole, for its 4 seconds" \
+	sh -c "cmp -s '$OUT/FL-said0.ppm' '$OUT/FL-said200.ppm' &&
+	       test -s '$OUT/FL-say0.ppm' && ! cmp -s '$OUT/FL-say0.ppm' '$OUT/FL-said0.ppm'"
+fl_ck "...also when its first frame is a slow one" \
+	sh -c "cmp '$OUT/FL-say0.ppm' '$OUT/FL-say100.ppm' && cmp '$OUT/FL-say0.ppm' '$OUT/FL-say200.ppm'"
 fl_fresh; fl_bad_game bad
 fl_run flBad "$FLLAUNCH,!fnhold,w3200,!fnrelease,w1200,B,w1200,q" X7FE_POSITION_RC=1
 fl_ck "a failed save opens the FN menu, which says why" fl_bad_said flBad

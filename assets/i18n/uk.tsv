@@ -921,6 +921,8 @@ Added to favorites	Додано до обраного
 Could not save the favorites.	Не вдалося зберегти обране.
 Could not save the favorites: the card refused the write.	Не вдалося зберегти обране: картка відмовила в записі.
 Favorites	Обране
+FAVORITE	ОБРАНЕ
+Only favorites	Лише обране
 gamelist.xml is damaged: favorites not saved	gamelist.xml пошкоджено: обране не збережено
 Remove from favorites	Прибрати з обраного
 Removed from favorites	Прибрано з обраного

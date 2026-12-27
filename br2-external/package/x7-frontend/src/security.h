@@ -194,26 +194,44 @@ int sec_mode_set(int mode);
  * visible, 0 hidden. sec_system_set(folder, 0) in allow mode also drops
  * that system's single games and exceptions from the list.
  * sec_game_set(folder, entry, 0) inside an allowed system hides that one
- * game; outside it, it removes it from the allowed list. */
+ * game; outside it, it removes it from the allowed list. Both take the
+ * child's favorite mark away with it (below). sec_game_list_off() is
+ * sec_game_set(folder, entry, 0) with the mark left as it is: a favorite
+ * goes on showing. For a folder's entry that is taken apart: each game in
+ * it gets one of its own. */
 int sec_system_rule(const char *folder);
 int sec_system_set(const char *folder, int on);
 int sec_game_rule(const char *folder, const char *entry);
 int sec_game_set(const char *folder, const char *entry, int on);
+int sec_game_list_off(const char *folder, const char *entry);
 int sec_app_rule(const char *id);
 int sec_app_set(const char *id, int on);
 int sec_app_forget(const char *id);	/* uninstalled: drop both lists' entry */
 int sec_app_unallow(const char *id);	/* another app's now: the Allow one */
 
+/* The child's favorites: the parent's choice, one list for both modes, and
+ * not the gamelist's favorites (those are the parent's own). In child mode
+ * they are the stars, the top of the lists and Home's Favorites (games.c).
+ * A favorite is always visible there: sec_game_rule() is 1 for it and its
+ * system shows, with this game alone when the system is blocked. The first
+ * answers with child mode off too. The second: SEC_OK, -1 it cannot be
+ * marked (or the list is full), SEC_IO not saved. */
+int sec_game_fav(const char *folder, const char *entry);
+int sec_game_fav_set(const char *folder, const char *entry, int on);
+
 /* What the lists hold, for the page that shows them even while the card is
- * pulled: SEC_LIST_SYS entries are folder names, SEC_LIST_GAME and
- * SEC_LIST_GAME_HIDDEN entries are "folder/entry", SEC_LIST_APP entries are
- * app ids. */
-enum { SEC_LIST_SYS, SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN, SEC_LIST_APP };
+ * pulled: SEC_LIST_SYS entries are folder names, SEC_LIST_GAME,
+ * SEC_LIST_GAME_HIDDEN and SEC_LIST_FAV (the child's favorites, the same in
+ * both modes) entries are "folder/entry", SEC_LIST_APP entries are app
+ * ids. */
+enum { SEC_LIST_SYS, SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN, SEC_LIST_APP,
+       SEC_LIST_FAV };
 int sec_list_count(int kind);
 const char *sec_list_item(int kind, int i);
 /* Remove one stored entry from the list the kind maps to in the mode child
- * mode uses: 0 removed and written, SEC_IO the write was refused, -1 it was
- * not on that list (or the kind is not one of the four, or entry is NULL).
+ * mode uses (a game's with the child's favorite of the same key): 0 removed
+ * and written, SEC_IO the write was refused, -1 it was not on that list (or
+ * the kind is not one of the five, or entry is NULL).
  * The setters are no-ops for an entry already on the list, so a stale entry
  * the card no longer has is removed this way (docs/SECURITY.md 4.3). */
 int sec_list_remove(int kind, const char *entry);

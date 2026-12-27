@@ -47,6 +47,11 @@ extern const struct lk_rows lk_rows40, lk_rows48, lk_rows56;
  * a list of lk_rows56 rows whose rows without a second line are these */
 extern const struct lk_rows lk_rows56_short;
 
+/* the favorite mark (stars.h) before a game's name, and what it moves the
+ * name by */
+#define LK_FAV_STAR	13
+#define LK_FAV_W	(LK_FAV_STAR + 5)
+
 /* ------------------------------------------- rows of two heights
  *
  * A list whose rows are tall (g: a second line under the name) or short

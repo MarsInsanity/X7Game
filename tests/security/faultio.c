@@ -1,6 +1,7 @@
 /*
  * The tests' card that hiccups: run-tests.sh links security.c with
- * -Wl,--wrap=open, so the security file's opens can be made to fail.
+ * -Wl,--wrap=open, so the security file's opens can be made to fail, and are
+ * counted.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -11,6 +12,7 @@
 
 int fault_opens;	/* fail this many opens of SEC_FILE (EIO) */
 int fault_reads;	/* open a folder instead: the read fails */
+int opens;		/* opens of SEC_FILE so far: every save makes some */
 
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...)
@@ -25,6 +27,7 @@ int __wrap_open(const char *path, int flags, ...)
 		va_end(ap);
 	}
 	if (!strcmp(path, SEC_FILE)) {
+		opens++;
 		if (fault_opens > 0) {
 			fault_opens--;
 			errno = EIO;

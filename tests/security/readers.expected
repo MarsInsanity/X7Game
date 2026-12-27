@@ -171,6 +171,8 @@ allow: the system, one hidden	child	1	1	demo:0/0 demo2:1/1 dem:1/1 d.mo:1/1 demo
 allow: one port, and hidden	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
 allow: the block lists are not read	child	1	1	demo:1/1 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
 allow: another system's game	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+block: a favorite of the child's lets no port through	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
+allow: a favorite of the child's lets no port through	child	1	1	demo:0/0 demo2:0/0 dem:0/0 d.mo:0/0 demo.sh:0/0 0:0/0 1e3:0/0 a_b-c.d:0/0 ports:0/0 abcdefghijklmnopqrstuvwxyz012345:0/0	-
 no mode= line	child	1	1	demo:0/0 demo2:1/1 dem:1/1 d.mo:1/1 demo.sh:1/1 0:1/1 1e3:1/1 a_b-c.d:1/1 ports:1/1 abcdefghijklmnopqrstuvwxyz012345:1/1	-
 values with a blank are other values	child	1	1	demo:1/1 demo2:1/1	-
 a blank before the = of a list	child	1	1	demo:1/1 demo2:1/1	-

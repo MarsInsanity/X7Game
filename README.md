@@ -59,6 +59,8 @@ should return these units, but if you can't, X7 Game OS is the solution.
   down to their kids after realizing they've been scammed and figured "I'll
   just buy an Odin 3."
   - Block apps, games and even entire systems in child mode.
+  - Pick your child's favorites. Child mode has its own Favorites page, and
+    yours stay out of it.
   - Set a play time limit; only the time actually spent playing counts. When
     it is used up, only your PIN starts a new day.
   - Child mode and its settings are locked behind a PIN, so you are in

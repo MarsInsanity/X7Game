@@ -921,6 +921,8 @@ Added to favorites	Aggiunto ai preferiti
 Could not save the favorites.	Impossibile salvare i preferiti.
 Could not save the favorites: the card refused the write.	Impossibile salvare i preferiti: la scheda ha rifiutato la scrittura.
 Favorites	Preferiti
+FAVORITE	PREFERITO
+Only favorites	Solo i preferiti
 gamelist.xml is damaged: favorites not saved	gamelist.xml è danneggiato: preferiti non salvati
 Remove from favorites	Rimuovi dai preferiti
 Removed from favorites	Rimosso dai preferiti

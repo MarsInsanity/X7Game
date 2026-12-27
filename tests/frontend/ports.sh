@@ -369,6 +369,16 @@ EOF
 		X7FE_SEC_DIR="$PGROOT/ptsec" X7FE_FAKE_GAME="$PTARGS; exit 0"
 	cp "$PGROOT/run/pt-args" "$LOG/pt-args-child" 2>/dev/null
 
+	# a port is no favorite of the child's: Y on the Security page's Ports
+	# (Settings' and Security's eighth rows, then the fourth system) does
+	# nothing
+	pt_fresh
+	pt_sec mode=block child=0
+	PT7='D,w150,D,w150,D,w150,D,w150,D,w150,D,w150,D,w150'
+	pt_run pt_secfav "w300,R1,w600,R1,w800,$PT7,A,w800,$PT7,A,w800,D,w150,D,w150,D,w150,A,w800,Y,w600,q" \
+		X7FE_SEC_DIR="$PGROOT/ptsec"
+	cp "$PGROOT/ptsec/security" "$LOG/pt-secfav" 2>/dev/null
+
 	# no validator on the console: no Ports system
 	pt_fresh
 	rm -f "$PGROOT/usr/bin/x7-portcfg"
@@ -412,6 +422,11 @@ def count(img, pred, box=(0, 0, 640, 480), step=2):
                 n += 1
     return n
 
+e = err("pt_secfav")
+ck("the Security page lists the ports", "x7fe: secgames ports sel=0: [" in e)
+ck("Y on one makes it no favorite, and no hint says it would",
+   " fav]" not in e and "FAVORITE" not in e and
+   "fav_game" not in open(os.path.join(log, "pt-secfav")).read())
 e = err("pt_lst")
 states = dict(re.findall(r"x7fe: port (\S+) (ok|files|arch|bad)", e))
 ck("the scan: 2048, gweled and quake start (%s)" % states,

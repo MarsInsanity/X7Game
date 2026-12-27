@@ -1,5 +1,5 @@
 /*
- * Host tests for security.c (PIN, child mode's two lists, play time).
+ * Host tests for security.c (PIN, child mode's lists, play time).
  * Compiled by run-tests.sh with SEC_FILE and SEC_USAGE_FILE pointed at a
  * scratch directory.
  */
@@ -24,6 +24,8 @@
 /* the module's own test views */
 int sec_test_writable(void);
 unsigned long long sec_test_blocks(void);
+
+extern int opens;		/* faultio.c */
 
 static int fails;
 
@@ -1212,6 +1214,182 @@ static void test_list_remove(void)
 	CHECK(sec_list_count(SEC_LIST_APP) == 0);
 }
 
+/* The child's favorites: one list for both rules, laid over their lists. A
+ * marked game shows whatever those say, and its system with it; without the
+ * mark it is what they say again; what is switched off loses its mark */
+static void test_favorites(void)
+{
+	char big[400];
+	int n, one;
+
+	fresh();
+	CHECK(sec_set_pin("1234") == SEC_OK);
+
+	/* the parent sets it with child mode off: it is told then too */
+	CHECK(!sec_game_fav("snes", "Zelda.sfc"));
+	CHECK(sec_game_fav_set("snes", "Zelda.sfc", 1) == SEC_OK);
+	CHECK(sec_game_fav("snes", "Zelda.sfc"));
+	CHECK(!sec_game_fav("snes", "Zelda"));
+	CHECK(!sec_game_fav("snes", "Mario.sfc"));
+	CHECK(!sec_game_fav("nes", "Zelda.sfc"));
+	CHECK(!sec_game_fav("snes", NULL) && !sec_game_fav(NULL, "x"));
+	/* a second time is no second entry */
+	CHECK(sec_game_fav_set("snes", "Zelda.sfc", 1) == SEC_OK);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 1);
+	CHECK_STR(sec_list_item(SEC_LIST_FAV, 0), "snes/Zelda.sfc");
+	CHECK(sec_list_item(SEC_LIST_FAV, 1) == NULL);
+	CHECK(sec_child_set(1) == SEC_OK);
+
+	/* a blocked game: on with the mark, its block stays under it */
+	CHECK(sec_game_set("snes", "Mario.sfc", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("snes", "Mario.sfc", 1) == SEC_OK);
+	CHECK(sec_game_rule("snes", "Mario.sfc"));
+	CHECK(sec_game_visible("snes", "Mario.sfc"));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 1);
+	CHECK(sec_game_fav_set("snes", "Mario.sfc", 0) == SEC_OK);
+	CHECK(!sec_game_rule("snes", "Mario.sfc"));
+	CHECK(!sec_game_visible("snes", "Mario.sfc"));
+
+	/* switched off, the mark goes; on again is not marked again */
+	CHECK(sec_game_set("snes", "Zelda.sfc", 0) == SEC_OK);
+	CHECK(!sec_game_fav("snes", "Zelda.sfc"));
+	CHECK(!sec_game_visible("snes", "Zelda.sfc"));
+	CHECK(sec_game_set("snes", "Zelda.sfc", 1) == SEC_OK);
+	CHECK(!sec_game_fav("snes", "Zelda.sfc"));
+	CHECK(sec_game_visible("snes", "Zelda.sfc"));
+
+	/* a blocked system shows with its favorite, and with nothing else */
+	CHECK(sec_system_set("psx", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("psx", "Tekken/disc.cue", 1) == SEC_OK);
+	CHECK(!sec_system_rule("psx"));
+	CHECK(sec_system_visible("psx"));
+	CHECK(sec_system_set("ps", 0) == SEC_OK);
+	CHECK(!sec_system_visible("ps"));	/* another one's name */
+	CHECK(sec_game_fav("psx", "Tekken/disc.cue"));
+	CHECK(sec_system_set("ps", 1) == SEC_OK);
+	CHECK(sec_game_visible("psx", "Tekken/disc.cue"));
+	CHECK(!sec_game_visible("psx", "Tekken/other.cue"));
+	CHECK(!sec_game_visible("psx", "Other.cue"));
+	/* a mark on a folder is no mark on the games in it */
+	CHECK(sec_game_fav_set("psx", "Tekken/disc.cue", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("psx", "Tekken", 1) == SEC_OK);
+	CHECK(!sec_game_fav("psx", "Tekken/disc.cue"));
+	CHECK(!sec_game_visible("psx", "Tekken/disc.cue"));
+	CHECK(sec_game_fav_set("psx", "Tekken", 0) == SEC_OK);
+	CHECK(!sec_system_visible("psx"));
+	/* a blocked folder, one game of it marked */
+	CHECK(sec_game_set("nes", "Cat", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("nes", "Cat/a.nes", 1) == SEC_OK);
+	CHECK(sec_game_visible("nes", "Cat/a.nes"));
+	CHECK(sec_game_rule("nes", "Cat/a.nes"));
+	CHECK(!sec_game_visible("nes", "Cat/b.nes"));
+
+	/* a system switched off takes the marks in it along, no others */
+	CHECK(sec_game_fav_set("nesx", "c.nes", 1) == SEC_OK);
+	CHECK(sec_system_set("nes", 1) == SEC_OK);
+	CHECK(sec_game_fav("nes", "Cat/a.nes"));
+	CHECK(sec_system_set("nes", 0) == SEC_OK);
+	CHECK(!sec_game_fav("nes", "Cat/a.nes"));
+	CHECK(!sec_system_visible("nes"));
+	CHECK(sec_game_fav("nesx", "c.nes"));
+
+	/* Allow selected has the same marks. Nothing is allowed yet: one game
+	 * shows, and allowing nothing else is not its doing */
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 1);
+	CHECK(sec_game_visible("nesx", "c.nes"));
+	CHECK(sec_game_rule("nesx", "c.nes"));
+	CHECK(sec_system_visible("nesx"));
+	CHECK(!sec_system_rule("nesx"));
+	CHECK(!sec_game_visible("nesx", "d.nes"));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(sec_game_fav_set("nesx", "c.nes", 0) == SEC_OK);
+	CHECK(!sec_game_visible("nesx", "c.nes"));
+	CHECK(!sec_system_visible("nesx"));
+	/* an allowed system's hidden game */
+	CHECK(sec_system_set("gb", 1) == SEC_OK);
+	CHECK(sec_game_set("gb", "a.gb", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("gb", "a.gb", 1) == SEC_OK);
+	CHECK(sec_game_visible("gb", "a.gb"));
+	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 1);
+	CHECK(sec_game_set("gb", "a.gb", 0) == SEC_OK);
+	CHECK(!sec_game_fav("gb", "a.gb"));
+	CHECK(!sec_game_visible("gb", "a.gb"));
+	CHECK(sec_game_fav_set("gb", "b.gb", 1) == SEC_OK);
+	CHECK(sec_system_set("gb", 0) == SEC_OK);
+	CHECK(!sec_game_fav("gb", "b.gb"));
+	CHECK(!sec_system_visible("gb"));
+	/* Block selected's lists were never touched from here */
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
+	CHECK(!sec_game_visible("snes", "Mario.sfc"));
+	CHECK(sec_list_count(SEC_LIST_SYS) == 2);	/* psx, nes */
+	CHECK(sec_list_count(SEC_LIST_GAME) == 2);	/* Mario, nes/Cat */
+
+	/* on the card, and there after a restart, whatever the name holds */
+	CHECK(sec_list_count(SEC_LIST_FAV) == 0);
+	CHECK(strstr(slurp(SEC_FILE), "fav_game=") == NULL);
+	CHECK(sec_game_fav_set("snes", "A = B, 1/x y.sfc", 1) == SEC_OK);
+	CHECK(sec_game_fav_set("psx", "Tekken/disc.cue", 1) == SEC_OK);
+	CHECK(strstr(slurp(SEC_FILE),
+		     "\nfav_game=snes/A = B, 1/x y.sfc\n") != NULL);
+	CHECK(sec_init() == 0);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 2);
+	CHECK(sec_game_fav("snes", "A = B, 1/x y.sfc"));
+	CHECK(sec_game_visible("psx", "Tekken/disc.cue"));
+	CHECK(!sec_game_visible("psx", "Other.cue"));
+
+	/* one entry by its key (a stale row) */
+	CHECK(sec_list_remove(SEC_LIST_FAV, "psx/Tekken/disc.cue") == 0);
+	CHECK(sec_list_remove(SEC_LIST_FAV, "psx/Tekken/disc.cue") == -1);
+	CHECK(!sec_system_visible("psx"));
+
+	/* a folder's entry taken apart: the game gets an entry of its own,
+	 * and a favorite stays one, in one save */
+	n = opens;
+	CHECK(sec_game_fav_set("gb", "k.gb", 1) == SEC_OK);
+	one = opens - n;		/* the opens of one save */
+	CHECK(one > 0);
+	n = opens;
+	CHECK(sec_game_list_off("gb", "k.gb") == SEC_OK);
+	CHECK(opens - n == one);
+	CHECK(sec_game_fav("gb", "k.gb"));
+	CHECK(sec_game_visible("gb", "k.gb"));
+	CHECK(sec_game_list_off("gb", "l.gb") == SEC_OK);
+	CHECK(!sec_game_fav("gb", "l.gb"));
+	CHECK(!sec_game_visible("gb", "l.gb"));
+	CHECK(sec_game_list_off("gb", NULL) == -1);
+	CHECK(sec_game_list_off(NULL, "l.gb") == -1);
+	/* the row of both (a stale one): they go together, in one save */
+	n = opens;
+	CHECK(sec_list_remove(SEC_LIST_GAME, "gb/k.gb") == 0);
+	CHECK(opens - n == one);
+	CHECK(!sec_game_fav("gb", "k.gb"));
+	CHECK(strstr(slurp(SEC_FILE), "gb/k.gb") == NULL);
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_system_set("gb", 1) == SEC_OK);
+	CHECK(sec_game_list_off("gb", "k.gb") == SEC_OK);
+	CHECK(sec_game_fav_set("gb", "k.gb", 1) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_GAME_HIDDEN, "gb/k.gb") == 0);
+	CHECK(!sec_game_fav("gb", "k.gb"));
+	/* (named by the list's own text, which goes with its entry) */
+	CHECK(sec_game_set("nes", "m.nes", 1) == SEC_OK);
+	CHECK(sec_game_fav_set("nes", "m.nes", 1) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_GAME,
+			      sec_list_item(SEC_LIST_GAME, 0)) == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(!sec_game_fav("nes", "m.nes"));
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
+
+	/* what is no key of a game is not marked */
+	memset(big, 'a', sizeof(big) - 1);
+	big[sizeof(big) - 1] = 0;
+	CHECK(sec_game_fav_set("snes", big, 1) == -1);
+	CHECK(!sec_game_fav("snes", big));
+	CHECK(sec_game_fav_set("snes", NULL, 1) == -1);
+	CHECK(sec_game_fav_set(NULL, "x", 1) == -1);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 1);
+}
+
 static void test_child_needs_pin(void)
 {
 	fresh();
@@ -2097,6 +2275,7 @@ static void test_setter_rollback(void)
 	CHECK(sec_system_set("psx", 0) == SEC_OK);	/* blocked */
 	CHECK(sec_game_set("snes", "sonic.smc", 0) == SEC_OK);
 	CHECK(sec_app_set("retroarch", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("snes", "zelda.smc", 1) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
 	CHECK(sec_limit_set(10) == SEC_OK);
 	CHECK(sec_boot_lock() == 1);
@@ -2121,6 +2300,28 @@ static void test_setter_rollback(void)
 	CHECK(!sec_game_visible("snes", "sonic.smc"));
 	CHECK(sec_list_remove(SEC_LIST_APP, "retroarch") == SEC_IO);
 	CHECK(sec_list_count(SEC_LIST_APP) == 1);
+	/* the child's favorites: no new one, and the one there stays, also
+	 * when it was its switch or its system's that could not be saved */
+	CHECK(sec_game_fav_set("nes", "mario.nes", 1) == SEC_IO);
+	CHECK(!sec_game_fav("nes", "mario.nes"));
+	CHECK(sec_game_fav_set("snes", "zelda.smc", 0) == SEC_IO);
+	CHECK(sec_game_fav("snes", "zelda.smc"));
+	CHECK(sec_game_set("snes", "zelda.smc", 0) == SEC_IO);
+	CHECK(sec_game_fav("snes", "zelda.smc"));
+	CHECK(sec_game_visible("snes", "zelda.smc"));
+	CHECK(sec_system_set("snes", 0) == SEC_IO);
+	CHECK(sec_game_fav("snes", "zelda.smc"));
+	CHECK(sec_list_remove(SEC_LIST_FAV, "snes/zelda.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 1);
+	CHECK(sec_game_list_off("snes", "zelda.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 1);
+	/* one that is both: neither goes alone */
+	save_unblock();
+	CHECK(sec_game_list_off("snes", "zelda.smc") == SEC_OK);
+	save_block();
+	CHECK(sec_list_remove(SEC_LIST_GAME, "snes/zelda.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 2);
+	CHECK(sec_game_fav("snes", "zelda.smc"));
 	/* the start-up lock stays on */
 	CHECK(sec_boot_lock_set(0) == SEC_IO);
 	CHECK(sec_boot_lock() == 1);
@@ -2813,6 +3014,95 @@ static void test_allow_list_full(void)
 	CHECK(sec_list_count(SEC_LIST_GAME_HIDDEN) == 4096);
 }
 
+/* The child's favorites full, and a list that is full under one: what does
+ * not fit is said, and nothing of it stays */
+static void test_fav_list_full(void)
+{
+	FILE *f;
+	int i;
+
+	fresh();
+	f = fopen(SEC_FILE, "we");
+	CHECK(f != NULL);
+	if (!f)
+		return;
+	fprintf(f, "version=1\nchild=0\nmode=block\n");
+	for (i = 0; i < 4096; i++)
+		fprintf(f, "block_game=nes/g%d\n", i);
+	for (i = 0; i < 4096; i++)
+		fprintf(f, "fav_game=snes/f%d\n", i);
+	fclose(f);
+	CHECK(sec_init() == 0);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 4096);
+	CHECK(sec_game_fav_set("snes", "new", 1) == -1);
+	CHECK(sec_list_count(SEC_LIST_FAV) == 4096);
+	CHECK(!sec_game_fav("snes", "new"));
+	/* its block does not fit: the game stays on, and marked */
+	CHECK(sec_game_set("snes", "f7", 0) == -1);
+	CHECK(sec_game_fav("snes", "f7"));
+	CHECK(sec_game_rule("snes", "f7"));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 4096);
+	/* one goes, one comes */
+	CHECK(sec_game_fav_set("snes", "f7", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("snes", "new", 1) == SEC_OK);
+	CHECK(sec_init() == 0);
+	CHECK(sec_game_fav("snes", "new"));
+	CHECK(!sec_game_fav("snes", "f7"));
+	CHECK(sec_list_count(SEC_LIST_FAV) == 4096);
+}
+
+/* A save stays below 1 MiB: a file of that size reads as damaged, and the
+ * console would be locked at the next start */
+static void test_file_bound(void)
+{
+	const long max = 1024 * 1024;
+	char pad[260], name[260];
+	struct stat st;
+	FILE *f;
+	long n;
+	int i;
+
+	fresh();
+	memset(pad, 'x', sizeof(pad));
+	pad[200] = 0;
+	f = fopen(SEC_FILE, "we");
+	CHECK(f != NULL);
+	if (!f)
+		return;
+	fprintf(f, "version=1\nchild=0\nmode=block\n");
+	for (i = 0; i < 4096; i++)
+		fprintf(f, "block_game=nes/%04d%s\n", i, pad);
+	for (i = 0; i < 600; i++)
+		fprintf(f, "allow_game=nes/%04d%s\n", i, pad);
+	CHECK(fclose(f) == 0);
+	CHECK(sec_init() == 0);
+	/* filled up to where one more name ends the file at the bound */
+	CHECK(sec_game_fav_set("snes", "a", 1) == SEC_OK);
+	for (i = 0;; i++) {
+		CHECK(stat(SEC_FILE, &st) == 0);
+		n = max - st.st_size - (long)strlen("fav_game=snes/\n");
+		if (n < 250 || i > 100)
+			break;
+		snprintf(name, sizeof(name), "%03d%s", i, pad);
+		CHECK(sec_game_fav_set("snes", name, 1) == SEC_OK);
+	}
+	CHECK(n > 1 && n < 250);
+	if (n <= 1 || n >= 250)
+		return;
+	memset(name, 'y', sizeof(name));
+	name[n] = 0;
+	i = sec_list_count(SEC_LIST_FAV);
+	CHECK(sec_game_fav_set("snes", name, 1) == SEC_IO);
+	CHECK(!sec_game_fav("snes", name));
+	CHECK(sec_list_count(SEC_LIST_FAV) == i);
+	name[n - 1] = 0;
+	CHECK(sec_game_fav_set("snes", name, 1) == SEC_OK);
+	CHECK(stat(SEC_FILE, &st) == 0 && st.st_size == max - 1);
+	CHECK(sec_init() == 0);
+	CHECK(sec_game_fav("snes", name));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 4096);
+}
+
 /* len bytes as the whole file (NULs and all) */
 static void write_bytes(const char *path, const void *data, size_t len)
 {
@@ -2838,6 +3128,7 @@ static void test_cut_file(void)
 	CHECK(sec_set_pin("1234") == SEC_OK);
 	CHECK(sec_system_set("psx", 0) == SEC_OK);
 	CHECK(sec_game_set("nes", "a.nes", 0) == SEC_OK);
+	CHECK(sec_game_fav_set("nes", "b.nes", 1) == SEC_OK);
 	CHECK(sec_app_set("demo", 0) == SEC_OK);
 	CHECK(sec_child_set(1) == SEC_OK);
 	snprintf(whole, sizeof(whole), "%s", slurp(SEC_FILE));
@@ -2985,6 +3276,7 @@ int main(void)
 	test_allow_mode();
 	test_parent_entries();
 	test_list_remove();
+	test_favorites();
 	test_child_needs_pin();
 	test_save_profile();
 	test_play_limit();
@@ -3020,6 +3312,8 @@ int main(void)
 	test_writable_per_file();
 	test_child_bad_value();
 	test_allow_list_full();
+	test_fav_list_full();
+	test_file_bound();
 	test_cut_file();
 	test_old_format();
 	test_no_pin_no_child();

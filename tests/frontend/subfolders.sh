@@ -980,6 +980,190 @@ XML
 sf_run sf9m "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
 ck "SF9 hidden: shown again, the disc is still blocked and the other is on" \
    bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9m.err"
+# allow mode, the folder allowed by its entry and one disc of it hidden: that
+# disc switched on leaves the folder's entry and the other disc as they were
+S9B=$SFR/secab
+sf_sec_tree "$S9B" mode=allow allow_game=psx/Old 'allow_hide_game=psx/Old/Disc 2.cue'
+sf_run sf9n "$S9B" "$SF9_SYS,D,w150,A,w600,q" X7FE_SEC_DIR="$S9B/sec"
+ck "SF9 allow: a hidden disc of an allowed folder is off, the other on" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue off]"' "$LOG/sf9n.err"
+ck "SF9 allow: switched on, both are on, the folder's entry is still there" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Old/Disc 1.cue on] [Old/Disc 2.cue on]" && echo "$sf" | grep -qF "[*Old]"' "$LOG/sf9n.err"
+
+# The child's favorites on the same page (docs/SECURITY.md 4.3): Y marks the
+# game, which is on then whatever the lists say; without the mark it is what
+# they say again; switched off, it has no mark
+echo "-- the Security page's games of a system: the child's favorites"
+S9F=$SFR/secf
+sf_sec_is() {	# sf_sec_is <root> <line...>: the lists the file has, sorted
+	local root=$1
+	shift
+	[ "$(grep -E '^(block|allow|fav)_' "$root/sec/security" | LC_ALL=C sort)" = \
+	  "$(printf '%s\n' "$@" | sed '/^$/d' | LC_ALL=C sort)" ]
+}
+sf_row() { sf_lastrows "$LOG/$1.err" | grep -qF -- "$2"; }	# sf_row <tag> <rows>
+sf_frun() { sf_run "$1" "$S9F" "$2" X7FE_SEC_DIR="$S9F/sec" X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1; }
+sf_drew() { grep -qF -- "$2" "$OUT/$1.draw"; }	# sf_drew <snapshot> <text>
+sf_sec_tree "$S9F" mode=block 'block_game=psx/Old/Disc 1.cue'
+sf_frun sf9p "$SF9_SYS,Y,w600,sSF9-fav,q"
+ck "SF9 fav: Y on a blocked disc: it is a favorite and on" \
+   sf_row sf9p '[Old/Disc 1.cue on fav] [Old/Disc 2.cue on]'
+ck "SF9 fav: the file has the mark, and the block still" \
+   sf_sec_is "$S9F" 'block_game=psx/Old/Disc 1.cue' 'fav_game=psx/Old/Disc 1.cue'
+ck "SF9 fav: the page says what Y does" \
+   grep -qF 'x7fe: hints [Y FAVORITE] [X REMOVE] [B BACK] [A TOGGLE]' "$LOG/sf9p.err"
+sf_frun sf9q "$SF9_SYS,Y,w600,q"
+ck "SF9 fav: Y again: no favorite, and blocked again" \
+   sf_row sf9q '[Old/Disc 1.cue off] [Old/Disc 2.cue on]'
+ck "SF9 fav: the file has the block alone" \
+   sf_sec_is "$S9F" 'block_game=psx/Old/Disc 1.cue'
+sf_frun sf9r "$SF9_SYS,D,w150,Y,w600,A,w600,q"
+ck "SF9 fav: A on a favorite: off, and no favorite" \
+   sf_row sf9r '[Old/Disc 1.cue off] [Old/Disc 2.cue off]'
+ck "SF9 fav: and none in the file" \
+   sf_sec_is "$S9F" 'block_game=psx/Old/Disc 1.cue' 'block_game=psx/Old/Disc 2.cue'
+sf_sec_tree "$S9F" mode=block 'fav_game=psx/Old/Disc 1.cue'
+sf_frun sf9s "$SF9_SYS,X,w500,R,w150,A,w600,q"
+ck "SF9 fav: X on a favorite and Remove: off, and no favorite" \
+   sf_row sf9s '[Old/Disc 1.cue off] [Old/Disc 2.cue on]'
+ck "SF9 fav: and none in the file (X)" \
+   sf_sec_is "$S9F" 'block_game=psx/Old/Disc 1.cue'
+# a blocked system: the favorite brings it back, and the line under the rows
+# says that the other games' switches do not count
+sf_sec_tree "$S9F" mode=block block_sys=psx
+sf_frun sf9t "$SF9_SYS,sSF9-sysoff,Y,w600,sSF9-sysfav,q"
+ck "SF9 fav: a blocked system says Hidden" sf_drew SF9-sysoff 'Hidden'
+ck "SF9 fav: with a favorite in it Only favorites" sf_drew SF9-sysfav 'Only favorites'
+ck "SF9 fav: the system stays blocked" \
+   sf_sec_is "$S9F" block_sys=psx 'fav_game=psx/Old/Disc 1.cue'
+sed -i 's/^child=0/child=1/' "$S9F/sec/security"
+sf_frun sf9u 'w200,A,w1024,q'
+SFL=$LOG/sf9u.err
+ck_view "SF9 fav: in child mode that one game is there, in Favorites" \
+	1 'open favorites "" sel=0: [Alpha Old]'
+# (child mode off again) its row on the page before: X removes the system,
+# and the favorites in it go too
+sed -i 's/^child=1/child=0/' "$S9F/sec/security"
+sf_frun sf9v "${SF9_SYS%,A,w800},sSF9-review,X,w500,R,w150,A,w600,sSF9-review2,q"
+ck "SF9 fav: the system is in the list of what shows" sf_drew SF9-review 'Visible'
+ck "SF9 fav: X on it and Remove: hidden, its favorites gone" \
+   bash -c 'grep -qF Hidden "$0" && ! grep -qF Visible "$0"' "$OUT/SF9-review2.draw"
+ck "SF9 fav: and none in the file (the system)" sf_sec_is "$S9F" block_sys=psx
+# a folder's entry taken apart (above): the other disc keeps its mark
+sf_sec_tree "$S9F" mode=block block_game=psx/Old 'fav_game=psx/Old/Disc 2.cue'
+sf_frun sf9w "$SF9_SYS,A,w600,q"
+ck "SF9 fav: a disc switched on in a blocked folder: the other is still a favorite" \
+   sf_row sf9w '[Old/Disc 1.cue on] [Old/Disc 2.cue on fav]'
+ck "SF9 fav: with a block of its own under the mark" \
+   sf_sec_is "$S9F" 'block_game=psx/Old/Disc 2.cue' 'fav_game=psx/Old/Disc 2.cue'
+# allow mode: nothing is allowed but the favorite
+sf_sec_tree "$S9F" mode=allow
+sf_frun sf9x "w300,R1,w600,R1,w800,${SF9_DN}A,w800,sSF9-none,q"
+ck "SF9 fav: allow mode, nothing at all: the page says so" sf_drew SF9-none 'Nothing is allowed yet'
+sf_sec_tree "$S9F" mode=allow 'fav_game=psx/Old/Disc 2.cue'
+sf_frun sf9y "w300,R1,w600,R1,w800,${SF9_DN}A,w800,sSF9-one,${SF9_DN}A,w800,A,w800,q"
+ck "SF9 fav: with a favorite it does not" \
+   bash -c '! grep -qF "Nothing is allowed yet" "$0"' "$OUT/SF9-one.draw"
+ck "SF9 fav: allow mode: the favorite is on, the rest off" \
+   sf_row sf9y '[Old/Disc 1.cue off] [Old/Disc 2.cue on fav] [Other.sfc off]'
+# marks of what is no game now: a file that is gone (one row, also when a
+# block names it too), a folder that sorts games now, one with nothing in it
+# any more, one with nothing but a save (a delete leaves that); X deletes each.
+# (Cat/Sub is a game: its block has no row but the game's own)
+sf_sec_tree "$S9F" mode=block block_game=psx/Gone.cue block_game=psx/Cat/Sub \
+	fav_game=psx/Gone.cue fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+mkdir "$S9F/share/roms/psx/Empty" "$S9F/share/roms/psx/Saves"
+echo save >"$S9F/share/roms/psx/Saves/game.srm"
+sf_frun sf9z "$SF9_SYS,q"
+ck "SF9 fav: marks of no game: a row each, one for a game with a block too" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); test "$(echo "$sf" | grep -o "\[?[^]]*\]" | tr -d "\n")" = "[?Gone.cue][?Old][?Empty][?Saves]"' "$LOG/sf9z.err"
+ck "SF9 fav: and the games in that folder have no mark" \
+   sf_row sf9z '[Old/Disc 1.cue on] [Old/Disc 2.cue on]'
+sf_frun sf9za "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,Y,w300,X,w500,R,w150,A,w600,q"
+ck "SF9 fav: Y on such a row does nothing; X and Delete: the mark and the block go" \
+   sf_sec_is "$S9F" block_game=psx/Cat/Sub fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+sf_frun sf9zb "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,q"
+ck "SF9 fav: the others go the same way" sf_sec_is "$S9F" block_game=psx/Cat/Sub
+# what Customization hides now is on the card all the same: no row for a
+# marked or a blocked game, nor for a folder's entry that covers only such ones
+sf_sec_tree "$S9H" mode=block 'fav_game=psx/Old/Disc 2.cue' \
+	'block_game=psx/Old/Disc 1.cue' block_game=psx/Old
+cat >"$S9H/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Old/Disc 1.cue</path><name>Disc One</name><hidden>true</hidden></game>
+  <game><path>./Old/Disc 2.cue</path><name>Disc Two</name><hidden>true</hidden></game>
+</gameList>
+XML
+sf_run sf9zc "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 fav: games Customization hides are no entries to delete, nor is their folder" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Other.sfc on]" && ! echo "$sf" | grep -qF "Old" && ! echo "$sf" | grep -qF "[?"' "$LOG/sf9zc.err"
+# ...but a mark of that folder itself is no game's: a row, though the block of
+# the same key has none, and X takes the mark alone
+sf_sec "$S9H/sec" mode=block block_game=psx/Old fav_game=psx/Old
+sed -i 's/^child=1/child=0/' "$S9H/sec/security"
+sf_run sf9zd "$S9H" "$SF9_SYS,${SF9_DN}X,w500,R,w150,A,w600,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 fav: the mark of a folder whose games are all hidden has a row" \
+   bash -c 'grep "^x7fe: secgames psx " "$0" | head -1 | grep -qF "[?Old]"' "$LOG/sf9zd.err"
+ck "SF9 fav: X on it and Delete: the mark goes, the folder's block stays" \
+   sf_sec_is "$S9H" block_game=psx/Old
+# every game of the system hidden: the system has no row, and what the lists
+# say about it is not "Not on the card" (gba has no folder: that one is)
+sf_sec "$S9H/sec" mode=allow allow_sys=psx fav_game=psx/Other.sfc \
+	allow_game=psx/Cat/Sub allow_hide_game=psx/Cat/y.sfc fav_game=gba/Lost.gba
+sed -i 's/^child=1/child=0/' "$S9H/sec/security"
+{
+	printf '<?xml version="1.0"?>\n<gameList>\n'
+	for g in 'Old/Disc 1.cue' 'Old/Disc 2.cue' Other.sfc Cat/Sub Cat/y.sfc; do
+		printf '  <game><path>./%s</path><name>N</name><hidden>true</hidden></game>\n' "$g"
+	done
+	echo '</gameList>'
+} >"$S9H/share/roms/psx/gamelist.xml"
+sf_run sf9ze "$S9H" \
+	"${SF9_SYS%,A,w800},sSF9-allhid,X,w500,R,w150,A,w600,sSF9-allhid2,q" \
+	X7FE_SEC_DIR="$S9H/sec" \
+	X7FE_DRAWLOG=1 X7FE_FULLDIRTY=1
+ck "SF9 fav: a system whose games Customization hides has no row here" \
+   sf_drew SF9-allhid 'No systems with games'
+ck "SF9 fav: and its entries are not offered to delete, one of a system that is gone is" \
+   bash -c 'grep -qF "Not on the card" "$0" && grep -qF Lost.gba "$0" && ! grep -qE "psx|Other|Sub|y\.sfc" "$0"' "$OUT/SF9-allhid.draw"
+ck "SF9 fav: that one deleted: the page, made anew, still has no row for the system" \
+   sf_drew SF9-allhid2 'No systems with games'
+ck "SF9 fav: ...and what the lists say about it stays" \
+   sf_sec_is "$S9H" allow_sys=psx allow_game=psx/Cat/Sub \
+	allow_hide_game=psx/Cat/y.sfc fav_game=psx/Other.sfc
+# the line under the page is the one place that says what Y does, and a line
+# too long for the screen drops its first hint: it fits in every language
+sf_sec_tree "$S9F" mode=block 'fav_game=psx/Old/Disc 1.cue'
+for l in $(cd "$REPO/assets/i18n" && ls ./*.tsv | sed 's|^\./||; s/\.tsv$//; /^strings$/d'); do
+	t=L1
+	[ "$l" = ar ] && t=R1
+	printf 'language=%s\n' "$l" >"$S9F/share/system/x7-settings.cfg"
+	sf_frun "sf9-$l" "w300,$t,w800,${SF9_DN}A,w800,${SF9_DN}A,w800,A,w800,sSF9-lang-$l,q"
+	ck "SF9 fav: $l: the hint for Y is there" \
+	   grep -qF 'x7fe: hints [Y FAVORITE] [X REMOVE] [B BACK] [A TOGGLE]' "$LOG/sf9-$l.err"
+done
+# the star itself, 13 pixels where the name began, the name after it; right
+# to left on the other side
+python3 -B - "$OUT" <<'PY' || fail=1
+import re, sys
+bad = 0
+for name, at, tx, tw, what in (('fav', 26, 44, None, 'the star is before the name'),
+                               ('lang-ar', 601, None, 596, 'right to left, the star is on the right')):
+    d = open('%s/SF9-%s.ppm' % (sys.argv[1], name), 'rb').read()
+    m = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', d)
+    w, o = int(m.group(1)), m.end()
+    px = lambda x, y: tuple(d[o + 3 * (w * y + x):o + 3 * (w * y + x) + 3])
+    accent = px(565 if name == 'fav' else 75, 101)     # the switch that is on
+    star = sum(px(x, y) == accent for y in range(93, 106) for x in range(at, at + 13))
+    t = [l.split('\t') for l in open('%s/SF9-%s.draw' % (sys.argv[1], name), encoding='utf-8')]
+    t = [(int(l[1]), int(l[3])) for l in t if l[0] == 'T' and l[-1].strip() == 'Old / Alpha Old']
+    ok = (star > 30 and px(at + 6, 99) == accent and len(t) == 1 and
+          (t[0][0] == tx if tx else t[0][0] + t[0][1] == tw))
+    print('%s: SF9 fav: %s (%d px, the name %s)' % ('ok' if ok else 'FAIL', what, star, t))
+    bad |= not ok
+sys.exit(bad)
+PY
 
 # --------------------------------------------------------------- SF10
 echo "== SF10: a delete cut short, and tracks two sheets name =="

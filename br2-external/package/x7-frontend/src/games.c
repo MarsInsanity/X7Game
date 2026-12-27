@@ -173,7 +173,9 @@ static int model_there(const char *id);
  * The favourites of each system as its gamelist says (ggame.fav), kept
  * by rom folder: the cache file holds them from one start to the next,
  * the background count fills them, and a switch in the options panel
- * changes one. Favorites (the entry on Home) is their list. */
+ * changes one. Favorites (the entry on Home) is their list. In child mode
+ * all of this is the child's own favorites (sec_keep_shown()), and none of
+ * it is written to the cache. */
 struct gfav {
 	char entry[G_ENTRY_MAX];	/* the game's entry key */
 	char name[128];			/* its shown name */
@@ -850,8 +852,9 @@ static int game_key_of(const char *base, const struct ggame *g,
 }
 
 /* child mode's rule on the games of one system: what it hides goes, and
- * the count follows (the same shape as gmeta_keep_shown()). Outside
- * child mode every game passes, so the list is left alone */
+ * the count follows (the same shape as gmeta_keep_shown()). The favorites
+ * are the child's then (security.h), not the gamelist's. Outside child mode
+ * every game passes, so the list is left alone */
 static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 			  const char *folder)
 {
@@ -867,7 +870,7 @@ static int sec_keep_shown(struct ggame *g, int ng, const char *base,
 			continue;
 		if (w != i)
 			g[w] = g[i];
-		w++;
+		g[w++].fav = (unsigned char)sec_game_fav(folder, entry);
 	}
 	return w;
 }

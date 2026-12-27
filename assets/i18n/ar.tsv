@@ -926,6 +926,8 @@ Added to favorites	أضيف إلى المفضلة
 Could not save the favorites.	تعذر حفظ المفضلة.
 Could not save the favorites: the card refused the write.	تعذر حفظ المفضلة: رفضت البطاقة الكتابة.
 Favorites	المفضلة
+FAVORITE	مفضلة
+Only favorites	المفضلة فقط
 gamelist.xml is damaged: favorites not saved	ملف gamelist.xml تالف: لم تحفظ المفضلة
 Remove from favorites	إزالة من المفضلة
 Removed from favorites	أزيل من المفضلة
