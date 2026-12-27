@@ -25,6 +25,8 @@
 int sec_test_writable(void);
 unsigned long long sec_test_blocks(void);
 
+extern int opens;		/* faultio.c */
+
 static int fails;
 
 #define CHECK(cond) do { \
@@ -1218,6 +1220,7 @@ static void test_list_remove(void)
 static void test_favorites(void)
 {
 	char big[400];
+	int n, one;
 
 	fresh();
 	CHECK(sec_set_pin("1234") == SEC_OK);
@@ -1339,6 +1342,43 @@ static void test_favorites(void)
 	CHECK(sec_list_remove(SEC_LIST_FAV, "psx/Tekken/disc.cue") == 0);
 	CHECK(sec_list_remove(SEC_LIST_FAV, "psx/Tekken/disc.cue") == -1);
 	CHECK(!sec_system_visible("psx"));
+
+	/* a folder's entry taken apart: the game gets an entry of its own,
+	 * and a favorite stays one, in one save */
+	n = opens;
+	CHECK(sec_game_fav_set("gb", "k.gb", 1) == SEC_OK);
+	one = opens - n;		/* the opens of one save */
+	CHECK(one > 0);
+	n = opens;
+	CHECK(sec_game_list_off("gb", "k.gb") == SEC_OK);
+	CHECK(opens - n == one);
+	CHECK(sec_game_fav("gb", "k.gb"));
+	CHECK(sec_game_visible("gb", "k.gb"));
+	CHECK(sec_game_list_off("gb", "l.gb") == SEC_OK);
+	CHECK(!sec_game_fav("gb", "l.gb"));
+	CHECK(!sec_game_visible("gb", "l.gb"));
+	CHECK(sec_game_list_off("gb", NULL) == -1);
+	CHECK(sec_game_list_off(NULL, "l.gb") == -1);
+	/* the row of both (a stale one): they go together, in one save */
+	n = opens;
+	CHECK(sec_list_remove(SEC_LIST_GAME, "gb/k.gb") == 0);
+	CHECK(opens - n == one);
+	CHECK(!sec_game_fav("gb", "k.gb"));
+	CHECK(strstr(slurp(SEC_FILE), "gb/k.gb") == NULL);
+	CHECK(sec_mode_set(SEC_MODE_ALLOW) == SEC_OK);
+	CHECK(sec_system_set("gb", 1) == SEC_OK);
+	CHECK(sec_game_list_off("gb", "k.gb") == SEC_OK);
+	CHECK(sec_game_fav_set("gb", "k.gb", 1) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_GAME_HIDDEN, "gb/k.gb") == 0);
+	CHECK(!sec_game_fav("gb", "k.gb"));
+	/* (named by the list's own text, which goes with its entry) */
+	CHECK(sec_game_set("nes", "m.nes", 1) == SEC_OK);
+	CHECK(sec_game_fav_set("nes", "m.nes", 1) == SEC_OK);
+	CHECK(sec_list_remove(SEC_LIST_GAME,
+			      sec_list_item(SEC_LIST_GAME, 0)) == 0);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 0);
+	CHECK(!sec_game_fav("nes", "m.nes"));
+	CHECK(sec_mode_set(SEC_MODE_BLOCK) == SEC_OK);
 
 	/* what is no key of a game is not marked */
 	memset(big, 'a', sizeof(big) - 1);
@@ -2273,6 +2313,15 @@ static void test_setter_rollback(void)
 	CHECK(sec_game_fav("snes", "zelda.smc"));
 	CHECK(sec_list_remove(SEC_LIST_FAV, "snes/zelda.smc") == SEC_IO);
 	CHECK(sec_list_count(SEC_LIST_FAV) == 1);
+	CHECK(sec_game_list_off("snes", "zelda.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 1);
+	/* one that is both: neither goes alone */
+	save_unblock();
+	CHECK(sec_game_list_off("snes", "zelda.smc") == SEC_OK);
+	save_block();
+	CHECK(sec_list_remove(SEC_LIST_GAME, "snes/zelda.smc") == SEC_IO);
+	CHECK(sec_list_count(SEC_LIST_GAME) == 2);
+	CHECK(sec_game_fav("snes", "zelda.smc"));
 	/* the start-up lock stays on */
 	CHECK(sec_boot_lock_set(0) == SEC_IO);
 	CHECK(sec_boot_lock() == 1);
@@ -3002,6 +3051,58 @@ static void test_fav_list_full(void)
 	CHECK(sec_list_count(SEC_LIST_FAV) == 4096);
 }
 
+/* A save stays below 1 MiB: a file of that size reads as damaged, and the
+ * console would be locked at the next start */
+static void test_file_bound(void)
+{
+	const long max = 1024 * 1024;
+	char pad[260], name[260];
+	struct stat st;
+	FILE *f;
+	long n;
+	int i;
+
+	fresh();
+	memset(pad, 'x', sizeof(pad));
+	pad[200] = 0;
+	f = fopen(SEC_FILE, "we");
+	CHECK(f != NULL);
+	if (!f)
+		return;
+	fprintf(f, "version=1\nchild=0\nmode=block\n");
+	for (i = 0; i < 4096; i++)
+		fprintf(f, "block_game=nes/%04d%s\n", i, pad);
+	for (i = 0; i < 600; i++)
+		fprintf(f, "allow_game=nes/%04d%s\n", i, pad);
+	CHECK(fclose(f) == 0);
+	CHECK(sec_init() == 0);
+	/* filled up to where one more name ends the file at the bound */
+	CHECK(sec_game_fav_set("snes", "a", 1) == SEC_OK);
+	for (i = 0;; i++) {
+		CHECK(stat(SEC_FILE, &st) == 0);
+		n = max - st.st_size - (long)strlen("fav_game=snes/\n");
+		if (n < 250 || i > 100)
+			break;
+		snprintf(name, sizeof(name), "%03d%s", i, pad);
+		CHECK(sec_game_fav_set("snes", name, 1) == SEC_OK);
+	}
+	CHECK(n > 1 && n < 250);
+	if (n <= 1 || n >= 250)
+		return;
+	memset(name, 'y', sizeof(name));
+	name[n] = 0;
+	i = sec_list_count(SEC_LIST_FAV);
+	CHECK(sec_game_fav_set("snes", name, 1) == SEC_IO);
+	CHECK(!sec_game_fav("snes", name));
+	CHECK(sec_list_count(SEC_LIST_FAV) == i);
+	name[n - 1] = 0;
+	CHECK(sec_game_fav_set("snes", name, 1) == SEC_OK);
+	CHECK(stat(SEC_FILE, &st) == 0 && st.st_size == max - 1);
+	CHECK(sec_init() == 0);
+	CHECK(sec_game_fav("snes", name));
+	CHECK(sec_list_count(SEC_LIST_GAME) == 4096);
+}
+
 /* len bytes as the whole file (NULs and all) */
 static void write_bytes(const char *path, const void *data, size_t len)
 {
@@ -3212,6 +3313,7 @@ int main(void)
 	test_child_bad_value();
 	test_allow_list_full();
 	test_fav_list_full();
+	test_file_bound();
 	test_cut_file();
 	test_old_format();
 	test_no_pin_no_child();

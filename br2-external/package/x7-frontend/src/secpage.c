@@ -23,7 +23,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "app.h"
 #include "apps.h"
@@ -194,18 +193,6 @@ static int app_index(const char *id)
 	return -1;
 }
 
-/* the file of game entry under the system folder is on the card (a game
- * Customization hides is there all the same: it is no stale entry) */
-static int game_on_card(const char *folder, const char *entry)
-{
-	char tmp[SP_ITEM + 32], full[SP_ITEM + 300];
-	struct stat sb;
-
-	snprintf(tmp, sizeof(tmp), "%s/%s/%s", ROMS, folder, entry);
-	path_of(full, sizeof(full), tmp);
-	return stat(full, &sb) == 0;
-}
-
 /* ---------------------------------------------------- list helpers */
 
 /* a paragraph as centred lines of text (a text row holds one short line:
@@ -325,10 +312,6 @@ static int rm_apply(void)
 		rc = sec_list_remove(rm.kind, rm.key);
 		if (rc == -1)
 			rc = 0;		/* not on the list any more: gone */
-		/* a favorite's mark had no row of its own (fav_listed()) */
-		if (!rc && rm.what == RM_GAME &&
-		    sec_list_remove(SEC_LIST_FAV, rm.key) == SEC_IO)
-			rc = SEC_IO;
 	} else if (rm.what == RM_APP) {
 		rc = sec_app_set(rm.key, 0);
 	} else if (rm.what == RM_SYS) {
@@ -573,10 +556,13 @@ static const struct lk_rows *const SR = &lk_rows48;
 static struct {
 	char folder[32];
 	char name[64];
-	struct ggame *g;	/* the card's games (games_scan_folder()) */
+	struct ggame *g;	/* the card's games, a row each */
 	char **key;		/* their entry keys (NULL: one did not fit) */
-	int *order;		/* g's indices sorted by key, to find one */
 	int ng;
+	char **all;		/* the keys of every game in the folder, sorted:
+				   the ones Customization hides too, which are
+				   on the card but have no row */
+	int nall;		/* -1: the folder could not be read */
 	struct {
 		int kind, idx;	/* sec_list_item(kind, idx): read again after
 				   every change, the lists move */
@@ -625,85 +611,73 @@ static void sg_free(void)
 
 	for (i = 0; sg.key && i < sg.ng; i++)
 		free(sg.key[i]);
+	for (i = 0; i < sg.nall; i++)
+		free(sg.all[i]);
 	free(sg.key);
-	free(sg.order);
+	free(sg.all);
 	free(sg.g);
 	free(sg.stale);
-	sg.key = NULL;
-	sg.order = NULL;
+	sg.key = sg.all = NULL;
 	sg.g = NULL;
 	sg.stale = NULL;
-	sg.ng = sg.nstale = sg.cap = sg.n = 0;
+	sg.ng = sg.nall = sg.nstale = sg.cap = sg.n = 0;
 	sg.loaded = 0;
 }
 
 static int by_key(const void *a, const void *b)
 {
-	return strcmp(sg_key_at(*(const int *)a), sg_key_at(*(const int *)b));
+	return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
 /* the card has a game whose entry key is e */
 static int sg_has_key(const char *e)
 {
-	int lo = 0, hi = sg.ng - 1;
-
-	while (lo <= hi) {
-		int mid = lo + (hi - lo) / 2;
-		int c = strcmp(sg_key_at(sg.order[mid]), e);
-
-		if (!c)
-			return 1;
-		if (c < 0)
-			lo = mid + 1;
-		else
-			hi = mid - 1;
-	}
-	return 0;
+	return sg.nall > 0 && bsearch(&e, sg.all, (size_t)sg.nall,
+				      sizeof(*sg.all), by_key) != NULL;
 }
 
 static void sg_load(void)
 {
 	struct ggame *g = NULL;
+	char k[G_ENTRY_MAX];
 	int n, i;
 
 	sg_free();
-	n = games_scan_folder(sg.folder, &g);
-	if (n <= 0 || !g) {
-		free(g);
-		g = NULL;
-		n = 0;
-	}
-	if (n) {
+	n = games_scan_all(sg.folder, &g);
+	sg.g = g;
+	sg.loaded = 1;
+	if (n > 0) {
 		sg.key = calloc((size_t)n, sizeof(*sg.key));
-		sg.order = malloc((size_t)n * sizeof(*sg.order));
-		if (!sg.key || !sg.order) {
-			/* out of memory: no rows rather than wrong ones */
-			free(sg.key);
-			free(sg.order);
-			free(g);
-			sg.key = NULL;
-			sg.order = NULL;
-			g = NULL;
-			n = 0;
-		}
+		sg.all = calloc((size_t)n, sizeof(*sg.all));
 	}
-	for (i = 0; i < n; i++) {
-		char k[G_ENTRY_MAX];
-
+	for (i = 0; i < n && sg.key && sg.all; i++) {
+		if (games_key_of(sg.folder, &g[i], k, sizeof(k)))
+			continue;
+		sg.all[sg.nall] = strdup(k);
+		if (!sg.all[sg.nall])
+			break;
+		sg.nall++;
+	}
+	if (n < 0 || i < n) {
+		/* out of memory: no rows rather than wrong ones */
+		sg_free();
+		sg.nall = -1;
+		sg.loaded = 1;
+		return;
+	}
+	if (sg.nall > 1)
+		qsort(sg.all, (size_t)sg.nall, sizeof(*sg.all), by_key);
+	/* the rows: without what Customization hides */
+	sg.ng = gmeta_keep_shown(g, n);
+	for (i = 0; i < sg.ng; i++)
 		if (!games_key_of(sg.folder, &g[i], k, sizeof(k)))
 			sg.key[i] = strdup(k);
-		sg.order[i] = i;
-	}
-	sg.g = g;
-	sg.ng = n;
-	if (n > 1)
-		qsort(sg.order, (size_t)n, sizeof(*sg.order), by_key);
-	sg.loaded = 1;
 }
 
-/* the card has a game whose entry key is under the folder entry e (a key of
+/* the card has games whose entry keys are under the folder entry e (a key of
  * a folder, not of a game: a block the parent made when the folder was one
- * game covers the games in it, security.c list_covers) */
+ * game covers the games in it, security.c list_covers): 1 with a row here,
+ * -1 all of them hidden by Customization, 0 none */
 static int sg_covers(const char *e)
 {
 	size_t n = strlen(e);
@@ -715,10 +689,14 @@ static int sg_covers(const char *e)
 		if (!strncmp(k, e, n) && k[n] == '/')
 			return 1;
 	}
+	for (i = 0; i < sg.nall; i++)
+		if (!strncmp(sg.all[i], e, n) && sg.all[i][n] == '/')
+			return -1;
 	return 0;
 }
 
-/* the favorite e has the row of a game list that holds the same key */
+/* the favorite e has the row of a game list that holds the same key
+ * (sec_list_remove() takes the two away together) */
 static int fav_listed(const char *e)
 {
 	static const int kinds[] = { SEC_LIST_GAME, SEC_LIST_GAME_HIDDEN };
@@ -753,28 +731,26 @@ static void sg_stale_scan(void)
 		}
 	}
 	sg.nstale = 0;
-	for (k = 0; k < N(kinds); k++) {
+	/* (a folder that could not be read: nothing is said to be gone) */
+	for (k = 0; k < N(kinds) && sg.nall >= 0; k++) {
 		int n = sec_list_count(kinds[k]);
 
 		for (i = 0; i < n && sg.nstale < sg.cap; i++) {
 			const char *e = sec_list_item(kinds[k], i);
-
 			int cover;
 
 			if (!e || !key_under(e, sg.folder) ||
 			    sg_has_key(e + fl + 1))
 				continue;
-			/* on the card: it is listed only when it is a folder
-			 * entry that covers games on this page */
-			cover = game_on_card(sg.folder, e + fl + 1);
-			if (cover && !sg_covers(e + fl + 1))
-				continue;
+			cover = sg_covers(e + fl + 1);
 			if (kinds[k] == SEC_LIST_FAV) {
 				/* a favorite is one game: a folder that sorts
 				 * games now is none, and it covers nothing */
 				if (fav_listed(e))
 					continue;
 				cover = 0;
+			} else if (cover < 0) {
+				continue;	/* none of its games is here */
 			}
 			sg.stale[sg.nstale].kind = kinds[k];
 			sg.stale[sg.nstale].idx = i;
@@ -830,7 +806,7 @@ static void sg_uncover(const char *e)
 		const char *c;
 		char ckey[G_ENTRY_MAX + 40];
 		size_t cl;
-		int kind = sg.stale[j].kind, i, rc, fav;
+		int kind = sg.stale[j].kind, i, rc;
 
 		if (!sg.stale[j].cover ||
 		    (kind == SEC_LIST_GAME && sec_mode() == SEC_MODE_ALLOW))
@@ -858,10 +834,8 @@ static void sg_uncover(const char *e)
 			if (games_key_of(sg.folder, &all[i], k, sizeof(k)) ||
 			    !strcmp(k, e) || strncmp(k, c, cl) || k[cl] != '/')
 				continue;
-			fav = sec_game_fav(sg.folder, k);
-			rc = sec_game_set(sg.folder, k, 0);
-			if (!rc && fav)		/* it took the mark away */
-				rc = sec_game_fav_set(sg.folder, k, 1);
+			/* (a favorite among them stays one) */
+			rc = sec_game_list_off(sg.folder, k);
 			if (rc) {
 				save_failed(rc);
 				free(all);

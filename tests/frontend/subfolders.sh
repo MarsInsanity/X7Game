@@ -1067,19 +1067,36 @@ ck "SF9 fav: with a favorite it does not" \
 ck "SF9 fav: allow mode: the favorite is on, the rest off" \
    sf_row sf9y '[Old/Disc 1.cue off] [Old/Disc 2.cue on fav] [Other.sfc off]'
 # marks of what is no game now: a file that is gone (one row, also when a
-# block names it too), a folder that sorts games now; X deletes each
+# block names it too), a folder that sorts games now, one with nothing in it
+# any more, one with nothing but a save (a delete leaves that); X deletes each
 sf_sec_tree "$S9F" mode=block block_game=psx/Gone.cue fav_game=psx/Gone.cue \
-	fav_game=psx/Old fav_game=psx/Lost.cue
+	fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+mkdir "$S9F/share/roms/psx/Empty" "$S9F/share/roms/psx/Saves"
+echo save >"$S9F/share/roms/psx/Saves/game.srm"
 sf_frun sf9z "$SF9_SYS,q"
 ck "SF9 fav: marks of no game: a row each, one for a game with a block too" \
-   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); test "$(echo "$sf" | grep -o "\[?[^]]*\]" | tr -d "\n")" = "[?Gone.cue][?Old][?Lost.cue]"' "$LOG/sf9z.err"
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); test "$(echo "$sf" | grep -o "\[?[^]]*\]" | tr -d "\n")" = "[?Gone.cue][?Old][?Empty][?Saves]"' "$LOG/sf9z.err"
 ck "SF9 fav: and the games in that folder have no mark" \
    sf_row sf9z '[Old/Disc 1.cue on] [Old/Disc 2.cue on]'
 sf_frun sf9za "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,Y,w300,X,w500,R,w150,A,w600,q"
 ck "SF9 fav: Y on such a row does nothing; X and Delete: the mark and the block go" \
-   sf_sec_is "$S9F" fav_game=psx/Old fav_game=psx/Lost.cue
-sf_frun sf9zb "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,q"
+   sf_sec_is "$S9F" fav_game=psx/Old fav_game=psx/Empty fav_game=psx/Saves
+sf_frun sf9zb "$SF9_SYS,D,w150,D,w150,D,w150,D,w150,D,w150,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,X,w500,R,w150,A,w600,q"
 ck "SF9 fav: the others go the same way" sf_sec_is "$S9F" ''
+# what Customization hides now is on the card all the same: no row for a
+# marked or a blocked game, nor for a folder's entry that covers only such ones
+sf_sec_tree "$S9H" mode=block 'fav_game=psx/Old/Disc 2.cue' \
+	'block_game=psx/Old/Disc 1.cue' block_game=psx/Old
+cat >"$S9H/share/roms/psx/gamelist.xml" <<'XML'
+<?xml version="1.0"?>
+<gameList>
+  <game><path>./Old/Disc 1.cue</path><name>Disc One</name><hidden>true</hidden></game>
+  <game><path>./Old/Disc 2.cue</path><name>Disc Two</name><hidden>true</hidden></game>
+</gameList>
+XML
+sf_run sf9zc "$S9H" "$SF9_SYS,q" X7FE_SEC_DIR="$S9H/sec"
+ck "SF9 fav: games Customization hides are no entries to delete, nor is their folder" \
+   bash -c 'sf=$(grep "^x7fe: secgames psx " "$0" | tail -1); echo "$sf" | grep -qF "[Other.sfc on]" && ! echo "$sf" | grep -qF "Old" && ! echo "$sf" | grep -qF "[?"' "$LOG/sf9zc.err"
 # the line under the page is the one place that says what Y does, and a line
 # too long for the screen drops its first hint: it fits in every language
 sf_sec_tree "$S9F" mode=block 'fav_game=psx/Old/Disc 1.cue'

@@ -603,12 +603,13 @@ is built from the card and the lists together, not from the lists alone:
   its games, A to add, A again to remove). All of them write the same
   lists.
 - Rows for entries that are **on the list but not on the card** (a game
-  deleted after it was blocked) are shown greyed at the end with the same
+  deleted after it was blocked, also when its folder stayed for the saves)
+  are shown greyed at the end with the same
   Remove action, so a stale entry can be cleaned up; the module's
   `sec_list_count()` / `sec_list_item()` enumerate the stored entries for
   exactly this (`SEC_LIST_SYS`, `SEC_LIST_GAME`, `SEC_LIST_GAME_HIDDEN`,
   `SEC_LIST_APP`, `SEC_LIST_FAV`). A game that is both on a game list and a
-  favorite has one row, and Remove takes both entries.
+  favorite has one row, and Remove takes both entries in one save.
 - The list is capped by the card's own size (64 systems, 4096 entries per
   list); a name longer than 340 bytes is skipped rather than cut.
 
@@ -1026,7 +1027,8 @@ end=1
   on that such an entry covers takes the entry apart: each other game it
   covered gets an entry of its own (a block in Block mode, a hide in Allow
   mode when the system or a parent is allowed), then the folder's entry
-  goes, and the game is on. Those other games keep their favorite marks.
+  goes, and the game is on. Those other games keep their favorite marks. An
+  `allow_game` entry of a folder hides nothing and stays as it is.
 - `fav_game` values are the child's favorites (4.1), written like `*_game`
   values, but each is that one game: a folder's key covers nothing. New in
   0.6.0-rc3. An older version skips these lines, and drops them when it
@@ -1081,8 +1083,9 @@ it:
   `sec_app_visible(id)`, `sec_save_profile()`
 - child mode's lists: `sec_mode()`, `sec_mode_set()`,
   `sec_system_rule()/sec_system_set()`, `sec_game_rule()/sec_game_set()`,
-  `sec_game_fav()/sec_game_fav_set()`, `sec_app_rule()/sec_app_set()`,
-  `sec_list_count()/sec_list_item()`, `sec_child_set()`
+  `sec_game_list_off()`, `sec_game_fav()/sec_game_fav_set()`,
+  `sec_app_rule()/sec_app_set()`, `sec_list_count()/sec_list_item()`,
+  `sec_list_remove()`, `sec_child_set()`
 - play time: `sec_limit_min()`, `sec_limit_set()`,
   `sec_play_start()/sec_play_tick()/sec_play_stop()`, `sec_play_hold()`,
   `sec_press()`, `sec_play_left_s()`,

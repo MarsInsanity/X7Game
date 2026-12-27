@@ -90,7 +90,10 @@ static void usb_shell_off(void)
 }
 
 #define FILE_MAX	(1024 * 1024)	/* the bound both read and save take:
-					   the lists can write up to this */
+					   the lists can write up to this. A
+					   save stays below it: a file that
+					   fills it reads as damaged, here as
+					   in x7-childmode and x7-remoted */
 #define SALT_LEN	16
 #define HASH_LEN	32
 #define HEX_HASH	(HASH_LEN * 2)
@@ -1195,10 +1198,10 @@ static int save_config(void)
 	for (i = 0; i < l_allow_app.n; i++)
 		fprintf(f, "allow_app=%s\n", l_allow_app.v[i]);
 	fprintf(f, "end=1\n");
-	/* a file larger than the read bound could never be read back whole,
+	/* a file that fills the read bound could never be read back whole,
 	 * so refuse it before writing rather than make the file unreadable
 	 * at the next boot (the page tells the parent: SEC_IO is the toast) */
-	if (!fclose(f) && len <= FILE_MAX && !write_whole(SEC_PATH, text))
+	if (!fclose(f) && len < FILE_MAX && !write_whole(SEC_PATH, text))
 		rc = 0;
 	free(text);
 	if (!rc)
@@ -2140,7 +2143,8 @@ int sec_game_rule(const char *folder, const char *entry)
 	return !list_covers(&l_block_game, folder, key);
 }
 
-int sec_game_set(const char *folder, const char *entry, int on)
+/* unmark: a favorite is none any more (a game switched off) */
+static int game_set(const char *folder, const char *entry, int on, int unmark)
 {
 	char key[ITEM_MAX];
 	struct sec_snap s;
@@ -2153,7 +2157,7 @@ int sec_game_set(const char *folder, const char *entry, int on)
 		return -1;
 	mask = mode == SEC_MODE_ALLOW ?
 	       (SNAP_ALLOW_GAME | SNAP_ALLOW_HIDE) : SNAP_BLOCK_GAME;
-	if (!on)
+	if (unmark)
 		mask |= SNAP_FAV;
 	if (snap_take(&s, mask))
 		return SEC_IO;
@@ -2187,9 +2191,19 @@ int sec_game_set(const char *folder, const char *entry, int on)
 		snap_free(&s);
 		return -1;
 	}
-	if (!on)
-		list_del(&l_fav, key);	/* off is off: no favorite either */
+	if (unmark)
+		list_del(&l_fav, key);
 	return snap_commit(&s);
+}
+
+int sec_game_set(const char *folder, const char *entry, int on)
+{
+	return game_set(folder, entry, on, !on);	/* off is off */
+}
+
+int sec_game_list_off(const char *folder, const char *entry)
+{
+	return game_set(folder, entry, 0, 0);
 }
 
 /* is the game one of the child's favorites? (The game itself: an entry for a
@@ -2348,8 +2362,10 @@ const char *sec_list_item(int kind, int i)
 
 /* Remove one stored entry, whatever the setters would do: the Security
  * page's stale rows name an entry that is already on the list, and the
- * setter of the same state would leave it there. 0 removed, SEC_IO the
- * write was refused, -1 not on that list. */
+ * setter of the same state would leave it there. A game's entry takes the
+ * favorite of the same key along: the two are one row there, and what is
+ * left of them after a power cut must not be the one that shows the game.
+ * 0 removed, SEC_IO the write was refused, -1 not on that list. */
 int sec_list_remove(int kind, const char *entry)
 {
 	struct sec_list *l;
@@ -2368,12 +2384,13 @@ int sec_list_remove(int kind, const char *entry)
 		l = mode == SEC_MODE_ALLOW ? &l_allow_game : &l_block_game;
 		mask = mode == SEC_MODE_ALLOW ? SNAP_ALLOW_GAME :
 						SNAP_BLOCK_GAME;
+		mask |= SNAP_FAV;
 		break;
 	case SEC_LIST_GAME_HIDDEN:
 		if (mode != SEC_MODE_ALLOW)
 			return -1;
 		l = &l_allow_hide_game;
-		mask = SNAP_ALLOW_HIDE;
+		mask = SNAP_ALLOW_HIDE | SNAP_FAV;
 		break;
 	case SEC_LIST_APP:
 		l = mode == SEC_MODE_ALLOW ? &l_allow_app : &l_block_app;
@@ -2391,6 +2408,9 @@ int sec_list_remove(int kind, const char *entry)
 		return -1;
 	if (snap_take(&s, mask))
 		return SEC_IO;
+	/* (the favorite first: entry may be the text of l's own) */
+	if (mask & SNAP_FAV && l != &l_fav)
+		list_del(&l_fav, entry);
 	list_del_at(l, i);
 	return snap_commit(&s);
 }
