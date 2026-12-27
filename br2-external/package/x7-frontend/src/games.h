@@ -255,6 +255,15 @@ void games_folder_preview(int i, int g, struct gpreview *pv);
 struct x7_folder;
 struct x7_folder *games_folder(void);
 int  games_loaded(int i);		/* its list is in memory already */
+/* The list of the i-th system with only the game <key> in it, found by its
+ * path: the start that goes straight back into a game needs no other, and
+ * reading a folder of thousands of games and its gamelist takes seconds. Its
+ * place in the list (as games_find()), or -1: take games_find(), which reads
+ * the system (its list is there already, child mode, a port, a key that is no
+ * game's own path). No page may show this list: games_only_end() drops it (1:
+ * there was one), and the next games_list() reads the system */
+int  games_only(int i, const char *key);
+int  games_only_end(void);
 int  games_share_ready(void);		/* /share/roms exists */
 const char *games_share_problem(void);	/* x7-browser's warning, or NULL */
 

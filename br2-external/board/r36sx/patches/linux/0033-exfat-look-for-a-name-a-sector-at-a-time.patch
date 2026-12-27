@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x7 <x7@localhost>
+Date: Sat, 26 Dec 2026 12:38:01 -0800
+Subject: [PATCH] exfat: look for a name a sector at a time (X7 Game)
+
+exfat_find_dir_entry() asked exfat_get_dentry() for every single entry of
+the folder: the cluster's place, a look into the allocation bitmap, the
+buffer's look-up, for 32 bytes. A name that is not there goes through all
+of it, 26,000 entries in a folder of 5,200 games. The start of one of them
+has five such looks (a cheat file, the game, three kinds of patch files),
+and each cover of a large system is one more.
+
+Keep the sector that is held and step through it; its cluster is checked
+once a sector instead of 16 times. A folder's inode counts its subfolders
+the same way (exfat_count_dir_entries()).
+
+In QEMU, 5,200 files: a name that is not there 15.1 -> 2.9 ms, one that
+is 7.2 -> 1.5 ms. Random creates, deletes, renames and look-ups, many of
+them of names with the same length and hash, give the same answers as
+before with clusters of 4 KB and 128 KB, and fsck.exfat finds nothing.
+---
+ fs/exfat/dir.c | 62 ++++++++++++++++++++++++++++++++++----------------
+ 1 file changed, 42 insertions(+), 20 deletions(-)
+
+diff --git a/fs/exfat/dir.c b/fs/exfat/dir.c
+index 72bc7d3..e74909d 100644
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -962,6 +962,25 @@ static inline void exfat_set_empty_hint(struct exfat_inode_info *ei,
+ 	}
+ }
+ 
++/*
++ * The next entry of a folder that is read from one end to the other: in the
++ * sector that is held already, or the first one of the next. Finding every
++ * single entry's place anew (cluster, bitmap, buffer) made one look for a name
++ * in a folder of 5,000 games take 57 ms, and the start of one of them has five.
++ * *bh is NULL before the first; the caller releases the last one.
++ */
++static struct exfat_dentry *exfat_next_dentry(struct super_block *sb,
++		struct exfat_chain *p_dir, int entry, struct exfat_dentry *ep,
++		struct buffer_head **bh)
++{
++	if (*bh && exfat_block_offset(sb, exfat_dentries_to_bytes(entry)))
++		return ep + 1;
++
++	brelse(*bh);
++	*bh = NULL;
++	return exfat_get_dentry(sb, p_dir, entry, bh);
++}
++
+ enum {
+ 	DIRENT_STEP_FILE,
+ 	DIRENT_STEP_STRM,
+@@ -995,6 +1014,8 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	int num_entries = exfat_calc_num_entries(p_uniname);
+ 	unsigned int clu_count = 0;
++	struct exfat_dentry *ep = NULL;
++	struct buffer_head *bh = NULL;
+ 
+ 	if (num_entries < 0)
+ 		return num_entries;
+@@ -1019,13 +1040,10 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 	while (clu.dir != EXFAT_EOF_CLUSTER) {
+ 		i = dentry & (dentries_per_clu - 1);
+ 		for (; i < dentries_per_clu; i++, dentry++) {
+-			struct exfat_dentry *ep;
+-			struct buffer_head *bh;
+-
+ 			if (rewind && dentry == end_eidx)
+ 				goto not_found;
+ 
+-			ep = exfat_get_dentry(sb, &clu, i, &bh);
++			ep = exfat_next_dentry(sb, &clu, i, ep, &bh);
+ 			if (!ep)
+ 				return -EIO;
+ 
+@@ -1039,7 +1057,6 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 						dentry, num_entries,
+ 						entry_type);
+ 
+-				brelse(bh);
+ 				if (entry_type == TYPE_UNUSED)
+ 					goto not_found;
+ 				continue;
+@@ -1053,7 +1070,6 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 				hint_opt->eidx = i;
+ 				num_ext = ep->dentry.file.num_ext;
+ 				step = DIRENT_STEP_STRM;
+-				brelse(bh);
+ 				continue;
+ 			}
+ 
+@@ -1062,7 +1078,6 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 
+ 				if (step != DIRENT_STEP_STRM) {
+ 					step = DIRENT_STEP_FILE;
+-					brelse(bh);
+ 					continue;
+ 				}
+ 				step = DIRENT_STEP_FILE;
+@@ -1075,7 +1090,6 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 					order = 1;
+ 					name_len = 0;
+ 				}
+-				brelse(bh);
+ 				continue;
+ 			}
+ 
+@@ -1085,14 +1099,12 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 
+ 				if (step != DIRENT_STEP_NAME ||
+ 				    name_len >= MAX_NAME_LENGTH) {
+-					brelse(bh);
+ 					step = DIRENT_STEP_FILE;
+ 					continue;
+ 				}
+ 
+ 				offset = (++order - 2) * EXFAT_FILE_NAME_LEN;
+ 				len = exfat_extract_uni_name(ep, entry_uniname);
+-				brelse(bh);
+ 				if (offset > MAX_NAME_LENGTH ||
+ 				    len > MAX_NAME_LENGTH - offset) {
+ 					step = DIRENT_STEP_FILE;
+@@ -1117,7 +1129,6 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 				continue;
+ 			}
+ 
+-			brelse(bh);
+ 			if (entry_type &
+ 					(TYPE_CRITICAL_SEC | TYPE_BENIGN_SEC)) {
+ 				if (step == DIRENT_STEP_SECD) {
+@@ -1129,8 +1140,10 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 			step = DIRENT_STEP_FILE;
+ 		}
+ 
+-		if (exfat_chain_advance(sb, &clu, 1))
++		if (exfat_chain_advance(sb, &clu, 1)) {
++			brelse(bh);
+ 			return -EIO;
++		}
+ 
+ 		/* break if the cluster chain includes a loop */
+ 		if (unlikely(++clu_count > EXFAT_DATA_CLUSTER_COUNT(sbi)))
+@@ -1138,6 +1151,9 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 	}
+ 
+ not_found:
++	brelse(bh);
++	bh = NULL;
++
+ 	/*
+ 	 * We started at not 0 index,so we should try to find target
+ 	 * from 0 index to the index we started at.
+@@ -1165,6 +1181,8 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 	return -ENOENT;
+ 
+ found:
++	brelse(bh);
++
+ 	/* next dentry we'll find is out of this cluster */
+ 	if (!((dentry + 1) & (dentries_per_clu - 1))) {
+ 		int ret = 0;
+@@ -1191,9 +1209,9 @@ int exfat_count_dir_entries(struct super_block *sb, struct exfat_chain *p_dir)
+ 	unsigned int entry_type;
+ 	unsigned int clu_count = 0;
+ 	struct exfat_chain clu;
+-	struct exfat_dentry *ep;
++	struct exfat_dentry *ep = NULL;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+-	struct buffer_head *bh;
++	struct buffer_head *bh = NULL;
+ 
+ 	dentries_per_clu = sbi->dentries_per_clu;
+ 
+@@ -1201,28 +1219,32 @@ int exfat_count_dir_entries(struct super_block *sb, struct exfat_chain *p_dir)
+ 
+ 	while (clu.dir != EXFAT_EOF_CLUSTER) {
+ 		for (i = 0; i < dentries_per_clu; i++) {
+-			ep = exfat_get_dentry(sb, &clu, i, &bh);
++			ep = exfat_next_dentry(sb, &clu, i, ep, &bh);
+ 			if (!ep)
+ 				return -EIO;
+ 			entry_type = exfat_get_entry_type(ep);
+-			brelse(bh);
+ 
+ 			if (entry_type == TYPE_UNUSED)
+-				return count;
++				goto out;
+ 			if (entry_type != TYPE_DIR)
+ 				continue;
+ 			count++;
+ 		}
+ 
+-		if (exfat_chain_advance(sb, &clu, 1))
+-			return -EIO;
++		if (exfat_chain_advance(sb, &clu, 1)) {
++			count = -EIO;
++			goto out;
++		}
+ 
+ 		if (unlikely(++clu_count > sbi->used_clusters)) {
+ 			exfat_fs_error(sb, "FAT or bitmap is corrupted");
+-			return -EIO;
++			count = -EIO;
++			goto out;
+ 		}
+ 	}
+ 
++out:
++	brelse(bh);
+ 	return count;
+ }
+ 

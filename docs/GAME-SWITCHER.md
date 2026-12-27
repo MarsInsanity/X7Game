@@ -287,15 +287,17 @@ Storage counts and deletes a game's files in all of these folders.
   other button; decided by the events, see "The log") and `game_switcher`
   on -> runs `x7-position save`, ends the game as Exit Game does; the
   return stage then plays as for any game up to where the Game page would
-  come back (`return_end()` is `return_car_at()` while
-  `launch_to_switcher()`), and `launch_after_return()` (called where
+  come back (`return_end()` is `return_car_at()` unless
+  `launch_to_page()`), and `launch_after_return()` (called where
   main.c's return stage ends) opens the switcher with
   `switcher_open_game()`, which arrives; `launch_position()` starts a game from the
   switcher (the stage lifts only the picked cartridge, also on a list
   view) and loads slot 99 once the emulator is up (as the play-time resume
   loads its state); `start_game_at()` does the same for any start of a
   game with a position; `launch_boot_resume()` is the direct start at
-  boot. `ingame.c`: Exit Game calls `positions_clear()` unless a load is still
+  boot. It lists that one game alone (`games_only()`): to read a system of
+  thousands of games and its gamelist.xml first took seconds. What comes after
+  the game (Home, the switcher) reads the system whole. `ingame.c`: Exit Game calls `positions_clear()` unless a load is still
    pending or the game came from the switcher. A game from the switcher keeps
    the entry and the state it was opened with (marked `.stale` once the load
    was sent), nothing newer is saved, and the way back ends in the switcher

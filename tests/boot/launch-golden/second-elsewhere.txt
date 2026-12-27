@@ -43,7 +43,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [mgba]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch mgba /tmp/usb/gba/Game.gba
@@ -78,7 +77,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [mgba]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch mgba /share/roms/Game.gba
@@ -113,7 +111,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [mgba]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch --app retroarch

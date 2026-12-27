@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x7 <x7@localhost>
+Date: Sat, 26 Dec 2026 12:59:52 -0800
+Subject: [PATCH] exfat: a look-up that starts at the hint stays in its folder
+ (X7 Game)
+
+exfat_find_dir_entry() goes on where the last name was found, up to the end
+of the folder, and then from its start up to that place. It took over the
+hint's cluster, but kept the size of the whole folder. In a folder without a
+FAT chain (its clusters stand side by side) the end is where the size runs
+out: the look went on for as many clusters behind the folder as stand in
+front of the hint. And the second pass began with the size that the first
+one had left, and could end before the hint.
+
+It takes a folder of two clusters or more that is filled exactly to its end;
+in any other one an unused entry stops the look in time. There, the cluster
+behind the folder was read as if it held entries. When it is free, a look for
+a name that is not there gives an I/O error, so no file can be made. When it
+belongs to a file that begins with zeros, files of the folder are not found,
+and the entry of a new file is written into that file's data.
+
+Count the size from the hint's cluster on, and take the whole one again for
+the second pass.
+---
+ fs/exfat/dir.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/fs/exfat/dir.c b/fs/exfat/dir.c
+index e74909d..fcdf599 100644
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -1026,6 +1026,7 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 
+ 	if (hint_stat->eidx) {
+ 		clu.dir = hint_stat->clu;
++		clu.size -= exfat_dentries_to_cluster(sbi, hint_stat->eidx);
+ 		dentry = hint_stat->eidx;
+ 		end_eidx = dentry;
+ 	}
+@@ -1162,6 +1163,7 @@ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 		rewind = 1;
+ 		dentry = 0;
+ 		clu.dir = p_dir->dir;
++		clu.size = p_dir->size;
+ 		goto rewind;
+ 	}
+ 

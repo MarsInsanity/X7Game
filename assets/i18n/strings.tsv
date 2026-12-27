@@ -135,7 +135,7 @@ BACK	batpage.c:1266; batpage.c:1269; batpage.c:1271; batpage.c:1274; batpage.c:1
 Back	egg.c:787; sfx.c:78
 Battery	about.c:161; aboutcards.c:474; batpage.c:1385; setpages.c:91
 Battery low	batpage.c:1409
-Battery low: %d%%	batpage.c:1407; main.c:857
+Battery low: %d%%	batpage.c:1407; main.c:877
 Battery percentage	batpage.c:1055
 Bell	sfx.c:101
 Best: %d	egg.c:780; egg.c:831
@@ -240,8 +240,8 @@ Could not delete every child mode save: %s freed	storage.c:1234
 Could not delete every old save state: %s freed	storage.c:1255
 Could not delete every save state: %s freed	storage.c:1218; storage.c:1279
 Could not delete every save: %s freed	storage.c:1214
-Could not delete everything of %s	games.c:4338
-Could not delete the game.	games.c:4288
+Could not delete everything of %s	games.c:4428
+Could not delete the game.	games.c:4378
 Could not go back into the game	launch.c:748; launch.c:796; launch.c:1528
 Could not reset the cartridge colors	custpage.c:418
 Could not reset the RetroArch settings	apps.c:1126
@@ -253,7 +253,7 @@ Could not save the name	about.c:289
 Could not save the name.	search.c:459
 Could not save the name: the card refused the write.	search.c:454
 Could not save the position: the game goes on	launch_fnhold.c:585
-Could not save the setting	about.c:87; appperm.c:297; apps.c:1357; appspage.c:1051; batpage.c:1098; custpage.c:294; custpage.c:301; custpage.c:386; dispage.c:100; main.c:786; pinpick.c:211; pinpick.c:402; secpage.c:78; sndpage.c:67; sndpage.c:80; sndpage.c:99; syspage.c:93; syspage.c:107; syspage.c:119; syspage.c:206; syspage.c:219; syspage.c:234; syspage.c:336; syspage.c:343; syspage.c:568; syspage.c:597; syspage.c:605; syspage.c:609; viewcards.c:1043
+Could not save the setting	about.c:87; appperm.c:297; apps.c:1357; appspage.c:1051; batpage.c:1098; custpage.c:294; custpage.c:301; custpage.c:386; dispage.c:100; main.c:806; pinpick.c:211; pinpick.c:402; secpage.c:78; sndpage.c:67; sndpage.c:80; sndpage.c:99; syspage.c:93; syspage.c:107; syspage.c:119; syspage.c:206; syspage.c:219; syspage.c:234; syspage.c:336; syspage.c:343; syspage.c:568; syspage.c:597; syspage.c:605; syspage.c:609; viewcards.c:1043
 Could not save the setting.	options.c:526; options.c:539; options.c:795; options.c:936
 Could not save to slot %d	ingame.c:563
 Could not set the clock	clockpick.c:223
@@ -299,8 +299,8 @@ Delete this file	storage.c:1015
 Delete this file?	storage.c:800
 Delete this game?	options.c:400; storage.c:745; storage.c:778
 Delete?	secpage.c:295
-Deleted %s	games.c:4340
-Deleted %s (gamelist.xml not updated)	games.c:4335
+Deleted %s	games.c:4430
+Deleted %s (gamelist.xml not updated)	games.c:4425
 Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	storage.c:1311
 Deleted %s, but not every save could be deleted: %s freed	storage.c:1323
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	storage.c:1317
@@ -349,7 +349,7 @@ Exit App	ingame.c:901
 Exit Game	ingame.c:90
 fast forward	ingame.c:1092
 FASTER	x7ui_core.c:1398
-Favorites	games.c:331
+Favorites	games.c:336
 File cache	mempage.c:49
 File folder	emptyhome.c:580
 File Manager	x7files.c:507; x7files.c:556; x7files.c:921; x7files.c:1087; x7files.c:1447; x7files.c:1461; x7files.c:1467; x7files.c:1486; x7files.c:1492; x7files.c:1793
@@ -602,7 +602,7 @@ Please wait...	usbxfer.c:760; usbxfer.c:802
 Plugged in	about.c:162; batpage.c:613; sfx.c:90
 PM	clockpick.c:170
 Pop	sfx.c:98
-Ports	games.c:912
+Ports	games.c:917
 POWER in a game saves your place; the next start goes back to it	syspage.c:163
 POWER puts it to sleep; hold POWER to switch off	batpage.c:1059
 Preparing memory, the game starts in a few seconds...	frame.c:559
@@ -706,7 +706,7 @@ Search all games	search.c:545
 Search this system	options.c:214
 Seat	sfx.c:112
 Security	secpage.c:441; secpage.c:1676; setpages.c:116
-Security settings could not be read	main.c:504; pinpick.c:459; x7files.c:464
+Security settings could not be read	main.c:524; pinpick.c:459; x7files.c:464
 SELECT	appperm.c:1350; dialog.c:513; dialog.c:516; egg.c:1030; ingame.c:880; ingame.c:887; nav.c:307; storage.c:1568; storage.c:2701; x7ui_core.c:962; x7ui_core.c:1040; x7ui_core.c:1844
 SET	clockpick.c:269; pinpick.c:267; x7ui_core.c:1272
 Set	clockpick.c:277
@@ -838,7 +838,7 @@ Time set	clockpick.c:227
 Time's up	ingame.c:960
 To leave child mode, press SELECT on the Games page and enter your PIN.	secpage.c:1490
 TOGGLE	batpage.c:1272; ingame.c:885; nav.c:320; secpage.c:1040; x7ui_core.c:1032
-Too many games to list in %s	games.c:1190; games.c:1548; games.c:4150
+Too many games to list in %s	games.c:1195; games.c:1586; games.c:4240
 Too short (at least %d)	x7ui_core.c:1186
 Total	x7files.c:1373
 Transfer files	syspage.c:53; syspage.c:57; syspage.c:173; usbxfer.c:678; usbxfer.c:843; usbxfer.c:896
@@ -904,10 +904,10 @@ X7DATA (SD card)	emptyhome.c:514; emptyhome.c:532
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	ui.c:314
 X7DATA could not be mounted again	usbxfer.c:786
 X7DATA free	about.c:171
-X7DATA is almost full: games may not save.	games.c:4370
+X7DATA is almost full: games may not save.	games.c:4460
 X7DATA is in use: Transfer files could not start	usbxfer.c:832
 X7DATA is on the computer as a USB drive.	usbxfer.c:671
-X7DATA is read-only: games will not save. Check the card on a PC.	games.c:4367
+X7DATA is read-only: games will not save. Check the card on a PC.	games.c:4457
 X7DATA still has problems: check the card on a PC.	launch.c:1507
 X7DATA total	about.c:172
 X7DATA used	about.c:170

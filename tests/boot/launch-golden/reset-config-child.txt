@@ -18,6 +18,5 @@ files:
     | video_vsync = "true"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [retroarch] [--reset-config]
   mv /share/system/retroarch/retroarch.cfg.old
   sync

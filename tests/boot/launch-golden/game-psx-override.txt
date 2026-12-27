@@ -43,7 +43,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx_remipsed]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch pcsx_remipsed /share/roms/psx/game.cue
@@ -78,5 +77,4 @@ files:
     | video_scale_integer = "false"
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx_remipsed]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

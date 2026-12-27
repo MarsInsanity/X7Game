@@ -52,7 +52,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [homebrew] [geolith]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch fbalpha2012_neogeo,geolith /share/roms/neogeo/Sub/mslug.v2.NEO
@@ -118,7 +117,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [mslug.v2] [geolith]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch fbalpha2012_neogeo,geolith /share/roms/neogeo/homebrew.neo
@@ -169,7 +167,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [homebrew] [geolith]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch fbalpha2012_neogeo,geolith /share/roms/neogeo/mslug.v2.zip

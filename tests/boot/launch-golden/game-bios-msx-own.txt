@@ -46,7 +46,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [bluemsx]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch bluemsx /share/roms/msx2/game.rom
@@ -78,9 +77,8 @@ files:
   changed file /share/system/logs/last-game.log (644)
     | X7 Game: bluemsx: /share/roms/msx2/game.rom
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | cp: cannot stat '/usr/share/bluemsx/Databases': No such file or directory
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [bluemsx]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

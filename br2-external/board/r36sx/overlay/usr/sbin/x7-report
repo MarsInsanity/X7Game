@@ -17,7 +17,7 @@ cat /etc/x7game-release 2>/dev/null
 uname -a
 echo "uptime: $(cut -d' ' -f1 /proc/uptime) s"
 up=
-read -r up 2>/dev/null < /run/x7-menu-up
+read -r up _ 2>/dev/null < /run/x7-menu-up
 echo "the menu was up after: ${up:-(not yet)} s (from the kernel's start)"
 echo
 echo "== developer options (/boot/x7game/devopts) =="

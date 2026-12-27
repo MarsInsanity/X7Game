@@ -102,14 +102,17 @@ section 7).
   (buttons, framebuffer, sound, battery, the AVP memory) come from
   [NZEUS Deck](https://github.com/nzeuslab/nzeus-deck) by NZEUS LAB, who
   measured them on real consoles.
-- X7 Game adds 32 patches to it: `br2-external/board/r36sx/patches/linux/`
+- X7 Game adds 34 patches to it: `br2-external/board/r36sx/patches/linux/`
   (`0001`…`0023`: timer, `nzclk`, the GMA framebuffer, the battery/power
   driver, the AVP RAM release, MUSB, sound, headphones, page flipping and
   scaling, and `UHI_BOOT` so that kexec hands over the device tree;
-  `0024`…`0032`: a faster start. Above all the SD card, which the kernel
+  `0024`…`0033`: a faster start. Above all the SD card, which the kernel
   takes over as the bootloader left it when the device tree says
-  `x7,sd-running`, and the AVP's memory, which comes without the long check
-  when the AVP has X7 Game's stand-in). Its configuration is `linux.config`
+  `x7,sd-running`, the AVP's memory, which comes without the long check
+  when the AVP has X7 Game's stand-in, and exFAT, which finds a name in a
+  large folder in a fifth of the time; `0034`: a fault of Linux's exFAT, whose
+  look for a name could leave a folder that was filled exactly to its end).
+  Its configuration is `linux.config`
   (NZEUS Deck's public config) plus `linux-x7.fragment`, both in
   `br2-external/board/r36sx/`. The build is Buildroot (`scripts/build.sh`);
   the kernel ELF it leaves is `output/images/vmlinux`.

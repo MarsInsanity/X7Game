@@ -50,7 +50,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch gpsp /share/roms/gba//game.gba
@@ -86,7 +85,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 3: x7-launch gpsp /share/roms/gba/./sub/game.gba
@@ -122,7 +120,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 4: x7-launch gpsp [/share/roms/GBA games/game.gba]
@@ -166,7 +163,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 5: x7-launch gpsp /share/roms/gba
@@ -201,7 +197,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [gba] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 6: x7-launch gpsp /tmp/usb/gba/game.gba
@@ -236,7 +231,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 7: x7-launch gpsp [/share/roms/gba/a "quoted" one/game.gba]
@@ -286,7 +280,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 8: x7-launch gpsp [/share/roms/gba/two
@@ -325,5 +318,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

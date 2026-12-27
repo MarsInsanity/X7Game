@@ -50,11 +50,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: snes9x2010: /share/roms/snes/Game.smc
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves/snes/Snes9x 2005/Game.srm to /share/saves/.cores/snes9x2010/snes/Snes9x 2010
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [snes9x2010]
   cmp -s -n 2048 - /dev/zero
   cmp -s -n 11 - /dev/zero
   sync
@@ -95,7 +94,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [snes9x2010]
   cmp -s -n 2048 - /dev/zero
   cmp -s -n 11 - /dev/zero
   sync

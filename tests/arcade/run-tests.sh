@@ -135,6 +135,19 @@ launch_test() {	# launch_test <shell>
 	[ "$code" = 3 ] && gamelog | grep -q "fbalpha2012_cps2_libretro.so" ||
 		{ echo "$sh: list -> cps2: exit $code FAILED"; ok=0; }
 
+	# x7-launch knows the table's cores by their names, and asks the table
+	# for these alone: every one of them, also behind another in a list
+	set --
+	for c in $(sed -n '/ arcade_db_cores\[\]/,/};/s/^[^"]*"\([^"]*\)".*/\1/p' "$SRC/arcade_db.h"); do
+		set -- "$@" "$c" "snes9x2005,$c"
+	done
+	[ $# -ge 8 ] || { echo "$sh: the table's cores: $# FAILED"; ok=0; }
+	for c; do
+		run "$c" "$L/share/roms/mame/tekken3.zip"
+		code=$?
+		[ "$code" = 5 ] || { echo "$sh: $c: exit $code, the table was not asked FAILED"; ok=0; }
+	done
+
 	# not arcade cores: as before (the first of a list)
 	run snes9x2005 "$L/share/roms/mame/game.sfc"
 	code=$?

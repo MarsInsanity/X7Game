@@ -277,56 +277,95 @@ static char *cdata_end(char *p, char *end)
 	return c + 2 < end ? c + 3 : end;
 }
 
-/* the RAW text range of the <tag> element at or after p (up to end):
+/* the RAW text range of the element whose tag is at p (after its '<'):
  * *ts is the first text character, *te the end - the next '<' that does
  * not open a complete CDATA section (an unclosed one ends the text at
- * its '<', like gl_decode()), or end. 1 when the element is there, 0
- * when there is no such element or its tag is malformed. The text is
- * NOT decoded: pass 1 must see raw markup only */
+ * its '<', like gl_decode()), or end. 0 when the tag is malformed. The
+ * text is NOT decoded: pass 1 must see raw markup only */
+static int text_at(char *p, char *end, char **ts, char **te)
+{
+	char *o = (char *)tag_end(p, end);	/* the '>' of the tag */
+
+	if (!o)
+		return 0;
+	o++;
+	*ts = o;
+	for (*te = o; (*te = next_lt(*te, end)) < end; ) {
+		if ((size_t)(end - *te) >= 9 &&
+		    !memcmp(*te, "<![CDATA[", 9)) {
+			char *c = *te + 9;
+
+			while (c + 2 < end &&
+			       !(c[0] == ']' && c[1] == ']' && c[2] == '>'))
+				c++;
+			if (c + 2 >= end)
+				break;	/* unclosed: text ends */
+			*te = c + 3;
+			continue;
+		}
+		break;		/* a stray '<': the text ends */
+	}
+	return 1;
+}
+
+/* the text (text_at()) of the first <tag> element at or after p (up to
+ * end). 1 when it is there, 0 when there is no such element or its tag is
+ * malformed */
 static int tag_text(char *p, char *end, const char *tag, char **ts,
 		    char **te)
 {
-	char *o;
-
 	for (; (p = next_lt(p, end)) < end; p++) {
 		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
 			p = cdata_end(p, end) - 1;
 			continue;
 		}
-		if (!tag_is(p + 1, end, tag))
-			continue;
-		o = (char *)tag_end(p + 1, end);	/* the '>' of the tag */
-		if (!o)
-			return 0;
-		o++;
-		*ts = o;
-		for (*te = o; (*te = next_lt(*te, end)) < end; ) {
-			if ((size_t)(end - *te) >= 9 &&
-			    !memcmp(*te, "<![CDATA[", 9)) {
-				char *c = *te + 9;
-
-				while (c + 2 < end &&
-				       !(c[0] == ']' && c[1] == ']' &&
-					 c[2] == '>'))
-					c++;
-				if (c + 2 >= end)
-					break;	/* unclosed: text ends */
-				*te = c + 3;
-				continue;
-			}
-			break;		/* a stray '<': the text ends */
-		}
-		return 1;
+		if (tag_is(p + 1, end, tag))
+			return text_at(p + 1, end, ts, te);
 	}
 	return 0;
 }
 
-/* the raw text range of an optional <tag> element: absent stays NULL */
-static void opt_text(char *p, char *end, const char *tag, char **ts,
-		     char **te)
+/* the fields of a game that the list takes from the file */
+enum {
+	F_PATH, F_NAME, F_RATING, F_DATE, F_GENRE, F_PLAYERS, F_DEVELOPER,
+	F_PUBLISHER, F_DESC, F_HIDDEN, F_FAVORITE, F_N
+};
+
+struct gl_text {
+	char *s, *e;		/* the raw text's range; NULL: not there */
+};
+
+/* tag_text() for all of them at once: one way through the element, not one
+ * for each field. Most of an element is its description, and it was read
+ * eleven times: a second and more for a list of thousands of games */
+static void all_texts(char *p, char *end, struct gl_text r[F_N])
 {
-	if (!tag_text(p, end, tag, ts, te))
-		*ts = *te = NULL;
+	static const char *const tag[F_N] = {
+		/* i18n: no */	/* the file's own words */
+		"path", "name", "rating", "releasedate", "genre", "players",
+		/* i18n: no */
+		"developer", "publisher", "desc", "hidden", "favorite",
+	};
+	unsigned left = (1u << F_N) - 1;	/* not met yet */
+	int i;
+
+	memset(r, 0, F_N * sizeof(r[0]));
+	for (; left && (p = next_lt(p, end)) < end; p++) {
+		if ((size_t)(end - p) >= 9 && !memcmp(p, "<![CDATA[", 9)) {
+			p = cdata_end(p, end) - 1;
+			continue;
+		}
+		if (p[1] == '/')
+			continue;	/* the end of an element */
+		for (i = 0; i < F_N; i++)
+			if ((left & (1u << i)) && tag_is(p + 1, end, tag[i])) {
+				/* the first one counts, also a damaged one */
+				left &= ~(1u << i);
+				if (!text_at(p + 1, end, &r[i].s, &r[i].e))
+					r[i].s = r[i].e = NULL;
+				break;
+			}
+	}
 }
 
 /* decode and trim an optional range in place */
@@ -641,7 +680,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	p = buf;
 	while (parsing && (p = find_elem(p, end)) != NULL) {
 		char *o = (char *)tag_end(p + 1, end);	/* the '>' */
-		char *lim, *ps, *pe, *ns, *ne, *fs, *fe;
+		struct gl_text r[F_N];
+		char *lim;
 
 		if (!o) {
 			p++;		/* malformed tag: skip it */
@@ -652,11 +692,10 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		lim = find_elem(o + 1, end);
 		if (!lim)
 			lim = end;
-		opt_text(o + 1, lim, "path", &ps, &pe);
-		opt_text(o + 1, lim, "name", &ns, &ne);
-		opt_text(o + 1, lim, "favorite", &fs, &fe);
+		all_texts(o + 1, lim, r);
 		/* (without a name it is no entry, only its mark counts) */
-		if (ps < pe && (ns < ne || fs)) {
+		if (r[F_PATH].s < r[F_PATH].e &&
+		    (r[F_NAME].s < r[F_NAME].e || r[F_FAVORITE].s)) {
 			if (nent == GAMELIST_ENTRIES) {
 				parsing = 0;	/* keep the first ones */
 			} else if (nent == ecap) {
@@ -672,34 +711,32 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 				}
 			}
 			if (parsing) {
-				ent[nent].ps = ps;
-				ent[nent].pe = pe;
-				ent[nent].ns = ns < ne ? ns : NULL;
-				ent[nent].ne = ne;
-				opt_text(o + 1, lim, "rating",
-					 &ent[nent].rating,
-					 &ent[nent].rating_e);
-				opt_text(o + 1, lim, "releasedate",
-					 &ent[nent].date, &ent[nent].date_e);
-				opt_text(o + 1, lim, "genre",
-					 &ent[nent].genre, &ent[nent].genre_e);
-				opt_text(o + 1, lim, "players",
-					 &ent[nent].players,
-					 &ent[nent].players_e);
-				opt_text(o + 1, lim, "developer",
-					 &ent[nent].developer,
-					 &ent[nent].developer_e);
-				opt_text(o + 1, lim, "publisher",
-					 &ent[nent].publisher,
-					 &ent[nent].publisher_e);
-				opt_text(o + 1, lim, "desc", &ent[nent].desc,
-					 &ent[nent].desc_e);
-				opt_text(o + 1, lim, "hidden",
-					 &ent[nent].hidden,
-					 &ent[nent].hidden_e);
-				ent[nent].favorite = fs;
-				ent[nent].favorite_e = fe;
-				ent[nent].seq = (int)nent;	/* file order */
+				struct gl_entry *e = &ent[nent];
+
+				e->ps = r[F_PATH].s;
+				e->pe = r[F_PATH].e;
+				e->ns = r[F_NAME].s < r[F_NAME].e ?
+					r[F_NAME].s : NULL;
+				e->ne = r[F_NAME].e;
+				e->rating = r[F_RATING].s;
+				e->rating_e = r[F_RATING].e;
+				e->date = r[F_DATE].s;
+				e->date_e = r[F_DATE].e;
+				e->genre = r[F_GENRE].s;
+				e->genre_e = r[F_GENRE].e;
+				e->players = r[F_PLAYERS].s;
+				e->players_e = r[F_PLAYERS].e;
+				e->developer = r[F_DEVELOPER].s;
+				e->developer_e = r[F_DEVELOPER].e;
+				e->publisher = r[F_PUBLISHER].s;
+				e->publisher_e = r[F_PUBLISHER].e;
+				e->desc = r[F_DESC].s;
+				e->desc_e = r[F_DESC].e;
+				e->hidden = r[F_HIDDEN].s;
+				e->hidden_e = r[F_HIDDEN].e;
+				e->favorite = r[F_FAVORITE].s;
+				e->favorite_e = r[F_FAVORITE].e;
+				e->seq = (int)nent;	/* file order */
 				nent++;
 			}
 		}

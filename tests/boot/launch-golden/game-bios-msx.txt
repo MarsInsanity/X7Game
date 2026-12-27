@@ -50,7 +50,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [bluemsx]
   mv /run/x7-retroarch/retroarch/retroarch.cfg
 
 ## 2: x7-launch bluemsx /share/roms/msx1/game.rom
@@ -82,5 +81,4 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [bluemsx]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

@@ -15,12 +15,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: mgba: /share/roms/gba/Game.gba
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | mkdir: Not a directory
     | X7 Game: cannot create /share/saves/.cores/mgba: not starting with another emulator's saves
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [mgba]
 
 ## 2: x7-launch gpsp /share/roms/gba/Game.gba
 called with: X7_EXTERNAL_MENU=1
@@ -69,5 +67,4 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [gpsp]
   mv /run/x7-retroarch/retroarch/retroarch.cfg

@@ -26,7 +26,6 @@ files:
     | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]
 
 ## 2: x7-launch pcsx4all /share/roms/psx/game.cue
 called with: X7_EXTERNAL_MENU=1 X7_OSD_FILL=ffffff X7_OSD_TRACK=ffffff X7_OSD_TEXT=ffffff
@@ -49,7 +48,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]
 
 ## 3: x7-launch pcsx4all /share/roms/psx/game.cue
 called with: X7_EXTERNAL_MENU=1 X7_OSD_FILL=ffffff X7_OSD_TRACK=ffffff X7_OSD_TEXT=ffffff
@@ -72,7 +70,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]
 
 ## 4: x7-launch pcsx4all /share/roms/psx/game.cue
 called with: X7_EXTERNAL_MENU=1 X7_OSD_FILL=ffffff X7_OSD_TRACK=ffffff X7_OSD_TEXT=ffffff
@@ -95,7 +92,6 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]
 
 ## 5: x7-launch pcsx4all /share/roms/psx/game.cue
 called with: X7_EXTERNAL_MENU=1 X7_OSD_FILL=ffffff X7_OSD_TRACK=ffffff X7_OSD_TEXT=ffffff
@@ -118,4 +114,3 @@ files:
   written again, as it was: file /share/system/logs/last-game.log (644)
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [game] [pcsx4all]

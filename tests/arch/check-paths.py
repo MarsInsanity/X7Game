@@ -322,6 +322,7 @@ SH_WRITES = {
 }
 # functions of our scripts that only look at the file, or say its name
 SH_READS = {
+    "rcL:wait_while",
     "x7-bench:bytes_of", "x7-bench:fail", "x7-bench:jesc",
     "x7-bugreport:die", "x7-bugreport:redact", "x7-bugreport:section",
     "x7-bugreport:show_file",

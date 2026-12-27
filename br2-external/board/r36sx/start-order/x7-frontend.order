@@ -408,7 +408,7 @@
   *games.o(.text.games_get)
   *games.o(.text.games_nshown)
   *overlay.o(.text.overlay_repaint)
-  *launch.o(.text.launch_to_switcher)
+  *launch.o(.text.launch_to_page)
   *frametime.o(.text.frametime_begin)
   *libgcc.a:_floatdidf.o(.text)
   *frame.o(.text.draw_frame)

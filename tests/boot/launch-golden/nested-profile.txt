@@ -121,11 +121,10 @@ files:
   new file /share/system/logs/last-game.log (644)
     | X7 Game: gpsp: /share/roms/gba/Favorites/Game.gba (save profile child)
     | (the date)
-    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
     | X7 Game: copied /share/saves-child/Favorites/gpSP/Game.srm to /share/saves-child/.folders/gba/Favorites/gpSP
+    | X7 Game: AVP memory unknown, MemTotal 117000 kB, MemAvailable 90000 kB
 calls:
   pidof retroarch pcsx4all x7-files
-  x7-arcadeset [Game] [gpsp]
   sync
   mv /share/saves-child/.folders/gba/Favorites/gpSP/Game.srm
   sync

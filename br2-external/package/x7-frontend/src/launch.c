@@ -1559,7 +1559,9 @@ static int launch_at(const char *folder, const char *entry, int mode)
 	/* the game in whichever folder it is: that folder opens (the page
 	 * comes back to it) and the game is its place there */
 	snprintf(prev, sizeof(prev), "%s", games_dir_path(sys));
-	g = games_find(sys, entry);
+	g = mode == START_DIRECT ? games_only(sys, entry) : -1;
+	if (g < 0)
+		g = games_find(sys, entry);
 	if (g < 0) {
 		/* gone from the card: nothing else */
 		games_dir_goto(sys, prev);
@@ -1568,6 +1570,7 @@ static int launch_at(const char *folder, const char *entry, int mode)
 	}
 	if (start_game_at(sys, g, mode)) {
 		/* refused: the page the user is on stays as it is */
+		games_only_end();
 		games_dir_goto(sys, prev);
 		return -1;
 	}
@@ -1582,12 +1585,21 @@ int launch_position(const char *folder, const char *entry)
 /* The way back from the FN hold's game or the boot resume: called where the
  * return stage ends (main.c), or at once with Reduce motion Max. The Game
  * Switcher opens over Home, on the game just left: the return stage ended
- * where the Game page would have come back (launch_to_switcher()), and
+ * where the Game page would have come back (launch_to_page()), and
  * the switcher's arrival goes on from there - its frames rise, the
  * cartridge drops back into its picture - with its open sound. The boot
  * resume's game came from no page, so Home is what follows it. */
 void launch_after_return(void)
 {
+	/* the boot resume listed its one game: what comes now reads the
+	 * whole system */
+	if (games_only_end()) {
+		cur_games = NULL;
+		cur_ngames = 0;
+		sel_game = 0;
+		gscroll = gscroll_target = 0;
+		views_release();
+	}
 	fav_restore_page();	/* (a launch that ended early) */
 	if (switcher_after_game) {
 		switcher_after_game = 0;
@@ -1619,9 +1631,9 @@ int launch_from_switcher(void)
 	return from_switcher;
 }
 
-int launch_to_switcher(void)
+int launch_to_page(void)
 {
-	return switcher_after_game;
+	return !switcher_after_game && !return_home;
 }
 
 /* the boot resume's launch is due: main's loop runs the game before it
