@@ -706,14 +706,16 @@ Press **X** on a game and choose **Add to favorites**. The game gets a
 small star by its name and stands at the top of its system's list; the
 panel then says **Remove from favorites** to take it out again. The list
 stays on the same game, and a short message says "Added to favorites" or
-"Removed from favorites".
+"Removed from favorites". Folders and ports cannot be favorites.
 
 All favorites of all systems are also in one place: **Favorites**, the
 first entry on Home (when there is at least one). Starting a game there
 does exactly what starting it from its own system does: the same
 emulator, saves, saved position and Game Switcher entry; afterwards you
 are back in Favorites on the same game. **Rename** and **Delete** work
-there too. **X** on Home on Favorites itself opens nothing.
+there too. A game you take out of the favorites there leaves the list, and
+the next one is selected; after the last one you are back on Home. **X** on
+Home on Favorites itself opens nothing.
 
 The favorites are kept in each system's `gamelist.xml`, the way
 EmulationStation keeps them:

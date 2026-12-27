@@ -215,9 +215,9 @@ void games_dir_top(int i);
  * changed the open folder puts it back; one that is gone opens the nearest
  * folder above it that still holds games */
 void games_dir_goto(int i, const char *dir);
-/* every game of the system, in all its folders, sorted by name as a
- * top-level list is (the search); folder entries are not in it. A game's
- * index here is not its index in games_list() */
+/* every game of the system, in all its folders, sorted by name (the search):
+ * no folder entries, no favourites first. A game's index here is not its
+ * index in games_list() */
 const struct ggame *games_all(int i, int *n);
 /* open the folder that holds the game <file> (a path as ggame.file has
  * it): games_list() is that folder's list afterwards; the game's index in

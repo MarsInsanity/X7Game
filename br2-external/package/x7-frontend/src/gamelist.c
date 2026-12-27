@@ -1195,6 +1195,16 @@ static int gl_write(const char *path, const char *buf, size_t len)
 	return 0;
 }
 
+/* the edited file onto the card: 0 ok, -3 the card refused it, -4 it has
+ * grown past what the reader takes (it would ignore the whole file). The
+ * old file stays then */
+static int gl_save(const char *path, const char *buf, size_t len)
+{
+	if (len > GAMELIST_MAX)
+		return -4;
+	return gl_write(path, buf, len) ? -3 : 0;
+}
+
 /* a copy of the file with its comments blanked to spaces, as the
  * reader does (the same length, so the offsets of the copy are the
  * offsets of the original); *endp: the scan end - an unclosed comment
@@ -1246,7 +1256,8 @@ static char *gl_root_end(char *p, char *end)
 			p = cdata_end(p, end) - 1;
 			continue;
 		}
-		if ((size_t)(end - p) >= 11 && !memcmp(p, "</gameList>", 11))
+		if (p + 1 < end && p[1] == '/' &&
+		    tag_is(p + 2, end, "gameList") && tag_end(p + 2, end))
 			return p;
 	}
 	return NULL;
@@ -1265,8 +1276,9 @@ static int gl_blank(const char *buf, size_t len)
 }
 
 /* <gameList/> or <gameList .../> is a good empty list: open the root in
- * the buffer before the scan. scan is the comment-blanked copy, so its
- * offsets are the original file's. 0 ok, -1 no such root or no memory */
+ * the buffer before the scan (its attributes stay). scan is the
+ * comment-blanked copy, so its offsets are the original file's. 0 ok, -1 no
+ * such root or no memory */
 static int gl_open_root(char **bufp, size_t *lenp, const char *scan,
 			const char *end)
 {
@@ -1280,9 +1292,9 @@ static int gl_open_root(char **bufp, size_t *lenp, const char *scan,
 		gt = tag_end(p + 1, end);
 		if (!gt || gt[-1] != '/')
 			return -1;
-		return gl_splice(bufp, lenp, (size_t)(p - scan),
+		return gl_splice(bufp, lenp, (size_t)(gt - 1 - scan),
 				 (size_t)(gt + 1 - scan),
-				 "<gameList>\n</gameList>") ? -1 : 0;
+				 ">\n</gameList>") ? -1 : 0;
 	}
 	return -1;
 }
@@ -1696,6 +1708,67 @@ static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
 	return rc;
 }
 
+/* the text [ts, te) of an element becomes <text> (escaped). A comment in
+ * there is blank in the copy: it goes behind the new text, for the file
+ * keeps its comments. 0 ok, -1 out of memory */
+static int gl_text_put(char **bufp, size_t *lenp, const char *scan,
+		       const char *ts, const char *te, const char *text)
+{
+	size_t i = (size_t)(ts - scan), to = (size_t)(te - scan);
+	size_t n = strlen(text), e;
+	char *all = malloc(n + (to - i) + 1);
+	int rc;
+
+	if (!all)
+		return -1;
+	memcpy(all, text, n);
+	for (; i < to; i++) {
+		if ((*bufp)[i] == scan[i])
+			continue;
+		for (e = i + 4; memcmp(*bufp + e, "-->", 3); )
+			e++;
+		e += 3;
+		memcpy(all + n, *bufp + i, e - i);
+		n += e - i;
+		i = e - 1;
+	}
+	all[n] = 0;
+	rc = gl_splice(bufp, lenp, (size_t)(ts - scan), to, all);
+	free(all);
+	return rc;
+}
+
+/* the element e gets the name nm (escaped): in place of the text of its
+ * <name>; in its empty <name/>, when that is the one the reader stops at (a
+ * name behind it would never be read); after </path> when it has none.
+ * 0 ok, -1 malformed (left alone), -2 out of memory */
+static int gl_name_put(char **bufp, size_t *lenp, const char *scan,
+		       const char *end, const struct gl_welem *e,
+		       const char *nm)
+{
+	const char *c = e->pe;
+	char ins[6 * 160 + 32];
+
+	if (e->rs && e->rs[-2] == '/') {
+		snprintf(ins, sizeof(ins), ">%s</name>", nm);
+		return gl_splice(bufp, lenp, (size_t)(e->rs - 2 - scan),
+				 (size_t)(e->rs - scan), ins) ? -2 : 0;
+	}
+	if (e->has_name)
+		return gl_text_put(bufp, lenp, scan, e->ns, e->ne, nm) ?
+		       -2 : 0;
+	if (c + 1 >= end || c[0] != '<' || c[1] != '/' ||
+	    !tag_is(c + 2, end, "path"))
+		return -1;
+	c = tag_end(c + 2, end);
+	if (!c)
+		return -1;
+	c++;
+	snprintf(ins, sizeof(ins), "\n\t\t<name>%s</name>", nm);
+	return gl_splice(bufp, lenp, (size_t)(c - scan), (size_t)(c - scan),
+			 ins) ? -2 : 0;
+}
+
 /* write a display name for a game of the system <folder> into its
  * gamelist.xml. <entry> is the game's file or sub-folder name, <rel>
  * the path of the file the scan starts, relative to the system folder.
@@ -1706,7 +1779,8 @@ static int gl_clear_names(char **bufp, size_t *lenp, char *scan,
  * byte; the file is written through a temp file + rename.
  * 0 ok, -1 the file is damaged (it is left alone), -2 out of
  * memory, -3 the card refused the write (the file is left alone),
- * -4 the file has more elements than this build writes */
+ * -4 the file has more elements than this build writes, or would grow
+ * past what it reads */
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name)
 {
@@ -1750,8 +1824,7 @@ int gamelist_set_name(const char *folder, const char *entry,
 		 * card refusing a write, it is a file left alone */
 		if (n <= 0 || (size_t)n >= sizeof(file))
 			return -1;
-		rc = gl_write(path, file, (size_t)n);
-		return rc ? -3 : 0;
+		return gl_save(path, file, (size_t)n);
 	}
 	if (rc)
 		return rc == -3 ? -2 : -1;
@@ -1828,39 +1901,14 @@ int gamelist_set_name(const char *folder, const char *entry,
 			goto out;
 		}
 		rc = gl_splice(&buf, &len, (size_t)(q - scan),
-			       (size_t)(q - scan), ins);
-	} else if (hit->has_name) {
-		/* the new name replaces the text of the element */
-		rc = gl_splice(&buf, &len, (size_t)(hit->ns - scan),
-			       (size_t)(hit->ne - scan), nm_esc);
+			       (size_t)(q - scan), ins) ? -2 : 0;
 	} else {
-		/* no <name> yet: one goes after </path> */
-		char *c = hit->pe;
-		char *gt;
-		char ins[6 * 128 + 32];
-
-		if (c >= end || *c != '<' || c + 1 >= end || c[1] != '/' ||
-		    c + 2 > end || !tag_is(c + 2, end, "path")) {
-			rc = -1;	/* malformed: left alone */
-			goto out;
-		}
-		gt = (char *)tag_end(c + 2, end);
-		if (!gt) {
-			rc = -1;
-			goto out;
-		}
-		snprintf(ins, sizeof(ins), "\n\t\t<name>%s</name>", nm_esc);
-		rc = gl_splice(&buf, &len, (size_t)(gt + 1 - scan),
-			       (size_t)(gt + 1 - scan), ins);
+		rc = gl_name_put(&buf, &len, scan, end, hit, nm_esc);
 	}
-	if (rc) {
-		rc = -2;
-		goto out;
-	}
-write:
-	rc = gl_write(path, buf, len);
 	if (rc)
-		rc = -3;	/* the card refused: the old file stays */
+		goto out;
+write:
+	rc = gl_save(path, buf, len);
 out:
 	free(el);
 	free(scan);
@@ -2196,13 +2244,14 @@ static int gl_fav_new_elem(char **bufp, size_t *lenp, char *scan,
  * element. On: the element the reader shows gets its text changed or a
  * <favorite> line added as its last child; a game the gamelist does not
  * know gets a new element; no gamelist at all gets a new one. Off: every
- * <favorite> of the game goes, each with its line when it stands alone.
- * A damaged gamelist is left alone; an empty one is no list yet. Comments
- * and every other
- * byte survive byte for byte; the file is written through a temp file and
- * rename. 0 ok, -1 the file is damaged (left alone), -2 out of memory,
- * -3 the card refused the write (left alone), -4 the file has more
- * elements than this build writes. */
+ * <favorite> of the game goes, each with its line when it stands alone (also
+ * from an element that is never closed: it ends at the next one, as the
+ * reader has it). A damaged gamelist is left alone; an empty one is no list
+ * yet. Comments and every other byte survive byte for byte; the file is
+ * written once, through a temp file and rename. 0 ok, -1 the file is damaged
+ * (left alone), -2 out of memory, -3 the card refused the write (left
+ * alone), -4 the file has more elements than this build writes, or would
+ * grow past what it reads. */
 int gamelist_set_favorite(const char *folder, const char *entry,
 			  const char *rel, const char *name, int on)
 {
@@ -2212,7 +2261,7 @@ int gamelist_set_favorite(const char *folder, const char *entry,
 	char *buf = NULL, *scan = NULL;
 	struct gl_welem *el = NULL;
 	size_t len = 0, nel = 0, i;
-	int rc = -1, oom = 0, toolong = 0, found, retried = 0, v;
+	int rc = -1, oom = 0, toolong = 0, found, named = 0, v;
 
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
 	path_of(base, sizeof(base), tmp);
@@ -2222,7 +2271,6 @@ int gamelist_set_favorite(const char *folder, const char *entry,
 	gl_escape(ent_esc, sizeof(ent_esc), rp);
 	gl_escape(nm_esc, sizeof(nm_esc), nm);
 
-retry:
 	rc = gl_read(base, &buf, &len);
 	if (rc == -1 || (rc == 0 && gl_blank(buf, len))) {
 		/* no gamelist yet (or nothing in it): write one with this
@@ -2244,11 +2292,11 @@ retry:
 		free(buf);
 		if (n <= 0 || (size_t)n >= sizeof(file))
 			return -1;
-		rc = gl_write(path, file, (size_t)n);
-		return rc ? -3 : 0;
+		return gl_save(path, file, (size_t)n);
 	}
 	if (rc)
 		return rc == -3 ? -2 : -1;
+again:
 	{
 		char *send;
 
@@ -2304,28 +2352,27 @@ retry:
 					rc = -1;	/* malformed: alone */
 					goto out;
 				}
-				/* the reader shows no name from this element:
-				 * write one first, then start over (rare, and
-				 * once: a damaged one may still show none) */
+				/* an element the reader shows no name from
+				 * is none to it, its mark would not be read:
+				 * the name goes in first, then the buffer is
+				 * looked at again. Still none: damaged */
 				v = gl_name_shown(hit);
 				if (v < 0) {
 					rc = -2;
 					goto out;
 				}
-				if (!v && !retried) {
-					retried = 1;
+				if (!v) {
+					rc = named ? -1 :
+					     gl_name_put(&buf, &len, scan,
+							 send, hit, nm_esc);
+					if (rc)
+						goto out;
+					named = 1;
 					free(el);
 					free(scan);
-					free(buf);
 					el = NULL;
 					scan = NULL;
-					buf = NULL;
-					len = 0;
-					rc = gamelist_set_name(folder, entry, rel,
-							       nm);
-					if (rc)
-						return rc;
-					goto retry;
+					goto again;
 				}
 				if (gl_fav_elem(hit->body, hit->cclose,
 						&s, &e, &ts, &te, &selfc)) {
@@ -2338,14 +2385,10 @@ retry:
 							       "<favorite>"
 							       "true"
 							       "</favorite>");
-					} else if (te - ts != 4 ||
-						   memcmp(ts, "true", 4) != 0) {
-						rc = gl_splice(&buf, &len,
-							       (size_t)(ts -
-							       scan),
-							       (size_t)(te -
-							       scan),
-							       "true");
+					} else {
+						rc = gl_text_put(&buf, &len,
+								 scan, ts, te,
+								 "true");
 					}
 					changed = 1;
 				}
@@ -2438,9 +2481,7 @@ retry:
 		}
 	}
 write:
-	rc = gl_write(path, buf, len);
-	if (rc)
-		rc = -3;	/* the card refused: the old file stays */
+	rc = gl_save(path, buf, len);
 out:
 	free(el);
 	free(scan);

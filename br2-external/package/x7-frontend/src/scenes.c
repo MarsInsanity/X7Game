@@ -476,11 +476,14 @@ static void media_item(struct r3d_item *it, struct x7_system *s, int i,
 	if (ms < 0)
 		ms = cur_sys;
 	if (ms != cur_sys) {
-		/* a favourite wears its own system's cartridge */
+		/* a favourite wears its own system's cartridge, or without
+		 * one Favorites' (the mesh and its camera go together) */
 		struct x7_system *sm = sys_model(ms);
 
 		if (sm)
 			s = sm;
+		else
+			ms = cur_sys;
 	}
 	item_init(it);
 	if (fm) {
@@ -559,10 +562,19 @@ int scenes_cart_item(struct r3d_item *it, int sys, int game)
 #define OUT_Y		(-200.0f)	/* above the top */
 #define OUT_X		200.0f	/* sideways and below the bottom */
 
-/* the current system's step time (s), 1 when it has no model */
+/* the system whose console the stage shows: the game's own, also when it is
+ * started from the Favorites page */
+static int stage_sys(void)
+{
+	int i = games_game_sys(cur_sys, sel_game);
+
+	return i < 0 ? cur_sys : i;
+}
+
+/* that system's step time (s), 1 when it has no model */
 float stage_total(void)
 {
-	struct x7_system *s = sys_model(cur_sys);
+	struct x7_system *s = sys_model(stage_sys());
 
 	return s ? s->total : 1.0f;
 }
@@ -1003,7 +1015,9 @@ static void stage_sounds(float t)
 
 int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 {
-	struct x7_system *s = sys_model(cur_sys);
+	int ss = stage_sys();
+	/* the page's own model is what its carousel falls back to */
+	struct x7_system *s = sys_model(ss), *ps = sys_model(cur_sys);
 	/* static: the items keep these pointers until r3d_draw(), which
 	 * runs after build_stage() has returned */
 	static struct x7_pose pose;
@@ -1056,7 +1070,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 			}
 		/* a Game page that is no carousel (a list) is gone at once:
 		 * the stage plays alone */
-		} else if (t < L_TXT && views_games_carousel() &&
+		} else if (t < L_TXT && views_games_carousel() && ps &&
 			   near_games(&i0, &i1)) {
 			for (i = i0; i <= i1 && nit < cap; i++) {
 				float o = (float)i - gscroll;
@@ -1065,7 +1079,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 				if (fabsf(o) >= 1.75f)
 					continue;
 				it = &items[nit++];
-				media_item(it, s, i, o);
+				media_item(it, ps, i, o);
 				if (i == sel_game) {
 					it->y += OUT_Y * p;
 					float_bob(it, o);	/* keeps floating */
@@ -1161,7 +1175,8 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 			float p = ease_out(clamp01((t - t1 - 0.1f - R_RISE) /
 						   R_CAR));
 
-			near_games(&i0, &i1);	/* none: i0 > i1 stays */
+			if (ps)
+				near_games(&i0, &i1);	/* none: i0 > i1 stays */
 			for (i = i0; i <= i1 && nit < cap; i++) {
 				float o = (float)i - gscroll;
 				struct r3d_item *it;
@@ -1169,7 +1184,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 				if (fabsf(o) >= 1.75f)
 					continue;
 				it = &items[nit++];
-				media_item(it, s, i, o);
+				media_item(it, ps, i, o);
 				if (i == sel_game)
 					it->y += OUT_Y * (1.0f - p);
 				else
@@ -1187,7 +1202,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 
 		item_init(it);
 		it->mesh = &s->console;
-		it->cam = launch_cam(cur_sys);
+		it->cam = launch_cam(ss);
 		it->x = STAGE_X;
 		it->y = STAGE_Y + yoff;
 		it->scale = 1.0f;
@@ -1201,7 +1216,7 @@ int build_stage(struct r3d_item *items, int cap, float t, int *crt)
 
 		item_init(it);
 		it->mesh = &s->media;
-		it->cam = launch_cam(cur_sys);
+		it->cam = launch_cam(ss);
 		it->x = STAGE_X;
 		/* on the launch the media rides the rising console; on the
 		 * return it rises off the top on its own */

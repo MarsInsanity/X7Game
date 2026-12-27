@@ -175,7 +175,7 @@ static void col_free(struct col *c)
 /* A slot is keyed by what stands on its ledge: the system (whose console or
  * medium it is), or FOLDER_KEY, the folder model of a folder entry (its own
  * shelf: it is another shape than the system's medium). */
-#define FOLDER_KEY	G_MAX_SYSTEMS
+#define FOLDER_KEY	G_SHOWN_MAX	/* (no shown system's place) */
 
 static int slot_key(const struct col *c, int sys, int game)
 {
@@ -505,7 +505,7 @@ static void col_draw_lo(struct col *c, int sys, int game, int y0, int y1)
 {
 	struct slot *sl;
 	struct r3d_item it;
-	int n, top;
+	int n, top, y;
 
 	if (placed() || !c->shown)
 		col_placed(c, sys, game);
@@ -543,8 +543,11 @@ static void col_draw_lo(struct col *c, int sys, int game, int y0, int y1)
 	}
 #endif
 	/* the ledge stays under the header, and so does the model, but for
-	 * the launch, which lifts it off the top as the carousel does */
+	 * the launch, which lifts it off the top as the carousel does (the
+	 * rows above the ledge's picture: their depth is cleared here) */
 	top = y0 > SCENE_Y ? y0 : SCENE_Y;
+	for (y = y0; views_place.ledge_dx && y < top && y < y1; y++)
+		memset(&gfx_zb[y][0], 0, 320 * sizeof(float));
 	shelf_draw_lo_at(&sl->sh, &it, n, side_dx(views_place.ledge_dx),
 			 c->ledge_dy + views_place.ledge_dy,
 			 views_place.ledge_dy, top, y1,
@@ -1018,7 +1021,7 @@ static void game_row(int i, int y, int picked)
 			       picked ? C_ACCENT : C_INK2, buf);
 		return;
 	}
-	if (fav)
+	if (fav && game_tall(i))
 		star_draw(rtl_x(x, FAV_STAR), y + LV->name_y + 1, FAV_STAR,
 			  C_ACCENT);
 	/* a set no core here runs: greyed, and why in place of what is

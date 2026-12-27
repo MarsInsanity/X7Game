@@ -447,29 +447,26 @@ void end_orphans(void)
 		wait_or_leave();
 	fb_wc_restore();
 }
-/* remember the selection: system=<folder>, game=<file
- * name>, via a temp file + rename; errors are ignored, and a card that is
- * full or read-only keeps the old file */
-static void write_state_file(void)
+/* remember the game <game> of <sys> (g: its entry): system=<folder>,
+ * game=<file name>, via a temp file + rename; errors are ignored, and a card
+ * that is full or read-only keeps the old file */
+static void write_state_file(int sys, int game, const struct ggame *g)
 {
-	const struct gsystem *s = games_get(cur_sys);
+	const struct gsystem *s = games_get(sys);
 	const char *base;
 	char path[600], tmp[620], key[G_ENTRY_MAX];
 	FILE *f;
 	int ok;
 
-	if (!s || cur_ngames <= 0 || sel_game >= cur_ngames ||
-	    getenv("X7FE_SAFE"))
-		return;
 	/* a folder is no game to remember (it has no entry key) */
-	if (cur_games[sel_game].dir)
+	if (!s || g->dir || getenv("X7FE_SAFE"))
 		return;
-	base = strrchr(cur_games[sel_game].file, '/');
-	base = base ? base + 1 : cur_games[sel_game].file;
+	base = strrchr(g->file, '/');
+	base = base ? base + 1 : g->file;
 	/* the key of a game in a folder that sorts games is its path: the
 	 * file name alone would find another game of the same name */
 	key[0] = 0;
-	if (games_entry(cur_sys, sel_game, key, sizeof(key)))
+	if (games_entry(sys, game, key, sizeof(key)))
 		key[0] = 0;
 	path_of(path, sizeof(path), STATE_FILE);
 	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
@@ -624,8 +621,41 @@ static void direct_failed(int mode, const char *msg)
 		set_toast(msg);
 }
 
-static int fav_return;		/* the launch came from Favorites */
+/* A game of the Favorites page runs as its own system's page would run it.
+ * That page stays up for the launch's and the return's animation (scenes.c
+ * takes the game's own console for the stage); while the game runs
+ * (run_game()) the page is its own system's */
+static int fav_return;		/* it is: back to Favorites after it */
 static char fav_return_file[512];
+
+/* the Favorites page's game <game>: its own system and its place in that
+ * list, read if needed (the folder it is in is opened). -1 not there */
+static int fav_own(int sys, int game, int *ri)
+{
+	char entry[G_ENTRY_MAX];
+
+	return games_real(sys, game, ri, entry, sizeof(entry)) ? -1 :
+	       games_find_exact(*ri, entry);
+}
+
+/* the page is the game's own system's from here on. -1 it is not there */
+static int fav_to_own(void)
+{
+	int ri, rg;
+
+	if (!games_is_favorites(cur_sys))
+		return 0;
+	rg = fav_own(cur_sys, sel_game, &ri);
+	if (rg < 0)
+		return -1;
+	snprintf(fav_return_file, sizeof(fav_return_file), "%s",
+		 cur_games[sel_game].file);
+	fav_return = 1;
+	cur_sys = ri;
+	cur_games = games_list(ri, &cur_ngames);
+	sel_game = rg;
+	return 0;
+}
 
 /* back on the Favorites page, on the game just played (if it is still
  * there: the list is made from the cache again) */
@@ -676,31 +706,16 @@ static int start_game_at(int sys, int game, int mode)
 	const char *emu, *state_emu = NULL;
 	char entry[G_ENTRY_MAX];
 	int have_entry, limit, n = 0, position = mode != START_NORMAL;
-	int left_out = 0, favpage = 0, rsys = sys, rgame = game;
+	int left_out = 0, rsys = sys, rgame = game;
 
 	/* Favorites starts the game through its own system's checks and
 	 * list: exactly as if its system page had done it */
 	if (games_is_favorites(sys)) {
-		const struct ggame *pl = games_list(sys, &n);
-		int ri, rg;
-
-		if (!pl || game < 0 || game >= n ||
-		    games_real(sys, game, &ri, entry, sizeof(entry))) {
-			direct_failed(mode,
-				      T("This game is no longer on the card"));
+		rgame = fav_own(sys, game, &rsys);
+		if (rgame < 0) {
+			set_toast(T("This game is no longer on the card"));
 			return -1;
 		}
-		rg = games_find_exact(ri, entry);
-		if (rg < 0) {
-			direct_failed(mode,
-				      T("This game is no longer on the card"));
-			return -1;
-		}
-		snprintf(fav_return_file, sizeof(fav_return_file), "%s",
-			 pl[game].file);
-		favpage = 1;
-		rsys = ri;
-		rgame = rg;
 	}
 	s = games_get(rsys);
 	/* the page the launch comes from (what run_game() reads) is changed
@@ -788,15 +803,13 @@ static int start_game_at(int sys, int game, int mode)
 	if (limit || (mode == START_NORMAL && position))
 		set_toast(T("Continuing where you left off"));
 	snprintf(start_emu, sizeof(start_emu), "%s", state_emu ? state_emu : "");
+	write_state_file(rsys, rgame, &list[rgame]);
 	/* it starts: the page the launch comes from */
-	fav_return = favpage;
-	cur_sys = rsys;
-	cur_games = list;
-	cur_ngames = n;
-	sel_game = rgame;
+	cur_sys = sys;
+	cur_games = games_list(sys, &cur_ngames);
+	sel_game = game;
 	if (position)
-		gscroll = gscroll_target = (float)rgame;
-	write_state_file();
+		gscroll = gscroll_target = (float)game;
 	read_ram_state();
 	rom_cache_pending = rom_cache_game(s, list[rgame].file,
 					   state_emu ? state_emu : emu);
@@ -1147,12 +1160,21 @@ static const char *emu_lacks(const char *folder, const char *emu)
 	return NULL;
 }
 
+/* the launch ends before the game ran: the page it came from is there */
+static void launch_undone(void)
+{
+	state = ST_GAME;
+	trans_t = 0;
+	force_next_full = 1;
+	launch_after_return();
+}
+
 /* the game runs now (the black frame is up): free the memory the
  * emulators need, hand over the screen, wait for the game, and come
  * back */
 void run_game(void)
 {
-	const struct gsystem *s = games_get(cur_sys);
+	const struct gsystem *s;
 	/* the entry buffer is as wide as the stored keys can get
 	 * (G_ENTRY_MAX): a long name must not cut the lookup short */
 	char emu_name[32], game_path[600], msg[160], entry[G_ENTRY_MAX];
@@ -1169,6 +1191,12 @@ void run_game(void)
 		return;
 	}
 	black_done = 0;
+	if (fav_to_own()) {
+		set_toast(T("This game is no longer on the card"));
+		launch_undone();
+		return;
+	}
+	s = games_get(cur_sys);
 	/* a port (docs/PORTS-PLAN.md): x7-launch --port <id> reads its
 	 * config.json again and starts it in its sandbox. A native one
 	 * draws itself and has no save states: the menu over it is an
@@ -1176,8 +1204,7 @@ void run_game(void)
 	if (s && ports_is(s->folder)) {
 		if (sel_game >= cur_ngames ||
 		    ports_id(&cur_games[sel_game], entry, sizeof(entry))) {
-			state = ST_GAME;
-			trans_t = 0;
+			launch_undone();
 			return;
 		}
 		port = 1;
@@ -1194,8 +1221,7 @@ void run_game(void)
 			    sizeof(entry), &have_entry);
 	if (!emu) {
 		/* cannot happen: a shown system always has an emulator */
-		state = ST_GAME;
-		trans_t = 0;
+		launch_undone();
 		return;
 	}
 	if (start_emu[0])	/* a state's own (start_game_at()) */
@@ -1206,9 +1232,7 @@ void run_game(void)
 	if (game_running()) {
 		set_toast(T("A game is already running (started from the "
 			    "USB shell?)"));
-		state = ST_GAME;
-		trans_t = 0;
-		force_next_full = 1;
+		launch_undone();
 		return;
 	}
 	/* copy what the fork needs before the memory goes: a port's id
@@ -1373,15 +1397,16 @@ void run_game(void)
 	snprintf(launch_msg, sizeof(launch_msg), "%s", msg);
 
 	/* back: the buffers (if they do not fit any more,
-	 * the text list), the buttons, then the return animation */
+	 * the text list), the buttons, then the return animation, on the
+	 * page the game was started from */
 	back_to_menu();
+	fav_restore_page();
 	/* the time ran out in the game: the lock screen (docs/SECURITY.md
 	 * 5.4), then the Game page, without the return stage */
 	if (time_up) {
 		/* the lock owns the screen: the switcher the hold asked for
 		 * (when the time ran out in the same game) does not come up */
 		switcher_after_game = 0;
-		fav_restore_page();
 		play_lock(ST_GAME);
 		return;
 	}
@@ -1563,8 +1588,7 @@ int launch_position(const char *folder, const char *entry)
  * resume's game came from no page, so Home is what follows it. */
 void launch_after_return(void)
 {
-	/* a game started from Favorites goes back there, on the same game */
-	fav_restore_page();
+	fav_restore_page();	/* (a launch that ended early) */
 	if (switcher_after_game) {
 		switcher_after_game = 0;
 		return_home = 0;

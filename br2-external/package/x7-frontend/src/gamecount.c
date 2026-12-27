@@ -31,6 +31,10 @@
 /* from the first picture, or from a change made here (a delete, a transfer),
  * to the process: the page has the core first */
 #define SETTLE_MS	300
+/* the process's file could not be read back: when to look again, and how many
+ * times in a row that may happen */
+#define AGAIN_MS	5000
+#define FAILS_MAX	3
 
 /* what the process has found so far, in memory both see */
 static struct job {
@@ -47,6 +51,7 @@ static int check_due;		/* the counts shown are the file's */
 static int save_due;		/* they are not what the file says */
 static unsigned seen_gen;
 static long long not_before;
+static int fails;		/* its file could not be read back, in a row */
 
 /* ------------------------------------------------------------ the file */
 
@@ -353,6 +358,18 @@ static void job_start(void)
 #endif
 }
 
+#ifdef X7_HEADLESS
+/* a test mode, "lostN": the process's file cannot be read back N times */
+static int test_lost(void)
+{
+	const char *m = getenv("X7FE_COUNTS");
+
+	return !strncmp(m, "lost", 4) && fails < atoi(m + 4);
+}
+#else
+#define test_lost()	0
+#endif
+
 /* take what was found: the numbers now, a system that comes or goes only
  * with <home>. As gamecount_tick() */
 static int job_take(int home)
@@ -366,7 +383,7 @@ static int job_take(int home)
 		struct gkept *kept;
 		int rc;
 
-		if (!home || sec_child_on())
+		if (!home || pid > 0 || sec_child_on())
 			return 0;
 		if (seen_gen != games_counts_gen) {
 			memset(job, 0, sizeof(*job));
@@ -376,7 +393,7 @@ static int job_take(int home)
 		kept = malloc(sizeof(*kept));
 		if (!kept)
 			goto failed;
-		if (kept_read(kept)) {
+		if (kept_read(kept) || test_lost()) {
 			free(kept->fav);
 			free(kept);
 			goto failed;
@@ -401,6 +418,7 @@ static int job_take(int home)
 		free(kept);
 		if (rc < 0)
 			goto failed;
+		fails = 0;
 		memset(job, 0, sizeof(*job));
 #ifdef X7_HEADLESS
 		fprintf(stderr, "x7fe: t=%lld ms: game counts from the process\n",
@@ -435,10 +453,15 @@ static int job_take(int home)
 		games_counts_show();
 	return r;
 failed:
-	/* nothing in this session may be written over the process's file */
-	on = 0;
-	check_due = save_due = 0;
+	/* The card, or no memory for it. What is shown stays, and so does the
+	 * file, which is newer: a process looks again in a while. After the
+	 * last try nothing is looked at or saved in this session */
+	fprintf(stderr, "x7fe: the game counts could not be read back (%d)\n",
+		++fails);
 	memset(job, 0, sizeof(*job));
+	check_due = on = fails < FAILS_MAX;
+	save_due = 0;
+	not_before = now_ms() + AGAIN_MS;
 	return 0;
 }
 

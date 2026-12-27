@@ -480,12 +480,12 @@ int games_label_load(int i, int g)
 	PF(label_loads, 1);
 	si = shown[i];
 	gg = &lists[si][g];
-	if (games_real(i, g, &ri, key, sizeof(key))) {
-		gg->label_missing = 1;
-		return 0;
-	}
-	s = games_get(ri);
-	if (!s) {
+	if (gg->port)
+		return port_art_load(i, si, g, gg);
+	/* a folder has no picture on the card: it is drawn */
+	if (gg->dir)
+		return dir_art_load(si, g);
+	if (games_real(i, g, &ri, key, sizeof(key)) || !(s = games_get(ri))) {
 		gg->label_missing = 1;
 		return 0;
 	}
@@ -493,11 +493,6 @@ int games_label_load(int i, int g)
 	ms = games_game_sys(i, g);
 	if (ms < 0)
 		ms = i;
-	if (gg->port)
-		return port_art_load(i, si, g, gg);
-	/* a folder has no picture on the card: it is drawn */
-	if (gg->dir)
-		return dir_art_load(si, g);
 
 	/* the key is the game's entry name in the system folder: the rom
 	 * file name with its extension, or the sub-folder's name; for a game
