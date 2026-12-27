@@ -19,6 +19,7 @@
  * title and the subtitle above it are centred either way.
  */
 /* rtl: screen */
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,7 @@
 #include "usbxfer.h"
 
 #define SYSTEMS_TXT	"/usr/share/x7game/systems.txt"
+#define DATA_STATE	"/run/x7-data.state"
 
 /* the window (screen pixels) */
 #define WIN_X		24
@@ -687,12 +689,37 @@ static void draw_subtitle(int y, const char *sub)
 		gfx_text_para(320 - bw / 2, y, 16, 20, bw, C_INK2, sub);
 }
 
+/* Why X7DATA is not there: the sentence the start scripts left (English, as
+ * all they say), with a capital letter; "" for none, or for one of a card
+ * that is mounted */
+static void read_why(char *why, size_t n)
+{
+	char path[600];
+	FILE *f;
+
+	why[0] = 0;
+	path_of(path, sizeof(path), DATA_STATE);
+	f = fopen(path, "r");
+	if (!f)
+		return;
+	if (!fgets(why, (int)n, f) || strstr(why, " mounted at "))
+		why[0] = 0;
+	fclose(f);
+	why[strcspn(why, "\n")] = 0;
+	why[0] = (char)toupper((unsigned char)why[0]);
+}
+
 void emptyhome_draw(void)
 {
 	gfx_text_center(320, 58, 20, C_INK, T("No games yet"));
 	if (!games_share_ready()) {
+		char why[320];
+
 		draw_subtitle(88, T("The data partition (X7DATA) is not "
 				    "ready."));
+		read_why(why, sizeof(why));
+		if (why[0])
+			gfx_text_para(40, 144, 16, 20, 560, C_INK, why);
 		if (busy)
 			draw_busy();
 		return;

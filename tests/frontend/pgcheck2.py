@@ -2714,6 +2714,20 @@ def main():
            "x7fe: hints [START SEARCH] [X OPTIONS] [A OPEN]" in fo)
     else:
         ck("EMPTY: the SCAN AGAIN runs happened (empty_found)", False)
+    nd = {n: load("NODATA-%s" % n) for n in ("none", "mounted", "lost", "long")}
+    ck("NODATA: X7DATA not there: the start script's reason under the "
+       "subtitle, none without one or for a card that is mounted",
+       nd["none"] == nd["mounted"] and
+       ink_span(nd["none"], 140, 400) == (0, 0) and
+       ink_span(nd["lost"], 144, 160) != (0, 0))
+    ends = {n: max([y for y in range(140, 400)
+                    if ink_span(nd[n], y, y + 1) != (0, 0)] or [0])
+            for n in ("lost", "long")}
+    ck("NODATA: the reasons are whole, above the \"Scanning\" panel or a few "
+       "lines more (last rows %s), every character found" % ends,
+       160 < ends["lost"] < 250 and 160 < ends["long"] < 250 and
+       all(re.findall(r"x7fe: snapshot NODATA-\S+ missing=0",
+                      log("nodata_%s.err" % n) or "") for n in nd))
 
     # =========================================================== DV
     for T in ("L", "D"):

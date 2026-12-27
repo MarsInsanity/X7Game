@@ -1251,6 +1251,7 @@ t_sys6() {	# SYS-6: a torn FAT32 boot sector is never formatted
 	rm -f "$T/sbin/x7-datapart" "$T/probed"
 	stub x7-datapart-stub 'case "$1" in
 probe) fs=none; test -e "$T/probed" || fs=fat32; : > "$T/probed"
+grep -q "^mkfs.exfat" "$EV" && fs=exfat	# (the card keeps what mkfs wrote)
 echo "card_sectors=4000000 start=2097152 data_sectors=1902848 too_small=0
 entry1=ok entry2=absent entry2_sectors=0 fs=$fs fs_sectors=0 dirty=0" | tr " " "\n" ;;
 *) exit 1 ;;
@@ -1334,6 +1335,47 @@ esac'
 	run "$T/sbin/x7-datarepair"
 	check "SYS-6 a marker but a card that cannot be probed: exit 3, no fsck" \
 		eval '[ "$lrc" = 3 ] && ! has fsck && grep -q "could not be read" "$T/out"'
+}
+
+t_lostformat() {	# LOST: a card that takes every write and keeps none of it
+	# (a fake or worn-out card: mkfs and the kernel see no error. It used to
+	# get its partition 2 all the same, which a PC then showed as RAW, and
+	# every later start left it alone)
+	new_env lostformat
+	local card=$T/dev/mmcblk0
+	# the flashed image's partition table: partition 1 and no partition 2,
+	# and 100 MiB of zeros where X7DATA goes
+	rm -f "$card"
+	truncate -s $((2097152 * 512 + 100 * 1024 * 1024)) "$card"
+	printf '\014\000\000\000\000\010' | dd of="$card" bs=1 seek=450 conv=notrunc 2> /dev/null
+	printf '\125\252' | dd of="$card" bs=1 seek=510 conv=notrunc 2> /dev/null
+	: > "$T/dev/mmcblk0p4"
+	cp "$card" "$T/before.img"
+	run "$T/initd/S05x7data" start
+	check "LOST the first start formats the card" has "^mkfs.exfat"
+	check "LOST ...finds nothing there afterwards and says so on the screen" \
+		has "^say X7 Game: .*does not keep what is written to it"
+	check "LOST ...and in X7DATA's state, for the menu and the report" \
+		grep -q "does not keep what is written to it" "$T/run/x7-data.state"
+	check "LOST ...writes no partition 2 (a PC would show it as RAW)" \
+		cmp -s "$card" "$T/before.img"
+	check "LOST ...mounts nothing and offers no repair" \
+		eval '! has "^mount " && [ ! -e "$T/run/x7-data.dirty" ]'
+	: > "$EV"
+	run "$T/initd/S05x7data" start
+	check "LOST the next start tries again" has "^mkfs.exfat"
+	# the same card, keeping what mkfs writes: the boot sector of an exFAT
+	# of 204800 sectors, as x7-datapart reads it
+	stub mkfs.exfat 'echo "mkfs.exfat $*" >> "$EV"
+put() { printf "$2" | "$REAL/dd" of="$T/dev/mmcblk0" bs=1 seek=$((2097152 * 512 + $1)) conv=notrunc 2>/dev/null; }
+put 3 "EXFAT   "; put 72 "\000\040\003"; put 108 "\011"; put 510 "\125\252"'
+	: > "$EV"
+	run "$T/initd/S05x7data" start
+	check "LOST a card that keeps it: formatted, mounted, X7DATA created" \
+		eval 'has "^mkfs.exfat" && has "^mount -t exfat" && grep -q "X7DATA created" "$T/run/x7-data.state"'
+	check "LOST ...with partition 2 in the table" \
+		eval '"$WORK/x7-datapart" probe "$card" 2097152 | grep -qx entry2=ours'
+	rm -f "$card" "$T/before.img"
 }
 
 t_sys15() {	# SYS-15: X7DATA that will not mount: the repair is offered
@@ -5666,6 +5708,7 @@ for SHN in $SHELLS; do
 	t_oldreports
 	t_sys6
 	t_sys9
+	t_lostformat
 	t_sys15
 	t_sys16
 	t_poff
