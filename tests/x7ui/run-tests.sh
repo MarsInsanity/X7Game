@@ -348,6 +348,11 @@ for th in light dark; do
 	t=-$th
 	xu "msgbox$t" 0 "w300,sXU-msgbox$t,A" -- msgbox --title "Saved" --text "$TXT"
 	px "XU-msgbox$t" "5,5=$SCR" "100,240=$CARD" "510,283=$FILL"
+	# the frame after the first comes late: the box opens all the same
+	xu "msgbox-late$t" 0 "z400,w300,sXU-msgbox-late$t,A" -- msgbox --title "Saved" --text "$TXT"
+	cmp -s "$OUT/XU-msgbox-late$t.ppm" "$OUT/XU-msgbox$t.ppm" &&
+		ok "msgbox-late$t: as when it is not late" ||
+		bad "msgbox-late$t: not as when it is not late"
 	xu "msgbox-b$t" 0 "B" -- msgbox --title "Saved" --text "x"
 	xu "yesno$t" 1 "L,w300,sXU-yesno$t,A" -- yesno --title "Delete?" --text "$TXT"
 	px "XU-yesno$t" "5,5=$SCR" "100,240=$CARD" "440,283=$FILL"

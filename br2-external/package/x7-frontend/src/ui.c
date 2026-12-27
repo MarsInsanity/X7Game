@@ -317,7 +317,8 @@ static void rep_make(void)
 		   "to save."),
 		 T("Check and repair it now? It takes about a minute on a big "
 		   "card."));
-	dlg_begin(&rep_dlg, NULL, rep_msg, 0);
+	/* whole at once: at the start it is the first picture there is */
+	dlg_begin(&rep_dlg, NULL, rep_msg, DLG_NOANIM);
 	dlg_button(&rep_dlg, T("NOT NOW"));
 	dlg_button(&rep_dlg, T("REPAIR"));
 	dlg_default_focus(&rep_dlg);

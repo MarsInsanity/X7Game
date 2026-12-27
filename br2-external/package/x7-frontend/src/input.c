@@ -891,10 +891,11 @@ int watch_wait_ms(void)
  * The test script (X7FE_SCRIPT) drives the program instead of the pad:
  * comma-separated tokens run in order, one per loop iteration. w<ms>
  * waits that long in 16 ms steps (the virtual clock of main.c advances
- * 16 ms per iteration too), s<name> snapshots, q quits. +<key> presses a
- * key and holds it (a movement key then repeats as on the console: after
- * 300 ms, every 90 ms), -<key> lets it go. +FN and -FN hold and let go FN
- * (no K_* key: the Game Switcher's hold on Home watches it).
+ * 16 ms per iteration too), z<ms> lets the frame come that much later (as
+ * when something else has the core), s<name> snapshots, q quits. +<key>
+ * presses a key and holds it (a movement key then repeats as on the console:
+ * after 300 ms, every 90 ms), -<key> lets it go. +FN and -FN hold and let go
+ * FN (no K_* key: the Game Switcher's hold on Home watches it).
  */
 #define SCRIPT_MAX	512
 static char *script[SCRIPT_MAX];
@@ -1117,6 +1118,10 @@ static int script_poll(int quiet)
 			wait_left = atoi(t + 1);
 			if (wait_left > 0)
 				return rep;
+			continue;
+		}
+		if (t[0] == 'z') {
+			vm_now += atoi(t + 1);
 			continue;
 		}
 		if (t[0] == '+' || t[0] == '-') {

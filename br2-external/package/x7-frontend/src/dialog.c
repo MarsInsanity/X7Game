@@ -529,11 +529,23 @@ int dlg_hints(const struct dlg *d, const char *const **letters,
 
 /* ------------------------------------------------------------ drawing */
 
-static long long anim_until;
+/* The last drawing was of an opening, not of its end. A mark and not a time:
+ * the frame after it may come late (the second half of the console's start
+ * takes the core just then), and an opening that nobody draws on stays as its
+ * first frame has it, unseen, while the dialog owns the buttons */
+static int opening;
 
 int dialog_animating(void)
 {
-	return anim_until && now_ms() < anim_until;
+	return opening;
+}
+
+int dialog_frame(void)
+{
+	int r = opening;
+
+	opening = 0;
+	return r;
 }
 
 /* the opening, 0..1 (1: up) */
@@ -868,8 +880,7 @@ void dlg_draw(struct dlg *d)
 	layout(d, &g);
 	if (d->scroll > g.scroll_max)
 		d->scroll = g.scroll_max;
-	if (p >= 1.0f)
-		anim_until = 0;
+	opening = p < 1.0f;
 	scrim_and_shadow(g.x, g.y, g.w, g.h, scrim);
 	if (p >= 1.0f) {
 		draw_card(d, &g);
@@ -902,7 +913,6 @@ void dlg_draw(struct dlg *d)
 			free(bg);
 			free(dr);
 			draw_card(d, &g);
-			anim_until = now_ms() + 48;
 			return;
 		}
 		for (y = 0; y < rh; y++)
@@ -944,8 +954,5 @@ void dlg_draw(struct dlg *d)
 		}
 		free(bg);
 		free(dr);
-		/* after the work, so a slow first frame on the console
-		 * (the console is 900 MHz) still gets its next frame */
-		anim_until = now_ms() + 48;
 	}
 }

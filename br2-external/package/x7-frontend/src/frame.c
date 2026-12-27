@@ -385,7 +385,7 @@ static void frame_ticks(double dt)
 	nav_tick(dt);
 	if (ginfo_tick(dt))
 		ui_seq++;	/* the Game info page scrolls: drawn again */
-	if (dialog_animating())
+	if (dialog_frame())
 		ui_seq++;	/* a dialog opens: whole frames meanwhile */
 	/* the computer has X7DATA: the lists (and the pictures they read) are
 	 * let go and not drawn */

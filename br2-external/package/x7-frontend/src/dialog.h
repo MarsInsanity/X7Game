@@ -52,7 +52,8 @@
 
 /* dlg_begin()'s flags */
 #define DLG_DESTRUCTIVE	1	/* opens on the negative button (the first) */
-#define DLG_NOANIM	2	/* no fade and scale (a refill of what is up) */
+#define DLG_NOANIM	2	/* no fade and scale (a refill of what is up, or
+				   what the first frame has to show whole) */
 #define DLG_COMPACT	4	/* rows without a note get lower, 40 px down to
 				   34, when the card would else cut the
 				   message */
@@ -130,6 +131,10 @@ int  dlg_hints(const struct dlg *d, const char *const **letters,
 /* 1 while an opening plays (the frame loop draws whole frames and does not
  * sleep) */
 int  dialog_animating(void);
+/* The same, for the start of a frame of a loop that draws other things too:
+ * this frame has to be a whole one. The opening is over unless this frame draws
+ * it on (its dialog may have gone meanwhile) */
+int  dialog_frame(void);
 
 /* "cancel" -> "CANCEL": the letters of the text uppercased (ASCII, Latin-1
  * and Cyrillic; other scripts as they are) */

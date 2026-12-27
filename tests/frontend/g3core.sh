@@ -6,6 +6,9 @@
 #   FC-1  a carousel that does not move (Reduce motion, a dimmed screen)
 #         is not drawn again, and looks as if every frame were drawn whole
 #   FC-3  a page at rest flips no page
+#   LATE  a dialog opens to its end however late the next frame comes (it
+#         stayed as its first frame had it, unseen, and owned the buttons);
+#         one that goes before its end leaves no whole frames behind
 #   FC-2  the list view's shelf follows a delete (the system and the label)
 #   FC-5  SCAN AGAIN and L1 at once: the move to Settings ends on Settings
 #   FC-6  asked to stop (SIGTERM) after a game or in the repair's wait, the
@@ -104,6 +107,27 @@ n=$(g3_sum g3dim redrawn 6 6)
 g3_ck "lit again: it floats again ($n frames redrawn)" test "$n" -gt 10
 g3_ck "dimmed and still: the picture every frame drawn whole gives" \
 	g3_same g3dim-a g3dim-a-fd
+
+# ------------------------------------------------------------------ LATE
+echo "== G3/LATE: a dialog opens to its end, late frames or not =="
+# on a page where nothing else is drawn (dimmed, as in FC-1): a carousel that
+# floats would draw the dialog's part of its rows
+g3rest="w1000,Wstate=brightness=153;dimmed=1,w3000"
+g3_fresh
+run g3ontime "$PGROOT" "$g3rest,X,w700,sg3ontime,q"
+g3_fresh
+run g3late "$PGROOT" "$g3rest,X,w16,z400,w300,sg3late,q"
+g3_ck "a dialog opens over a page at rest" \
+	grep -q 'x7fe: dialog title=\[[^]]' "$LOG/g3ontime.err"
+g3_ck "...and is all there when the frame after its first comes 0.4 s late" \
+	g3_same g3late g3ontime
+g3_fresh
+run g3short "$PGROOT" "w500,X,w16,B,w2500,q"
+g3_ck "closed while it opens: it never stood" \
+	sh -c "grep -q 'x7fe: options: ' '$LOG/g3short.err' && ! grep -q 'x7fe: dialog ' '$LOG/g3short.err'"
+n=$(g3_sum g3short full 2 2)
+g3_ck "...and no frame is drawn whole for it any more ($n)" test "$n" -eq 0
+unset g3rest
 
 # ------------------------------------------------------------------ FC-2
 echo "== G3/FC-2: the list view's shelf follows a delete =="
