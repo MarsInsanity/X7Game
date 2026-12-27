@@ -131,6 +131,7 @@ struct menu {
 	char toast[160];	/* as toast.c's */
 	long long toast_from, toast_until;	/* it fades in from, out by
 						   until (toast.c) */
+	int toast_a;		/* its alpha in the last frame drawn, 32 all */
 	long long rip_from;	/* A pressed the selected row then (the
 				   ripple, ripple.h); 0: none */
 };
@@ -1214,15 +1215,27 @@ static void draw_menu(struct menu *m)
 	if (m->page != PAGE_CONTROLS)
 		right = draw_hint(right, "A", T(a_label(m)));
 	draw_hint(right, "B", T("BACK"));
+	m->toast_a = 0;
 	if (m->toast[0]) {
+		m->toast_a = toast_alpha_at(m->toast_from, m->toast_until);
 		gfx_set_clip(0, 0, 640, 480);
-		toast_draw_at(m->toast, toast_alpha_at(m->toast_from,
-						       m->toast_until),
-			      C_OVL_PILL, C_INK);
+		toast_draw_at(m->toast, m->toast_a, C_OVL_PILL, C_INK);
 	}
 	overlay_menu_draw();
 	fb_overlay_show(gfx_hi[0]);
 	m->dirty = 0;
+#ifdef X7_HEADLESS
+	/* the test build can make a message's first frame a slow one */
+	if (m->toast[0]) {
+		static int late = -1;
+		const char *e = getenv("X7FE_INGAME_LATE");
+
+		if (late < 0)
+			late = e ? atoi(e) : 0;
+		vm_now += late;
+		late = 0;
+	}
+#endif
 }
 
 /* ------------------------------------------------------------- buttons */
@@ -1424,9 +1437,12 @@ static void menu_loop(struct menu *m, struct game *g)
 		if (k >= 0 && k < wait)
 			wait = k;
 		/* the toast fades: the menu is drawn again at 60 fps (it is
-		 * all 2D, over a still picture) */
+		 * all 2D, over a still picture). A frame that took long has
+		 * drawn less of it than the clock says by now: what counts
+		 * is what was drawn */
 		if (m->toast[0] && now_ms() < m->toast_until &&
-		    toast_alpha_at(m->toast_from, m->toast_until) < 32) {
+		    (m->toast_a < 32 ||
+		     toast_alpha_at(m->toast_from, m->toast_until) < 32)) {
 			m->dirty = 1;
 			if (wait > 16)
 				wait = 16;
