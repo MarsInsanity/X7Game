@@ -1431,7 +1431,8 @@ _s = page_named("ux_sys_off", "System")
 ck("System lists When connected to a computer and the manual Transfer files "
    "row (%s)" % _s[:1],
    _s and "[Languages] [Time & date] [Game Switcher] [Hold FN for] "
-          "[Resume after power off] [When connected to a computer] "
+          "[Games in the switcher] [Resume after power off] "
+          "[When connected to a computer] "
           "[Transfer files] [Reset all settings] [BIOS Checklist]" in _s[0])
 _r = page_named("ux_sys_off", "When connected to a computer")
 ck("with the USB shell switch off the choices have no USB debugging (%s)" %
