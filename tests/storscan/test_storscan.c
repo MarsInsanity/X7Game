@@ -162,7 +162,8 @@ static void make_tree(void)
 	sheet("roms/psx/Game2.cue", "FILE \"Game2.bin\" BINARY\n", 130);
 	file("roms/psx/Game2.bin", 3000, 0);
 	/* part of Games, never a game row */
-	file("roms/nes/gamelist.xml", 33, 0);
+	file("roms/nes/gamelist.xml", 20, 0);
+	file("roms/nes/gamelist.xml.bak", 13, 0);
 	file("roms/nes/stray.srm", 12, 0);
 	file("roms/nes/media/x7/Game A.x7l", 77, 0);
 

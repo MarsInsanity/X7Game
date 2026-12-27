@@ -435,8 +435,8 @@ static int is_sheet(const char *name)
 	return ext_in(name, v);
 }
 
-/* files in a rom folder that are notes, pictures or stray saves, never
- * a game of their own (the same kinds games.c hides) */
+/* files in a rom folder that are notes, pictures, stray saves or copies of
+ * gamelist.xml (.bak, .old), never a game (the same kinds games.c hides) */
 static int not_a_game(const char *name)
 {
 	static const char *const v[] = {
@@ -447,7 +447,7 @@ static int not_a_game(const char *name)
 	};
 	const char *dot;
 
-	if (name[0] == '.')
+	if (name[0] == '.' || !strncasecmp(name, "gamelist.", 9))
 		return 1;
 	if (ext_in(name, v))
 		return 1;
