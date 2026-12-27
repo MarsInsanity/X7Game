@@ -1026,16 +1026,43 @@ static const struct gcount *kept_of(const struct gkept *k, const char *folder)
 	return NULL;
 }
 
-/* the favourites of a cache file, into the store */
+#ifdef X7_HEADLESS
+/* a test: no memory for this one of a cache file's favourites */
+static int fav_oom(const char *entry)
+{
+	const char *t = getenv("X7FE_FAV_OOM");
+
+	return t && !strcmp(t, entry);
+}
+#else
+#define fav_oom(entry)	0
+#endif
+
+/* the favourites of a cache file, into the store: all of them, or it stays
+ * as it was (-1, out of memory) */
 static int kept_favs(const struct gkept *k)
 {
-	int i;
+	struct favsys was[G_SLOTS];
+	int i, n = nfavsys, total = fav_total;
 
-	games_fav_clear();
+	memcpy(was, favs, sizeof(was));
+	memset(favs, 0, sizeof(favs));
+	nfavsys = fav_total = 0;
 	for (i = 0; i < k->nfav; i++)
-		if (games_fav_add(k->fav[i].folder, k->fav[i].entry,
+		if (fav_oom(k->fav[i].entry) ||
+		    games_fav_add(k->fav[i].folder, k->fav[i].entry,
 				  k->fav[i].name))
-			return -1;
+			break;
+	if (i < k->nfav) {
+		games_fav_clear();
+		memcpy(favs, was, sizeof(favs));
+		nfavsys = n;
+		fav_total = total;
+		return -1;
+	}
+	while (n-- > 0)
+		free(was[n].v);
+	fav_gen++;
 	return 0;
 }
 
@@ -1200,9 +1227,10 @@ int games_init_kept(const struct gkept *k)
 	return systems_init(k);
 }
 
-/* the process wrote the file again: take its counts and favourites into
- * the running menu (nothing on the card is read here), then show them.
- * 2: the shown systems may have changed (as when one comes or goes) */
+/* the process looked at the card: take its counts and favourites into the
+ * running menu (nothing on the card is read here), then show them.
+ * 2: the shown systems may have changed (as when one comes or goes); -1:
+ * nothing is taken */
 int games_kept_take(const struct gkept *k)
 {
 	int i;
@@ -3923,21 +3951,15 @@ int games_fav_set(int i, int g, int on)
 	    (int)sizeof(rel))
 		return -1;
 	/* the folder's old key (lklen), before anything is written */
-	has_old = !games_legacy_entry(i, g, old, sizeof(old));
+	has_old = !on && !games_legacy_entry(i, g, old, sizeof(old));
 	snprintf(listp, sizeof(listp), "%s/gamelist.xml", base);
 	fresh = !stat(listp, &was) &&
 		was.st_size == cnt[own].list_size &&
 		was.st_mtime == cnt[own].list_time;
-	grc = gamelist_set_favorite(folder, entry, rel, pg->name, on);
+	grc = gamelist_set_favorite(folder, entry, rel, pg->name, on,
+				    has_old ? old : NULL);
 	if (grc)
 		return grc == -1 ? -2 : grc == -2 ? -1 : grc;
-	if (!on && has_old) {
-		/* gl_hit_legacy() falls back to that element too: clear it
-		 * with entry == rel, so only its exact path counts */
-		grc = gamelist_set_favorite(folder, old, old, NULL, 0);
-		if (grc)
-			return grc == -1 ? -2 : grc == -2 ? -1 : grc;
-	}
 	/* the store the Favorites entry and the cache follow */
 	if (on) {
 		int have = 0;
@@ -4043,6 +4065,9 @@ int games_rename(int i, int g, const char *name)
 	grc = gamelist_set_name(s->folder, entry, file + bl + 1, saved);
 	if (grc)
 		return grc == -1 ? -2 : grc == -2 ? -1 : grc;
+	/* what a counting process has read has the old name in it */
+	if (lists[si][g].fav)
+		games_counts_gen++;
 	if (saved && saved[0]) {
 		snprintf(newname, sizeof(newname), "%s", saved);
 	} else {
@@ -4174,6 +4199,10 @@ int games_delete(int i, int g)
 	path_of(base, sizeof(base), tmp);
 	snprintf(full, sizeof(full), "%s/%s", base, entry);
 	if (stat(base, &bst))
+		return -2;
+	/* (a row of Favorites is from the cache file, not from the card: only
+	 * a game that its system's list has goes) */
+	if (sidx == G_FAV && !games_real_game(i, g, NULL))
 		return -2;
 	/* the game itself: a plain file goes, a sub-folder that is one game
 	 * goes whole; a link or anything else is refused. A CD image sheet

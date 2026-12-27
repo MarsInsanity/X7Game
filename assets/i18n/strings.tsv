@@ -240,8 +240,8 @@ Could not delete every child mode save: %s freed	storage.c:1234
 Could not delete every old save state: %s freed	storage.c:1255
 Could not delete every save state: %s freed	storage.c:1218; storage.c:1279
 Could not delete every save: %s freed	storage.c:1214
-Could not delete everything of %s	games.c:4309
-Could not delete the game.	games.c:4259
+Could not delete everything of %s	games.c:4338
+Could not delete the game.	games.c:4288
 Could not go back into the game	launch.c:748; launch.c:796; launch.c:1528
 Could not reset the cartridge colors	custpage.c:418
 Could not reset the RetroArch settings	apps.c:1126
@@ -299,8 +299,8 @@ Delete this file	storage.c:1015
 Delete this file?	storage.c:800
 Delete this game?	options.c:400; storage.c:745; storage.c:778
 Delete?	secpage.c:295
-Deleted %s	games.c:4311
-Deleted %s (gamelist.xml not updated)	games.c:4306
+Deleted %s	games.c:4340
+Deleted %s (gamelist.xml not updated)	games.c:4335
 Deleted %s (gamelist.xml not updated), but not every save could be deleted: %s freed	storage.c:1311
 Deleted %s, but not every save could be deleted: %s freed	storage.c:1323
 Deleted %s, its saves and states (gamelist.xml not updated): %s freed	storage.c:1317
@@ -838,7 +838,7 @@ Time set	clockpick.c:227
 Time's up	ingame.c:960
 To leave child mode, press SELECT on the Games page and enter your PIN.	secpage.c:1490
 TOGGLE	batpage.c:1272; ingame.c:885; nav.c:320; secpage.c:1040; x7ui_core.c:1032
-Too many games to list in %s	games.c:1163; games.c:1520; games.c:4125
+Too many games to list in %s	games.c:1190; games.c:1548; games.c:4150
 Too short (at least %d)	x7ui_core.c:1186
 Total	x7files.c:1373
 Transfer files	syspage.c:53; syspage.c:57; syspage.c:173; usbxfer.c:678; usbxfer.c:843; usbxfer.c:896
@@ -904,10 +904,10 @@ X7DATA (SD card)	emptyhome.c:514; emptyhome.c:532
 X7DATA (your games and saves) was not closed cleanly last time, for example because the battery ran out or the console hung. It may be damaged, and games may then fail to save.	ui.c:314
 X7DATA could not be mounted again	usbxfer.c:786
 X7DATA free	about.c:171
-X7DATA is almost full: games may not save.	games.c:4341
+X7DATA is almost full: games may not save.	games.c:4370
 X7DATA is in use: Transfer files could not start	usbxfer.c:832
 X7DATA is on the computer as a USB drive.	usbxfer.c:671
-X7DATA is read-only: games will not save. Check the card on a PC.	games.c:4338
+X7DATA is read-only: games will not save. Check the card on a PC.	games.c:4367
 X7DATA still has problems: check the card on a PC.	launch.c:1507
 X7DATA total	about.c:172
 X7DATA used	about.c:170

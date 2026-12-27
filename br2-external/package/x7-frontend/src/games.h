@@ -302,7 +302,8 @@ void games_labels_frame(void);
 int gamelist_set_name(const char *folder, const char *entry,
 		      const char *rel, const char *name);
 int gamelist_set_favorite(const char *folder, const char *entry,
-			  const char *rel, const char *name, int on);
+			  const char *rel, const char *name, int on,
+			  const char *old);
 int gamelist_remove_entry(const char *folder, const char *entry);
 /* the same for the element of exactly this path (nothing inside it) */
 int gamelist_remove_exact(const char *folder, const char *entry);

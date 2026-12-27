@@ -26,15 +26,14 @@
 /* The first line names the version and the two Hide switches the counts were
  * made with; then a line for each system, Ports the last; then "end". */
 #define COUNT_FILE	"/share/system/x7-games.cache"
+/* the same text in memory: what the process found, for the running menu,
+ * which gets it from a full card, too */
+#define COUNT_NEW	"/run/x7-games.new"
 #define COUNT_HEAD	"x7-games 2"
 #define COUNT_MAX	1000000	/* games of one system: more is a damaged file */
 /* from the first picture, or from a change made here (a delete, a transfer),
  * to the process: the page has the core first */
 #define SETTLE_MS	300
-/* the process's file could not be read back: when to look again, and how many
- * times in a row that may happen */
-#define AGAIN_MS	5000
-#define FAILS_MAX	3
 
 /* what the process has found so far, in memory both see */
 static struct job {
@@ -42,8 +41,8 @@ static struct job {
 				   at, so new ones show first; 2: all are */
 	struct gcount c[G_MAX_SYSTEMS];
 	unsigned char have[G_MAX_SYSTEMS];	/* to be taken from c[] */
-	unsigned char wrote;		/* the process wrote the file after
-					   finding something */
+	unsigned char whole;		/* the process found something, and
+					   COUNT_NEW has all of it */
 } *job;
 static pid_t pid = -1;
 static int on;			/* not in a safe start */
@@ -51,7 +50,6 @@ static int check_due;		/* the counts shown are the file's */
 static int save_due;		/* they are not what the file says */
 static unsigned seen_gen;
 static long long not_before;
-static int fails;		/* its file could not be read back, in a row */
 
 /* ------------------------------------------------------------ the file */
 
@@ -81,14 +79,14 @@ static int kfav_add(struct gkept *k, const char *folder, const char *entry,
 	return 0;
 }
 
-static int kept_read(struct gkept *k)
+static int kept_read(struct gkept *k, const char *file)
 {
 	char path[300], line[160], fline[600], head[64];
 	FILE *f;
 	int ok = 0;
 
 	memset(k, 0, sizeof(*k));
-	path_of(path, sizeof(path), COUNT_FILE);
+	path_of(path, sizeof(path), file);
 	f = fopen(path, "re");
 	if (!f)
 		return -1;
@@ -200,7 +198,7 @@ static void lines_free(char **raw, int n)
 }
 
 /* found: which counts are newer in job->c[] (in the process) */
-static int kept_write(const unsigned char *found)
+static int kept_write(const char *file, const unsigned char *found)
 {
 	char path[300];
 	char **raw = NULL;
@@ -240,7 +238,7 @@ static int kept_write(const unsigned char *found)
 	/* i18n: no */
 	if (line_put(&raw, &n, &cap, "end\n"))
 		goto out;
-	path_of(path, sizeof(path), COUNT_FILE);
+	path_of(path, sizeof(path), file);
 	rc = cfgwrite_file(path, (const char *const *)raw, n);
 out:
 	lines_free(raw, n);
@@ -263,9 +261,6 @@ static int job_run(int check, int save)
 	/* (its own: the menu takes the marks in job->have[] away) */
 	unsigned char found[G_MAX_SYSTEMS] = { 0 };
 	int part, i, changed = 0;
-#ifdef X7_HEADLESS
-	int nowrite = !strcmp(getenv("X7FE_COUNTS"), "nowrite");
-#endif
 
 	for (part = 0; check && part < 2; part++) {
 		for (i = 0; i < G_MAX_SYSTEMS; i++) {
@@ -286,17 +281,13 @@ static int job_run(int check, int save)
 	}
 	if (!save)
 		return 0;
-#ifdef X7_HEADLESS
-	/* a test mode: find the changes, but leave the file alone */
-	if (nowrite && changed)
-		return 1;
-#endif
-	if (kept_write(found))
-		return 1;
-	/* the menu reads the file when it is Home and nothing changed there */
-	job->wrote = changed;
-	__sync_synchronize();
-	return 0;
+	/* for the menu, which takes it when it is Home and nothing changed
+	 * there; and for the next start */
+	if (changed && !kept_write(COUNT_NEW, found)) {
+		__sync_synchronize();
+		job->whole = 1;
+	}
+	return kept_write(COUNT_FILE, found) ? 1 : 0;
 }
 
 static void job_start(void)
@@ -358,17 +349,38 @@ static void job_start(void)
 #endif
 }
 
-#ifdef X7_HEADLESS
-/* a test mode, "lostN": the process's file cannot be read back N times */
-static int test_lost(void)
+/* all that the process found, counts and favourites, from COUNT_NEW: 2 as
+ * games_kept_take(), 0 no memory for it (nothing is taken) */
+static int whole_take(void)
 {
-	const char *m = getenv("X7FE_COUNTS");
+	struct gkept *k = malloc(sizeof(*k));
+	char path[300];
+	int r = 0;
 
-	return !strncmp(m, "lost", 4) && fails < atoi(m + 4);
-}
-#else
-#define test_lost()	0
+	if (k && !kept_read(k, COUNT_NEW)) {
+#ifdef X7_HEADLESS
+		int i;
+
+		for (i = 0; i < G_MAX_SYSTEMS; i++) {
+			const char *folder = games_count_folder(i);
+			const struct gcount *was = games_count_get(i), *now;
+
+			now = folder ? kept_of(k, folder) : NULL;
+			if (now && !same(was, now))
+				fprintf(stderr, "x7fe: t=%lld ms: game count "
+					"%s %d -> %d\n", now_ms(), folder,
+					was->games, now->games);
+		}
 #endif
+		r = games_kept_take(k);
+	}
+	if (k)
+		free(k->fav);
+	free(k);
+	path_of(path, sizeof(path), COUNT_NEW);
+	unlink(path);
+	return r > 0 ? r : 0;
+}
 
 /* take what was found: the numbers now, a system that comes or goes only
  * with <home>. As gamecount_tick() */
@@ -377,12 +389,8 @@ static int job_take(int home)
 	int i, r = 0, k, part = job->part;
 
 	__sync_synchronize();
-	if (job->wrote) {
-		/* the process's file has all counts and all favourites: take
-		 * them whole, once Home is up and nothing changed here */
-		struct gkept *kept;
-		int rc;
-
+	if (job->whole) {
+		/* once Home is up and nothing changed here */
 		if (!home || pid > 0 || sec_child_on())
 			return 0;
 		if (seen_gen != games_counts_gen) {
@@ -390,51 +398,27 @@ static int job_take(int home)
 			check_due = 1;
 			return 0;
 		}
-		kept = malloc(sizeof(*kept));
-		if (!kept)
-			goto failed;
-		if (kept_read(kept) || test_lost()) {
-			free(kept->fav);
-			free(kept);
-			goto failed;
-		}
+		r = whole_take();
+		if (r) {
+			memset(job, 0, sizeof(*job));
 #ifdef X7_HEADLESS
-		for (i = 0; i < G_MAX_SYSTEMS; i++) {
-			const char *folder = games_count_folder(i);
-			const struct gcount *was, *now;
-
-			if (!folder)
-				continue;
-			was = games_count_get(i);
-			now = kept_of(kept, folder);
-			if (!now || same(was, now))
-				continue;
-			fprintf(stderr, "x7fe: t=%lld ms: game count %s %d -> %d\n",
-				now_ms(), folder, was->games, now->games);
+			fprintf(stderr, "x7fe: t=%lld ms: game counts from "
+				"the process\n", now_ms());
+#endif
+			return r;
 		}
-#endif
-		rc = games_kept_take(kept);
-		free(kept->fav);
-		free(kept);
-		if (rc < 0)
-			goto failed;
-		fails = 0;
-		memset(job, 0, sizeof(*job));
-#ifdef X7_HEADLESS
-		fprintf(stderr, "x7fe: t=%lld ms: game counts from the process\n",
-			now_ms());
-#endif
-		return 2;
+		/* the numbers alone, then */
+		job->whole = 0;
 	}
 	for (i = 0; i < G_MAX_SYSTEMS; i++) {
 		int shows = games_count_get(i)->games > 0;
 
 		struct gcount c = job->c[i];
 
-		/* those that come, and the rest, each together. The process
-		 * has not put its favourites in the menu's store yet: -1
-		 * makes the next look read this folder again. The whole
-		 * file it writes later puts the right date in. */
+		/* those that come, and the rest, each together. The menu has
+		 * not got the process's favourites with them: -1 makes the
+		 * next look read this folder again. The right date comes
+		 * with the whole of it. */
 		c.list_time = -1;
 		if (!job->have[i] || part < (shows ? 2 : 1) ||
 		    (shows != (c.games > 0) && !home))
@@ -452,17 +436,6 @@ static int job_take(int home)
 	if (r == 2)
 		games_counts_show();
 	return r;
-failed:
-	/* The card, or no memory for it. What is shown stays, and so does the
-	 * file, which is newer: a process looks again in a while. After the
-	 * last try nothing is looked at or saved in this session */
-	fprintf(stderr, "x7fe: the game counts could not be read back (%d)\n",
-		++fails);
-	memset(job, 0, sizeof(*job));
-	check_due = on = fails < FAILS_MAX;
-	save_due = 0;
-	not_before = now_ms() + AGAIN_MS;
-	return 0;
 }
 
 /* ------------------------------------------------------------ the menu */
@@ -479,7 +452,7 @@ void gamecount_init(void)
 #endif
 	if (on && !sec_child_on())
 		k = malloc(sizeof(*k));
-	check_due = k && !kept_read(k) && !games_init_kept(k);
+	check_due = k && !kept_read(k, COUNT_FILE) && !games_init_kept(k);
 	if (k) {
 		free(k->fav);
 		free(k);
@@ -517,7 +490,7 @@ int gamecount_tick(int home)
 		/* counted here meanwhile: what the process found is older,
 		 * and what of it still waits for Home is looked for again */
 		job_end();
-		if (job && (job->wrote ||
+		if (job && (job->whole ||
 			    memchr(job->have, 1, sizeof(job->have)))) {
 			memset(job, 0, sizeof(*job));
 			check_due = 1;
@@ -559,6 +532,7 @@ void gamecount_stop(void)
 	 * goes back into it: its system has to be in the file by then. And who
 	 * always goes on that way never sees Home, so the file is made here */
 	if (on && (save_due || seen_gen != games_counts_gen) &&
-	    !sec_child_on() && games_share_ready() && !kept_write(none))
+	    !sec_child_on() && games_share_ready() &&
+	    !kept_write(COUNT_FILE, none))
 		save_due = 0;
 }

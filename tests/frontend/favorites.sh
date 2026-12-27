@@ -16,7 +16,8 @@
 #        cache starts without reading any gamelist, a damaged one is
 #        counted again, and a switch writes the file anew;
 #   FA11 what a review found: odd lists, files that are gone, two systems
-#        with a game of one name, the pages before and after a launch.
+#        with a game of one name, the pages before and after a launch;
+#   FA12 the mark counts in any entry of the game; a full card, no memory.
 # Sourced by pages.sh, or run alone (it then builds and makes its own tree).
 if [ -z "${PGDIR:-}" ] || ! type run >/dev/null 2>&1; then
 	PGDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -245,8 +246,8 @@ ck "FA1: off takes the <favorite> and its line, the rest byte for byte" \
 	cmp -s "$FAVG" "$FE/fa.want"
 ck "FA1: the toast says Removed from favorites" \
 	test "$(fav_toast fa1h)" = "Removed from favorites"
-# two elements for one game: the reader's rule decides which one counts;
-# off clears both of them
+# two elements for one game: a mark in one of them is enough; off clears
+# both of them
 fav_fresh
 cat >"$FAVG" <<'EOF'
 <?xml version="1.0"?>
@@ -269,8 +270,8 @@ cat >"$FAVG" <<'EOF'
 </gameList>
 EOF
 fav_run fa1i "w300,A,w900,q"
-ck "FA1: two elements for one game: the first one the reader shows counts (off there)" \
-	sh -c "grep '^x7fe: view open favorites' '$LOG/fa1i.err' | grep -q 'n=1: \[Sonic\]'"
+ck "FA1: two elements for one game: the mark of either counts" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa1i.err' | grep -q 'n=2: \[Mario\] \[Sonic\]'"
 fav_fresh
 cat >"$FAVG" <<'EOF'
 <?xml version="1.0"?>
@@ -976,7 +977,7 @@ fav_run fa1t2 "w300,A,w900,X,w200,D,A,w400,q"
 printf '<?xml version="1.0"?>\n<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game\n\t>\n</gameList>\n' >"$FE/fa.want"
 ck "FA1x: on before </game + line end + > keeps the closing tag whole" \
 	cmp -s "$FAVG" "$FE/fa.want"
-# b. an element with no shown name gets its name written too
+# b. an element with no shown name: the mark alone, it stays without one
 fav_fresh
 cat >"$FAVG" <<'EOF'
 <?xml version="1.0"?>
@@ -993,15 +994,15 @@ cat >"$FE/fa.want" <<'EOF'
 <gameList>
 	<game>
 		<path>./mario.smc</path>
-		<name>mario</name>
+		<name>   </name>
 		<favorite>true</favorite>
 	</game>
 </gameList>
 EOF
-ck "FA1x: on in an element with no shown name writes the name too" \
+ck "FA1x: on in an element with no shown name writes only the mark" \
 	cmp -s "$FAVG" "$FE/fa.want"
 fav_run fa1t4 "w300,A,w900,q"
-ck "FA1x: and the game is in Favorites by its new name" \
+ck "FA1x: and the game is in Favorites by its file name" \
 	sh -c "grep '^x7fe: view open favorites' '$LOG/fa1t4.err' | grep -q 'n=1: \[mario\]'"
 # c. off clears the legacy key of a folder that used to be one game
 fav_fresh
@@ -1206,9 +1207,11 @@ cat >"$FAVG" <<'EOF'
 </gameList>
 EOF
 touch -d '+2 seconds' "$FAVG"
-# nowrite: the process finds it but does not write; the menu takes the
-# count early and then switches another favourite from its own store
-fav_run fa10b "w1500,R,w300,A,w900,R,w300,R,w300,X,w200,D,A,w2500,q" X7FE_COUNTS=nowrite
+# no room for what the process hands over: the menu has only the count from
+# it, and then switches another favourite from its own store
+mkdir "$PGROOT/run/.x7-games.new.tmp"
+fav_run fa10b "w1500,R,w300,A,w900,R,w300,R,w300,X,w200,D,A,w2500,q" X7FE_COUNTS=1
+rmdir "$PGROOT/run/.x7-games.new.tmp"
 ck "FA10: the early count's date is unknown (-1) in the file written later" \
 	sh -c "grep -q '^snes .* -1 [0-9]*\$' '$FCACHE'"
 fav_run fa10c "w1500,A,w900,q" X7FE_COUNTS=1
@@ -1236,11 +1239,13 @@ fav_edit fa11b '<?xml version="1.0"?>\n<gameList version="2" lang="en"/>\n' \
 	"an empty <gameList .../> keeps its attributes"
 fav_edit fa11c \
 	'<gameList>\n\t<game>\n\t\t<name/>\n\t\t<path>./mario.smc</path>\n\t</game>\n</gameList>\n' \
-	'<gameList>\n\t<game>\n\t\t<name>mario</name>\n\t\t<path>./mario.smc</path>\n\t\t<favorite>true</favorite>\n\t</game>\n</gameList>\n' \
-	"an empty <name/> gets the name (one behind it would not be read)"
-fav_run fa11c2 "w300,A,w900,q"
-ck "FA11: ...and the game is in Favorites" \
+	'<gameList>\n\t<game>\n\t\t<name/>\n\t\t<path>./mario.smc</path>\n\t\t<favorite>true</favorite>\n\t</game>\n</gameList>\n' \
+	"an element with an empty <name/> gets the mark"
+fav_run fa11c2 "w300,A,w900,${FAV_REN},q"
+ck "FA11: ...the game is in Favorites" \
 	sh -c "grep '^x7fe: view open favorites' '$LOG/fa11c2.err' | grep -q 'n=1: \[mario\]'"
+ck "FA11: ...and Rename fills that <name/> (a name behind it would not be read)" \
+	grep -q '^		<name>mario1</name>$' "$FAVG"
 fav_edit fa11d \
 	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite><!-- mine -->false</favorite></game>\n</gameList>\n' \
 	'<gameList>\n\t<game><path>./mario.smc</path><name>Mario</name><favorite>true<!-- mine --></favorite></game>\n</gameList>\n' \
@@ -1391,6 +1396,121 @@ ck(full and len(full) == full[-1] - full[0] + 1,
    'the cartridge that lifts off the list has no gap (rows %s, %d)' % (full[:1] + full[-1:], len(full)))
 sys.exit(bad)
 PY
+
+# ------------------------------- FA12: the mark, wherever it is
+echo "== FA12: a mark in any entry of the game, a full card, no memory =="
+# without a name: the mark counts all the same, and none is put in
+fav_edit fa12a \
+	'<gameList>\n\t<game>\n\t\t<path>./mario.smc</path>\n\t</game>\n</gameList>\n' \
+	'<gameList>\n\t<game>\n\t\t<path>./mario.smc</path>\n\t\t<favorite>true</favorite>\n\t</game>\n</gameList>\n' \
+	"on in an element without a name adds the mark, no name"
+fav_run fa12a2 "w300,A,w900,q"
+ck "FA12: ...and the game is in Favorites by its file name" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa12a2.err' | grep -q 'n=1: \[mario\]'"
+# Rename to nothing takes the name away, not the star
+fav_fresh
+printf '<gameList>\n<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+fav_run fa12b "w300,A,w900,X,w200,D,D,A,w400,B,w100,B,w100,B,w100,B,w100,B,w100,ST,w500,q"
+ck "FA12: Rename to nothing in Favorites: the name goes, the mark stays" \
+	test "$(sed -n 2p "$FAVG")" = '<game><path>./mario.smc</path><favorite>true</favorite></game>'
+fav_run fa12b2 "w300,A,w900,q"
+ck "FA12: ...and the next start has it in Favorites by its file name" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa12b2.err' | grep -q 'n=1: \[mario\]'"
+# a favourite by the entry of its folder, which was one game once
+fav_cat() {	# the marks of Cat, of Cat/alpha.smc
+	fav_fresh
+	mkdir -p "$FAVR/snes/Cat"
+	printf a >"$FAVR/snes/Cat/alpha.smc"
+	printf b >"$FAVR/snes/Cat/beta.smc"
+	printf '<gameList>\n<game><path>./Cat</path><name>Cat Legacy</name>%s</game>\n%s</gameList>\n' "$1" "$2" >"$FAVG"
+}
+fav_cat '<favorite>true</favorite>'
+fav_run fa12c "w300,A,w900,${FAV_REN},q"
+ck "FA12: Rename gives such a game an entry of its own" \
+	grep -q '<path>./Cat/alpha.smc</path>' "$FAVG"
+fav_run fa12c2 "w300,A,w900,q"
+ck "FA12: ...and it is a favourite still, by its new name" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa12c2.err' | grep -q 'n=1: \[Cat Legacy1\]'"
+fav_cat '<favorite>true</favorite>' '<game><path>./Cat/alpha.smc</path><name>Alpha</name><favorite>true</favorite></game>
+'
+fav_run fa12d "w300,A,w900,X,w200,D,A,w700,q"
+ck "FA12: off takes both marks, its own and the folder's, and nothing else" \
+	test "$(cat "$FAVG")" = '<gameList>
+<game><path>./Cat</path><name>Cat Legacy</name></game>
+<game><path>./Cat/alpha.smc</path><name>Alpha</name></game>
+</gameList>'
+# 65536 elements are the most: one more could not be read, nor taken out again
+fav_fresh
+python3 - "$FAVG" <<'PY'
+import sys
+open(sys.argv[1], "w").write(
+    "<gameList>\n" + "<game></game>\n" * 65536 + "</gameList>\n")
+PY
+cp "$FAVG" "$FE/fa.most"
+fav_run fa12e "w300,A,w900,X,w200,D,A,w400,q"
+ck "FA12: a list with the most elements takes no new one: left alone, and it says so" \
+	sh -c "cmp -s '$FAVG' '$FE/fa.most' && grep -qF 'x7fe: toast gamelist.xml is too big to edit' '$LOG/fa12e.err'"
+fav_run fa12e2 "w300,A,w900,${FAV_REN},q"
+ck "FA12: ...nor from Rename" cmp -s "$FAVG" "$FE/fa.most"
+rm -f "$FE/fa.most"
+# a row of Favorites that is no game of its system (a damaged cache file):
+# Delete does not follow it out of the folder
+fav_fresh
+FCACHE=$FAVS/x7-games.cache
+printf '<gameList>\n<game><path>./mario.smc</path><name>Mario</name><favorite>true</favorite></game>\n</gameList>\n' >"$FAVG"
+fav_run fa12f "w1,w800,q" X7FE_COUNTS=1
+cp "$FCACHE" "$FE/fa12.cache"
+sed -i 's|^fav mario.smc|fav ../../system/mine.smc|' "$FCACHE"
+echo mine >"$FAVS/mine.smc"
+fav_run fa12f2 "w300,A,w900,${FAV_DEL},q" X7FE_COUNTS=slow
+ck "FA12: Delete in Favorites: only a game that its system has" \
+	sh -c "test -s '$FAVS/mine.smc' && test -s '$FAVR/snes/mario.smc' && grep -q '^x7fe: toast Could not delete the game' '$LOG/fa12f2.err'"
+# a name the process has read before the Rename does not come back with its
+# counts (they wait for Home)
+fav_marks() {	# fav_marks <game>...: the snes gamelist, each a favourite
+	local g
+	{ echo '<gameList>'
+	  for g; do echo "<game><path>./$g.smc</path><name>$g</name><favorite>true</favorite></game>"; done
+	  echo '</gameList>'; } >"$FAVG"
+	touch -d "+$((++fav_t * 2)) seconds" "$FAVG"
+}
+fav_t=0
+fav_marks mario
+sed 's/^fav mario.smc.*/fav mario.smc\tmario/' "$FE/fa12.cache" >"$FCACHE"
+echo gb >"$FAVR/psx/new.chd"
+fav_run fa12g "w100,A,w2000,${FAV_REN},B,w900,w1500,A,w900,q" X7FE_COUNTS=1
+ck "FA12: a Rename in Favorites while a count waits for Home: the new name stays" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa12g.err' | tail -1 | grep -q '\[mario1\]'"
+ck "FA12: ...in the file for the next start, too" \
+	bash -c "grep -q \$'^fav mario.smc\tmario1\$' '$FCACHE'"
+# a full card (its temp file cannot be made): what the process found reaches
+# Home from memory
+fav_marks mario sonic
+sed 's/^fav mario.smc.*/fav mario.smc\tmario/' "$FE/fa12.cache" >"$FCACHE"
+cp "$FCACHE" "$FE/fa12.was"
+mkdir "$FAVS/.x7-games.cache.tmp"
+fav_run fa12h "w100,A,w900,B,w1500,A,w900,q" X7FE_COUNTS=1
+ck "FA12: a full card: the PC's favourites are on Home all the same" \
+	sh -c "test \"\$(grep '^x7fe: view ' '$LOG/fa12h.err' | tail -1)\" = 'x7fe: view open favorites \"\" sel=0 n=2: [mario] [sonic]'"
+ck "FA12: ...the file stays, and nothing is left in /run" \
+	sh -c "cmp -s '$FCACHE' '$FE/fa12.was' && test ! -e '$PGROOT/run/x7-games.new' && grep -q 'could not be kept' '$LOG/fa12h.err'"
+rmdir "$FAVS/.x7-games.cache.tmp"
+# no memory for the process's favourites: those shown stay, all of them, the
+# numbers are the new ones, and the next start looks at that list again
+fav_marks mario sonic zelda
+echo gb >"$FAVR/snes/luigi.smc"
+sed 's/^fav mario.smc.*/fav sonic.smc\tsonic\nfav zelda.smc\tzelda/; /^snes /s/ 1$/ 2/' "$FE/fa12.cache" >"$FCACHE"
+fav_run fa12i "w100,A,w900,B,w1500,A,w900,X,w200,D,A,w700,B,w900,A,w900,q" \
+	X7FE_COUNTS=1 X7FE_FAV_OOM=mario.smc
+ck "FA12: no memory for the new favourites: the old ones stay" \
+	sh -c "test \"\$(grep '^x7fe: view ' '$LOG/fa12i.err' | sed -n 2p)\" = 'x7fe: view open favorites \"\" sel=0 n=2: [sonic] [zelda]'"
+ck "FA12: ...all of them: taking one out leaves the other" \
+	sh -c "test \"\$(grep '^x7fe: view ' '$LOG/fa12i.err' | tail -1)\" = 'x7fe: view open favorites \"\" sel=0 n=1: [zelda]'"
+ck "FA12: ...the new count is shown" \
+	sh -c "grep 'game count snes ' '$LOG/fa12i.err' | tail -1 | grep -q ' 3 -> 4\$'"
+fav_run fa12i2 "w1,w800,w300,A,w900,q" X7FE_COUNTS=1
+ck "FA12: ...and the next start has the new one, too" \
+	sh -c "grep '^x7fe: view open favorites' '$LOG/fa12i2.err' | grep -q 'n=2: \[mario\] \[zelda\]'"
 
 if [ -n "${FAV_ALONE:-}" ]; then
 	echo

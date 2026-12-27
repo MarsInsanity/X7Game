@@ -41,7 +41,8 @@
 
 struct gl_entry {
 	const char *path, *name;	/* decoded, into the file buffer */
-	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1 */
+	char *ps, *pe, *ns, *ne;	/* the raw text ranges, pass 1; ns
+					   NULL: it has no name */
 	char *rating, *rating_e;	/* the extra elements' raw ranges */
 	char *date, *date_e;
 	char *genre, *genre_e;
@@ -493,6 +494,54 @@ static const struct gl_entry *gl_hit_legacy(const struct gl_entry *ent,
 	return hit && hit->name[0] ? hit : NULL;
 }
 
+static int by_str(const void *a, const void *b)
+{
+	return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* is the path of the first l bytes of p, or with inside one below it, in
+ * the sorted list m? */
+static int mark_at(const char *const *m, size_t n, const char *p, size_t l,
+		   int inside)
+{
+	char key[514];
+	size_t lo = 0, hi = n;
+
+	if (l + 2 > sizeof(key))
+		return 0;
+	memcpy(key, p, l);
+	if (inside)
+		key[l++] = '/';
+	key[l] = 0;
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+
+		if (strcmp(m[mid], key) < 0)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo < n && !(inside ? strncmp(m[lo], key, l) :
+				    strcmp(m[lo], key));
+}
+
+/* Is the game a favourite? m has the paths of the marked elements. The mark
+ * counts in each element that stands for the game, whichever its name comes
+ * from and with no name in it, too (a Rename to nothing takes them away):
+ * its file's, its folder's or one inside that (klen as in gl_hit_for()),
+ * the one its folder had as one game (lklen). gamelist_set_favorite() takes
+ * it out of all of these */
+static int gl_marked(const char *const *m, size_t n, const char *rel,
+		     size_t klen, size_t lklen)
+{
+	size_t rl = strlen(rel), fl = klen ? klen : strcspn(rel, "/");
+
+	return n && (mark_at(m, n, rel, rl, 0) ||
+		     (fl < rl && (mark_at(m, n, rel, fl, 0) ||
+				  mark_at(m, n, rel, fl, 1))) ||
+		     (lklen && mark_at(m, n, rel, lklen, 0)));
+}
+
 /* The gamelist.xml of the system folder <base>: its <name>s replace the
  * file-name-derived display names of the games of g[]. Matching is on
  * the <path> (relative to the folder, a leading "./" stripped), best
@@ -507,7 +556,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	char path[700];
 	char *buf, *end, *p;
 	struct gl_entry *ent = NULL;
-	size_t nent = 0, ecap = 0, bl = strlen(base);
+	const char **mark = NULL;	/* the paths of the marked ones */
+	size_t nent = 0, ecap = 0, nmark = 0, bl = strlen(base), k;
 	int i, j, parsing = 1;
 	FILE *f;
 
@@ -591,7 +641,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	p = buf;
 	while (parsing && (p = find_elem(p, end)) != NULL) {
 		char *o = (char *)tag_end(p + 1, end);	/* the '>' */
-		char *lim, *ps, *pe, *ns, *ne;
+		char *lim, *ps, *pe, *ns, *ne, *fs, *fe;
 
 		if (!o) {
 			p++;		/* malformed tag: skip it */
@@ -602,9 +652,11 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		lim = find_elem(o + 1, end);
 		if (!lim)
 			lim = end;
-		if (tag_text(o + 1, lim, "path", &ps, &pe) &&
-		    tag_text(o + 1, lim, "name", &ns, &ne) &&
-		    ps < pe && ns < ne) {
+		opt_text(o + 1, lim, "path", &ps, &pe);
+		opt_text(o + 1, lim, "name", &ns, &ne);
+		opt_text(o + 1, lim, "favorite", &fs, &fe);
+		/* (without a name it is no entry, only its mark counts) */
+		if (ps < pe && (ns < ne || fs)) {
 			if (nent == GAMELIST_ENTRIES) {
 				parsing = 0;	/* keep the first ones */
 			} else if (nent == ecap) {
@@ -622,7 +674,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 			if (parsing) {
 				ent[nent].ps = ps;
 				ent[nent].pe = pe;
-				ent[nent].ns = ns;
+				ent[nent].ns = ns < ne ? ns : NULL;
 				ent[nent].ne = ne;
 				opt_text(o + 1, lim, "rating",
 					 &ent[nent].rating,
@@ -645,9 +697,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 				opt_text(o + 1, lim, "hidden",
 					 &ent[nent].hidden,
 					 &ent[nent].hidden_e);
-				opt_text(o + 1, lim, "favorite",
-					 &ent[nent].favorite,
-					 &ent[nent].favorite_e);
+				ent[nent].favorite = fs;
+				ent[nent].favorite_e = fe;
 				ent[nent].seq = (int)nent;	/* file order */
 				nent++;
 			}
@@ -663,8 +714,10 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 	for (j = 0; j < (int)nent; j++) {
 		gl_decode(ent[j].ps, ent[j].pe);
 		ent[j].path = gl_trim(ent[j].ps);
-		gl_decode(ent[j].ns, ent[j].ne);
-		ent[j].name = gl_squeeze(ent[j].ns);
+		if (ent[j].ns) {
+			gl_decode(ent[j].ns, ent[j].ne);
+			ent[j].name = gl_squeeze(ent[j].ns);
+		}
 		opt_decode(&ent[j].rating, ent[j].rating_e);
 		opt_decode(&ent[j].date, ent[j].date_e);
 		opt_decode(&ent[j].genre, ent[j].genre_e);
@@ -673,7 +726,20 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		opt_decode(&ent[j].publisher, ent[j].publisher_e);
 		opt_decode(&ent[j].hidden, ent[j].hidden_e);
 		opt_decode(&ent[j].favorite, ent[j].favorite_e);
+		nmark += gmeta_true(ent[j].favorite) != 0;
 	}
+	if (nmark)
+		mark = malloc(nmark * sizeof(*mark));
+	nmark = 0;
+	for (k = 0, j = 0; j < (int)nent; j++) {
+		if (mark && gmeta_true(ent[j].favorite))
+			mark[nmark++] = gl_path(&ent[j]);
+		if (ent[j].ns)
+			ent[k++] = ent[j];
+	}
+	nent = k;
+	if (nmark > 1)
+		qsort(mark, nmark, sizeof(*mark), by_str);
 	if (nent > 1)
 		qsort(ent, nent, sizeof(*ent), by_path);
 
@@ -693,6 +759,8 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		rel = g[i].file + bl + 1;
 		if (!rel[0])
 			continue;
+		g[i].fav = (unsigned char)gl_marked(mark, nmark, rel,
+						    g[i].klen, g[i].lklen);
 		hit = gl_hit_for(ent, nent, rel, g[i].klen);
 		if (!hit && g[i].lklen)
 			hit = gl_hit_legacy(ent, nent, rel, g[i].lklen);
@@ -700,7 +768,6 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 			continue;
 		if (hit->name[0])
 			set_name(&g[i], hit->name);
-		g[i].fav = gmeta_true(hit->favorite) ? 1 : 0;
 		gmeta_fill(&g[i].meta, hit->rating, hit->date, hit->genre,
 			   hit->players, hit->developer, hit->publisher);
 		g[i].meta.flags = GMETA_SCRAPED | GMETA_LISTED |
@@ -717,6 +784,7 @@ void apply_gamelist(const char *base, struct ggame *g, int ng)
 		g[i].meta.gl_size = (uint32_t)st.st_size;
 	}
 
+	free(mark);
 	free(ent);
 	free(buf);
 }
@@ -1886,6 +1954,10 @@ int gamelist_set_name(const char *folder, const char *entry,
 				 "\t<game>\n\t\t<path>./%s</path>\n",
 				 ent_esc);
 
+		if (nel >= GL_WRITE_MAX) {
+			rc = -4;	/* one more could not be edited */
+			goto out;
+		}
 		if (!q || n <= 0 || (size_t)n >= sizeof(ins)) {
 			rc = -1;	/* not a gamelist this build writes */
 			goto out;
@@ -2245,24 +2317,26 @@ static int gl_fav_new_elem(char **bufp, size_t *lenp, char *scan,
  * element. On: the element the reader shows gets its text changed or a
  * <favorite> line added as its last child; a game the gamelist does not
  * know gets a new element; no gamelist at all gets a new one. Off: every
- * <favorite> of the game goes, each with its line when it stands alone (also
- * from an element that is never closed: it ends at the next one, as the
- * reader has it). A damaged gamelist is left alone; an empty one is no list
- * yet. Comments and every other byte survive byte for byte; the file is
- * written once, through a temp file and rename. 0 ok, -1 the file is damaged
- * (left alone), -2 out of memory, -3 the card refused the write (left
- * alone), -4 the file has more elements than this build writes, or would
- * grow past what it reads. */
+ * <favorite> of the game goes, and the one of the folder's own element, the
+ * path <old> (the key the game had when its folder was one game; NULL:
+ * none), each with its line when it stands alone (also from an element that
+ * is never closed: it ends at the next one, as the reader has it). A damaged
+ * gamelist is left alone; an empty one is no list yet. Comments and every
+ * other byte survive byte for byte; the file is written once, through a temp
+ * file and rename. 0 ok, -1 the file is damaged (left alone), -2 out of
+ * memory, -3 the card refused the write (left alone), -4 the file has more
+ * elements than this build writes, or would grow past what it reads. */
 int gamelist_set_favorite(const char *folder, const char *entry,
-			  const char *rel, const char *name, int on)
+			  const char *rel, const char *name, int on,
+			  const char *old)
 {
 	char tmp[600], base[600], path[700];
 	char ent_esc[6 * 600 + 1], nm_esc[6 * 160 + 1];
 	const char *nm, *rp;
-	char *buf = NULL, *scan = NULL;
+	char *buf = NULL, *scan = NULL, *end;
 	struct gl_welem *el = NULL;
 	size_t len = 0, nel = 0, i;
-	int rc = -1, oom = 0, toolong = 0, found, named = 0, v;
+	int rc, oom = 0, toolong = 0, found;
 
 	snprintf(tmp, sizeof(tmp), "%s/%s", ROMS, folder);
 	path_of(base, sizeof(base), tmp);
@@ -2297,189 +2371,112 @@ int gamelist_set_favorite(const char *folder, const char *entry,
 	}
 	if (rc)
 		return rc == -3 ? -2 : -1;
-again:
-	{
-		char *send;
-
-		scan = gl_blank_copy(buf, len, &send);
-		if (!scan) {
-			free(buf);
-			return -2;
-		}
-		if (!gl_root_end(scan, send)) {
-			/* <gameList/> is an empty, good list */
-			if (gl_open_root(&buf, &len, scan, send)) {
-				rc = -1;
-				goto out;
-			}
-			free(scan);
-			scan = gl_blank_copy(buf, len, &send);
-			if (!scan) {
-				rc = -2;
-				goto out;
-			}
-		}
-		el = gl_welem_scan(scan, send, &nel, &oom, &toolong);
-		if (toolong) {
-			rc = -4;
+	scan = gl_blank_copy(buf, len, &end);
+	if (!scan) {
+		free(buf);
+		return -2;
+	}
+	if (!gl_root_end(scan, end)) {
+		/* <gameList/> is an empty, good list */
+		if (gl_open_root(&buf, &len, scan, end)) {
+			rc = -1;
 			goto out;
 		}
-		if (oom) {
+		free(scan);
+		scan = gl_blank_copy(buf, len, &end);
+		if (!scan) {
 			rc = -2;
 			goto out;
 		}
-		if (on) {
-			/* the element the reader shows gets the mark */
-			if (gl_find_shown(el, nel, entry, rel, &found)) {
-				rc = -2;
-				goto out;
-			}
-			if (found < 0) {
-				rc = gl_fav_new_elem(&buf, &len, scan,
-						     send, el, nel, ent_esc,
-						     nm_esc);
-				if (rc) {
-					rc = -2;
-					goto out;
-				}
-				goto write;
-			}
-			{
-				const struct gl_welem *hit = &el[found];
-				char *s, *e, *ts, *te;
-				int selfc, changed = 0;
+	}
+	el = gl_welem_scan(scan, end, &nel, &oom, &toolong);
+	if (toolong || oom) {
+		rc = toolong ? -4 : -2;
+		goto out;
+	}
+	if (on) {
+		const struct gl_welem *hit;
+		char *s, *e, *ts, *te;
+		int selfc;
 
-				if (!hit->close || !hit->cclose) {
-					rc = -1;	/* malformed: alone */
-					goto out;
-				}
-				/* an element the reader shows no name from
-				 * is none to it, its mark would not be read:
-				 * the name goes in first, then the buffer is
-				 * looked at again. Still none: damaged */
-				v = gl_name_shown(hit);
-				if (v < 0) {
-					rc = -2;
-					goto out;
-				}
-				if (!v) {
-					rc = named ? -1 :
-					     gl_name_put(&buf, &len, scan,
-							 send, hit, nm_esc);
-					if (rc)
-						goto out;
-					named = 1;
-					free(el);
-					free(scan);
-					el = NULL;
-					scan = NULL;
-					goto again;
-				}
-				if (gl_fav_elem(hit->body, hit->cclose,
-						&s, &e, &ts, &te, &selfc)) {
-					if (selfc) {
-						rc = gl_splice(&buf, &len,
-							       (size_t)(s -
-							       scan),
-							       (size_t)(e -
-							       scan),
-							       "<favorite>"
-							       "true"
-							       "</favorite>");
-					} else {
-						rc = gl_text_put(&buf, &len,
-								 scan, ts, te,
-								 "true");
-					}
-					changed = 1;
-				}
-				if (rc) {
-					rc = -2;
-					goto out;
-				}
-				if (!changed) {
-					rc = gl_fav_add_elem(&buf, &len, scan,
-							     hit);
-					if (rc) {
-						rc = -2;
-						goto out;
-					}
-				}
-			}
-		} else {
-			/* every <favorite> of every element of the game */
-			size_t *rm = NULL, nrm = 0, rcap = 0;
-
-			for (i = 0; i < nel; i++) {
-				char *p, *s, *e, *ts, *te;
-				int t, selfc;
-
-				if (!el[i].has_path)
-					continue;
-				p = gl_path_str(el[i].ps, el[i].pe);
-				if (!p) {
-					free(rm);
-					rc = -2;
-					goto out;
-				}
-				t = gl_tier(p, entry, rel);
-				free(p);
-				if (t < 0)
-					continue;
-				p = el[i].body;
-				while (gl_fav_elem(p, el[i].lim, &s, &e,
-						   &ts, &te, &selfc)) {
-					if (nrm == rcap) {
-						size_t nc = rcap ? rcap * 2 : 8;
-						size_t *nr = realloc(rm,
-							nc * sizeof(*nr));
-
-						if (!nr) {
-							free(rm);
-							rc = -2;
-							goto out;
-						}
-						rm = nr;
-						rcap = nc;
-					}
-					rm[nrm++] = (size_t)(s - scan);
-					/* pack from and to: 2 per element */
-					if (nrm == rcap) {
-						size_t nc = rcap ? rcap * 2 : 8;
-						size_t *nr = realloc(rm,
-							nc * sizeof(*nr));
-
-						if (!nr) {
-							free(rm);
-							rc = -2;
-							goto out;
-						}
-						rm = nr;
-						rcap = nc;
-					}
-					rm[nrm++] = (size_t)(e - scan);
-					p = e;
-				}
-			}
-			if (!nrm) {
-				free(rm);
-				rc = 0;	/* none: nothing to write */
-				goto out;
-			}
-			for (i = nrm; i > 0; ) {
-				size_t to = rm[--i], from = rm[--i];
-
-				rc = gl_splice(&buf, &len,
-					       gl_line_start(buf, from), to,
-					       NULL);
-				if (rc) {
-					free(rm);
-					rc = -2;
-					goto out;
-				}
-			}
-			free(rm);
+		/* the element the reader shows gets the mark */
+		if (gl_find_shown(el, nel, entry, rel, &found)) {
+			rc = -2;
+			goto out;
 		}
+		if (found < 0) {
+			/* (one more than it takes could not be edited) */
+			rc = nel >= GL_WRITE_MAX ? -4 :
+			     gl_fav_new_elem(&buf, &len, scan, end, el, nel,
+					     ent_esc, nm_esc) ? -2 : 0;
+			if (rc)
+				goto out;
+			goto write;
+		}
+		hit = &el[found];
+		if (!hit->close || !hit->cclose) {
+			rc = -1;	/* malformed: alone */
+			goto out;
+		}
+		if (!gl_fav_elem(hit->body, hit->cclose, &s, &e, &ts, &te,
+				 &selfc))
+			rc = gl_fav_add_elem(&buf, &len, scan, hit);
+		else if (selfc)
+			rc = gl_splice(&buf, &len, (size_t)(s - scan),
+				       (size_t)(e - scan),
+				       "<favorite>true</favorite>");
+		else
+			rc = gl_text_put(&buf, &len, scan, ts, te, "true");
+		if (rc) {
+			rc = -2;
+			goto out;
+		}
+	} else {
+		/* every <favorite> of every element of the game */
+		struct gl_rm *rm = NULL;
+		size_t nrm = 0, cap = 0;
+
+		for (i = 0; i < nel && !rc; i++) {
+			char *p, *s, *e, *ts, *te;
+			int its, selfc;
+
+			if (!el[i].has_path)
+				continue;
+			p = gl_path_str(el[i].ps, el[i].pe);
+			if (!p) {
+				rc = -2;
+				break;
+			}
+			its = gl_tier(p, entry, rel) >= 0 ||
+			      (old && !strcmp(p, old));
+			free(p);
+			for (p = el[i].body;
+			     its && gl_fav_elem(p, el[i].lim, &s, &e, &ts, &te,
+						&selfc); p = e) {
+				if (nrm == cap) {
+					struct gl_rm *nr;
+
+					cap = cap ? cap * 2 : 8;
+					nr = realloc(rm, cap * sizeof(*nr));
+					if (!nr) {
+						rc = -2;
+						break;
+					}
+					rm = nr;
+				}
+				rm[nrm].from = (size_t)(s - scan);
+				rm[nrm++].to = (size_t)(e - scan);
+			}
+		}
+		/* the last goes first: the offsets before it stay valid */
+		for (i = nrm; i-- > 0 && !rc; )
+			if (gl_splice(&buf, &len,
+				      gl_line_start(buf, rm[i].from),
+				      rm[i].to, NULL))
+				rc = -2;
+		free(rm);
+		if (rc || !nrm)
+			goto out;	/* none: nothing to write */
 	}
 write:
 	rc = gl_save(path, buf, len);

@@ -197,6 +197,7 @@ WRITES = {
     "symlinkat": (2,),
     # ours
     "bootfile_write": (0,), "bootfile_remove": (0,), "cfgwrite_file": (0,),
+    "gamecount.c:kept_write": (0,),
     "x7-hwmon.c:write_atomic": (0, 1), "x7-hwmon.c:battlog_write": (0, 1),
     "x7-hwmon.c:display_request_file": (1, 2),
     "x7-position.c:log_trim": (0,), "x7-position.c:make_dir": (0,),
@@ -227,6 +228,7 @@ READS = {
     "x7-position.c:why", "x7-sandbox.c:fail",
     # ours
     "bootfile_read", "cfgwrite_folder", "x7emu_info_get",
+    "gamecount.c:kept_read",
     "x7-hwmon.c:battlog_load_file", "x7-hwmon.c:fg_watch_changed",
     "x7-hwmon.c:for_each_key", "x7-hwmon.c:read_file",
     "x7-position.c:save_picture",

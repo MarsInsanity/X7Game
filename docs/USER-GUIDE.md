@@ -714,8 +714,9 @@ does exactly what starting it from its own system does: the same
 emulator, saves, saved position and Game Switcher entry; afterwards you
 are back in Favorites on the same game. **Rename** and **Delete** work
 there too. A game you take out of the favorites there leaves the list, and
-the next one is selected; after the last one you are back on Home. **X** on
-Home on Favorites itself opens nothing.
+the next one is selected (the one before it when it was the last of the
+list). When no favorite is left you are back on Home. **X** on Home on
+Favorites itself opens nothing.
 
 The favorites are kept in each system's `gamelist.xml`, the way
 EmulationStation keeps them:
