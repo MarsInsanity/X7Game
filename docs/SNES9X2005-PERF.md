@@ -40,7 +40,7 @@ their own demo.
 | Final Fantasy VI | 97 | 210 | 2.2x |
 | Rendering Ranger R2 | 73 | 253 | 3.5x |
 | Super Mario Kart | 90 | 194 | 2.1x |
-| Super Mario Bros. (All-Stars + World) | 141 | 309 | 2.2x |
+| Super Mario World | 141 | 309 | 2.2x |
 | Trials of Mana | 73 | 209 | 2.9x |
 | **Average** | | | **2.6x** |
 
