@@ -173,12 +173,24 @@ A change was only kept if the games couldn't tell the difference:
   states of Sega Pico games, not even its own, see section 6.)
 - **The same on a PC's CPU:** 212 games, for the parts that aren't for MIPS.
 
-The newest change gave the same result as the fork in 13 of the 14 quick PC
-scenes. Cosmic Carnage is the remaining one; its pictures differ because of the
-same-value-write change, the known exception described above. It was timed on
-the console in the 33 game scenes above and nine real RetroArch scenes. Its
-real-play results still show the cost in the two slowest games; the function
-order was not yet retuned for it.
+The same-value-write and block-reuse changes (commit `ce4649f5`) gave the same
+result as the previous build in 13 of the 14 quick PC scenes. Cosmic Carnage is
+the remaining one; its pictures differ because of the same-value-write change,
+the known exception described above. That build was timed on the console in
+the 33 game scenes above and nine real RetroArch scenes. Its real-play results
+showed the cost in the two slowest games; the function order was not yet
+retuned for it.
+
+The newest change retunes the function order for those reuse checks. It gives
+the same result as the build above in all 14 quick PC scenes. In the cycle
+simulator over the eight slowest scenes, its average is 0.7% higher: Star Wars
+Arcade rises from 68.7 to 70.5 frames per second (+2.6%) and After Burner
+Complete from 63.8 to 67.7 (+6.0%), Virtua Racing Deluxe stays at 96.5, and
+Virtua Fighter falls 0.9% to 1.3%. These are simulated cycles, not console or
+real-play RetroArch timings. The retuned layout still needs measuring on the
+console. The full PC comparison against the previous build matched in every
+group, including 176 real-play scenes, 222 hang checks, and save states across
+all systems.
 
 Everything runs on a PC: `qemu-mipsel` runs the console's own binaries and
 gives the same checksums as the console.
