@@ -13,7 +13,7 @@ detailed write-ups have every measurement and how to check a port.
 | Kernel: 16 KB pages | PCSX4ALL +2.4% to +6.3%; RetroArch cores +1.8% to +15% (Neo Geo +15%, picodrive +12-14%, gpsp +10%, Yoshi's Island +12%) | `linux-x7.fragment`, X7Game `ad37164` | KERNEL-PERF.md |
 | System sound: the mono mix as a small ALSA plugin | 0.42 ms of CPU less in every 16.7 ms frame, for everything that plays sound in mono (X7's default): PCSX4ALL +2.2% in Bloody Roar II, RetroArch with snes9x2005 7% less CPU | `br2-external/package/x7-alsa-mono/`, `overlay/etc/asound.conf` | below, "Sound" |
 | Snes9x 2005: nearly all of its inner loops, and a Super FX recompiler | 1.7 to 4.7 times as fast in 17 games, 2.6 times on average | [X7-Game/snes9x2005](https://github.com/X7-Game/snes9x2005), branch `master`, `fa75546` | SNES9X2005-PERF.md |
-| PicoDrive: the 32X's SH2 code, drawing, FM sound and the places of functions in memory | 32X games 1.5 times as fast on average, in the slowest scene of each of 33 games (1.15 to 2.3 times); Mega Drive about 1.4 times in a simulator of the CPU | [X7-Game/picodrive](https://github.com/X7-Game/picodrive), branch `master`, `c7388a98` | PICODRIVE-32X-PERF.md |
+| PicoDrive: the 32X's SH2 code, drawing, FM sound and the places of functions in memory | 32X games 1.5 times as fast on average, in the slowest scene of each of 33 games (1.15 to 2.3 times); the newest change reuses unchanged SH2 translations, adding 2.0% on average and 40% in Cosmic Carnage, though Star Wars Arcade and After Burner Complete drew fewer frames in RetroArch until their function order is retuned; Mega Drive about 1.4 times in a simulator of the CPU | [X7-Game/picodrive](https://github.com/X7-Game/picodrive), branch `master`, `ce4649f5` | PICODRIVE-32X-PERF.md |
 | FB Alpha 2012 Neo Geo: ROM cache | The 80 MB games (KOF '98 to 2003, Garou, Metal Slug 3-5, SNK vs. Capcom) run in 128 MB; without it they are killed for lack of memory | [X7-Game/fbalpha2012_neogeo](https://github.com/X7-Game/fbalpha2012_neogeo), branch `x7`, `e5a3800` | FBA-NEOGEO-ROM-CACHE.md |
 | RetroArch: the FPU rounds tiny numbers to zero | Celeste on PICO-8 from 10-35% of its speed to 92-98%. The 74K's FPU traps on denormal numbers, and the kernel then works out each one by itself; sound filters make thousands of them once a sound has faded out. Counts for every core | `br2-external/package/retroarch/0014-let-the-FPU-round-tiny-numbers-to-zero.patch`, X7Game `17332c3c` | the patch |
 | Ardens (Arduboy): timers, sound and screen are looked after when something happens there, not between any two instructions | ArduGolf from 67% of its speed to all of it; of 16 games seven at 98-100%, seven at 87-96% | [X7-Game/Ardens](https://github.com/X7-Game/Ardens), branch `master`, `dc1bd74` | its commits |
@@ -119,6 +119,9 @@ than the instruction cache. What helped, about in this order:
   cache misses are left.
 - **Memory access of the translated SH2 code** goes through short MIPS helpers
   instead of C functions.
+- **Reuse:** a translated block whose input bytes and literals have not
+  changed runs again without being built again, and writes of the value
+  already in SDRAM or the data array leave the code in place.
 - **Waiting:** turns of a loop that can only read the same again are counted
   and not run.
 - **FM sound:** a loop for each of the chip's algorithms, and no cut in the sound

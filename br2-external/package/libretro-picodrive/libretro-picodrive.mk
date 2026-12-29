@@ -7,7 +7,7 @@
 # X7 Game's fork: libretro/picodrive with the author's newest changes
 # (irixxxx/picodrive), and 32X games run about 1.5 times as fast
 # (docs/PICODRIVE-32X-PERF.md).
-LIBRETRO_PICODRIVE_VERSION = 0525665342f261a36e0537328f7e127f601b3680
+LIBRETRO_PICODRIVE_VERSION = ce4649f542356ce85d38fb4992e31e5d2fe0ef23
 # git, not the GitHub tarball: the build needs the submodules (libchdr for
 # CD images, emu2413 for the SMS FM sound, dr_libs for MP3 CD audio)
 LIBRETRO_PICODRIVE_SITE = https://github.com/X7-Game/picodrive.git

@@ -87,6 +87,47 @@ were drawn and not left out:
 | Primal Rage | 59.2 | 75% | 60.0 | 100% | 60.0 | 100% |
 | Spider-Man - Web of Fire | 59.8 | 73% | 59.7 | 100% | 59.7 | 100% |
 
+### Reusing translated blocks whose input has not changed
+
+The newest change keeps the SH2 input bytes (code and literals) of every
+translated block. The next time an inactive block is needed, it compares the
+saved bytes with the current memory; if nothing changed, it runs the host code
+already built instead of translating the block again. A changed block is
+rebuilt as before.
+
+On the same 33 console scenes (600 frames, buttons moving) the average went
+from 108.5 to 110.9 frames per second, **+2.0%** (geometric mean of the 33
+ratios). Cosmic Carnage gained most:
+
+| Game | Before | After | |
+|---|---|---|---|
+| Cosmic Carnage | 102.5 | 143.9 | +40.4% |
+| Virtua Racing Deluxe | 93.5 | 101.9 | +9.0% |
+| Virtua Fighter | 77.4 | 80.7 | +4.2% |
+| Mortal Kombat II | 97.0 | 100.0 | +3.0% |
+| WWF Raw | 104.1 | 106.8 | +2.6% |
+| 36 Great Holes Starring Fred Couples | 219.9 | 225.0 | +2.3% |
+| **Average of all 33 games** | | | **+2.0%** |
+
+24 of the 33 scenes were faster and 9 slower. The largest apparent slowdowns
+were Kolibri (83.8 to 80.8 fps, -3.6%), T-MEK (111.2 to 108.4, -2.6%) and
+After Burner Complete (60.0 to 59.0, -1.6%), all within the 4% variation of
+repeated runs on the console. Apart from Cosmic Carnage, gains were between
+0.3% and 9.0%.
+
+In RetroArch, with the frame limit, automatic frame skipping, picture and
+without sound, seven of the nine slowest games still drew all 900 pictures.
+The two that needed frame skipping drew fewer. Over four paired runs of 900
+frames each:
+
+| Game | Fork drawn (median) | With reuse | Fork fps | With reuse |
+|---|---|---|---|---|
+| Star Wars Arcade | 667.5 | 640 | 57.05 | 56.43 |
+| After Burner Complete | 640.5 | 558 | 58.78 | 58.37 |
+
+Part of this is the 2 to 4% cost the original fork's function order paid for
+the added code (section 5). The order has not yet been remade for this change.
+
 The other systems gain too. In a simulator of the CPU, 50 scenes from save
 states: Mega Drive +44%, Sega Pico +32%, SG-1000 +8%, Game Gear +8%, Master
 System +5%. None of them got slower.
@@ -96,6 +137,7 @@ System +5%. None of them got slower.
 | Part | What it does now | Files |
 |---|---|---|
 | Memory access of the translated SH2 code | Reads took 14 or 15 instructions through a map, writes a jump to a C function that the CPU can't predict, 20,000 to 30,000 times a frame. Helpers in MIPS code now do what games do most: all plain reads, writes to SDRAM, the data array and the frame buffer | `cpu/drc/emit_mips.c`, `pico/32x/memory.c` |
+| Reusing translated blocks and unchanged writes | A translated block keeps its input bytes and runs again if they have not changed. SDRAM and data-array writes that store the value already there no longer throw its translation away | `cpu/sh2/compiler.c`, `pico/32x/memory.c` |
 | Waiting loops | An SH2 that waits for the other one was only stopped after 7 or 9 reads, and the next sound interrupt, 22,000 times a second, started it all over again. Turns of the loop that can only read the same again are left out, and their cycles are counted. RBI Baseball '95 waits at the serial port, 60,000 turns a frame, which nothing had stopped before | `cpu/sh2/compiler.c`, `pico/32x/memory.c`, `pico/32x/sh2soc.c` |
 | Joining the two pictures | The Mega Drive's picture was converted, written, read again and overwritten with the 32X's. Now each pixel is written once, picked from both 4 at a time | `pico/32x/draw.c` |
 | FM sound | One loop for each of the chip's 8 algorithms. As many samples as possible at once, by working out when an envelope can change next. No branch for silence | `pico/sound/ym2612.c` |
@@ -130,6 +172,13 @@ A change was only kept if the games couldn't tell the difference:
   saves of 167 games, all systems but the Sega CD. (The original can't load
   states of Sega Pico games, not even its own, see section 6.)
 - **The same on a PC's CPU:** 212 games, for the parts that aren't for MIPS.
+
+The newest change gave the same result as the fork in 13 of the 14 quick PC
+scenes. Cosmic Carnage is the remaining one; its pictures differ because of the
+same-value-write change, the known exception described above. It was timed on
+the console in the 33 game scenes above and nine real RetroArch scenes. Its
+real-play results still show the cost in the two slowest games; the function
+order was not yet retuned for it.
 
 Everything runs on a PC: `qemu-mipsel` runs the console's own binaries and
 gives the same checksums as the console.
