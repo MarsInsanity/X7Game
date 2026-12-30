@@ -17,7 +17,7 @@ static const char root[] = "/dev/mmcblk0p4";
 
 static const char *check_card(void)
 {
-	static const char marker[] = "X7 Game R36S_V28 diagnostic 2\n";
+	static const char marker[] = "X7 Game R36S_V28 diagnostic 2b\n";
 	char buf[sizeof(marker)];
 	int fd, ro = 0;
 	ssize_t n;
@@ -101,7 +101,7 @@ static const char *run_menu(void)
 	ioctl(tty, KDSETMODE, KD_TEXT);
 	close(tty);
 	close(fb);
-	printf("\033[0m\033[2J\033[3;4H X7 GAME   R36S_V28   TEST 02");
+	printf("\033[0m\033[2J\033[3;4H X7 GAME   R36S_V28   TEST 02B");
 	return child < 0 ? "E10 Cannot start menu" : "E11 Menu stopped";
 }
 
@@ -110,7 +110,7 @@ int main(void)
 	const char *error;
 	unsigned int tick = 0;
 
-	printf("\033[0m\033[2J\033[?25l\033[3;4H\033[1;37;44m X7 GAME   R36S_V28   TEST 02 \033[0m"
+	printf("\033[0m\033[2J\033[?25l\033[3;4H\033[1;37;44m X7 GAME   R36S_V28   TEST 02B \033[0m"
 	       "\033[6;4H\033[1;36m1   Linux running from RAM\033[0m");
 	sleep(2);
 	error = check_card();

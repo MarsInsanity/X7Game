@@ -1,4 +1,4 @@
-# R36S_V28: X7 menu and Gamepad Tester (diagnostic 2)
+# R36S_V28: X7 menu and Gamepad Tester (diagnostic 2b)
 
 For the E3103 board marked **R36S_V28** only. Not for an R36SX, V2.7
 or unconfirmed HL_R36S_V21. This boots X7 Linux, checks the SD card,
@@ -17,15 +17,16 @@ format or repair prompt from the PC. Use a charged unit and make sure
 you know how to switch it off physically first. Ignore the battery
 icon: this build has no battery monitoring or software power control.
 
-1. Boot without holding any buttons. Look for `TEST 02`, then `3 PASS`.
-   Gamepad Tester opens automatically. Note `DEVICES`, `HELD NOW` with
-   hands off, and `RAM available`. The `LIVE` seconds should advance
-   and the bars should be red, green, blue from left to right.
-2. Press and release each direction, A/B/X/Y, L1/R1, L2/R2, START,
-   SELECT, FN and both volume buttons separately. Skip POWER and sticks.
-   Green means held, amber means a press was seen. Check **which** label
-   lights up each time: even `17/17` can hide swapped buttons. Try
-   Up + A + L2 together. Take a photo before leaving if possible.
+1. Boot without holding any buttons. Look for `TEST 02B`, then `3 PASS`.
+   Gamepad Tester opens automatically. Expect `DEVICES 2`, `HELD NOW 0`
+   and no green buttons. Note `RAM available`. The `LIVE` seconds should
+   advance and the bars should be red, green, blue from left to right.
+2. Hold **L1 alone** for two seconds. Only L1 should turn green, not X
+   or Y. Release it, then try L2 and R2 separately. Each should be green
+   only while held, then amber (a press was seen). Try each direction,
+   A/B/X/Y, R1, START, SELECT, FN and both volume buttons one at a time.
+   Skip POWER and sticks. Report each mismatch as physical button ->
+   green label(s), even if you reach `17/17`. Try Up + A + L2 together.
 3. Hold START + SELECT for one second, or leave all buttons alone for
    60 seconds. The X7 menu should open. Try left/right, A and B. Use
    R1 to reach Apps and A to reopen Gamepad Tester with a fresh count.
@@ -51,18 +52,18 @@ icon: this build has no battery monitoring or software power control.
 
 ## Make the image from the kit instead
 
-`make-v28-diag2.pyz` contains no factory partitions. Extract the kit into
+`make-v28-diag2b.pyz` contains no factory partitions. Extract the kit into
 a new folder on the PC. Use an **existing raw backup file** of the whole
 stock card, not a drive, a folder of games or a compressed archive.
 On Windows, in that folder:
 
 ```text
-py -3 make-v28-diag2.pyz "C:\Backups\stock.img"
+py -3 make-v28-diag2b.pyz "C:\Backups\stock.img"
 ```
 
 On Linux or macOS use `python3` instead of `py -3`. The program checks
 the three required factory partitions by SHA-256. It writes a new 128 MiB
-`x7game-r36s-v28-diag2-private.img` beside the program, not to a card.
+`x7game-r36s-v28-diag2b-private.img` beside the program, not to a card.
 It copies no games, saves or settings and won't overwrite an existing image.
 If any check fails, stop and report the message.
 
@@ -78,10 +79,12 @@ without spaces. No root required.
 ```sh
 b=br2-external/board/r36s-v28
 python3 -B "$b/test.py"
+cc -O2 -Wall -Wextra -Werror "$b/keypad-test.c" -o keypad-test
+./keypad-test
 cc -O2 -Wall -Wextra -Werror -ffunction-sections -Wl,--gc-sections \
     -Ibr2-external/package/x7-frontend/src "$b/gamepad-test.c" -o gamepad-test
 ./gamepad-test
-bash "$b/build.sh" /path/to/linux.tar.gz "$HOME/v28-diag2"
+bash "$b/build.sh" /path/to/linux.tar.gz "$HOME/v28-diag2b"
 ```
 
 The stock loader uses a GPT with its primary entry array at LBA 2016
@@ -98,6 +101,7 @@ It tries the V28 display engine at `0x18808000`, not the R36SX's
 from RAM, with read-only access to the assets on partition 4. The RAM
 figure is what Linux has available within that limit, not installed RAM.
 
-The stock keypad tree gives L07/L11 for the two-wire pad, T22/T23 for
-L2/R2, L02 for FN and L13/L12 for volume. The bit order and polarity
-still need a hardware check. L14 (POWER) is not assigned.
+The V28 pad uses L07/L11. Test 02B reads L1 before the first clock,
+then samples after rising edges and completes all 16 pulses. T22/T23
+(L2/R2) are active low, as are L02 (FN) and L13/L12 (volume).
+L14 (POWER) is not assigned.

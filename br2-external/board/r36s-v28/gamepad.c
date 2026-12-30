@@ -309,7 +309,7 @@ static void draw(long long now, long long start, long long combo_ms)
 
 	/* The colour order and running clock help diagnose a tinted or frozen LCD. */
 	gfx_text(16, 12, 24, C_WHITE, "GAMEPAD TESTER");
-	gfx_text(16, 39, 15, C_GREY, "X7 Game  /  R36S_V28  /  Test 02");
+	gfx_text(16, 39, 15, C_GREY, "X7 Game  /  R36S_V28  /  Test 02B");
 	snprintf(buf, sizeof(buf), "LIVE   %lld s", (now - start) / 1000);
 	gfx_text_right(624, 12, 20, C_WHITE, buf);
 	if (kb >= 0)

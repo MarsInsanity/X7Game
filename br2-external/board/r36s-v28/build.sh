@@ -16,6 +16,7 @@ tar -xf "$tarball" --strip-components=1
 for p in "$board"/../r36sx/patches/linux/{0001,0003,0009,0011,0026}-*.patch "$board/diagnostic.patch"; do
 	patch --batch --fuzz=0 -s -p1 <"$p"
 done
+cp "$board/v28-keypad.h" drivers/input/keyboard/
 cpp -P -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I include \
 	-I arch/mips/boot/dts/hichip "$board/diagnostic.dts" >"$out/diagnostic.dts"
 dtc -I dts -O dtb -o "$out/diagnostic.dtb" "$out/diagnostic.dts"
@@ -50,7 +51,7 @@ for item in snes/smc megadrive/gen gba/gba; do
 	echo "file /share/roms/${item%/*}/Display-test.${item#*/} $out/empty 444 0 0"
 done >>"$out/initramfs.list"
 make -s O="$k" sf3000_defconfig
-scripts/config -k --file "$k/.config" --set-str LOCALVERSION -x7game-v28-diag2 \
+scripts/config -k --file "$k/.config" --set-str LOCALVERSION -x7game-v28-diag2b \
 	--set-str DEFAULT_HOSTNAME x7game -e CC_OPTIMIZE_FOR_SIZE \
 	-d HC16XX_TIMER -d HZ_24 -e HZ_250 -d CPU_FREQ -d SERIAL_8250_CONSOLE \
 	-d MIPS_CMDLINE_DTB_EXTEND -e MIPS_CMDLINE_FROM_DTB \
@@ -75,6 +76,6 @@ if grep -E '^CONFIG_(USB_SUPPORT|PHY_HICHIP_.*|MTD|POWER_RESET|CPU_FREQ|SERIAL_8
 	exit 1
 fi
 make -s O="$k" -j"${JOBS:-4}" vmlinux
-echo "X7 Game R36S_V28 diagnostic 2" >"$out/root/v28.txt"
+echo "X7 Game R36S_V28 diagnostic 2b" >"$out/root/v28.txt"
 mksquashfs "$out/root" "$out/rootfs.squashfs" -noappend -all-root -comp gzip -quiet -no-progress
 python3 -B "$board/pack.py" "$out"

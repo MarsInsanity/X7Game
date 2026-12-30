@@ -2,6 +2,7 @@ For the R36S_V28 probe only. Keep the framebuffer's board and address
 guards, but target the V28 display engine. The AVP is still running:
 don't force an unfamiliar layer or restore over another owner's update.
 Expose SD as read-only even when the card has no write protect switch.
+Sample the V28 two-wire pad on the rising edge, not the SF3000's low phase.
 
 --- a/drivers/video/fbdev/hc16xx-gma-fb.c
 +++ b/drivers/video/fbdev/hc16xx-gma-fb.c
@@ -69,3 +70,46 @@ Expose SD as read-only even when the card has no write protect switch.
 +	return 1; /* R36S_V28 diagnostic: never offer a writable card. */
  }
  
+--- a/drivers/input/keyboard/gpio_serializer_keys.c
++++ b/drivers/input/keyboard/gpio_serializer_keys.c
+@@ -93,6 +93,7 @@
+ 	struct gpio_desc *clock_gpiod;
+ 	struct gpio_desc *data_gpiod;
+ 	bool two_wire;
++	bool v28;
+ };
+ 
+ static void gpio_keys_button_event(struct gpio_serializer_keys_dev *bdev,
+@@ -170,11 +171,15 @@
+ 	gpiod_set_value_cansleep(bdev->clock_gpiod, 0);
+ }
+ 
++#include "v28-keypad.h"
++
+ static void gpio_serializer_keys_poll(struct input_dev *input)
+ {
+ 	struct gpio_serializer_keys_dev *bdev = input_get_drvdata(input);
+ 
+-	if (bdev->two_wire) {
++	if (bdev->v28) {
++		gpio_serializer_keys_poll_v28(bdev);
++	} else if (bdev->two_wire) {
+ 		gpio_serializer_keys_poll_2w(bdev);
+ 	} else {
+ 		gpio_serializer_keys_poll_3w(bdev);
+@@ -272,4 +277,5 @@
+ static const struct of_device_id gpio_serializer_keys_of_match[] = {
++	{ .compatible = "x7game,r36s-v28-keypad", },
+ 	{ .compatible = "gpio-serializer-keys", },
+ 	{ },
+ };
+@@ -319,6 +325,9 @@
+ 		return dev_err_probe(dev, PTR_ERR(bdev->data_gpiod),
+ 				     "failed to get data-gpio\n");
+ 	bdev->two_wire = !bdev->latch_gpiod;
++	bdev->v28 = device_is_compatible(dev, "x7game,r36s-v28-keypad");
++	if (bdev->v28 && (!bdev->two_wire || pdata->timings.num_clocks != V28_CLOCKS))
++		return -EINVAL;
+ 
+ 	input = devm_input_allocate_device(dev);
+ 	if (!input) {

@@ -24,7 +24,7 @@ python3 -B "$repo/tools/frontend/mkmodels.py" "$repo/assets/models" "$data/front
 cp "$repo"/assets/i18n/fonts/*.x7f "$data/frontend/fonts/"
 cp "$out"/frontend/OFL-*.txt "$data/licenses/"
 cp "$repo/assets/bios/bios.tsv" "$data/frontend/"
-printf 'X7_BOARD=r36s-v28\nX7_VERSION=diagnostic-2\n' >"$out/root/etc/x7game-release"
+printf 'X7_BOARD=r36s-v28\nX7_VERSION=diagnostic-2b\n' >"$out/root/etc/x7game-release"
 printf 'Name=Gamepad Tester\nIcon=retroarch\nExec=--app gamepad\n' >"$data/apps/gamepad.app"
 cat >"$data/systems.txt" <<EOF
 snes demo Super Nintendo / Super Famicom
