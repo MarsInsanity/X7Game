@@ -71,7 +71,7 @@ def kit(out):
         fat = Path(tmp) / 'empty.fat'
         subprocess.run(['mkfs.fat', '-C', '--invariant', '-F', '32', '-n', 'USER_DATA',
                         '-h', str(start * 2048), fat, str(size * 1024)], check=True)
-        with zipfile.ZipFile(out / 'make-v28-diag2b.pyz', 'x', zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(out / 'make-v28-diag3.pyz', 'x', zipfile.ZIP_DEFLATED) as z:
             z.write(Path(__file__).with_name('image.py'), '__main__.py')
             z.write(out / 'vmlinux.uImage', 'linux')
             z.write(out / 'rootfs.squashfs', 'rootfs')

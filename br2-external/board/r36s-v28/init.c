@@ -17,7 +17,7 @@ static const char root[] = "/dev/mmcblk0p4";
 
 static const char *check_card(void)
 {
-	static const char marker[] = "X7 Game R36S_V28 diagnostic 2b\n";
+	static const char marker[] = "X7 Game R36S_V28 diagnostic 3\n";
 	char buf[sizeof(marker)];
 	int fd, ro = 0;
 	ssize_t n;
@@ -53,10 +53,11 @@ static const char *check_card(void)
 	return NULL;
 }
 
-/* Only the framebuffer and button events are handed to the menu. No
- * console, block devices, writable procfs, sysfs or privileged helpers. */
+/* Only the framebuffer, buttons and playback PCM. No mixer, console,
+ * block devices, writable procfs, sysfs or privileged helpers. */
 static const char *run_menu(void)
 {
+	static const char pcm[] = "/dev/snd/pcmC0D0p";
 	struct fb_var_screeninfo mode;
 	char path[40];
 	int fb, tty, status;
@@ -64,6 +65,9 @@ static const char *run_menu(void)
 
 	if (mount("proc", "/proc", "proc", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL))
 		return "E7  Cannot read RAM status";
+	/* A missing card must not hide the battery readings. */
+	if (!chown(pcm, 0, 1000))
+		chmod(pcm, 0620);
 	for (int i = 0; i < 16; i++) {
 		snprintf(path, sizeof(path), "/dev/input/event%d", i);
 		if (access(path, F_OK))
@@ -101,7 +105,7 @@ static const char *run_menu(void)
 	ioctl(tty, KDSETMODE, KD_TEXT);
 	close(tty);
 	close(fb);
-	printf("\033[0m\033[2J\033[3;4H X7 GAME   R36S_V28   TEST 02B");
+	printf("\033[0m\033[2J\033[3;4H X7 GAME   R36S_V28   TEST 03");
 	return child < 0 ? "E10 Cannot start menu" : "E11 Menu stopped";
 }
 
@@ -110,7 +114,7 @@ int main(void)
 	const char *error;
 	unsigned int tick = 0;
 
-	printf("\033[0m\033[2J\033[?25l\033[3;4H\033[1;37;44m X7 GAME   R36S_V28   TEST 02B \033[0m"
+	printf("\033[0m\033[2J\033[?25l\033[3;4H\033[1;37;44m X7 GAME   R36S_V28   TEST 03 \033[0m"
 	       "\033[6;4H\033[1;36m1   Linux running from RAM\033[0m");
 	sleep(2);
 	error = check_card();

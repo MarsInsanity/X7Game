@@ -5,7 +5,7 @@
 
 / {
 	compatible = "x7game,r36s-v28", "hichip,hc16xx";
-	model = "X7 Game R36S_V28 diagnostic 2b (E3103)";
+	model = "X7 Game R36S_V28 diagnostic 3 (E3103)";
 
 	chosen {
 		bootargs = "console=tty0 fbcon=font:TER16x32 consoleblank=0 vt.global_cursor_default=0 clk_ignore_unused panic=0 loglevel=2 gpt ro rdinit=/init";
@@ -16,6 +16,26 @@
 	memory@0 {
 		device_type = "memory";
 		reg = <0 0x03000000>;
+	};
+
+	dac: simple-dac {
+		compatible = "linux,simple-dac";
+		#sound-dai-cells = <0>;
+		channels-min = <2>;
+		channels-max = <2>;
+		rate-min = <48000>;
+		rate-max = <48000>;
+		formats = "S16_LE";
+	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "V28";
+		simple-audio-card,format = "left_j";
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+		sound_cpu: simple-audio-card,cpu { sound-dai = <&snd0>; };
+		simple-audio-card,codec { sound-dai = <&dac>; };
 	};
 
 	/* L11 doubles as the latch. Slot 0 is L1 before the first clock;
@@ -54,6 +74,26 @@
 		key-volup { gpios = <&gpio 13 GPIO_ACTIVE_LOW>; linux,code = <KEY_VOLUMEUP>; };
 		key-voldown { gpios = <&gpio 12 GPIO_ACTIVE_LOW>; linux,code = <KEY_VOLUMEDOWN>; };
 	};
+};
+
+&pinctrl {
+	i2s_clk: pins-i2s {
+		function = "i2s-clk";
+		pins = "l03", "l04";
+	};
+	i2s_out: pins-i2so {
+		function = "i2s-data";
+		pins = "l05";
+	};
+};
+
+&snd0 {
+	/* Not "default": leave the firmware mux alone until the test. */
+	pinctrl-names = "playback";
+	pinctrl-0 = <&i2s_clk>, <&i2s_out>;
+	amp-gpios = <&gpio 19 (GPIO_ACTIVE_LOW | GPIO_OPEN_DRAIN)>;
+	hp-gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
+	status = "okay";
 };
 
 /* The V28 boot-fb0 uses DE, not the R36SX's DE4K. Keep panel timing. */

@@ -8,7 +8,7 @@ out=$(cd "$1" && pwd)
 data=$out/root/usr/share/x7game
 mkdir "$out/frontend"
 cp "$repo"/br2-external/package/x7-frontend/src/{*.c,*.h,Makefile,OFL-*.txt} \
-	"$board/gamepad.c" "$out/frontend/"
+	"$board"/{gamepad.c,monitor.c,v28-tone.h} "$out/frontend/"
 patch --batch --fuzz=0 -s -p1 -d "$out/frontend" <"$board/frontend.patch"
 # Don't rely on the FPU or change the factory clock during board bring-up.
 make -s -C "$out/frontend" -j"${JOBS:-4}" \
@@ -24,7 +24,8 @@ python3 -B "$repo/tools/frontend/mkmodels.py" "$repo/assets/models" "$data/front
 cp "$repo"/assets/i18n/fonts/*.x7f "$data/frontend/fonts/"
 cp "$out"/frontend/OFL-*.txt "$data/licenses/"
 cp "$repo/assets/bios/bios.tsv" "$data/frontend/"
-printf 'X7_BOARD=r36s-v28\nX7_VERSION=diagnostic-2b\n' >"$out/root/etc/x7game-release"
+printf 'X7_BOARD=r36s-v28\nX7_VERSION=diagnostic-3\n' >"$out/root/etc/x7game-release"
+printf 'Name=Audio & Battery\nIcon=speaker\nExec=--app monitor\nOrder=1\n' >"$data/apps/monitor.app"
 printf 'Name=Gamepad Tester\nIcon=retroarch\nExec=--app gamepad\n' >"$data/apps/gamepad.app"
 cat >"$data/systems.txt" <<EOF
 snes demo Super Nintendo / Super Famicom

@@ -3,6 +3,8 @@ guards, but target the V28 display engine. The AVP is still running:
 don't force an unfamiliar layer or restore over another owner's update.
 Expose SD as read-only even when the card has no write protect switch.
 Sample the V28 two-wire pad on the rising edge, not the SF3000's low phase.
+Keep the factory ADC running. The E3103 uses native Linux I2S; leave the
+serial pins alone until PCM open and only use the speaker during the test.
 
 --- a/drivers/video/fbdev/hc16xx-gma-fb.c
 +++ b/drivers/video/fbdev/hc16xx-gma-fb.c
@@ -113,3 +115,86 @@ Sample the V28 two-wire pad on the rising edge, not the SF3000's low phase.
  
  	input = devm_input_allocate_device(dev);
  	if (!input) {
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -6,2 +6,3 @@
++obj-y				+= v28-adc.o
+ obj-$(CONFIG_IBM_ASM)		+= ibmasm/
+ obj-$(CONFIG_IBMVMC)		+= ibmvmc.o
+--- a/sound/soc/hichip/hc16xx-i2s.c
++++ b/sound/soc/hichip/hc16xx-i2s.c
+@@ -57,1 +57,1 @@
+-#define HC16XX_DEFAULT_VOLUME   64
++#define HC16XX_DEFAULT_VOLUME   48
+@@ -91,4 +91,7 @@
+ 	struct device *dev;
+ 	void __iomem *regs;
++	void __iomem *gate;
++	struct gpio_desc *amp, *hp;
++	unsigned int preroll;
+ 
+ 	struct clk_bulk_data clks[HC16XX_NUM_CLKS];
+@@ -120,4 +123,6 @@
+ }
+ 
++#include "v28-audio.h"
++
+ static void hc16xx_update_bits(struct hc16xx_i2s *i2s, unsigned int reg,
+ 			       u32 mask, u32 value)
+@@ -192,2 +197,5 @@
++	ret = v28_audio_idle(i2s);
++	if (ret)
++		return ret;
+ 	ret = reset_control_assert(i2s->rst);
+ 	if (ret)
+@@ -202,4 +210,8 @@
+ 	if (ret)
+ 		goto err_reg_clks;
++	if (readl(i2s->gate) & BIT(15)) {
++		ret = -EIO;
++		goto err_reset;
++	}
+ 
+ 	if (i2s->pins_default) {
+@@ -390,1 +402,1 @@
+-	bool elapsed = false;
++	bool elapsed = false, abort = false;
+@@ -402,2 +414,4 @@
+ 		i2s->last_pos = pos;
++		if (!v28_speaker(i2s, delta))
++			abort = true;
+ 		i2s->elapsed += delta;
+@@ -417,2 +431,6 @@
++	if (abort) {
++		snd_pcm_stop_xrun(substream);
++		return HRTIMER_NORESTART;
++	}
+ 	if (elapsed)
+ 		snd_pcm_period_elapsed(substream);
+@@ -480,4 +498,6 @@
+ 	hrtimer_cancel(&i2s->poll_timer);
+-	if (i2s->reg_clocks_enabled)
++	if (i2s->reg_clocks_enabled) {
++		v28_mute(i2s);
+ 		hc16xx_update_bits(i2s, SND_CTRL, BIT(16), 0);
++	}
+ 	hc16xx_disable_stream_clocks(i2s);
+@@ -550,2 +570,3 @@
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		v28_mute(i2s);
+ 		WRITE_ONCE(i2s->running, false);
+@@ -696,2 +717,3 @@
+ 	if (i2s->reg_clocks_enabled) {
++		v28_mute(i2s);
+ 		hc16xx_update_bits(i2s, SND_CTRL, BIT(16), 0);
+@@ -793,3 +815,3 @@
+ 	i2s->pins_default = pinctrl_lookup_state(i2s->pinctrl,
+-						 PINCTRL_STATE_DEFAULT);
++						 "playback");
+ 	if (IS_ERR(i2s->pins_default))
+@@ -799,2 +821,5 @@
++	ret = v28_audio_init(i2s);
++	if (ret)
++		return ret;
+ 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(HC16XX_DMA_BITS));
+ 	if (ret)

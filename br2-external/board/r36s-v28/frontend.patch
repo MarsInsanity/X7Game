@@ -1,23 +1,45 @@
-Only the V28 diagnostic's private copy of the frontend. There is no
-x7-padd or launcher. Run the tester even if the pad cannot navigate
-to Apps, and discard its events before returning to the menu.
+Only the V28 diagnostic's private copy of the frontend. No x7-padd,
+launcher or menu sounds. Only the explicit speaker test may play audio.
 
 --- a/Makefile
 +++ b/Makefile
 @@ -51,1 +51,1 @@
 -SOURCES += arcadedb.c
-+SOURCES += arcadedb.c gamepad.c
++SOURCES += arcadedb.c gamepad.c monitor.c
+--- a/apps.c
++++ b/apps.c
+@@ -776,2 +776,3 @@
++	{ "speaker", ICON_VOL2 },
+ 	{ "retroarch", ICON_APP_RETROARCH },
+ 	{ "pcsx4all", ICON_APP_PCSX4ALL },
+--- a/sfx.c
++++ b/sfx.c
+@@ -183,7 +183,5 @@
+ int sfx_volume(void)
+ {
+-	int v = sysconf_get_int(SFX_VOL_KEY, SFX_VOL_DEFAULT);
+-
+-	return v < 0 ? 0 : v > 100 ? 100 : v;
++	return 0;
+ }
+ 
+@@ -902,2 +900,4 @@
++#include "v28-tone.h"
++
+ /* a playing stretch ends: said for the first one and those that had
+  * underruns (ten at most) */
 --- a/launch.h
 +++ b/launch.h
-@@ -30,2 +30,3 @@
+@@ -30,2 +30,4 @@
  void start_app(const char *exec, const char *id);
 +void v28_gamepad_test(void);
++void v28_monitor(void);
  int  launch_is_app(void);	/* the launch under way is an app's */
 --- a/main.c
 +++ b/main.c
 @@ -1298,4 +1298,6 @@
 +	if (state != ST_LOCK)
-+		v28_gamepad_test();
++		v28_monitor();
  	/* (the test harness checks this frame) */
  	loading_page("boot");
 -	input_open(3000);
@@ -46,10 +68,13 @@ to Apps, and discard its events before returning to the menu.
 +		return -1;
 +	}
  	/* the page the launch comes from (what run_game() reads) is changed
-@@ -938,2 +942,10 @@
-+	if (!strcmp(id, "gamepad")) {
+@@ -939,2 +943,13 @@
++	if (!strcmp(id, "gamepad") || !strcmp(id, "monitor")) {
 +		input_close();
-+		v28_gamepad_test();
++		if (!strcmp(id, "gamepad"))
++			v28_gamepad_test();
++		else
++			v28_monitor();
 +		input_open_raw();
 +		force_next_full = 1;
 +		clock_reset = 1;
