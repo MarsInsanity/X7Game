@@ -43,7 +43,7 @@ class Diagnostic(unittest.TestCase):
 
     def test_wrong_stock_leaves_no_image(self):
         with tempfile.TemporaryDirectory() as tmp:
-            kit = Path(tmp) / 'make-v28-diag1.pyz'
+            kit = Path(tmp) / 'make-v28-diag2.pyz'
             with zipfile.ZipFile(kit, 'x'):
                 pass
             bad = Path(tmp) / 'wrong'

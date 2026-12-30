@@ -1,65 +1,87 @@
-# R36S_V28: native boot diagnostic 1
+# R36S_V28: X7 menu and Gamepad Tester (diagnostic 2)
 
-This is the first boot test for the E3103 board marked **R36S_V28**.
-It runs X7's own Linux kernel and a small program from RAM, not the stock
-Linux system. It is not an update or a playable OS. Do not use it for an
-R36SX, a V2.7 or an unconfirmed HL_R36S_V21.
+For the E3103 board marked **R36S_V28** only. Not for an R36SX, V2.7
+or unconfirmed HL_R36S_V21. This boots X7 Linux, checks the SD card,
+then opens Gamepad Tester in the X7 frontend. No serial cable needed.
+It is not an update or a playable OS.
 
-## Make the test image on a PC
+## Test on a spare card
 
-`make-v28-diag1.pyz` contains the image maker, X7 kernel, test filesystem
-and an empty FAT volume. It needs Python 3, not a serial adapter. Put it
-in a new folder on the PC. Use an **existing raw backup file** of the
-whole stock card, not a drive, a folder of games or a compressed archive.
-On Windows, in that folder:
+If you have the private `.img.zip`, unzip it to get the `.img`. No
+Python needed. **Keep the image private: it contains factory firmware.**
+If you have the kit instead, make the image as described below.
 
-```text
-py -3 make-v28-diag1.pyz "C:\Backups\stock.img"
-```
+Only after approval, flash the `.img` to an **empty spare microSD**.
+Flashing erases the target. Leave the original card out. Decline any
+format or repair prompt from the PC. Use a charged unit and make sure
+you know how to switch it off physically first. Ignore the battery
+icon: this build has no battery monitoring or software power control.
 
-On Linux or macOS use `python3` instead of `py -3`. The program checks
-the three required factory partitions by SHA-256. It does not copy games,
-saves or settings. If any check fails, stop and report the message.
-It will not overwrite an existing image.
+1. Boot without holding any buttons. Look for `TEST 02`, then `3 PASS`.
+   Gamepad Tester opens automatically. Note `DEVICES`, `HELD NOW` with
+   hands off, and `RAM available`. The `LIVE` seconds should advance
+   and the bars should be red, green, blue from left to right.
+2. Press and release each direction, A/B/X/Y, L1/R1, L2/R2, START,
+   SELECT, FN and both volume buttons separately. Skip POWER and sticks.
+   Green means held, amber means a press was seen. Check **which** label
+   lights up each time: even `17/17` can hide swapped buttons. Try
+   Up + A + L2 together. Take a photo before leaving if possible.
+3. Hold START + SELECT for one second, or leave all buttons alone for
+   60 seconds. The X7 menu should open. Try left/right, A and B. Use
+   R1 to reach Apps and A to reopen Gamepad Tester with a fresh count.
+   The three systems have empty display samples, not games. Settings
+   are temporary. Audio, USB and brightness control are disabled.
+4. If possible, watch for a couple of minutes. Report the board marking,
+   any missed, stuck or swapped buttons, and any flicker, colour change,
+   freeze or blank screen, including when it happened. A written report
+   is fine. If it stopped early, report the last line or logo instead.
 
-The 128 MiB `x7game-r36s-v28-diag1-private.img` beside the program
-**contains factory firmware. Keep it private.** The program does not
-write a card. Never use the original card as a test card.
-
-## What to record
-
-Only after approval, use a spare card with nothing to keep. Leave the
-original card out. Use a charged unit and make sure you know how to
-switch it off physically first. This test has no power or battery UI.
-Do not accept a format or repair prompt from the PC.
-
-Film the first 30 seconds from power-on, including any logo or backlight
-change. No buttons or serial cable are needed. Report the board marking,
-last line visible and whether the `LIVE` spinner moves. A black screen
-or a frozen logo is useful too. Neither tells us by itself whether the
-loader refused the image or Linux couldn't show the framebuffer.
+## Boot messages
 
 | Screen | What it tells us |
 | --- | --- |
 | 1 Linux running from RAM | The kernel and the built-in diagnostic started. |
 | 2 SD partition 4 found | Linux sees partition 4 and reports the card read-only. |
-| 3 PASS | The marker on the read-only SquashFS matched. Stop here. |
+| 3 PASS | The marker on the read-only SquashFS matched. Wait for the tester. |
 | E0 / E1 / E2 | Device list unavailable / SD unavailable / no partition 4. |
 | E3 / E4 / E5 | Mount failed / marker missing / read failed or wrong marker. |
 | E6 | Read-only status not confirmed. The test refuses to mount. |
+| E7 / E8 / E9 | Cannot mount procfs / grant button access / start graphics. |
+| E10 / E11 | Cannot start menu process / menu process stopped. |
+
+## Make the image from the kit instead
+
+`make-v28-diag2.pyz` contains no factory partitions. Extract the kit into
+a new folder on the PC. Use an **existing raw backup file** of the whole
+stock card, not a drive, a folder of games or a compressed archive.
+On Windows, in that folder:
+
+```text
+py -3 make-v28-diag2.pyz "C:\Backups\stock.img"
+```
+
+On Linux or macOS use `python3` instead of `py -3`. The program checks
+the three required factory partitions by SHA-256. It writes a new 128 MiB
+`x7game-r36s-v28-diag2-private.img` beside the program, not to a card.
+It copies no games, saves or settings and won't overwrite an existing image.
+If any check fails, stop and report the message.
 
 ## Build from source
 
 From the repository root on Linux, use the GitHub source tarball of
 `SiarheiVolkau/linux-hichip` at `8703c9b72f858454dc2600f5c231ad0adce6f11a`.
 The build checks the archive hash. It needs the Linux build tools,
-`mipsel-linux-gnu-` GCC and binutils, `dtc`, `mksquashfs`, `mkfs.fat`
-and Python 3. Use a new output path without spaces. No root required.
+`mipsel-linux-gnu-` GCC and binutils, `zig` on PATH (tested with 0.17.1),
+`dtc`, `mksquashfs`, `mkfs.fat` and Python 3. Use a new output path
+without spaces. No root required.
 
 ```sh
 b=br2-external/board/r36s-v28
 python3 -B "$b/test.py"
-bash "$b/build.sh" /path/to/linux.tar.gz "$HOME/v28-diag1"
+cc -O2 -Wall -Wextra -Werror -ffunction-sections -Wl,--gc-sections \
+    -Ibr2-external/package/x7-frontend/src "$b/gamepad-test.c" -o gamepad-test
+./gamepad-test
+bash "$b/build.sh" /path/to/linux.tar.gz "$HOME/v28-diag2"
 ```
 
 The stock loader uses a GPT with its primary entry array at LBA 2016
@@ -72,5 +94,10 @@ The diagnostic never mounts partition 6 or runs either system's updater.
 The stock DTB is for the loader. Linux uses its own appended tree, only
 the low 48 MiB, a 12 MHz SD limit and the firmware's display timing.
 It tries the V28 display engine at `0x18808000`, not the R36SX's
-`0x1883a000`. The factory AVP remains present. Loader acceptance, LCD
-scanout and the actual SD controller all still need a board test.
+`0x1883a000`. The factory AVP remains present. The menu runs unprivileged
+from RAM, with read-only access to the assets on partition 4. The RAM
+figure is what Linux has available within that limit, not installed RAM.
+
+The stock keypad tree gives L07/L11 for the two-wire pad, T22/T23 for
+L2/R2, L02 for FN and L13/L12 for volume. The bit order and polarity
+still need a hardware check. L14 (POWER) is not assigned.

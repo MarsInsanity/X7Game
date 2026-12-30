@@ -65,7 +65,7 @@ def build(stock, kit):
                     raise ValueError(f'bad {name} size')
                 data = z.read(name)
             files[name] = data
-    dest = kit.with_name('x7game-r36s-v28-diag1-private.img')
+    dest = kit.with_name('x7game-r36s-v28-diag2-private.img')
     with dest.open('xb') as f:
         for name, start, _, _ in PARTS:
             f.seek(start * MIB)
@@ -76,7 +76,7 @@ def build(stock, kit):
 
 if __name__ == '__main__':
     if len(sys.argv) != 2:
-        sys.exit('usage: python make-v28-diag1.pyz STOCK.img')
+        sys.exit('usage: python make-v28-diag2.pyz STOCK.img')
     try:
         dest = build(Path(sys.argv[1]), Path(sys.argv[0]).resolve())
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:

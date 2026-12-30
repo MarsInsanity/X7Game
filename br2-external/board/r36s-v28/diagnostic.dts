@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 #include "hc16xx.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
 
 / {
 	compatible = "x7game,r36s-v28", "hichip,hc16xx";
-	model = "X7 Game R36S_V28 diagnostic 1 (E3103)";
+	model = "X7 Game R36S_V28 diagnostic 2 (E3103)";
 
 	chosen {
 		bootargs = "console=tty0 fbcon=font:TER16x32 consoleblank=0 vt.global_cursor_default=0 clk_ignore_unused panic=0 loglevel=2 gpt ro rdinit=/init";
@@ -14,6 +16,44 @@
 	memory@0 {
 		device_type = "memory";
 		reg = <0 0x03000000>;
+	};
+
+	/* V28 snes_keypad L07/L11, not the R36SX's L08/L09. The data line
+	 * doubles as a latch. Test the SF3000 bit order on the actual pad. */
+	serializer-keys {
+		compatible = "gpio-serializer-keys";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		clock-gpios = <&gpio 7 GPIO_ACTIVE_LOW>;
+		data-gpios = <&gpio 11 (GPIO_ACTIVE_LOW | GPIO_OPEN_DRAIN)>;
+		num-clocks = <12>;
+		poll-interval = <16>;
+
+		key@0 { reg = <0>; linux,code = <BTN_TL>; };
+		key@1 { reg = <1>; linux,code = <BTN_NORTH>; };
+		key@2 { reg = <2>; linux,code = <BTN_WEST>; };
+		key@3 { reg = <3>; linux,code = <BTN_TR>; };
+		key@4 { reg = <4>; linux,code = <BTN_SOUTH>; };
+		key@5 { reg = <5>; linux,code = <BTN_EAST>; };
+		key@6 { reg = <6>; linux,code = <BTN_SELECT>; };
+		key@7 { reg = <7>; linux,code = <BTN_START>; };
+		key@8 { reg = <8>; linux,code = <BTN_DPAD_UP>; };
+		key@9 { reg = <9>; linux,code = <BTN_DPAD_DOWN>; };
+		key@a { reg = <10>; linux,code = <BTN_DPAD_LEFT>; };
+		key@b { reg = <11>; linux,code = <BTN_DPAD_RIGHT>; };
+	};
+
+	/* T22/T23 are bank 3, active high in the stock tree. Inputs only.
+	 * L14 (POWER) deliberately has no consumer. */
+	direct-keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <16>;
+
+		key-l2 { gpios = <&gpio 118 GPIO_ACTIVE_HIGH>; linux,code = <BTN_TL2>; };
+		key-r2 { gpios = <&gpio 119 GPIO_ACTIVE_HIGH>; linux,code = <BTN_TR2>; };
+		key-mode { gpios = <&gpio 2 GPIO_ACTIVE_LOW>; linux,code = <BTN_MODE>; };
+		key-volup { gpios = <&gpio 13 GPIO_ACTIVE_LOW>; linux,code = <KEY_VOLUMEUP>; };
+		key-voldown { gpios = <&gpio 12 GPIO_ACTIVE_LOW>; linux,code = <KEY_VOLUMEDOWN>; };
 	};
 };
 
@@ -43,8 +83,6 @@
 };
 
 &{/timer@4} { status = "disabled"; };
-&gpio { status = "disabled"; };
-&pinctrl { status = "disabled"; };
 &pwm { status = "disabled"; };
 &usb0phy { status = "disabled"; };
 &usb1phy { status = "disabled"; };

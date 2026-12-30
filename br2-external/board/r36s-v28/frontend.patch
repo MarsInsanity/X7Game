@@ -1,0 +1,59 @@
+Only the V28 diagnostic's private copy of the frontend. There is no
+x7-padd or launcher. Run the tester even if the pad cannot navigate
+to Apps, and discard its events before returning to the menu.
+
+--- a/Makefile
++++ b/Makefile
+@@ -51,1 +51,1 @@
+-SOURCES += arcadedb.c
++SOURCES += arcadedb.c gamepad.c
+--- a/launch.h
++++ b/launch.h
+@@ -30,2 +30,3 @@
+ void start_app(const char *exec, const char *id);
++void v28_gamepad_test(void);
+ int  launch_is_app(void);	/* the launch under way is an app's */
+--- a/main.c
++++ b/main.c
+@@ -1298,4 +1298,6 @@
++	if (state != ST_LOCK)
++		v28_gamepad_test();
+ 	/* (the test harness checks this frame) */
+ 	loading_page("boot");
+-	input_open(3000);
++	input_open_raw();
+ 	/* a transfer a frontend that died left (the computer still has
+--- a/input.c
++++ b/input.c
+@@ -147,3 +147,4 @@
+ 			ok = strcmp(name, PAD_NAME) &&
+-			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
++			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP) ||
++			      TEST(keys, BTN_TL2));
+ 		if (ok)
+--- a/games.c
++++ b/games.c
+@@ -1135,2 +1135,2 @@
+-			if (!emu_installed(tok))
++			if (strcmp(tok, "demo") && !emu_installed(tok))
+ 				continue;
+--- a/launch.c
++++ b/launch.c
+@@ -720,2 +720,6 @@
+ 	s = games_get(rsys);
++	if (s && s->nemu && !strcmp(s->emu[0], "demo")) {
++		set_toast("Display test only - no games installed");
++		return -1;
++	}
+ 	/* the page the launch comes from (what run_game() reads) is changed
+@@ -938,2 +942,10 @@
++	if (!strcmp(id, "gamepad")) {
++		input_close();
++		v28_gamepad_test();
++		input_open_raw();
++		force_next_full = 1;
++		clock_reset = 1;
++		return;
++	}
+ 	snprintf(app_exec, sizeof(app_exec), "%s", exec);
+ 	snprintf(app_name, sizeof(app_name), "%s", id);
