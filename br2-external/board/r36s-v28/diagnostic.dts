@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0
+#include "hc16xx.dtsi"
+
+/ {
+	compatible = "x7game,r36s-v28", "hichip,hc16xx";
+	model = "X7 Game R36S_V28 diagnostic 1 (E3103)";
+
+	chosen {
+		bootargs = "console=tty0 fbcon=font:TER16x32 consoleblank=0 vt.global_cursor_default=0 clk_ignore_unused panic=0 loglevel=2 gpt ro rdinit=/init";
+	};
+
+	/* Even if RAM mirrors at 128 MiB, stay below the alias of bootmem
+	 * (0x0b000000). Never reclaim the factory AVP's high memory. */
+	memory@0 {
+		device_type = "memory";
+		reg = <0 0x03000000>;
+	};
+};
+
+/* The V28 boot-fb0 uses DE, not the R36SX's DE4K. Keep panel timing. */
+/delete-node/ &mipi_dsi;
+&de {
+	compatible = "nzeus,hc16xx-gma-firmware-fb";
+	reg = <0x18808000 0x1000>;
+	/delete-property/ reg-names;
+	nzeus,firmware-timing;
+	x7,activate-at-probe;
+	status = "okay";
+	/delete-node/ ports;
+};
+
+/* The loader already muxed T00..T05. No GPIO, voltage or speed trials. */
+&mmc {
+	/delete-property/ resets;
+	bus-width = <4>;
+	max-frequency = <12000000>;
+	no-1-8-v;
+	no-sdio;
+	no-mmc;
+	broken-cd;
+	card-detect-delay = <200>;
+	status = "okay";
+};
+
+&{/timer@4} { status = "disabled"; };
+&gpio { status = "disabled"; };
+&pinctrl { status = "disabled"; };
+&pwm { status = "disabled"; };
+&usb0phy { status = "disabled"; };
+&usb1phy { status = "disabled"; };

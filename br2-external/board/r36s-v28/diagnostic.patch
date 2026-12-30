@@ -1,0 +1,71 @@
+For the R36S_V28 probe only. Keep the framebuffer's board and address
+guards, but target the V28 display engine. The AVP is still running:
+don't force an unfamiliar layer or restore over another owner's update.
+Expose SD as read-only even when the card has no write protect switch.
+
+--- a/drivers/video/fbdev/hc16xx-gma-fb.c
++++ b/drivers/video/fbdev/hc16xx-gma-fb.c
+@@ -127,6 +127,9 @@
+ static void hc_restore(struct hc_gma *g)
+ {
++	if (readl(g->regs + GMA_DMBA) != g->header_dma ||
++	    (readl(g->regs + GMA_MASK) & BIT(0)))
++		return;
+ 	writel(g->saved_mask | BIT(0), g->regs + GMA_MASK);
+ 	writel(g->saved_dmba, g->regs + GMA_DMBA);
+ 	writel(g->saved_alpha, g->regs + GMA_ALPHA);
+ 	writel(g->saved_ctl, g->regs + GMA_CTL);
+@@ -232,21 +235,20 @@
+ 	g->saved_ctl = readl(g->regs + GMA_CTL);
+ 	g->saved_dmba = readl(g->regs + GMA_DMBA);
+ 	g->saved_alpha = readl(g->regs + GMA_ALPHA);
+-	if ((g->saved_ctl != 0 && g->saved_ctl != (BIT(18) | BIT(0))) ||
+-	    g->saved_dmba != 0x0af92a80 || g->saved_alpha != 0xff) {
+-		if (!g->keep_active) {
+-			ret = -EBUSY; /* Only take over the audited factory logo layer. */
+-			goto out;
+-		}
+-		/* X7 Game owns the whole console (no stock system, no AVP): other
+-		 * bootloader revisions may leave a different logo layer. */
+-		dev_warn(g->dev, "firmware layer ctl=%08x dmba=%08x alpha=%08x differs from the audited V2.7 layer; taking it over anyway\n",
+-			 g->saved_ctl, g->saved_dmba, g->saved_alpha);
++	/* V28 has no fixed boot descriptor address. Check the live layer. */
++	if ((g->saved_ctl & ~(BIT(19) | BIT(18) | BIT(0))) ||
++	    ((g->saved_ctl & BIT(0)) &&
++	     (!g->saved_dmba || !IS_ALIGNED(g->saved_dmba, 32) ||
++	      g->saved_dmba > BIT(28) - HEADER_BYTES)) ||
++	    readl(g->regs + GMA_DMBA) != g->saved_dmba ||
++	    readl(g->regs + GMA_MASK) != g->saved_mask) {
++		ret = -EBUSY;
++		goto out;
+ 	}
+ 	ret = hc_enable_ours(g);
+ 	if (ret) {
+ 		hc_restore(g);
+-		dev_warn(g->dev, "GMA enable timed out; restored firmware registers\n");
++		dev_warn(g->dev, "GMA enable timed out\n");
+ 	} else {
+ 		g->active = true;
+ 		dev_info(g->dev, "GMA enabled; screen output still requires visual verification\n");
+@@ -374,9 +376,9 @@
+ 	/* Board-specific opt-in, not a generic replacement for a panel driver. */
+-	if (!of_machine_is_compatible("nzeus,r36s-e3100"))
++	if (!of_machine_is_compatible("x7game,r36s-v28"))
+ 		return -ENODEV;
+ 	if (!of_property_read_bool(pdev->dev.of_node, "nzeus,firmware-timing"))
+ 		return -EINVAL;
+-	if (!res || res->start != 0x1883a000 || resource_size(res) != 0x1000)
++	if (!res || res->start != 0x18808000 || resource_size(res) != 0x1000)
+ 		return -EINVAL;
+ 	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(28));
+ 	if (ret)
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -2421,6 +2421,5 @@
+ static inline int mmc_blk_readonly(struct mmc_card *card)
+ {
+-	return mmc_card_readonly(card) ||
+-	       !(card->csd.cmdclass & CCC_BLOCK_WRITE);
++	return 1; /* R36S_V28 diagnostic: never offer a writable card. */
+ }
+ 
