@@ -1,0 +1,65 @@
+MIPS dynrec: PIC calls and an o32 stack frame
+
+Emitted calls used a direct jal, which never sets $t9; MIPS PIC
+callees derive $gp from $t9 on entry, so the first helper call jumped
+into garbage and trapped. Emit lui/ori/jalr $t9/nop (16 bytes, also
+region-independent). Use a 32-byte frame with $ra/$s0 at 16/20($sp):
+o32 callees may save $a0-$a3 at 0-12($sp), which used to clobber the
+saved $ra at 0($sp).
+
+diff --git a/src/cpu/core_dynrec/risc_mipsel32.h b/src/cpu/core_dynrec/risc_mipsel32.h
+--- a/src/cpu/core_dynrec/risc_mipsel32.h
++++ b/src/cpu/core_dynrec/risc_mipsel32.h
+@@ -387,8 +387,10 @@
+ 	if (((Bit32u)cache.pos ^ (Bit32u)func) & 0xf0000000) LOG_MSG("jump overflow\n");
+ #endif
+ 	temp1_valid = false;
+-	cache_addd(0x0c000000+(((Bit32u)func>>2)&0x3ffffff));		// jal func
+-	DELAY;
++	cache_addd(0x3c190000 | (((Bit32u)func >> 16) & 0xffff));	// lui $t9, hi(func)
++	cache_addd(0x37390000 | ((Bit32u)func & 0xffff));		// ori $t9, $t9, lo(func)
++	cache_addd(0x0320f809);					// jalr $t9
++	cache_addd(0);						// nop (delay slot)
+ }
+ 
+ // generate a call to a function with paramcount parameters
+@@ -548,19 +550,19 @@
+ 
+ static void gen_run_code(void) {
+ 	temp1_valid = false;
+-	cache_addd(0x27bdfff0);			// addiu $sp, $sp, -16
+-	cache_addd(0xafb00004);			// sw $s0, 4($sp)
++	cache_addd(0x27bdffe0);			// addiu $sp, $sp, -32
++	cache_addd(0xafb00014);			// sw $s0, 20($sp)
+ 	cache_addd(0x00800008);			// jr $a0
+-	cache_addd(0xafbf0000);			// sw $ra, 0($sp)
++	cache_addd(0xafbf0010);			// sw $ra, 16($sp)
+ }
+ 
+ // return from a function
+ static void gen_return_function(void) {
+ 	temp1_valid = false;
+-	cache_addd(0x8fbf0000);			// lw $ra, 0($sp)
+-	cache_addd(0x8fb00004);			// lw $s0, 4($sp)
++	cache_addd(0x8fbf0010);			// lw $ra, 16($sp)
++	cache_addd(0x8fb00014);			// lw $s0, 20($sp)
+ 	cache_addd(0x03e00008);			// jr $ra
+-	cache_addd(0x27bd0010);			// addiu $sp, $sp, 16
++	cache_addd(0x27bd0020);			// addiu $sp, $sp, 32
+ }
+ 
+ #ifdef DRC_FLAGS_INVALIDATION
+@@ -641,7 +643,12 @@
+ 			break;
+ 	}
+ #else
+-	cache_addd(0x0c000000+(((Bit32u)fct_ptr)>>2)&0x3ffffff,pos);	// jal simple_func
++	{	Bit32u f = (Bit32u)fct_ptr;
++		cache_addd(0x3c190000 | ((f >> 16) & 0xffff), pos);	// lui $t9, hi(f)
++		cache_addd(0x37390000 | (f & 0xffff), pos + 4);	// ori $t9, $t9, lo(f)
++		cache_addd(0x0320f809, pos + 8);			// jalr $t9
++		cache_addd(0, pos + 12);				// nop (delay slot)
++	}
+ #endif
+ }
+ #endif

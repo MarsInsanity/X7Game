@@ -1,0 +1,61 @@
+MIPS dynrec: flush the i-cache and map the code cache executable
+
+The 74K has non-coherent I/D caches: code written through the d-cache
+is invisible to instruction fetch until flushed (qemu never needs
+this, real hardware does). Flush each finished block and the init-time
+link blocks through __builtin___clear_cache (glibc _flush_cache), and
+mmap the code cache PROT_READ|PROT_WRITE|PROT_EXEC instead of malloc:
+page-aligned and executable by construction, and mprotect on heap
+pages is fragile when the page size exceeds 4096.
+
+diff --git a/src/cpu/core_dynrec/risc_mipsel32.h b/src/cpu/core_dynrec/risc_mipsel32.h
+--- a/src/cpu/core_dynrec/risc_mipsel32.h
++++ b/src/cpu/core_dynrec/risc_mipsel32.h
+@@ -667,6 +667,11 @@
+ 		__builtin_allegrex_cache(0x1a, inval_start);
+ 		__builtin_allegrex_cache(0x08, inval_start);
+ 	}
++#else
++	// 74K has non-coherent I/D caches: code written through the d-cache is
++	// invisible to instruction fetch until flushed. glibc _flush_cache (via
++	// __builtin___clear_cache) runs the synci loop with the right line size.
++	__builtin___clear_cache((char*)block_start,(char*)block_start+block_size);
+ #endif
+ }
+ 
+diff --git a/src/cpu/dyn_cache.h b/src/cpu/dyn_cache.h
+--- a/src/cpu/dyn_cache.h
++++ b/src/cpu/dyn_cache.h
+@@ -722,6 +722,12 @@
+ #elif defined(WIIU)
+ 			cache_code_start_ptr=(Bit8u*)WUP_RWX_MEM_BASE;
+ 			//memset(cache_code_start_ptr, 0, (WUP_RWX_MEM_END - WUP_RWX_MEM_BASE));
++#elif defined(__linux__)
++			// page-aligned executable memory straight from the kernel: malloc heap
++			// memory may not be executable and mprotect on heap pages is fragile
++			// when the page size is larger than PAGESIZE_TEMP.
++			cache_code_start_ptr=(Bit8u*)mmap(NULL,CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP-1+PAGESIZE_TEMP,PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
++			if (cache_code_start_ptr==MAP_FAILED) cache_code_start_ptr=NULL;
+ #else
+ 			cache_code_start_ptr=(Bit8u*)malloc(CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP-1+PAGESIZE_TEMP);
+ #endif
+@@ -760,6 +766,10 @@
+ 		core_dynrec.runcode=(BlockReturn (*)(const Bit8u*))cache.pos;
+ //		link_blocks[1].cache.start=cache.pos;
+ 		dyn_run_code();
++		// flush the link-block stubs and the runcode thunk into the i-cache
++		// (74K has non-coherent I/D caches; cache_block_closing is not yet
++		// declared at this point in the include order)
++		__builtin___clear_cache((char*)cache_code_link_blocks,(char*)cache.pos);
+ #endif
+ #else
+ 		core_dynrec.runcode=(BlockReturn (*)(const Bit8u*))cache.pos;
+@@ -822,6 +832,8 @@
+ 		sceKernelFreeMemBlock(sceBlock);
+ 		sceBlock = 0;
+ #elif defined(WIIU)
++#elif defined(__linux__)
++		munmap(cache_code_start_ptr,CACHE_TOTAL+CACHE_MAXSIZE+PAGESIZE_TEMP-1+PAGESIZE_TEMP);
+ #else
+ 		free(cache_code_start_ptr);
+ #endif

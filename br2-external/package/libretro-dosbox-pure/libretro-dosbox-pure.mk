@@ -9,14 +9,14 @@ LIBRETRO_DOSBOX_PURE_SITE = $(call github,X7-Game,dosbox-pure,$(LIBRETRO_DOSBOX_
 LIBRETRO_DOSBOX_PURE_LICENSE = GPL-2.0-or-later
 LIBRETRO_DOSBOX_PURE_LICENSE_FILES = LICENSE
 
-# DISABLE_DYNAREC: include/config.h turns on the MIPS recompiler and defines
-# C_UNALIGNED_MEMORY for __mips__, so include/mem.h reads and writes 16 and 32
-# bits in one load or store, also at odd addresses; this CPU traps on those.
-# Without the define mem.h uses its byte-wise versions and the core runs in
-# the interpreter. The MIPS recompiler also needs patches before it can run
-# here (see src/cpu/core_dynrec/risc_mipsel32.h).
+# The MIPS dynrec recompiler is enabled (no DISABLE_DYNAREC): patches
+# 0010-0014 make include/config.h's __mips__ branch safe for the 74K (no
+# C_UNALIGNED_MEMORY so mem.h stays byte-wise, PIC calls through $t9, an
+# o32 stack frame, i-cache flushes, an executable mmap'd code cache) and
+# 0015 defaults the CPU core to dynamic. Measured on the console:
+# 14-48% faster than the interpreter per game, deterministic output.
 LIBRETRO_DOSBOX_PURE_MAKE_OPTS = \
-	MAKE_CPUFLAGS="-DDISABLE_DYNAREC=1"
+	MAKE_CPUFLAGS=""
 
 define LIBRETRO_DOSBOX_PURE_BUILD_CMDS
 	$(call X7_LIBRETRO_MAKE,$(@D),Makefile,$(LIBRETRO_DOSBOX_PURE_MAKE_OPTS))
