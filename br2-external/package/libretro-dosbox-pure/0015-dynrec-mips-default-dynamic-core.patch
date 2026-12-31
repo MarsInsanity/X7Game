@@ -1,0 +1,24 @@
+MIPS dynrec: default to the dynamic core
+
+With the recompiler working on the 74K (patches 0010-0014), default
+dosbox_pure_cpu_core to dynamic for C_DYNREC builds instead of auto so
+real-mode games get it too. x86 keeps auto; builds without a
+recompiler keep the simple interpreter default. Measured on the
+handheld: Keen 1 31.0 -> 16.1 ms/frame, Keen 4 50.2 -> 31.0,
+Wolfenstein 3D 93.1 -> 79.9, Raptor 116.5 -> 70.3.
+
+diff --git a/core_options.h b/core_options.h
+--- a/core_options.h
++++ b/core_options.h
+@@ -932,8 +932,10 @@
+ 			{ "normal", "Normal (interpreter)" },
+ 			{ "simple", "Simple (interpreter optimized for old real-mode games)" },
+ 		},
+-		#if defined(C_DYNAMIC_X86) || defined(C_DYNREC)
++		#if defined(C_DYNAMIC_X86)
+ 		"auto"
++		#elif defined(C_DYNREC)
++		"dynamic"
+ 		#else
+ 		"simple"
+ 		#endif

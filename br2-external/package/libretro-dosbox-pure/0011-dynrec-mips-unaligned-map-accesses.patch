@@ -1,0 +1,107 @@
+MIPS dynrec: unaligned-safe code-page maps
+
+decoder_basic.h and dyn_cache.h read-modify-write the per-page write
+maps through unaligned 16/32-bit casts (wmap, wmapmask, write_map,
+invalidation_map); on the 74K those trap. Use the host_readw/host_writew
+idiom the guarded sections already use (byte-wise without
+C_UNALIGNED_MEMORY, identical bytes either way) and store code-cache
+words byte-wise so an odd cache position cannot trap mid-translation.
+
+diff --git a/src/cpu/core_dynrec/decoder_basic.h b/src/cpu/core_dynrec/decoder_basic.h
+--- a/src/cpu/core_dynrec/decoder_basic.h
++++ b/src/cpu/core_dynrec/decoder_basic.h
+@@ -237,7 +237,7 @@
+ 		val|=decode_fetchb() << 8;
+ 		return val;
+ 	}
+-	*(Bit16u *)&decode.page.wmap[decode.page.index]+=0x0101;
++	host_writew(&decode.page.wmap[decode.page.index],host_readw(&decode.page.wmap[decode.page.index])+0x0101);
+ 	decode.code+=2;decode.page.index+=2;
+ 	return mem_readw(decode.code-2);
+ }
+@@ -251,7 +251,7 @@
+ 		return val;
+         /* Advance to the next page */
+ 	}
+-	*(Bit32u *)&decode.page.wmap[decode.page.index]+=0x01010101;
++	host_writed(&decode.page.wmap[decode.page.index],host_readd(&decode.page.wmap[decode.page.index])+0x01010101);
+ 	decode.code+=4;decode.page.index+=4;
+ 	return mem_readd(decode.code-4);
+ }
+@@ -287,8 +287,8 @@
+ 	// update mask entries
+ 	switch (size) {
+ 		case 1 : activecb->cache.wmapmask[mapidx]+=0x01; break;
+-		case 2 : (*(Bit16u*)&activecb->cache.wmapmask[mapidx])+=0x0101; break;
+-		case 4 : (*(Bit32u*)&activecb->cache.wmapmask[mapidx])+=0x01010101; break;
++		case 2 : host_writew(&activecb->cache.wmapmask[mapidx],host_readw(&activecb->cache.wmapmask[mapidx])+0x0101); break;
++		case 4 : host_writed(&activecb->cache.wmapmask[mapidx],host_readd(&activecb->cache.wmapmask[mapidx])+0x01010101); break;
+ 	}
+ }
+ 
+diff --git a/src/cpu/dyn_cache.h b/src/cpu/dyn_cache.h
+--- a/src/cpu/dyn_cache.h
++++ b/src/cpu/dyn_cache.h
+@@ -223,7 +223,7 @@
+ 		if (host_readw(hostmem+addr)==(Bit16u)val) return;
+ 		host_writew(hostmem+addr,val);
+ 		// see if there's code where we are writing to
+-		if (!*(Bit16u*)&write_map[addr]) {
++		if (!host_readw(&write_map[addr])) {
+ 			if (active_blocks) return;		// still some blocks in this page
+ 			active_count--;
+ 			if (!active_count) Release();	// delay page releasing until active_count is zero
+@@ -249,7 +249,7 @@
+ 		if (host_readd(hostmem+addr)==(Bit32u)val) return;
+ 		host_writed(hostmem+addr,val);
+ 		// see if there's code where we are writing to
+-		if (!*(Bit32u*)&write_map[addr]) {
++		if (!host_readd(&write_map[addr])) {
+ 			if (active_blocks) return;		// still some blocks in this page
+ 			active_count--;
+ 			if (!active_count) Release();	// delay page releasing until active_count is zero
+@@ -302,7 +302,7 @@
+ 		addr&=4095;
+ 		if (host_readw(hostmem+addr)==(Bit16u)val) return false;
+ 		// see if there's code where we are writing to
+-		if (!*(Bit16u*)&write_map[addr]) {
++		if (!host_readw(&write_map[addr])) {
+ 			if (!active_blocks) {
+ 				// no blocks left in this page, still delay the page releasing a bit
+ 				active_count--;
+@@ -335,7 +335,7 @@
+ 		addr&=4095;
+ 		if (host_readd(hostmem+addr)==(Bit32u)val) return false;
+ 		// see if there's code where we are writing to
+-		if (!*(Bit32u*)&write_map[addr]) {
++		if (!host_readd(&write_map[addr])) {
+ 			if (!active_blocks) {
+ 				// no blocks left in this page, still delay the page releasing a bit
+ 				active_count--;
+@@ -626,7 +626,7 @@
+ 	Bit16u* rwPos = (Bit16u*)((intptr_t)pos - (intptr_t)jit_rx_addr + (intptr_t)jit_rw_addr);
+ 	*rwPos=val;
+ #else
+-	*(Bit16u*)pos=val;
++	((Bit8u*)pos)[0]=(Bit8u)(val); ((Bit8u*)pos)[1]=(Bit8u)((val)>>8);
+ #endif
+ }
+ static INLINE void cache_addw(Bit16u val) {
+@@ -641,7 +641,7 @@
+ 	Bit32u* rwPos = (Bit32u*)((intptr_t)pos - (intptr_t)jit_rx_addr + (intptr_t)jit_rw_addr);
+ 	*rwPos=val;
+ #else
+-	*(Bit32u*)pos=val;
++	((Bit8u*)pos)[0]=(Bit8u)(val); ((Bit8u*)pos)[1]=(Bit8u)((val)>>8); ((Bit8u*)pos)[2]=(Bit8u)((val)>>16); ((Bit8u*)pos)[3]=(Bit8u)((val)>>24);
+ #endif
+ }
+ static INLINE void cache_addd(Bit32u val) {
+@@ -656,7 +656,7 @@
+ 	Bit64u* rwPos = (Bit64u*)((intptr_t)pos - (intptr_t)jit_rx_addr + (intptr_t)jit_rw_addr);
+ 	*rwPos=val;
+ #else
+-	*(Bit64u*)pos=val;
++	((Bit8u*)pos)[0]=(Bit8u)(val); ((Bit8u*)pos)[1]=(Bit8u)((val)>>8); ((Bit8u*)pos)[2]=(Bit8u)((val)>>16); ((Bit8u*)pos)[3]=(Bit8u)((val)>>24); ((Bit8u*)pos)[4]=(Bit8u)((val)>>32); ((Bit8u*)pos)[5]=(Bit8u)((val)>>40); ((Bit8u*)pos)[6]=(Bit8u)((val)>>48); ((Bit8u*)pos)[7]=(Bit8u)((val)>>56);
+ #endif
+ }
+ static INLINE void cache_addq(Bit64u val) {
