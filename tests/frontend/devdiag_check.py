@@ -140,6 +140,19 @@ if notices:
        "alloca..." not in notice[-1],
        f"scanner OOM: notice is still truncated: {notice[-1]!r}")
 
+resume = text("dg_resume")
+resume_before = draw("resume_before")
+resume_after = draw("resume_after")
+ck(resume.count("x7fe: devfiles snes games 3 entries 5 error 0") == 2,
+   "files resume: expected the initial and resumed file scans")
+ck(resume.count("x7fe: devsystems ") == 1,
+   "files resume: the systems report was loaded again on B")
+ck("1 / 5" in resume_before and "mario.smc" in resume_before,
+   "files resume: the initial Files page did not draw")
+ck("1 / 5" in resume_after and "mario.smc" in resume_after and
+   "No files in this folder" not in resume_after,
+   "files resume: the tab round trip lost the file rows")
+
 expect_system("dg_meta_systems", "nes", "Shown", "games shown")
 expect_system("dg_meta_systems", "gb", "Hidden", "excluded by Customization")
 expect_system("dg_meta_systems", "gba", "Shown", "games shown")
@@ -148,6 +161,11 @@ expect_file("dg_meta_nes", "notgame.nes", "Hidden", "marked as not a game")
 expect_file("dg_meta_nes", "hidden.nes", "Hidden", "hidden=true")
 expect_file("dg_meta_nes", "unscraped.nes", "Hidden", "no gamelist entry")
 expect_file("dg_meta_nes", "gamelist.xml", "Hidden", "gamelist metadata")
+expect_file("dg_meta_nes", "cat", "Hidden", "no startable game inside")
+expect_file("dg_meta_nes", "cat/a.nes", "Hidden", "hidden=true")
+expect_file("dg_meta_nes", "cat/b.nes", "Hidden", "hidden=true")
+expect_file("dg_meta_nes", "cat2", "Folder", "Category folder")
+expect_file("dg_meta_nes", "cat2/c.nes", "Shown", "startable game")
 expect_file("dg_meta_gb", "readme.gb", "Hidden", "marked as not a game")
 expect_file("dg_meta_gba", "alpha.gba", "Shown", "startable game")
 

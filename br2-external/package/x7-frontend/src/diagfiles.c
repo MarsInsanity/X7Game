@@ -151,7 +151,15 @@ static int parent_key(const struct indexes *ix, const char *rel)
 	return game;
 }
 
-static int start_prefix(const struct indexes *ix, const char *rel)
+static int diag_game_visible(struct diag_report *r, int game)
+{
+	int reason = diag_game_reason(r, game);
+
+	return reason == DF_SHOWN || reason == DF_UNSUPPORTED;
+}
+
+static int start_prefix(struct diag_report *r, const struct indexes *ix,
+			const char *rel)
 {
 	size_t n = strlen(rel);
 	int lo = 0, hi = ix->nstart;
@@ -165,12 +173,14 @@ static int start_prefix(const struct indexes *ix, const char *rel)
 			hi = mid;
 	}
 	for (; lo < ix->nstart && !strncmp(ix->start[lo].rel, rel, n); lo++)
-		if (ix->start[lo].rel[n] == '/')
+		if (ix->start[lo].rel[n] == '/' &&
+		    diag_game_visible(r, ix->start[lo].game))
 			return 1;
 	return 0;
 }
 
-static int key_prefix(const struct indexes *ix, const char *rel)
+static int key_prefix(struct diag_report *r, const struct indexes *ix,
+			      const char *rel)
 {
 	size_t n = strlen(rel);
 	int lo = 0, hi = ix->nkey;
@@ -184,7 +194,8 @@ static int key_prefix(const struct indexes *ix, const char *rel)
 			hi = mid;
 	}
 	for (; lo < ix->nkey && !strncmp(ix->key[lo].key, rel, n); lo++)
-		if (ix->key[lo].key[n] == '/')
+		if (ix->key[lo].key[n] == '/' &&
+		    diag_game_visible(r, ix->key[lo].game))
 			return 1;
 	return 0;
 }
@@ -338,7 +349,7 @@ static void unmatched(struct diag_report *r, struct diag_file *f,
 	else if (f->is_link)
 		f->reason = DF_LINK;
 	else if (f->is_dir) {
-		if (start_prefix(ix, f->rel) || key_prefix(ix, f->rel))
+		if (start_prefix(r, ix, f->rel) || key_prefix(r, ix, f->rel))
 			f->reason = DF_CATEGORY;
 		else if (nest_below(r, f->rel))
 			f->reason = DF_NEST_LIMIT;

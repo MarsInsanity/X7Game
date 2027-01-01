@@ -226,6 +226,13 @@ static void files_build(struct page *p)
 		return;
 	files_up = 1;
 	memset(&files_list, 0, sizeof(files_list));
+	if (file_system >= R.nsystems) {
+		/* Tab return rebuilds only this page; restore the report the systems
+		 * page below still uses. */
+		diag_report_free(&R);
+		systems_up = 1;
+		(void)diag_systems_load(&R);
+	}
 	(void)diag_files_load(&R, file_system);
 	files_list.n = R.nfiles;
 }

@@ -151,6 +151,7 @@ dg_files dg_megadrive dg_basic_systems megadrive '' X7FE_EMU_MISSING=picodrive
 dg_files dg_gb dg_basic_systems gb '' X7FE_EMU_MISSING=picodrive
 dg_files dg_fbneo dg_basic_systems fbneo '' X7FE_EMU_MISSING=picodrive
 dg_files dg_oom dg_basic_systems psx sdiagoom X7FE_EMU_MISSING=picodrive X7FE_LIST_OOM=psx X7FE_DRAWLOG=1
+dg_files dg_resume dg_basic_systems snes 'sresume_before,R1,w600,L1,w900,sresume_after,B,w800' X7FE_DRAWLOG=1
 echo language=ar >>"$PGROOT/share/system/x7-settings.cfg"
 run dg_pad_ar "$PGROOT" "${DG_PAD//R1/L1},+A,-A,+FN,w100,-FN,w100,q"
 
@@ -158,8 +159,9 @@ echo "== DG: Customization's metadata rules =="
 dg_fresh
 R=$PGROOT/share/roms
 rm -rf "$R"
-mkdir -p "$R/nes" "$R/gb" "$R/gba"
+mkdir -p "$R/nes" "$R/gb" "$R/gba" "$R/nes/cat" "$R/nes/cat2"
 for f in show notgame hidden unscraped; do printf '%s' "$f" >"$R/nes/$f.nes"; done
+for f in cat/a.nes cat/b.nes cat2/c.nes cat2/d.nes; do printf '%s' "$f" >"$R/nes/$f"; done
 printf gb >"$R/gb/readme.gb"
 printf gba >"$R/gba/alpha.gba"
 cat >"$R/nes/gamelist.xml" <<'EOF'
@@ -167,6 +169,10 @@ cat >"$R/nes/gamelist.xml" <<'EOF'
  <game><path>./show.nes</path><name>Shown</name></game>
  <game><path>./notgame.nes</path><name>ZZZ(notgame):#NONGAME</name></game>
  <game><path>./hidden.nes</path><name>Hidden</name><hidden>true</hidden></game>
+ <game><path>./cat/a.nes</path><name>Hidden A</name><hidden>true</hidden></game>
+ <game><path>./cat/b.nes</path><name>Hidden B</name><hidden>true</hidden></game>
+ <game><path>./cat2/c.nes</path><name>Visible C</name></game>
+ <game><path>./cat2/d.nes</path><name>Visible D</name></game>
 </gameList>
 EOF
 cat >"$R/gb/gamelist.xml" <<'EOF'
