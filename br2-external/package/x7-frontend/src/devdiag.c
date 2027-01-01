@@ -138,7 +138,7 @@ static void files_draw(struct page *p)
 			char buf[256];
 
 			snprintf(buf, sizeof(buf),
-				 T("Scanner skipped %d entries at name, path, depth or count limits"),
+				 T("Scanner skips at name, path, depth or count limits: %d"),
 				 R.scan_skips);
 			notice(buf);
 		}

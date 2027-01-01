@@ -934,7 +934,7 @@ Remove from favorites	إزالة من المفضلة
 Removed from favorites	أزيل من المفضلة
 
 # Developer Options: new keys, English values until phase E translates them.
-%d games shown; %d startable before filters	%d games shown; %d startable before filters
+games shown: %d; startable before filters: %d	games shown: %d; startable before filters: %d
 ; systems.txt line is cut	; systems.txt line is cut
 Category folder: opens to the games inside	Category folder: opens to the games inside
 Could not read systems.txt or the ROM folder (%s)	Could not read systems.txt or the ROM folder (%s)
@@ -949,11 +949,11 @@ Hidden by Customization	Hidden by Customization
 Hidden by Customization: gamelist has hidden=true	Hidden by Customization: gamelist has hidden=true
 Hidden by Customization: marked as not a game	Hidden by Customization: marked as not a game
 Hidden by Customization: no gamelist entry	Hidden by Customization: no gamelist entry
-Hidden: %d entries were skipped by scanner name, path, depth or count limits	Hidden: %d entries were skipped by scanner name, path, depth or count limits
-Hidden: %d games are excluded by Customization or child mode	Hidden: %d games are excluded by Customization or child mode
+Hidden: scanner skips at name, path, depth or count limits: %d	Hidden: scanner skips at name, path, depth or count limits: %d
+Hidden: games excluded by Customization or child mode: %d	Hidden: games excluded by Customization or child mode: %d
 Hidden: %s/%s is missing or unreadable (%s)	Hidden: %s/%s is missing or unreadable (%s)
-Hidden: all %d games are excluded by child mode	Hidden: all %d games are excluded by child mode
-Hidden: all %d games are excluded by Customization	Hidden: all %d games are excluded by Customization
+Hidden: all games excluded by child mode: %d	Hidden: all games excluded by child mode: %d
+Hidden: all games excluded by Customization: %d	Hidden: all games excluded by Customization: %d
 Hidden: an enclosing folder is excluded by the scanner	Hidden: an enclosing folder is excluded by the scanner
 Hidden: below the scanner maximum folder depth	Hidden: below the scanner maximum folder depth
 Hidden: dotfile	Hidden: dotfile
@@ -986,7 +986,7 @@ Not a separate game: grouped with another file	Not a separate game: grouped with
 Not a separate game: sidecar or patch data	Not a separate game: sidecar or patch data
 Press each button to test it	Press each button to test it
 Scan incomplete; some entries may be missing	Scan incomplete; some entries may be missing
-Scanner skipped %d entries at name, path, depth or count limits	Scanner skipped %d entries at name, path, depth or count limits
+Scanner skips at name, path, depth or count limits: %d	Scanner skips at name, path, depth or count limits: %d
 Show each button as you press it	Show each button as you press it
 Show why systems and files are hidden	Show why systems and files are hidden
 Shown	Shown

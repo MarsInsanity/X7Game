@@ -14,7 +14,6 @@
 %d files	storage.c:1648; storage.c:2392; storage.c:2609; storage.c:3379
 %d Games	listview.c:806; listview.c:1015; listview.c:1099; shelfview.c:1195; shelfview.c:1471; ui.c:456; ui.c:494
 %d games	options.c:314; search.c:561; secpage.c:996; storage.c:1640; storage.c:2238
-%d games shown; %d startable before filters	diagdata.c:380
 %d h ago	batpage.c:912
 %d hours ago	switcher.c:966
 %d kernel threads	mempage.c:223
@@ -404,6 +403,7 @@ gamelist.xml is too big to edit	options.c:851; search.c:457
 Gamepad tester	gamepad.c:271; syspage.c:533
 Games	secpage.c:1116; secpage.c:1365; secpage.c:1644; storage.c:86; storage.c:101; storage.c:2319; ui.c:247
 Games in the switcher	syspage.c:191; syspage.c:250
+games shown: %d; startable before filters: %d	diagdata.c:380
 Games View	custpage.c:52; custpage.c:121
 Games view	viewcards.c:996
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:137
@@ -426,17 +426,16 @@ Hidden by Customization	diagfiles.c:634
 Hidden by Customization: gamelist has hidden=true	diagfiles.c:628
 Hidden by Customization: marked as not a game	diagfiles.c:625
 Hidden by Customization: no gamelist entry	diagfiles.c:631
-Hidden: %d entries were skipped by scanner name, path, depth or count limits	diagdata.c:416
-Hidden: %d games are excluded by Customization or child mode	diagdata.c:409
 Hidden: %s/%s is missing or unreadable (%s)	diagdata.c:391
-Hidden: all %d games are excluded by child mode	diagdata.c:405
-Hidden: all %d games are excluded by Customization	diagdata.c:401
+Hidden: all games excluded by child mode: %d	diagdata.c:405
+Hidden: all games excluded by Customization: %d	diagdata.c:401
 Hidden: an enclosing folder is excluded by the scanner	diagfiles.c:689
 Hidden: below the scanner maximum folder depth	diagfiles.c:667
 Hidden: dotfile	diagfiles.c:643
 Hidden: filename is too long for the game scanner	diagfiles.c:661
 Hidden: game data, not a startable file for this system	diagfiles.c:655
 Hidden: gamelist metadata	diagfiles.c:646
+Hidden: games excluded by Customization or child mode: %d	diagdata.c:409
 Hidden: label and artwork folder	diagfiles.c:658
 Hidden: no emulator is installed for this system (%s)	diagfiles.c:618
 Hidden: no listed emulator is installed (%s)	diagdata.c:387
@@ -447,6 +446,7 @@ Hidden: not a startable game under this system's scan rules	diagfiles.c:686
 Hidden: parent folder is not in systems.txt	diagfiles.c:615
 Hidden: path is too long for a game key	diagfiles.c:664
 Hidden: save or memory-card file	diagfiles.c:649
+Hidden: scanner skips at name, path, depth or count limits: %d	diagdata.c:416
 Hidden: the entry could not be scanned (%s)	diagfiles.c:692
 Hidden: the folder could not be scanned (%s)	diagdata.c:420
 Hidden: the frontend system list is full	diagdata.c:413; diagfiles.c:622
@@ -748,7 +748,7 @@ Saves that match no game: disc-ID saves, those of deleted games, files directly 
 Saves: %u (%s)   Save states: %u (%s)	storage.c:613
 SCAN AGAIN	emptyhome.c:741
 Scan incomplete; some entries may be missing	devdiag.c:136
-Scanner skipped %d entries at name, path, depth or count limits	devdiag.c:141
+Scanner skips at name, path, depth or count limits: %d	devdiag.c:141
 Scanning for games...	emptyhome.c:653
 Score: %d   Best: %d	egg.c:796
 Screen brightness	dispage.c:77

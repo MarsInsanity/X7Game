@@ -175,7 +175,7 @@ expect_file("dg_snes", "Solo.bin", "Shown", "startable game")
 expect_system("dg_ports_unplaced", "ports", "Hidden", "no startable games")
 ck(text("dg_ports_unplaced").count("x7fe: x7-portcfg --list") == 1,
    "unplaced Ports: the inspector ran the validator again")
-expect_system("dg_ports_placed", "ports", "Shown", "1 games shown; 1 startable before filters")
+expect_system("dg_ports_placed", "ports", "Shown", "games shown: 1; startable before filters: 1")
 ck(text("dg_ports_placed").count("x7fe: x7-portcfg --list") == 1,
    "placed Ports: the system page ran the validator again")
 expect_file("dg_ports_files", "badport/config.json", "Shown", "no installed emulator can start")

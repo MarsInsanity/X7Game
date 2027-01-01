@@ -377,7 +377,7 @@ const char *diag_system_reason(const struct diag_report *r, int i,
 		return buf;
 	switch (s->reason) {
 	case DS_SHOWN:
-		snprintf(buf, n, T("%d games shown; %d startable before filters"),
+		snprintf(buf, n, T("games shown: %d; startable before filters: %d"),
 			 s->shown_games, s->all_games);
 		break;
 	case DS_UNKNOWN_FOLDER:
@@ -398,22 +398,22 @@ const char *diag_system_reason(const struct diag_report *r, int i,
 		snprintf(buf, n, "%s", T("Hidden: no startable games; every entry is non-game data or grouped content"));
 		break;
 	case DS_CUSTOM_HIDDEN:
-		snprintf(buf, n, T("Hidden: all %d games are excluded by Customization"),
+		snprintf(buf, n, T("Hidden: all games excluded by Customization: %d"),
 			 s->all_games);
 		break;
 	case DS_CHILD_HIDDEN:
-		snprintf(buf, n, T("Hidden: all %d games are excluded by child mode"),
+		snprintf(buf, n, T("Hidden: all games excluded by child mode: %d"),
 			 s->all_games);
 		break;
 	case DS_MIXED_HIDDEN:
-		snprintf(buf, n, T("Hidden: %d games are excluded by Customization or child mode"),
+		snprintf(buf, n, T("Hidden: games excluded by Customization or child mode: %d"),
 			 s->all_games);
 		break;
 	case DS_LIST_FULL:
 		snprintf(buf, n, "%s", T("Hidden: the frontend system list is full"));
 		break;
 	case DS_SCAN_LIMIT:
-		snprintf(buf, n, T("Hidden: %d entries were skipped by scanner name, path, depth or count limits"),
+		snprintf(buf, n, T("Hidden: scanner skips at name, path, depth or count limits: %d"),
 			 s->skips);
 		break;
 	default:
