@@ -113,7 +113,7 @@ Already there	x7files.c:374
 AM	clockpick.c:170
 AM/PM	clockpick.c:131
 An emulator is running: RetroArch settings not reset	apps.c:1123
-Analog sticks not tested	gamepad.c:249
+Analog sticks not tested	gamepad.c:265
 Another drive: left alone	x7files.c:350
 App	appspage.c:1116; mempage.c:201
 App Info	apps.c:974
@@ -400,7 +400,7 @@ Game Switcher	syspage.c:183
 gamelist.xml is damaged: favorites not saved	options.c:845
 gamelist.xml is damaged: rename not saved	search.c:451
 gamelist.xml is too big to edit	options.c:851; search.c:457
-Gamepad tester	gamepad.c:297; syspage.c:533
+Gamepad tester	gamepad.c:313; syspage.c:533
 Games	secpage.c:1116; secpage.c:1365; secpage.c:1644; storage.c:86; storage.c:101; storage.c:2319; ui.c:247
 Games in the switcher	syspage.c:191; syspage.c:250
 games shown: %d; startable before filters: %d	diagdata.c:392
@@ -460,14 +460,14 @@ Hide unscraped files	custpage.c:185
 Hit	sfx.c:103
 Hold FN for	syspage.c:189; syspage.c:242
 Hold FN on Home; hold FN in a game to save and switch	syspage.c:184
-HOLD TO EXIT	gamepad.c:289
+HOLD TO EXIT	gamepad.c:305
 Hooray! You are now a developer	about.c:89
 HOP	egg.c:1029
 Hour	clockpick.c:130
 I want to play a game!	egg.c:69
 In scraped systems, files the scraper didn't find	custpage.c:186
 In standby %s	batpage.c:810
-Input devices: %d	gamepad.c:280
+Input devices: %d	gamepad.c:296
 It can change your PIN, your settings and the console's own software.	appperm.c:908; appperm.c:1118; appperm.c:1516
 It can read, change or delete every file: your games, saves, music, photos.	appperm.c:906; appperm.c:1116; appperm.c:1514
 Its saved position goes. The game, its saves and its save states stay.	switcher.c:1533
@@ -487,7 +487,7 @@ L2 / R2	ingame.c:1150
 Languages	syspage.c:163; syspage.c:172
 Languages, buttons, time	setpages.c:119
 Last 24 hours switched on	batpage.c:648
-Last button: %s	gamepad.c:277
+Last button: %s	gamepad.c:293
 Last full charge %s	batpage.c:1037
 Last game: %s	mempage.c:217
 Last in standby	batpage.c:990
@@ -665,7 +665,7 @@ Press	sfx.c:76
 Press A to hop	egg.c:783
 Press A to start	egg.c:834
 Press any button	x7ui_core.c:2358
-Press each button to test it	gamepad.c:275
+Press each button to test it	gamepad.c:291
 Processes	mempage.c:534
 protected	storage.c:1017
 Provided by X7 Game	biospage.c:70
@@ -677,7 +677,7 @@ Put it next to the games	biospage.c:69
 Quick save	ingame.c:993
 Quit	x7files.c:1613
 quit the game	ingame.c:1133
-R36S	egg.c:1144; gamepad.c:235
+R36S	egg.c:1144; gamepad.c:251
 R36SX (plain boot files)	sysinfo.c:115
 R36SX (V2.7 protected boot)	sysinfo.c:117
 Rail	sfx.c:110
@@ -847,7 +847,7 @@ Systems	custpage.c:164; custpage.c:391; secpage.c:494; secpage.c:1642
 Systems view	viewcards.c:993
 Systems view, Games view	custpage.c:52
 Teal	tint.c:425; viewcards.c:1004
-Tested: %d/%d	gamepad.c:261
+Tested: %d/%d	gamepad.c:277
 TF card	aboutcards.c:421
 That name cannot be used	x7ui_core.c:1922; x7ui_core.c:1929
 The app crashed (signal %d). Log: /share/system/logs/last-game.log	launch_apps.c:156

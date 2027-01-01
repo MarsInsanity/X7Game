@@ -86,6 +86,14 @@ ck(pad_initial_edge.count("x7fe: gamepad open devices 1 tested 0/15") == 1,
    "gamepad initial-edge run did not open a fresh tester")
 ck("x7fe: gamepad tested X 1/15" in pad_initial_edge,
    "gamepad: release and new press between frames left initial X blocked")
+ck("Last button: X" in draw("pad_order_fn_x"),
+   "gamepad: an earlier deferred FN overwrote a later X")
+ck("Last button: FN" in draw("pad_order_x_fn"),
+   "gamepad: a later deferred FN did not overwrite an earlier X")
+for tag in ("dg_pad_order_fn_x", "dg_pad_order_x_fn"):
+    ck("x7fe: gamepad tested FN" in text(tag) and
+       "x7fe: gamepad tested X" in text(tag),
+       f"gamepad: {tag} did not test both ordered inputs")
 
 for folder in ("snes", "psx", "fbneo", "pico8"):
     expect_system("dg_basic_systems", folder, "Shown", "games shown")

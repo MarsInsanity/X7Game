@@ -48,8 +48,18 @@ static void press_note(long long mono_ms)
 
 /* Transitions between one input poll and the next animation frame. The
  * gamepad tester takes these; everywhere else they saturate until the next
- * input_edges_clear(). */
+ * input_edges_clear(). Press serials stay monotonic across that clear, so
+ * deferred FN and ordinary presses can be put back in order. */
 static unsigned char released[K_COUNT], fn_presses, fn_releases;
+static unsigned long long press_clock, press_seqs[K_COUNT], fn_press_seq;
+
+static void note_press_seq(int k)
+{
+	if (k == -1)
+		fn_press_seq = ++press_clock;
+	else if (k >= 0 && k < K_COUNT)
+		press_seqs[k] = ++press_clock;
+}
 
 static void edge_count(unsigned char *n)
 {
@@ -84,6 +94,18 @@ int input_take_fn_press(void)
 int input_take_fn_release(void)
 {
 	return take_edge(&fn_releases);
+}
+
+int input_peek_release(int k)
+{
+	return k >= 0 && k < K_COUNT ? released[k] : 0;
+}
+
+unsigned long long input_press_seq(int k)
+{
+	if (k == -1)
+		return fn_press_seq;
+	return k >= 0 && k < K_COUNT ? press_seqs[k] : 0;
 }
 
 #ifndef X7_HEADLESS
@@ -237,6 +259,7 @@ static void key_change(int k, int down)
 	if (!down)
 		edge_count(&released[k]);
 	if (down) {
+		note_press_seq(k);
 		if ((qtail + 1) % 16 != qhead) {
 			queue[qtail] = k;
 			qtail = (qtail + 1) % 16;
@@ -286,6 +309,8 @@ static void handle(const struct input_event *ev)
 
 			if (down != fn_held) {
 				edge_count(down ? &fn_presses : &fn_releases);
+				if (down)
+					note_press_seq(-1);
 				fn_held = down;
 			}
 		}
@@ -1208,6 +1233,8 @@ static int script_poll(int quiet)
 
 				if (down != script_fn) {
 					edge_count(down ? &fn_presses : &fn_releases);
+					if (down)
+						note_press_seq(-1);
 					script_fn = down;
 				}
 				continue;
@@ -1227,6 +1254,8 @@ static int script_poll(int quiet)
 					rep_key = -1;
 				continue;
 			}
+			if (!script_held[k])
+				note_press_seq(k);
 			script_held[k] = 1;
 			if (k <= K_RIGHT || k == K_L2 || k == K_R2) {
 				rep_key = k;

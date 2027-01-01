@@ -38,6 +38,10 @@ void input_edges_clear(void);
 int  input_take_release(int k);
 int  input_take_fn_press(void);
 int  input_take_fn_release(void);
+/* A release peek does not consume the edge. Press serials are monotonic and
+ * stay across input_edges_clear(); k=-1 asks for FN, not an ordinary key. */
+int  input_peek_release(int k);
+unsigned long long input_press_seq(int k);
 
 /*
  * While a game runs: every input device is read beside the emulator, which

@@ -555,6 +555,47 @@ static void test_launcher_edges(void)
 	CHECK(input_take_fn_release() == 1);
 }
 
+/* Press serials retain the order of FN and ordinary keys read together;
+ * the release peek used before pad_key() must not consume the edge. */
+static void test_press_order(void)
+{
+	unsigned long long fn_seq, x_seq;
+
+	make(0, 0, 0);
+	input_open_raw();
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	CHECK(input_poll(1000) == -1);
+	CHECK(input_ndev() == 1);
+	input_edges_clear();
+
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+	CHECK(input_poll(0) == K_X);
+	fn_seq = input_press_seq(-1);
+	x_seq = input_press_seq(K_X);
+	CHECK(fn_seq != 0 && x_seq > fn_seq);
+	CHECK(input_peek_release(K_X) == 1);
+	CHECK(input_peek_release(K_X) == 1);
+	CHECK(input_take_release(K_X) == 1);
+	CHECK(input_peek_release(K_X) == 0);
+
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	CHECK(input_poll(0) == K_X);
+	x_seq = input_press_seq(K_X);
+	CHECK(x_seq > fn_seq);
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_press_seq(-1) > x_seq);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+	CHECK(input_poll(0) == -1);
+	input_close();
+	input_edges_clear();
+}
+
 /* A node whose reads the kernel answers with EIO (a pad that died under a
  * read): closed like one that was unplugged, and out of the poll set at
  * once - poll() would else say POLLIN for ever (the data is still in the
@@ -626,6 +667,7 @@ int main(void)
 	test_device_appears();
 	test_launcher_appears();
 	test_launcher_edges();
+	test_press_order();
 	test_read_eio();
 	test_axis_first_press();
 	reset();

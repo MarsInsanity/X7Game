@@ -44,6 +44,7 @@ static unsigned char tested[K_COUNT], blocked[K_COUNT], shown[K_COUNT];
 static int fn_tested, fn_blocked, fn_shown;
 static int page_up, dirty, last_key = LAST_NONE, b_exit, shown_ndev = -1;
 static long long b_since;
+static unsigned long long last_seq;
 
 static const char *label_of(int key)
 {
@@ -66,9 +67,15 @@ static int tested_n(void)
 
 static void note_key(int k)
 {
+	unsigned long long seq;
+
 	if (k < 0 || k >= K_COUNT || blocked[k])
 		return;
-	last_key = k;
+	seq = input_press_seq(k);
+	if (seq > last_seq) {
+		last_key = k;
+		last_seq = seq;
+	}
 	dirty = 1;
 	if (!tested[k]) {
 		tested[k] = 1;
@@ -79,9 +86,15 @@ static void note_key(int k)
 
 static void note_fn(void)
 {
+	unsigned long long seq;
+
 	if (fn_blocked)
 		return;
-	last_key = -1;
+	seq = input_press_seq(-1);
+	if (seq > last_seq) {
+		last_key = -1;
+		last_seq = seq;
+	}
 	dirty = 1;
 	if (!fn_tested) {
 		fn_tested = 1;
@@ -118,6 +131,9 @@ static int pad_key(struct page *p, int k)
 {
 	if (k < 0 || k >= K_COUNT)
 		return 0;
+	/* A fresh tap may be queued before the frame that takes its release. */
+	if (blocked[k] && input_peek_release(k))
+		blocked[k] = 0;
 	note_key(k);
 	return 1;
 }
@@ -174,8 +190,8 @@ static int pad_anim(struct page *p, double dt)
 			return 1;
 		}
 	}
-	/* FN has no key event: press edges catch taps between frames. note_fn()
-	 * updates the last button on every press but counts only the first. */
+	/* FN has no key event: press edges catch taps between frames. The newest
+	 * press updates the last button; only the first FN press adds to the count. */
 	fn_press = input_take_fn_press();
 	fn_release = input_take_fn_release();
 	down = input_fn_held();
