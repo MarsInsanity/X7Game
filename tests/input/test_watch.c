@@ -258,7 +258,8 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 
 /* ------------------------------------------------------------- the tests */
 
-static long ev_sec = 1000, ev_usec;
+/* Zero is CLOCK_MONOTONIC's epoch: always past, whatever the host uptime. */
+static long ev_sec, ev_usec;
 
 /* an event on a device's pipe, as the kernel would queue it (what a device
  * someone else grabbed never gets: the test writes nothing there) */
@@ -733,7 +734,7 @@ static void test_entry_backlog_clear(void)
 	CHECK(input_fn_held() == 0);
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
@@ -753,7 +754,7 @@ static void test_cross_device_order(void)
 	CHECK(dev[RAW].clock_id == CLOCK_MONOTONIC);
 	CHECK(dev[NEW].clock_id == CLOCK_MONOTONIC);
 
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 100;
 	send(NEW, EV_KEY, BTN_MODE, 1);
 	send(NEW, EV_KEY, BTN_MODE, 0);
@@ -777,7 +778,7 @@ static void test_cross_device_order(void)
 	CHECK(input_press_seq(-1) > input_press_seq(K_X));
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
@@ -819,7 +820,7 @@ static void test_capped_batch_order(void)
 	CHECK(fn2 != 0 && x2 > fn2);
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
@@ -869,7 +870,7 @@ static void test_backlog_allocation_failure(void)
 	CHECK(input_poll(0) == -1);
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
@@ -911,7 +912,7 @@ static void test_close_backlog_clear(void)
 	CHECK(input_fn_held() == 0);
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
@@ -927,7 +928,7 @@ static void test_clock_fallback(void)
 		.keys = { BTN_MODE, BTN_SOUTH }, .present = 1 };
 	input_open_raw();
 	CHECK(input_ndev() == 2);
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 200;
 	send(RAW, EV_KEY, BTN_NORTH, 1);
 	send(RAW, EV_KEY, BTN_NORTH, 0);
@@ -941,7 +942,7 @@ static void test_clock_fallback(void)
 	CHECK(input_poll(0) == -1);
 	input_close();
 	input_edges_clear();
-	ev_sec = 1000;
+	ev_sec = 0;
 	ev_usec = 0;
 }
 
