@@ -1070,6 +1070,7 @@ static int script_key(const char *t)
  *   Wxfer=ejected                          writes what the stand-in
  *                                          x7-usb-transfer says is "status"
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
+ *   Wsystems=<text>                      writes /usr/share/x7game/systems.txt
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
  *   Wsecreload                             reads the security file again
@@ -1092,6 +1093,7 @@ static void script_world(const char *tok)
 		{ "udc=", "/sys/class/udc/fake.usb/state" },
 		{ "xfer=", "/run/x7-fake-usbxfer.status" },
 		{ "devopts=", "/boot/x7game/devopts" },
+		{ "systems=", "/usr/share/x7game/systems.txt" },
 	};
 	char path[600], tmp[620], text[256];
 	FILE *f;

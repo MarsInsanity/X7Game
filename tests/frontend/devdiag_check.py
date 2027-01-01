@@ -153,6 +153,15 @@ ck("1 / 5" in resume_after and "mario.smc" in resume_after and
    "No files in this folder" not in resume_after,
    "files resume: the tab round trip lost the file rows")
 
+reorder = text("dg_resume_reorder")
+ck(reorder.count("x7fe: devfiles snes games 3 entries 5 error 0") == 2,
+   "files reorder: resume did not find the same folder by identity")
+ck("x7fe: devfiles psx " not in reorder,
+   "files reorder: the stale numeric index scanned PSX instead of SNES")
+ck("mario.smc" in draw("reorder_after") and
+   "No files in this folder" not in draw("reorder_after"),
+   "files reorder: the resumed page did not keep the SNES rows")
+
 expect_system("dg_meta_systems", "nes", "Shown", "games shown")
 expect_system("dg_meta_systems", "gb", "Hidden", "excluded by Customization")
 expect_system("dg_meta_systems", "gba", "Shown", "games shown")

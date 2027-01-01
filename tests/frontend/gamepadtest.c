@@ -141,6 +141,26 @@ static void test_b_hold_restart(void)
 	expect("the held B exits only once", pops, 1);
 }
 
+static void test_initial_b(void)
+{
+	reset();
+	fake_held[K_B] = 1;
+	open_pad();
+	expect("initially held B starts blocked", blocked[K_B], 1);
+	fake_now = 100;
+	fake_release[K_B] = 1;		/* release and press between frames */
+	(void)pad_anim(NULL, 0.016);
+	expect("initial B release edge unblocks it", blocked[K_B], 0);
+	expect("initial B fresh press is tested", tested[K_B], 1);
+	expect("initial B release restarts the hold", (int)b_since, 100);
+	fake_now = 1099;
+	(void)pad_anim(NULL, 0.016);
+	expect("initial B second hold is short at t=1099", pops, 0);
+	fake_now = 1100;
+	(void)pad_anim(NULL, 0.016);
+	expect("initial B second hold exits at t=1100", pops, 1);
+}
+
 static void test_initial_release(void)
 {
 	reset();
@@ -200,6 +220,7 @@ int main(void)
 {
 	test_device_count();
 	test_b_hold_restart();
+	test_initial_b();
 	test_initial_release();
 	test_fn_edges();
 	printf("%s\n", fails ? "FAIL: gamepadtest" : "gamepadtest: PASS");

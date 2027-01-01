@@ -21,6 +21,7 @@ struct diag_list {
 static struct diag_report R;
 static struct diag_list systems_list, files_list;
 static int systems_up, files_up, file_system;
+static char file_folder[512];
 
 static void list_clamp(struct diag_list *l)
 {
@@ -202,7 +203,11 @@ static int systems_key(struct page *p, int k)
 	if (list_key(&systems_list, k))
 		return 1;
 	if (k == K_A && R.nsystems) {
+		systems_list.n = R.nsystems;
+		list_clamp(&systems_list);
 		file_system = systems_list.sel;
+		snprintf(file_folder, sizeof(file_folder), "%s",
+			 R.systems[file_system].folder);
 		nav_push(&pd_devfiles, R.systems[file_system].name);
 		return 1;
 	}
@@ -228,10 +233,20 @@ static void files_build(struct page *p)
 	memset(&files_list, 0, sizeof(files_list));
 	if (file_system >= R.nsystems) {
 		/* Tab return rebuilds only this page; restore the report the systems
-		 * page below still uses. */
+		 * page below uses, and find the same folder by name, not its old index. */
 		diag_report_free(&R);
 		systems_up = 1;
 		(void)diag_systems_load(&R);
+		for (file_system = 0; file_system < R.nsystems; file_system++)
+			if (!strcmp(R.systems[file_system].folder, file_folder))
+				break;
+		systems_list.n = R.nsystems;
+		systems_list.sel = file_system;
+		list_clamp(&systems_list);
+		if (file_system == R.nsystems) {
+			R.scan_error = ENOENT;
+			return;
+		}
 	}
 	(void)diag_files_load(&R, file_system);
 	files_list.n = R.nfiles;
