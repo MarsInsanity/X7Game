@@ -1382,7 +1382,7 @@ static int script_poll(int quiet)
 				continue;
 			}
 			k = script_key(t + 1);
-			if (k < 0)
+			if (k < 0 || k >= K_COUNT)
 				continue;
 			if (quiet && t[0] == '+') {
 				sidx--;
