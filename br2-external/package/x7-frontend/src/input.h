@@ -33,7 +33,8 @@ int  input_fn_held(void);
 
 /* Button transitions since the last take, for a page that samples held
  * state less often than input_poll() runs. Each take returns the pending
- * count (saturated at 255) and clears it; input_edges_clear() drops all. */
+ * count (saturated at 255) and clears it; input_edges_clear() drops all and
+ * any queued native press. */
 void input_edges_clear(void);
 int  input_take_release(int k);
 int  input_take_fn_press(void);

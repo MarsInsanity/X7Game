@@ -142,6 +142,9 @@ run dg_pad_fn_edge "$PGROOT" "$DG_PAD,+FN,-FN,w100,q"
 run dg_pad_initial_edge "$PGROOT" "$DG_HOME,$DG_DEV,D,D,D,D,D,+X,A,w500,-X,+X,w100,q"
 run dg_pad_order_fn_x "$PGROOT" "$DG_PAD,+FN,-FN,+X,-X,w100,spad_order_fn_x,q" X7FE_DRAWLOG=1
 run dg_pad_order_x_fn "$PGROOT" "$DG_PAD,+X,-X,+FN,-FN,w100,spad_order_x_fn,q" X7FE_DRAWLOG=1
+run dg_pad_plain_x "$PGROOT" "$DG_PAD,X,w100,spad_plain_x,q" X7FE_DRAWLOG=1
+run dg_pad_plain_after_a "$PGROOT" "$DG_PAD,+A,-A,X,w100,spad_plain_after_a,q" X7FE_DRAWLOG=1
+run dg_pad_plain_fn_x "$PGROOT" "$DG_PAD,+FN,-FN,X,w100,spad_plain_fn_x,q" X7FE_DRAWLOG=1
 
 echo "== DG: issue 46's folders and the basic file reasons =="
 dg_systems dg_basic_systems X7FE_EMU_MISSING=picodrive

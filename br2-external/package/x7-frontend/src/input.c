@@ -48,10 +48,14 @@ static void press_note(long long mono_ms)
 
 /* Transitions between one input poll and the next animation frame. The
  * gamepad tester takes these; everywhere else they saturate until the next
- * input_edges_clear(). Press serials stay monotonic across that clear, so
- * deferred FN and ordinary presses can be put back in order. */
+ * input_edges_clear(), which also drops any queued native press. Press
+ * serials stay monotonic across that clear, so deferred FN and ordinary
+ * presses can be put back in order. */
 static unsigned char released[K_COUNT], fn_presses, fn_releases;
 static unsigned long long press_clock, press_seqs[K_COUNT], fn_press_seq;
+#ifndef X7_HEADLESS
+static int queue[16], qhead, qtail;
+#endif
 
 static void note_press_seq(int k)
 {
@@ -79,6 +83,9 @@ void input_edges_clear(void)
 {
 	memset(released, 0, sizeof(released));
 	fn_presses = fn_releases = 0;
+#ifndef X7_HEADLESS
+	qhead = qtail = 0;
+#endif
 }
 
 int input_take_release(int k)
@@ -114,7 +121,6 @@ static int in_fd[MAX_IN], nin;
 static int held[K_COUNT];
 static int fn_held;		/* FN (BTN_MODE) is down */
 static int hat_x, hat_y;
-static int queue[16], qhead, qtail;
 static int rep_key = -1;
 static long long rep_at;
 static long long last_scan;	/* when the devices were last looked for */
@@ -197,7 +203,7 @@ static int scan_inputs(int want_pad)
 	while ((e = readdir(d))) {
 		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
 		char path[288], name[96] = "";
-		int fd, ok;
+		int fd, ok, clk = CLOCK_MONOTONIC;
 
 		if (strncmp(e->d_name, "event", 5))
 			continue;
@@ -211,6 +217,7 @@ static int scan_inputs(int want_pad)
 		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue;
+		ioctl(fd, EVIOCSCLOCKID, &clk);
 		ioctl(fd, EVIOCGNAME(sizeof(name)), name);
 		memset(keys, 0, sizeof(keys));
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys);
@@ -329,11 +336,20 @@ static void handle(const struct input_event *ev)
 	}
 }
 
+static int event_before(const struct input_event *a,
+			 const struct input_event *b)
+{
+	return a->input_event_sec < b->input_event_sec ||
+	       (a->input_event_sec == b->input_event_sec &&
+		a->input_event_usec < b->input_event_usec);
+}
+
 /* wait up to wait ms (-1: no limit) for button events and take them in */
 static void read_events(int wait)
 {
+	static struct input_event got[MAX_IN * 32], tmp;
 	struct pollfd fds[MAX_IN];
-	int i;
+	int i, j, n = 0, gone = 0;
 
 	for (i = 0; i < nin; i++) {
 		fds[i].fd = in_fd[i];
@@ -355,12 +371,24 @@ static void read_events(int wait)
 			 * watched and rescan, or poll keeps reporting the
 			 * dead fd at once and the read fails on every
 			 * turn, burning the whole wait with it */
-			open_inputs(0);
+			gone = 1;
 			break;
 		}
 		for (k = 0; r > 0 && k < r / (ssize_t)sizeof(ev[0]); k++)
-			handle(&ev[k]);
+			got[n++] = ev[k];
 	}
+	/* Every open selected CLOCK_MONOTONIC. Dispatch in timestamp order,
+	 * stably for equal timestamps, not in descriptor order. */
+	for (i = 1; i < n; i++) {
+		tmp = got[i];
+		for (j = i; j > 0 && event_before(&tmp, &got[j - 1]); j--)
+			got[j] = got[j - 1];
+		got[j] = tmp;
+	}
+	for (i = 0; i < n; i++)
+		handle(&got[i]);
+	if (gone)
+		open_inputs(0);
 }
 
 /* the next button press (with auto-repeat), or -1 after timeout_ms */
@@ -1320,6 +1348,7 @@ static int script_poll(int quiet)
 				return -1;
 			}
 			if (k >= 0) {
+				note_press_seq(k);
 				press_note(now_ms());
 				return k;
 			}

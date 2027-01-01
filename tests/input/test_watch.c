@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "hooktab.h"
@@ -54,6 +55,7 @@ struct fake {
 	int busy;		/* another process holds the grab */
 	int grabbed;		/* we hold it */
 	int eio;		/* the kernel answers its reads with EIO */
+	int clock_id;		/* the event clock EVIOCSCLOCKID selected */
 	int rfd, wfd;		/* the pipe: the frontend reads rfd */
 } dev[NDEV];
 
@@ -197,6 +199,7 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 		return 0;
 	}
 	case 0xa0:			/* EVIOCSCLOCKID */
+		d->clock_id = *(int *)arg;
 		return 0;
 	case 0x90:			/* EVIOCGRAB */
 		if ((int)(long)arg) {
@@ -596,6 +599,74 @@ static void test_press_order(void)
 	input_edges_clear();
 }
 
+/* Entry clears pending ordinary presses, not held state or press serials. */
+static void test_entry_queue_clear(void)
+{
+	unsigned long long x_seq, y_seq;
+
+	make(0, 0, 0);
+	input_open_raw();
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_EAST, BTN_NORTH, BTN_WEST, BTN_SOUTH, BTN_MODE },
+		.present = 1 };
+	CHECK(input_poll(1000) == -1);
+	CHECK(input_ndev() == 1);
+	input_edges_clear();
+
+	send(NEW, EV_KEY, BTN_EAST, 1);
+	send(NEW, EV_KEY, BTN_EAST, 0);
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+	send(NEW, EV_KEY, BTN_WEST, 1);
+	CHECK(input_poll(0) == K_A);
+	x_seq = input_press_seq(K_X);
+	y_seq = input_press_seq(K_Y);
+	CHECK(input_held(K_Y) == 1);
+	input_edges_clear();
+	CHECK(input_held(K_Y) == 1);
+	CHECK(input_press_seq(K_X) == x_seq);
+	CHECK(input_press_seq(K_Y) == y_seq);
+	CHECK(input_peek_release(K_X) == 0);
+	CHECK(input_poll(0) == -1);
+	send(NEW, EV_KEY, BTN_WEST, 0);
+	CHECK(input_poll(0) == -1);
+	input_close();
+	input_edges_clear();
+}
+
+/* Devices are read in descriptor order, but their events are dispatched in
+ * timestamp order on one clock, even within the same millisecond. */
+static void test_cross_device_order(void)
+{
+	unsigned long long fn_seq, x_seq;
+
+	make(0, 0, 0);
+	dev[RAW] = (struct fake){ .name = "gpio-keys",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 2);
+	CHECK(dev[RAW].clock_id == CLOCK_MONOTONIC);
+	CHECK(dev[NEW].clock_id == CLOCK_MONOTONIC);
+
+	ev_sec = 1000;
+	ev_usec = 100;
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	ev_usec = 200;
+	send(RAW, EV_KEY, BTN_NORTH, 1);
+	send(RAW, EV_KEY, BTN_NORTH, 0);
+	CHECK(input_poll(0) == K_X);
+	fn_seq = input_press_seq(-1);
+	x_seq = input_press_seq(K_X);
+	CHECK(fn_seq != 0 && x_seq > fn_seq);
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
 /* A node whose reads the kernel answers with EIO (a pad that died under a
  * read): closed like one that was unplugged, and out of the poll set at
  * once - poll() would else say POLLIN for ever (the data is still in the
@@ -668,6 +739,8 @@ int main(void)
 	test_launcher_appears();
 	test_launcher_edges();
 	test_press_order();
+	test_entry_queue_clear();
+	test_cross_device_order();
 	test_read_eio();
 	test_axis_first_press();
 	reset();

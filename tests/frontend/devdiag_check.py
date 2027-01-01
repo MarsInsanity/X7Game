@@ -94,6 +94,14 @@ for tag in ("dg_pad_order_fn_x", "dg_pad_order_x_fn"):
     ck("x7fe: gamepad tested FN" in text(tag) and
        "x7fe: gamepad tested X" in text(tag),
        f"gamepad: {tag} did not test both ordered inputs")
+ck("Last button: X" in draw("pad_plain_x"),
+   "gamepad: a plain headless X did not update Last button")
+ck("x7fe: gamepad tested X 1/15" in text("dg_pad_plain_x"),
+   "gamepad: a plain headless X was not tested")
+ck("Last button: X" in draw("pad_plain_after_a"),
+   "gamepad: a plain X did not follow an earlier A")
+ck("Last button: X" in draw("pad_plain_fn_x"),
+   "gamepad: a plain X did not follow an earlier FN")
 
 for folder in ("snes", "psx", "fbneo", "pico8"):
     expect_system("dg_basic_systems", folder, "Shown", "games shown")
