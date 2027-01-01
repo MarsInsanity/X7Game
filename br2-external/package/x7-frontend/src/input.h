@@ -17,6 +17,7 @@ enum {
 void input_open(int wait_ms);	/* virtual pad within wait_ms, else raw */
 void input_open_raw(void);	/* the raw button devices only (x7ui) */
 int  input_ndev(void);		/* button devices open now */
+int  input_held(int k);	/* 1 while button k is down */
 void input_close(void);
 int  input_poll(int timeout_ms);	/* next key press, or -1 */
 void pad_poll(int ms);		/* the pad's sampling interval */

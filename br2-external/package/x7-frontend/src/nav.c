@@ -825,7 +825,7 @@ int nav_key(int k)
 	if ((k == K_L1 || k == K_R1) && p && (p->def->flags & PF_DIALOG))
 		return 1;	/* a dialog is modal: no tab behind it */
 	if (k == K_L1 || k == K_R1) {
-		if (!p || !(p->def->flags & PF_KEYBOARD)) {
+		if (!p || !(p->def->flags & (PF_KEYBOARD | PF_SHOULDERS))) {
 			/* a screen direction: the tab on the button's
 			 * side, the next one for R1 (L1 right to left) */
 			int dir = rtl_dir(k == K_R1);

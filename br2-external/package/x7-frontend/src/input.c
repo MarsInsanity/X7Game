@@ -421,6 +421,11 @@ int input_ndev(void)
 	return nin;
 }
 
+int input_held(int k)
+{
+	return k >= 0 && k < K_COUNT ? held[k] : 0;
+}
+
 void input_close(void)
 {
 	close_inputs();
@@ -903,11 +908,13 @@ static int nscript, sidx;
 static int wait_left, done, script_ready;
 static int rep_key = -1, rep_left;	/* the key held, and its repeat */
 static int script_fn;			/* FN held: +FN .. -FN */
+static int script_held[K_COUNT];
 
 void input_release_all(void)
 {
 	if (rep_key >= 0)
 		fprintf(stderr, "x7fe: input released (held %d)\n", rep_key);
+	memset(script_held, 0, sizeof(script_held));
 	rep_key = -1;
 	script_fn = 0;
 }
@@ -1141,10 +1148,12 @@ static int script_poll(int quiet)
 				return -1;
 			}
 			if (t[0] == '-') {
+				script_held[k] = 0;
 				if (rep_key == k)
 					rep_key = -1;
 				continue;
 			}
+			script_held[k] = 1;
 			if (k <= K_RIGHT || k == K_L2 || k == K_R2) {
 				rep_key = k;
 				rep_left = 300;
@@ -1233,6 +1242,11 @@ void input_open_raw(void)
 int input_ndev(void)
 {
 	return getenv("X7FE_NOPAD") ? 0 : 1;
+}
+
+int input_held(int k)
+{
+	return k >= 0 && k < K_COUNT ? script_held[k] : 0;
 }
 
 void input_close(void)

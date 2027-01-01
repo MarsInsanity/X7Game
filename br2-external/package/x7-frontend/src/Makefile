@@ -25,7 +25,7 @@ SOURCES = main.c ui.c frame.c scenes.c search.c options.c launch.c \
 	dispage.c syspage.c clockpick.c reset.c bootfile.c toast.c custpage.c \
 	stars.c ginfo.c layer.c overlay.c battery.c apps.c appicon.c appperm.c ease.c spin.c ripple.c \
 	lift.c i18n.c cjkfont.c storscan.c shelf.c storage.c usage.c thumb.c egg.c sfx.c \
-	devopts.c audiomono.c bugrep.c emptyhome.c \
+	devopts.c audiomono.c bugrep.c emptyhome.c gamepad.c diagdata.c diagfiles.c devdiag.c \
 	batlog.c batpage.c standby.c handheld.c \
 	appspage.c appstore.c \
 	hints.c hooks.c hooktab.c textshape.c mirror.c \

@@ -35,7 +35,7 @@
 #include "settings.h"
 #include "toast.h"
 
-#define SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
+#define SYSTEMS_FILE	G_SYSTEMS_FILE
 #define MODELS_DIR	"/usr/share/x7game/frontend/models"
 #define SHARE_LOW	(8ULL << 20)
 
@@ -372,7 +372,15 @@ void path_of(char *dst, size_t n, const char *path)
 static int emu_installed(const char *emu)
 {
 #ifdef X7_HEADLESS
-	(void)emu;
+	const char *missing = getenv("X7FE_EMU_MISSING"), *p;
+
+	for (p = missing; p && *p;) {
+		size_t n = strcspn(p, ",");
+
+		if (strlen(emu) == n && !strncmp(p, emu, n))
+			return 0;
+		p += n + (p[n] == ',');
+	}
 	return 1;
 #else
 	char path[256];
@@ -382,6 +390,11 @@ static int emu_installed(const char *emu)
 	snprintf(path, sizeof(path), "/usr/lib/libretro/%s_libretro.so", emu);
 	return access(path, R_OK) == 0;
 #endif
+}
+
+int games_emu_there(const char *emu)
+{
+	return emu_installed(emu);
 }
 
 static int save_like(const char *name);
@@ -951,6 +964,7 @@ static void ports_system(void)
 	snprintf(path, sizeof(path), "%s/%s", ROMS, PORTS_FOLDER);
 	path_of(full, sizeof(full), path);
 	n = scan_games(full, PORTS_FOLDER, &g, NULL, 0, 0, NULL, NULL);
+	cnt[G_PORTS].files = n > 0 ? n : 0;
 	if (n <= 0) {
 		free(g);
 		return;
@@ -1339,6 +1353,7 @@ const struct gsystem *games_sys(int i)
 }
 
 static int scan_unhidden;	/* games_scan_all(): Customization hides nothing */
+static struct gscan_diag *scan_diag;
 
 /* the games of one system folder as the card holds them, with only
  * Customization's hiding (gmeta.h) and no child mode's rule: the
@@ -1362,14 +1377,31 @@ int games_scan_folder(const char *folder, struct ggame **out)
 /* the same with no hiding at all, not even Customization's: every game of
  * the folder the card has (the Security page splits a folder's entry into
  * one for each game it covered, hidden ones too) */
+int games_scan_unfiltered(const char *folder, struct ggame **out,
+			  struct gscan_diag *diag)
+{
+	char path[300], full[600];
+	int n, oom = 0, skips = 0;
+
+	if (!folder || !out)
+		return -1;
+	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
+	path_of(full, sizeof(full), path);
+	scan_unhidden = 1;
+	scan_diag = diag;
+	n = scan_games(full, folder, out, NULL, 0, 0, &oom, &skips);
+	scan_diag = NULL;
+	scan_unhidden = 0;
+	if (diag)
+		diag->count = skips;
+	return oom ? -1 : n;
+}
+
 int games_scan_all(const char *folder, struct ggame **out)
 {
-	int n;
-
-	scan_unhidden = 1;
-	n = games_scan_folder(folder, out);
-	scan_unhidden = 0;
-	return n;
+	if (!folder || !games_sys_folder(folder))
+		return -1;
+	return games_scan_unfiltered(folder, out, NULL);
 }
 
 /* the entry key of the game <g> of the system folder <folder> (the key
@@ -2739,6 +2771,8 @@ static int emit(struct sctx *c, const char *dir, const char *rel,
 	}
 	if (depth >= 2 && c->nested >= G_NEST_MAX) {
 		c->skips++;
+		if (scan_diag && scan_diag->nest_skip)
+			scan_diag->nest_skip(rel, fname, scan_diag->ctx);
 		return 0;
 	}
 	l = snprintf(full, sizeof(full), "%s/%s", dir, fname);
@@ -2779,6 +2813,32 @@ static int sidecar(const char *name)
 		if (ext_is(name, sc[i]))
 			return 1;
 	return 0;
+}
+
+unsigned games_raw_flags(const char *folder, const char *name, int is_dir)
+{
+	int md = md_roms(folder);
+	unsigned f = 0;
+
+	if (name[0] == '.')
+		f |= G_RAW_DOTFILE;
+	if (!strncasecmp(name, "gamelist.", 9))
+		f |= G_RAW_GAMELIST;
+	if (hidden(name, md))
+		f |= save_like(name) ? G_RAW_SAVE : G_RAW_EXTENSION;
+	if (is_dir && !strcmp(name, "media"))
+		f |= G_RAW_MEDIA;
+	if (!is_dir && only_roms(md) && !ext_in_list(name, only_roms(md)))
+		f |= G_RAW_DATA;
+	if (strlen(name) >= 256)
+		f |= G_RAW_NAME_LONG;
+	if (ext_is_track(name))
+		f |= G_RAW_TRACK;
+	if (sidecar(name) || ((md & ROMS_J2ME) && ext_in_list(name, "jad")))
+		f |= G_RAW_SIDECAR;
+	if (ext_is_image(name))
+		f |= G_RAW_IMAGE;
+	return f;
 }
 
 /* the file name without its extension, to compare two */
@@ -3368,6 +3428,7 @@ static int scan_games(const char *base, const char *folder,
 	 * unscraped" would hide them all); child mode's rule all the same */
 	if (ports_is(folder)) {
 		ng = ports_scan(base, &g);
+		scan_files = ng > 0 ? ng : 0;
 		if (ng < 0) {
 			if (oom)
 				*oom = 1;
@@ -3512,6 +3573,7 @@ int games_tally(const char *folder, const struct gcount *was,
 	if (ports_is(folder)) {
 		now->games = scan_games(base, folder, NULL, NULL, 1, 0, &oom,
 					NULL);
+		now->files = scan_files;
 		return oom ? -1 : 0;
 	}
 	/* (its size and date first: one that is written while it is read is
