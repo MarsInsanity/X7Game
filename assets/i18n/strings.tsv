@@ -677,7 +677,7 @@ Put it next to the games	biospage.c:69
 Quick save	ingame.c:993
 Quit	x7files.c:1613
 quit the game	ingame.c:1133
-R36S	egg.c:1144
+R36S	egg.c:1144; gamepad.c:209
 R36SX (plain boot files)	sysinfo.c:115
 R36SX (V2.7 protected boot)	sysinfo.c:117
 Rail	sfx.c:110

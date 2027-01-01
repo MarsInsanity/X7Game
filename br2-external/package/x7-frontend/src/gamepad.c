@@ -206,7 +206,7 @@ static void draw_body(void)
 	gfx_round_rect(332, 80, 276, 348, 16, C_PANEL);
 	gfx_round_rect(55, 143, 230, 60, 8, C_BORDER);
 	gfx_round_rect(57, 145, 226, 56, 6, C_PANEL);
-	gfx_text_center(170, 161, 20, C_INK2, "R36S");
+	gfx_text_center(170, 161, 20, C_INK2, T("R36S"));
 	for (i = 0; i < 3; i++)
 		for (j = 0; j < 4; j++)
 			gfx_fill(146 + j * 12, 214 + i * 6, 8, 2, C_INK2);
