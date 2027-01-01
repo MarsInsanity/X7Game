@@ -48,13 +48,18 @@ static void press_note(long long mono_ms)
 
 /* Transitions between one input poll and the next animation frame. The
  * gamepad tester takes these; everywhere else they saturate until the next
- * input_edges_clear(), which also drops any queued native press. Press
- * serials stay monotonic across that clear, so deferred FN and ordinary
- * presses can be put back in order. */
+ * input_edges_clear(), which drops queued native presses after applying
+ * pending events to held state without new edges. Press serials stay
+ * monotonic across that clear, so deferred FN and ordinary presses can be
+ * put back in order. */
 static unsigned char released[K_COUNT], fn_presses, fn_releases;
 static unsigned long long press_clock, press_seqs[K_COUNT], fn_press_seq;
 #ifndef X7_HEADLESS
 static int queue[16], qhead, qtail;
+static struct input_event *backlog;
+static size_t backlog_n, backlog_cap;
+static int clearing_edges;
+static void clear_backlog(void);
 #endif
 
 static void note_press_seq(int k)
@@ -81,6 +86,9 @@ static int take_edge(unsigned char *n)
 
 void input_edges_clear(void)
 {
+#ifndef X7_HEADLESS
+	clear_backlog();
+#endif
 	memset(released, 0, sizeof(released));
 	fn_presses = fn_releases = 0;
 #ifndef X7_HEADLESS
@@ -118,6 +126,7 @@ unsigned long long input_press_seq(int k)
 #ifndef X7_HEADLESS
 
 static int in_fd[MAX_IN], nin;
+static unsigned char clock_ok[MAX_IN];
 static int held[K_COUNT];
 static int fn_held;		/* FN (BTN_MODE) is down */
 static int hat_x, hat_y;
@@ -152,12 +161,17 @@ static int event_count(void)
 	return n;
 }
 
-static long long now_ms(void)
+static long long now_us(void)
 {
 	struct timespec ts;
 
 	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+	return ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
+}
+
+static long long now_ms(void)
+{
+	return now_us() / 1000;
 }
 
 static void close_inputs(void)
@@ -178,11 +192,16 @@ static void close_inputs(void)
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
+	backlog_n = 0;
+	free(backlog);
+	backlog = NULL;
+	backlog_cap = 0;
 	last_scan = now_ms();	/* open_inputs() scans right after */
 }
 
 void input_release_all(void)
 {
+	backlog_n = 0;
 	memset(held, 0, sizeof(held));
 	fn_held = 0;
 	input_edges_clear();
@@ -217,7 +236,6 @@ static int scan_inputs(int want_pad)
 		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue;
-		ioctl(fd, EVIOCSCLOCKID, &clk);
 		ioctl(fd, EVIOCGNAME(sizeof(name)), name);
 		memset(keys, 0, sizeof(keys));
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys);
@@ -226,10 +244,12 @@ static int scan_inputs(int want_pad)
 		else
 			ok = strcmp(name, PAD_NAME) &&
 			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
-		if (ok)
+		if (ok) {
+			clock_ok[nin] = ioctl(fd, EVIOCSCLOCKID, &clk) == 0;
 			in_fd[nin++] = fd;
-		else
+		} else {
 			close(fd);
+		}
 	}
 	closedir(d);
 	event_nodes = event_count();
@@ -263,13 +283,17 @@ static void key_change(int k, int down)
 	if (k < 0 || held[k] == down)
 		return;
 	held[k] = down;
-	if (!down)
-		edge_count(&released[k]);
+	if (!down) {
+		if (!clearing_edges)
+			edge_count(&released[k]);
+	}
 	if (down) {
-		note_press_seq(k);
-		if ((qtail + 1) % 16 != qhead) {
-			queue[qtail] = k;
-			qtail = (qtail + 1) % 16;
+		if (!clearing_edges) {
+			note_press_seq(k);
+			if ((qtail + 1) % 16 != qhead) {
+				queue[qtail] = k;
+				qtail = (qtail + 1) % 16;
+			}
 		}
 		/* auto-repeat for the movement keys (the D-pad and L2/R2,
 		 * which jump by several entries): 300 ms, then every
@@ -315,9 +339,11 @@ static void handle(const struct input_event *ev)
 			int down = ev->value != 0;
 
 			if (down != fn_held) {
-				edge_count(down ? &fn_presses : &fn_releases);
-				if (down)
-					note_press_seq(-1);
+				if (!clearing_edges) {
+					edge_count(down ? &fn_presses : &fn_releases);
+					if (down)
+						note_press_seq(-1);
+				}
 				fn_held = down;
 			}
 		}
@@ -344,51 +370,139 @@ static int event_before(const struct input_event *a,
 		a->input_event_usec < b->input_event_usec);
 }
 
+static long long event_us(const struct input_event *ev)
+{
+	return ev->input_event_sec * 1000000LL + ev->input_event_usec;
+}
+
+static int backlog_reserve(size_t extra)
+{
+	size_t cap = backlog_cap ? backlog_cap : 32;
+	struct input_event *new_backlog;
+
+	if (extra <= backlog_cap - backlog_n)
+		return 1;
+	while (cap - backlog_n < extra) {
+		if (cap > (size_t)-1 / 2)
+			return 0;
+		cap *= 2;
+	}
+	if (cap > (size_t)-1 / sizeof(*backlog))
+		return 0;
+	new_backlog = realloc(backlog, cap * sizeof(*new_backlog));
+	if (!new_backlog)
+		return 0;
+	backlog = new_backlog;
+	backlog_cap = cap;
+	return 1;
+}
+
+static void backlog_append(const struct input_event *ev)
+{
+	backlog[backlog_n++] = *ev;
+}
+
+static void backlog_sort(void)
+{
+	struct input_event tmp;
+	size_t i, j;
+
+	/* Stable for equal timestamps, so descriptor order breaks ties. */
+	for (i = 1; i < backlog_n; i++) {
+		tmp = backlog[i];
+		for (j = i; j > 0 && event_before(&tmp, &backlog[j - 1]); j--)
+			backlog[j] = backlog[j - 1];
+		backlog[j] = tmp;
+	}
+}
+
+static void backlog_dispatch(long long watermark, int all, int ordered)
+{
+	size_t i = 0;
+
+	if (ordered)
+		backlog_sort();
+	while (i < backlog_n &&
+	       (all || !ordered || event_us(&backlog[i]) <= watermark))
+		handle(&backlog[i++]);
+	if (!i)
+		return;
+	backlog_n -= i;
+	if (backlog_n)
+		memmove(backlog, backlog + i, backlog_n * sizeof(*backlog));
+}
+
+/* Entry forgets pending presses, not the state their events describe. */
+static void clear_backlog(void)
+{
+	int i, ordered = 1;
+
+	if (!backlog_n)
+		return;
+	for (i = 0; i < nin; i++)
+		if (!clock_ok[i])
+			ordered = 0;
+	clearing_edges = 1;
+	backlog_dispatch(0, 1, ordered);
+	clearing_edges = 0;
+}
+
 /* wait up to wait ms (-1: no limit) for button events and take them in */
 static void read_events(int wait)
 {
-	static struct input_event got[MAX_IN * 32], tmp;
 	struct pollfd fds[MAX_IN];
-	int i, j, n = 0, gone = 0;
+	long long watermark;
+	int i, gone = 0, drained = 1, ordered = 1;
 
 	for (i = 0; i < nin; i++) {
 		fds[i].fd = in_fd[i];
 		fds[i].events = POLLIN;
+		if (!clock_ok[i])
+			ordered = 0;
 	}
-	if (poll(fds, nin, wait) <= 0)
+	if (poll(fds, nin, backlog_n ? 0 : wait) <= 0 && !backlog_n)
 		return;
+	watermark = now_us();
 	for (i = 0; i < nin; i++) {
 		struct input_event ev[32];
-		ssize_t r;
-		int k;
 
-		if (!(fds[i].revents & (POLLIN | POLLERR | POLLHUP)))
-			continue;
-		r = read(in_fd[i], ev, sizeof(ev));
-		if (r < 0 && (errno == ENODEV || errno == EIO)) {
-			/* the device is gone (evdev usually says ENODEV,
-			 * a USB pad's hangup can say EIO): close what is
-			 * watched and rescan, or poll keeps reporting the
-			 * dead fd at once and the read fails on every
-			 * turn, burning the whole wait with it */
-			gone = 1;
-			break;
+		for (;;) {
+			ssize_t r;
+			int k;
+
+			if (!backlog_reserve(32)) {
+				drained = 0;
+				break;
+			}
+			r = read(in_fd[i], ev, sizeof(ev));
+			if (r < 0 && (errno == ENODEV || errno == EIO)) {
+				/* the device is gone (evdev usually says ENODEV,
+				 * a USB pad's hangup can say EIO): close what is
+				 * watched and rescan, or poll keeps reporting the
+				 * dead fd at once and the read fails on every
+				 * turn, burning the whole wait with it */
+				gone = 1;
+				break;
+			}
+			if (r <= 0)
+				break;
+			for (k = 0; k < r / (ssize_t)sizeof(ev[0]); k++)
+				backlog_append(&ev[k]);
 		}
-		for (k = 0; r > 0 && k < r / (ssize_t)sizeof(ev[0]); k++)
-			got[n++] = ev[k];
+		if (gone || !drained)
+			break;
 	}
-	/* Every open selected CLOCK_MONOTONIC. Dispatch in timestamp order,
-	 * stably for equal timestamps, not in descriptor order. */
-	for (i = 1; i < n; i++) {
-		tmp = got[i];
-		for (j = i; j > 0 && event_before(&tmp, &got[j - 1]); j--)
-			got[j] = got[j - 1];
-		got[j] = tmp;
-	}
-	for (i = 0; i < n; i++)
-		handle(&got[i]);
-	if (gone)
+	if (gone) {
+		backlog_dispatch(0, 1, ordered);
 		open_inputs(0);
+		return;
+	}
+	if (!drained)
+		return;	/* allocation failed: retain and retry next poll */
+	if (ordered)
+		backlog_dispatch(watermark, 0, 1);
+	else
+		backlog_dispatch(0, 1, 0);	/* no common clock: arrival order */
 }
 
 /* the next button press (with auto-repeat), or -1 after timeout_ms */

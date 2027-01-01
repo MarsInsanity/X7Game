@@ -56,6 +56,7 @@ struct fake {
 	int grabbed;		/* we hold it */
 	int eio;		/* the kernel answers its reads with EIO */
 	int clock_id;		/* the event clock EVIOCSCLOCKID selected */
+	int clock_fail;		/* EVIOCSCLOCKID answers EINVAL */
 	int rfd, wfd;		/* the pipe: the frontend reads rfd */
 } dev[NDEV];
 
@@ -69,6 +70,7 @@ static int owner[64];
 /* how many of the fakes' fds were closed (the EIO test: a node the kernel
  * has given up on is closed, not polled again) */
 static int closes;
+static int realloc_fail_after = -1;
 
 DIR *__real_opendir(const char *);
 struct dirent *__real_readdir(DIR *);
@@ -76,6 +78,7 @@ int __real_closedir(DIR *);
 int __real_open(const char *, int, ...);
 ssize_t __real_read(int, void *, size_t);
 int __real_close(int);
+void *__real_realloc(void *, size_t);
 
 DIR *__wrap_opendir(const char *path)
 {
@@ -163,6 +166,18 @@ int __wrap_close(int fd)
 	return __real_close(fd);
 }
 
+/* Fail a chosen backlog growth, leaving earlier allocations untouched. */
+void *__wrap_realloc(void *p, size_t n)
+{
+	if (realloc_fail_after == 0) {
+		errno = ENOMEM;
+		return NULL;
+	}
+	if (realloc_fail_after > 0)
+		realloc_fail_after--;
+	return __real_realloc(p, n);
+}
+
 int __wrap_ioctl(int fd, unsigned long req, ...)
 {
 	struct fake *d = by_fd(fd);
@@ -200,6 +215,10 @@ int __wrap_ioctl(int fd, unsigned long req, ...)
 	}
 	case 0xa0:			/* EVIOCSCLOCKID */
 		d->clock_id = *(int *)arg;
+		if (d->clock_fail) {
+			errno = EINVAL;
+			return -1;
+		}
 		return 0;
 	case 0x90:			/* EVIOCGRAB */
 		if ((int)(long)arg) {
@@ -599,7 +618,7 @@ static void test_press_order(void)
 	input_edges_clear();
 }
 
-/* Entry clears pending ordinary presses, not held state or press serials. */
+/* Entry clears queued ordinary presses, not held state or press serials. */
 static void test_entry_queue_clear(void)
 {
 	unsigned long long x_seq, y_seq;
@@ -634,6 +653,90 @@ static void test_entry_queue_clear(void)
 	input_edges_clear();
 }
 
+/* Entry applies retained transitions without making fresh press edges. */
+static void test_entry_backlog_clear(void)
+{
+	struct timespec ts;
+	unsigned long long x_seq, fn_seq;
+
+	make(0, 0, 0);
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 1);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec - 1;
+	ev_usec = 0;
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	CHECK(input_poll(0) == K_X);
+	CHECK(input_held(K_X) == 1);
+	x_seq = input_press_seq(K_X);
+
+	/* A release read just after the dispatch watermark stays pending. */
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec + 30;
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_held(K_X) == 1);
+	input_edges_clear();
+	CHECK(input_held(K_X) == 0);
+	CHECK(input_press_seq(K_X) == x_seq);
+	CHECK(input_peek_release(K_X) == 0);
+	CHECK(input_poll(0) == -1);
+
+	/* A pending press becomes held state, but no key or new serial. */
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_held(K_X) == 0);
+	input_edges_clear();
+	CHECK(input_held(K_X) == 1);
+	CHECK(input_press_seq(K_X) == x_seq);
+	CHECK(input_poll(0) == -1);
+
+	/* release_all drops pending events instead of applying their state. */
+	input_release_all();
+	CHECK(input_held(K_X) == 0);
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	CHECK(input_poll(0) == -1);
+	input_release_all();
+	CHECK(input_held(K_X) == 0);
+	CHECK(input_press_seq(K_X) == x_seq);
+	CHECK(input_poll(0) == -1);
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec - 1;
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_fn_held() == 1);
+	fn_seq = input_press_seq(-1);
+	CHECK(input_take_fn_press() == 1);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec + 30;
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_fn_held() == 1);
+	input_edges_clear();
+	CHECK(input_fn_held() == 0);
+	CHECK(input_press_seq(-1) == fn_seq);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_take_fn_release() == 0);
+
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_fn_held() == 0);
+	input_edges_clear();
+	CHECK(input_fn_held() == 1);
+	CHECK(input_press_seq(-1) == fn_seq);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_poll(0) == -1);
+	input_release_all();
+	CHECK(input_fn_held() == 0);
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
 /* Devices are read in descriptor order, but their events are dispatched in
  * timestamp order on one clock, even within the same millisecond. */
 static void test_cross_device_order(void)
@@ -661,6 +764,181 @@ static void test_cross_device_order(void)
 	fn_seq = input_press_seq(-1);
 	x_seq = input_press_seq(K_X);
 	CHECK(fn_seq != 0 && x_seq > fn_seq);
+
+	/* Equal timestamps keep descriptor order, not write order. */
+	ev_usec = 300;
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	send(RAW, EV_KEY, BTN_NORTH, 1);
+	send(RAW, EV_KEY, BTN_NORTH, 0);
+	CHECK(input_poll(0) == K_X);
+	CHECK(input_press_seq(K_X) > x_seq);
+	CHECK(input_press_seq(-1) > fn_seq);
+	CHECK(input_press_seq(-1) > input_press_seq(K_X));
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
+/* A capped read must not leave an older event to be dispatched after a
+ * newer event from another device. */
+static void test_capped_batch_order(void)
+{
+	struct timespec ts;
+	unsigned long long fn1, x1, fn2, x2;
+	int i, k1, k2;
+
+	make(0, 0, 0);
+	dev[RAW] = (struct fake){ .name = "gpio-keys",
+		.keys = { BTN_MODE, BTN_SOUTH }, .present = 1 };
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 2);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec - 1;
+	for (i = 1; i <= 33; i++) {
+		ev_usec = i;
+		send(RAW, EV_KEY, BTN_MODE, (i & 1) ? 1 : 0);
+	}
+	ev_usec = 100;
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	ev_usec = 101;
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+
+	k1 = input_poll(0);
+	fn1 = input_press_seq(-1);
+	x1 = input_press_seq(K_X);
+	k2 = input_poll(0);
+	fn2 = input_press_seq(-1);
+	x2 = input_press_seq(K_X);
+	CHECK(k1 == K_X);
+	CHECK(k2 == -1);
+	CHECK(fn1 != 0 && x1 > fn1);
+	CHECK(fn2 != 0 && x2 > fn2);
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
+/* A failed growth consumes nothing; the next poll drains every event. */
+static void test_backlog_allocation_failure(void)
+{
+	struct timespec ts;
+	unsigned long long fn_before, x_before, fn_seq, x_seq;
+	int i;
+
+	make(0, 0, 0);
+	dev[RAW] = (struct fake){ .name = "gpio-keys",
+		.keys = { BTN_MODE, BTN_SOUTH }, .present = 1 };
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 2);
+	input_edges_clear();
+	fn_before = input_press_seq(-1);
+	x_before = input_press_seq(K_X);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec - 1;
+	for (i = 1; i <= 33; i++) {
+		ev_usec = i;
+		send(RAW, EV_KEY, BTN_MODE, (i & 1) ? 1 : 0);
+	}
+	ev_usec = 100;
+	send(NEW, EV_KEY, BTN_NORTH, 1);
+	ev_usec = 101;
+	send(NEW, EV_KEY, BTN_NORTH, 0);
+
+	/* The first growth allocates 32 records; the second one fails. */
+	realloc_fail_after = 1;
+	CHECK(input_poll(0) == -1);
+	realloc_fail_after = -1;
+	CHECK(input_press_seq(-1) == fn_before);
+	CHECK(input_press_seq(K_X) == x_before);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_poll(0) == K_X);
+	fn_seq = input_press_seq(-1);
+	x_seq = input_press_seq(K_X);
+	CHECK(fn_seq != fn_before);
+	CHECK(x_seq > fn_seq);
+	CHECK(input_fn_held() == 1);
+	CHECK(input_take_fn_press() == 17);
+	CHECK(input_take_fn_release() == 16);
+	CHECK(input_poll(0) == -1);
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
+/* Close drops a retained backlog instead of delivering it after reopen. */
+static void test_close_backlog_clear(void)
+{
+	struct timespec ts;
+	unsigned long long fn_seq;
+	int i;
+
+	make(0, 0, 0);
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 1);
+	input_edges_clear();
+	fn_seq = input_press_seq(-1);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	ev_sec = ts.tv_sec - 1;
+	for (i = 1; i <= 33; i++) {
+		ev_usec = i;
+		send(NEW, EV_KEY, BTN_MODE, (i & 1) ? 1 : 0);
+	}
+	realloc_fail_after = 1;
+	CHECK(input_poll(0) == -1);
+	realloc_fail_after = -1;
+	CHECK(input_press_seq(-1) == fn_seq);
+	input_close();
+	input_edges_clear();
+
+	make(0, 0, 0);
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_NORTH, BTN_SOUTH, BTN_MODE }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 1);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_press_seq(-1) == fn_seq);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_fn_held() == 0);
+	input_close();
+	input_edges_clear();
+	ev_sec = 1000;
+	ev_usec = 0;
+}
+
+/* Without a common event clock, arrival order is the only safe fallback. */
+static void test_clock_fallback(void)
+{
+	unsigned long long fn_seq, x_seq;
+
+	make(0, 0, 0);
+	dev[RAW] = (struct fake){ .name = "gpio-keys",
+		.keys = { BTN_NORTH, BTN_SOUTH }, .present = 1, .clock_fail = 1 };
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_MODE, BTN_SOUTH }, .present = 1 };
+	input_open_raw();
+	CHECK(input_ndev() == 2);
+	ev_sec = 1000;
+	ev_usec = 200;
+	send(RAW, EV_KEY, BTN_NORTH, 1);
+	send(RAW, EV_KEY, BTN_NORTH, 0);
+	ev_usec = 100;
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	CHECK(input_poll(0) == K_X);
+	x_seq = input_press_seq(K_X);
+	fn_seq = input_press_seq(-1);
+	CHECK(x_seq != 0 && x_seq < fn_seq);
+	CHECK(input_poll(0) == -1);
 	input_close();
 	input_edges_clear();
 	ev_sec = 1000;
@@ -740,7 +1018,12 @@ int main(void)
 	test_launcher_edges();
 	test_press_order();
 	test_entry_queue_clear();
+	test_entry_backlog_clear();
 	test_cross_device_order();
+	test_capped_batch_order();
+	test_backlog_allocation_failure();
+	test_close_backlog_clear();
+	test_clock_fallback();
 	test_read_eio();
 	test_axis_first_press();
 	reset();
