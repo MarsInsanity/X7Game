@@ -338,6 +338,18 @@ int diag_systems_load(struct diag_report *r)
 
 	memset(r, 0, sizeof(*r));
 	r->current = -1;
+#ifdef X7_HEADLESS
+	/* the tests force a systems reload error after a page was open */
+	{
+		const char *t = getenv("X7FE_SYSTEMS_LOAD_ERROR");
+		int forced = t ? atoi(t) : 0;
+
+		if (forced) {
+			r->load_error = forced;
+			return -1;
+		}
+	}
+#endif
 	if (parse_systems(r))
 		error = errno ? errno : EIO;
 	if (add_unknown(r) && !error)

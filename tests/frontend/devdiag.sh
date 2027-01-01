@@ -152,6 +152,7 @@ dg_files dg_gb dg_basic_systems gb '' X7FE_EMU_MISSING=picodrive
 dg_files dg_fbneo dg_basic_systems fbneo '' X7FE_EMU_MISSING=picodrive
 dg_files dg_oom dg_basic_systems psx sdiagoom X7FE_EMU_MISSING=picodrive X7FE_LIST_OOM=psx X7FE_DRAWLOG=1
 dg_files dg_resume dg_basic_systems snes 'sresume_before,R1,w600,L1,w900,sresume_after,B,w800' X7FE_DRAWLOG=1
+dg_files dg_resume_loaderror dg_basic_systems snes 'R1,w600,Wloaderror=5,w300,L1,w900,sloaderror_after,B,w800' X7FE_DRAWLOG=1
 dg_files dg_resume_reorder dg_basic_systems snes 'R1,w600,Wsystems=gb gambatte Game Boy;snes snes9x2005 Super Nintendo;psx pcsx4all PlayStation,w300,L1,w900,sreorder_after,B,w800' X7FE_DRAWLOG=1
 echo language=ar >>"$PGROOT/share/system/x7-settings.cfg"
 run dg_pad_ar "$PGROOT" "${DG_PAD//R1/L1},+A,-A,+FN,w100,-FN,w100,q"

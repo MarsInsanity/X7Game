@@ -1071,6 +1071,7 @@ static int script_key(const char *t)
  *                                          x7-usb-transfer says is "status"
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
  *   Wsystems=<text>                      writes /usr/share/x7game/systems.txt
+ *   Wloaderror=<n>                     makes systems reloads fail with errno n
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
  *   Wsecreload                             reads the security file again
@@ -1107,6 +1108,10 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "secreload")) {
 		if (x7ui__hooks.sec_init)
 			x7ui__hooks.sec_init();
+		return;
+	}
+	if (!strncmp(tok, "loaderror=", 10)) {
+		setenv("X7FE_SYSTEMS_LOAD_ERROR", tok + 10, 1);
 		return;
 	}
 	if (!strncmp(tok, "repairlock=", 11)) {

@@ -78,7 +78,7 @@
 5 min	dispage.c:38; dispage.c:41
 5 s	syspage.c:48
 8 h	batpage.c:1000
-; systems.txt line is cut	diagdata.c:426
+; systems.txt line is cut	diagdata.c:438
 < %s >	options.c:784
 A computer is using the card. Eject it there first.	x7files.c:508; x7files.c:1794
 A file for a PC, in x7game/logs	syspage.c:528
@@ -403,7 +403,7 @@ gamelist.xml is too big to edit	options.c:851; search.c:457
 Gamepad tester	gamepad.c:297; syspage.c:533
 Games	secpage.c:1116; secpage.c:1365; secpage.c:1644; storage.c:86; storage.c:101; storage.c:2319; ui.c:247
 Games in the switcher	syspage.c:191; syspage.c:250
-games shown: %d; startable before filters: %d	diagdata.c:380
+games shown: %d; startable before filters: %d	diagdata.c:392
 Games View	custpage.c:52; custpage.c:121
 Games view	viewcards.c:996
 Games, saves, save states, screenshots and the emulators' own settings are not touched.	reset.c:137
@@ -419,40 +419,40 @@ Green	tint.c:425; viewcards.c:1004
 Grouped	diagfiles.c:572
 Handheld color	viewcards.c:1017
 Hardware monitor	mempage.c:188
-Hidden	diagdata.c:367; diagfiles.c:576; secpage.c:931; secpage.c:990; secpage.c:1223
+Hidden	diagdata.c:379; diagfiles.c:576; secpage.c:931; secpage.c:990; secpage.c:1223
 Hidden by child mode: game is blocked	diagfiles.c:651
 Hidden by child mode: system is blocked	diagfiles.c:648
 Hidden by Customization	diagfiles.c:645
 Hidden by Customization: gamelist has hidden=true	diagfiles.c:639
 Hidden by Customization: marked as not a game	diagfiles.c:636
 Hidden by Customization: no gamelist entry	diagfiles.c:642
-Hidden: %s/%s is missing or unreadable (%s)	diagdata.c:391
-Hidden: all games excluded by child mode: %d	diagdata.c:405
-Hidden: all games excluded by Customization: %d	diagdata.c:401
+Hidden: %s/%s is missing or unreadable (%s)	diagdata.c:403
+Hidden: all games excluded by child mode: %d	diagdata.c:417
+Hidden: all games excluded by Customization: %d	diagdata.c:413
 Hidden: an enclosing folder is excluded by the scanner	diagfiles.c:700
 Hidden: below the scanner maximum folder depth	diagfiles.c:678
 Hidden: dotfile	diagfiles.c:654
 Hidden: filename is too long for the game scanner	diagfiles.c:672
 Hidden: game data, not a startable file for this system	diagfiles.c:666
 Hidden: gamelist metadata	diagfiles.c:657
-Hidden: games excluded by Customization or child mode: %d	diagdata.c:409
+Hidden: games excluded by Customization or child mode: %d	diagdata.c:421
 Hidden: label and artwork folder	diagfiles.c:669
 Hidden: no emulator is installed for this system (%s)	diagfiles.c:629
-Hidden: no listed emulator is installed (%s)	diagdata.c:387
+Hidden: no listed emulator is installed (%s)	diagdata.c:399
 Hidden: no startable game inside this folder	diagfiles.c:694
-Hidden: no startable games; every entry is non-game data or grouped content	diagdata.c:398
+Hidden: no startable games; every entry is non-game data or grouped content	diagdata.c:410
 Hidden: non-game filename extension	diagfiles.c:663
 Hidden: not a startable game under this system's scan rules	diagfiles.c:697
 Hidden: parent folder is not in systems.txt	diagfiles.c:626
 Hidden: path is too long for a game key	diagfiles.c:675
 Hidden: save or memory-card file	diagfiles.c:660
-Hidden: scanner skips at name, path, depth or count limits: %d	diagdata.c:416
+Hidden: scanner skips at name, path, depth or count limits: %d	diagdata.c:428
 Hidden: the entry could not be scanned (%s)	diagfiles.c:703
-Hidden: the folder could not be scanned (%s)	diagdata.c:420
-Hidden: the frontend system list is full	diagdata.c:413; diagfiles.c:633
+Hidden: the folder could not be scanned (%s)	diagdata.c:432
+Hidden: the frontend system list is full	diagdata.c:425; diagfiles.c:633
 Hidden: the nested-game limit of %d was reached	diagfiles.c:681
-Hidden: the ROM folder is empty	diagdata.c:395
-Hidden: this folder is not listed in systems.txt	diagdata.c:384
+Hidden: the ROM folder is empty	diagdata.c:407
+Hidden: this folder is not listed in systems.txt	diagdata.c:396
 Hidden: this symbolic link is not a startable game	diagfiles.c:691
 Hide Games	custpage.c:55; custpage.c:353
 Hide non-games	custpage.c:182
@@ -788,7 +788,7 @@ Show the charge in the status bar	batpage.c:1056
 Show the system messages while starting and stopping	syspage.c:524
 Show time in status bar	syspage.c:350
 Show why systems and files are hidden	syspage.c:536
-Shown	diagdata.c:367; diagfiles.c:568
+Shown	diagdata.c:379; diagfiles.c:568
 Shown as a game folder: %s	diagfiles.c:610
 Shown as a startable game: %s	diagfiles.c:602
 Shown, but no installed emulator can start this file	diagfiles.c:607

@@ -244,7 +244,7 @@ static void files_build(struct page *p)
 		systems_list.sel = file_system;
 		list_clamp(&systems_list);
 		if (file_system == R.nsystems) {
-			R.scan_error = ENOENT;
+			R.scan_error = R.load_error ? R.load_error : ENOENT;
 			return;
 		}
 	}

@@ -162,6 +162,17 @@ ck("mario.smc" in draw("reorder_after") and
    "No files in this folder" not in draw("reorder_after"),
    "files reorder: the resumed page did not keep the SNES rows")
 
+loaderror = text("dg_resume_loaderror")
+loaderror_draw = draw("loaderror_after")
+ck(loaderror.count("x7fe: devfiles snes games 3 entries 5 error 0") == 1,
+   "reload failure: Files scanned again after the systems reload failed")
+ck("Could not scan this folder" in loaderror_draw and
+   "Input/output error" in loaderror_draw,
+   "reload failure: EIO was not preserved in the drawn error")
+ck("No such file or directory" not in loaderror_draw and
+   "No files in this folder" not in loaderror_draw,
+   "reload failure: EIO was misreported as a missing or empty folder")
+
 expect_system("dg_meta_systems", "nes", "Shown", "games shown")
 expect_system("dg_meta_systems", "gb", "Hidden", "excluded by Customization")
 expect_system("dg_meta_systems", "gba", "Shown", "games shown")
