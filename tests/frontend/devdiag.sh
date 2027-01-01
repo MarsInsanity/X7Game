@@ -193,6 +193,8 @@ def put(base, rel):
     p = base / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("x")
+put(roms, "nes/a/b/c/d/e/game.nes")
+put(roms, "gb/a/b/c/d/game.gb")
 put(roms, "psx/deep/d2/d3/d4/ok.chd")
 put(roms, "psx/deep/d2/d3/d4/d5/game.chd")
 a, b, c = "a" * 90, "b" * 90, "c" * 100
@@ -224,6 +226,7 @@ put(roms, "snes/Game.ips")
 put(roms, "snes/Solo.bin")
 PY
 dg_systems dg_deep_systems
+dg_files dg_deep_nes dg_deep_systems nes ''
 dg_files dg_deep_psx dg_deep_systems psx ''
 dg_files dg_j2me dg_deep_systems j2me ''
 dg_files dg_dos dg_deep_systems dos ''

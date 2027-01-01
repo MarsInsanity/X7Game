@@ -151,6 +151,12 @@ expect_file("dg_meta_nes", "gamelist.xml", "Hidden", "gamelist metadata")
 expect_file("dg_meta_gb", "readme.gb", "Hidden", "marked as not a game")
 expect_file("dg_meta_gba", "alpha.gba", "Shown", "startable game")
 
+expect_system("dg_deep_systems", "nes", "Hidden", "depth or count limits: 1")
+expect_system("dg_deep_systems", "gb", "Shown", "games shown: 1")
+ck("x7fe: devskips nes 1 0" in text("dg_deep_nes"),
+   "depth cut: the file inspector did not export the cutoff")
+expect_file("dg_deep_nes", "a/b/c/d/e", "Hidden", "maximum folder depth")
+
 for rel in ("deep", "deep/d2", "deep/d2/d3"):
     expect_file("dg_deep_psx", rel, "Folder", "Category folder")
 expect_file("dg_deep_psx", "deep/d2/d3/d4", "Shown", "Shown as a game folder")

@@ -334,9 +334,11 @@ int games_scan_folder(const char *folder, struct ggame **out);
 /* the same without Customization's hiding: every game the folder holds */
 int games_scan_all(const char *folder, struct ggame **out);
 /* the same scan for a diagnostic of any folder, even one the menu does not know.
- * A diagnostic also gets the skip count and the entries cut by the nested cap. */
+ * count includes depth cuts; depth_cut is those cuts on their own. nest_skip
+ * names the entries cut by the nested-game cap. */
 struct gscan_diag {
 	int count;
+	int depth_cut;
 	void (*nest_skip)(const char *rel, const char *name, void *ctx);
 	void *ctx;
 };

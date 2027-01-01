@@ -1387,13 +1387,15 @@ int games_scan_unfiltered(const char *folder, struct ggame **out,
 		return -1;
 	snprintf(path, sizeof(path), "%s/%s", ROMS, folder);
 	path_of(full, sizeof(full), path);
+	if (diag)
+		diag->depth_cut = 0;
 	scan_unhidden = 1;
 	scan_diag = diag;
 	n = scan_games(full, folder, out, NULL, 0, 0, &oom, &skips);
 	scan_diag = NULL;
 	scan_unhidden = 0;
 	if (diag)
-		diag->count = skips;
+		diag->count = skips + diag->depth_cut;
 	return oom ? -1 : n;
 }
 
@@ -3455,6 +3457,8 @@ static int scan_games(const char *base, const char *folder,
 	c.collect = out || gmeta_hiding() || (sec_filter && sec_child_on()) ||
 		    scan_favs;
 	scan_top(&c);
+	if (scan_diag)
+		scan_diag->depth_cut = c.cut;
 	scan_files = c.total;
 	scan_names = c.names;
 	if (skips)
