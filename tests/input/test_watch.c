@@ -486,6 +486,75 @@ static void test_launcher_appears(void)
 	input_close();
 }
 
+/* The diagnostic tester samples held state once per frame. Releases and FN
+ * transitions must survive several events read in one poll, while duplicate
+ * events and autorepeat add nothing. input_release_all() forgets them;
+ * closing the devices records the releases of buttons still held. */
+static void test_launcher_edges(void)
+{
+	make(0, 0, 0);
+	input_open_raw();
+	dev[NEW] = (struct fake){ .name = "X7 Remote Pad",
+		.keys = { BTN_SOUTH, BTN_MODE }, .present = 1 };
+	CHECK(input_poll(1000) == -1);
+	CHECK(input_ndev() == 1);
+	input_edges_clear();
+
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	CHECK(input_poll(0) == K_B);
+	send(NEW, EV_KEY, BTN_SOUTH, 0);
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	CHECK(input_poll(0) == K_B);
+	CHECK(input_take_release(K_B) == 1);
+	CHECK(input_take_release(K_B) == 0);
+
+	send(NEW, EV_KEY, BTN_SOUTH, 0);
+	send(NEW, EV_KEY, BTN_SOUTH, 0);	/* a duplicate release */
+	CHECK(input_poll(0) == -1);
+	CHECK(input_take_release(K_B) == 1);
+	CHECK(input_take_release(K_B) == 0);
+
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_fn_held() == 0);
+	CHECK(input_take_fn_press() == 1);
+	CHECK(input_take_fn_release() == 1);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_take_fn_release() == 0);
+
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	send(NEW, EV_KEY, BTN_MODE, 1);	/* a duplicate press */
+	send(NEW, EV_KEY, BTN_MODE, 2);	/* autorepeat */
+	CHECK(input_poll(0) == -1);
+	CHECK(input_fn_held() == 1);
+	CHECK(input_take_fn_press() == 1);
+	CHECK(input_take_fn_release() == 0);
+	send(NEW, EV_KEY, BTN_MODE, 0);
+	CHECK(input_poll(0) == -1);
+	CHECK(input_take_fn_release() == 1);
+
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	CHECK(input_poll(0) == K_B);
+	send(NEW, EV_KEY, BTN_SOUTH, 0);
+	CHECK(input_poll(0) == -1);
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	CHECK(input_poll(0) == -1);
+	input_release_all();
+	CHECK(input_take_release(K_B) == 0);
+	CHECK(input_take_fn_press() == 0);
+	CHECK(input_held(K_B) == 0);
+	CHECK(input_fn_held() == 0);
+	send(NEW, EV_KEY, BTN_SOUTH, 1);
+	CHECK(input_poll(0) == K_B);
+	send(NEW, EV_KEY, BTN_MODE, 1);
+	CHECK(input_poll(0) == -1);
+	input_close();
+	CHECK(input_take_release(K_B) == 1);
+	CHECK(input_take_fn_press() == 1);
+	CHECK(input_take_fn_release() == 1);
+}
+
 /* A node whose reads the kernel answers with EIO (a pad that died under a
  * read): closed like one that was unplugged, and out of the poll set at
  * once - poll() would else say POLLIN for ever (the data is still in the
@@ -556,6 +625,7 @@ int main(void)
 	test_tap_vs_hold();
 	test_device_appears();
 	test_launcher_appears();
+	test_launcher_edges();
 	test_read_eio();
 	test_axis_first_press();
 	reset();

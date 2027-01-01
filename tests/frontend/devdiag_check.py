@@ -76,6 +76,17 @@ ck(pad_all.count("x7fe: gamepad open devices 1 tested 15/15") == 1,
 ck(pad_all.count("x7fe: gamepad exit after hold B") == 1,
    "gamepad all-input run: held B did not exit exactly once")
 
+pad_fn_edge = text("dg_pad_fn_edge")
+ck(pad_fn_edge.count("x7fe: gamepad open devices 1 tested 0/15") == 1,
+   "gamepad FN-edge run did not open a fresh tester")
+ck("x7fe: gamepad tested FN 1/15" in pad_fn_edge,
+   "gamepad: an FN tap between frames was missed")
+pad_initial_edge = text("dg_pad_initial_edge")
+ck(pad_initial_edge.count("x7fe: gamepad open devices 1 tested 0/15") == 1,
+   "gamepad initial-edge run did not open a fresh tester")
+ck("x7fe: gamepad tested X 1/15" in pad_initial_edge,
+   "gamepad: release and new press between frames left initial X blocked")
+
 for folder in ("snes", "psx", "fbneo", "pico8"):
     expect_system("dg_basic_systems", folder, "Shown", "games shown")
 expect_system("dg_basic_systems", "megadrive", "Hidden", "no listed emulator")

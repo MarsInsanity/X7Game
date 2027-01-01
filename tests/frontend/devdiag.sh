@@ -83,6 +83,26 @@ else
 	fail=1
 fi
 
+echo "== DG: the gamepad frame-edge unit test =="
+# ASan's global registration would root pd_gamepad and all its drawing
+# dependencies; this test calls only pad_build() and pad_anim().
+DGUNIT=$FE/gamepadtest
+if gcc -O1 -g -fsanitize=address,undefined --param asan-globals=0 \
+	-std=gnu11 -DX7_HEADLESS -ffunction-sections -fdata-sections \
+	-Wall -Wextra -Wno-unused-parameter -Wmissing-prototypes \
+	-Wmissing-declarations -I"$SRC" -I"$X7_COMMON_DIR" -I"$LOG/gen" \
+	"$PGDIR/gamepadtest.c" -Wl,--gc-sections -o "$DGUNIT" -lm \
+	2>"$LOG/gamepadtest-build.log" && [ ! -s "$LOG/gamepadtest-build.log" ]; then
+	ASAN_OPTIONS=detect_leaks=1 "$DGUNIT" >"$LOG/gamepadtest.out" 2>&1 || fail=1
+	cat "$LOG/gamepadtest.out"
+	grep -q '^FAIL' "$LOG/gamepadtest.out" && fail=1
+	grep -qE 'AddressSanitizer|runtime error' "$LOG/gamepadtest.out" && fail=1
+else
+	echo "FAIL: gamepad unit build"
+	cat "$LOG/gamepadtest-build.log"
+	fail=1
+fi
+
 dg_basic() {
 	dg_fresh
 	R=$PGROOT/share/roms
@@ -118,6 +138,8 @@ for k in L1 R1 L2 R2 U D L R X Y A ST SE; do
 	DG_PAD_ALL="$DG_PAD_ALL,+$k,w100,-$k,w100"
 done
 run dg_pad_all "$PGROOT" "$DG_PAD_ALL,+FN,w100,-FN,w100,+B,w1200,-B,w300,A,w500,q"
+run dg_pad_fn_edge "$PGROOT" "$DG_PAD,+FN,-FN,w100,q"
+run dg_pad_initial_edge "$PGROOT" "$DG_HOME,$DG_DEV,D,D,D,D,D,+X,A,w500,-X,+X,w100,q"
 
 echo "== DG: issue 46's folders and the basic file reasons =="
 dg_systems dg_basic_systems X7FE_EMU_MISSING=picodrive

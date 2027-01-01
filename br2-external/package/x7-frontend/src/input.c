@@ -9,7 +9,8 @@
  * only the main pad's keys; the volume/power keys are ignored (x7-hwmon
  * handles those). BTN_MODE (FN) is no K_* key either: handle() only
  * follows whether it is held (input_fn_held(), the Game Switcher's hold
- * on Home; x7-hwmon has FN + VOL for the brightness).
+ * on Home; x7-hwmon has FN + VOL for the brightness) and records its
+ * transitions for the gamepad tester.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -44,6 +45,46 @@ static void press_note(long long mono_ms)
 
 #define PAD_NAME	"X7 Game Gamepad"
 #define MAX_IN		8
+
+/* Transitions between one input poll and the next animation frame. The
+ * gamepad tester takes these; everywhere else they saturate until the next
+ * input_edges_clear(). */
+static unsigned char released[K_COUNT], fn_presses, fn_releases;
+
+static void edge_count(unsigned char *n)
+{
+	if (*n < 255)
+		(*n)++;
+}
+
+static int take_edge(unsigned char *n)
+{
+	int old = *n;
+
+	*n = 0;
+	return old;
+}
+
+void input_edges_clear(void)
+{
+	memset(released, 0, sizeof(released));
+	fn_presses = fn_releases = 0;
+}
+
+int input_take_release(int k)
+{
+	return k >= 0 && k < K_COUNT ? take_edge(&released[k]) : 0;
+}
+
+int input_take_fn_press(void)
+{
+	return take_edge(&fn_presses);
+}
+
+int input_take_fn_release(void)
+{
+	return take_edge(&fn_releases);
+}
 
 #ifndef X7_HEADLESS
 
@@ -93,8 +134,17 @@ static long long now_ms(void)
 
 static void close_inputs(void)
 {
+	int k;
+
 	while (nin > 0)
 		close(in_fd[--nin]);
+	/* Every device is closing: a held button is let go, even if the next
+	 * scan opens one that presses it again before the next frame. */
+	for (k = 0; k < K_COUNT; k++)
+		if (held[k])
+			edge_count(&released[k]);
+	if (fn_held)
+		edge_count(&fn_releases);
 	memset(held, 0, sizeof(held));
 	fn_held = 0;
 	hat_x = hat_y = 0;
@@ -107,6 +157,7 @@ void input_release_all(void)
 {
 	memset(held, 0, sizeof(held));
 	fn_held = 0;
+	input_edges_clear();
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
@@ -183,6 +234,8 @@ static void key_change(int k, int down)
 	if (k < 0 || held[k] == down)
 		return;
 	held[k] = down;
+	if (!down)
+		edge_count(&released[k]);
 	if (down) {
 		if ((qtail + 1) % 16 != qhead) {
 			queue[qtail] = k;
@@ -228,8 +281,14 @@ static void handle(const struct input_event *ev)
 		 * autorepeat (value 2: a raw key device may send them; x7-padd
 		 * sets no EV_REP) says nothing new, and must not arm the hold
 		 * again after input_release_all() let it go */
-		if (ev->value != 2)
-			fn_held = ev->value != 0;
+		if (ev->value != 2) {
+			int down = ev->value != 0;
+
+			if (down != fn_held) {
+				edge_count(down ? &fn_presses : &fn_releases);
+				fn_held = down;
+			}
+		}
 		return;
 	}
 	if (ev->type == EV_KEY && ev->value != 2) {
@@ -917,6 +976,7 @@ void input_release_all(void)
 	memset(script_held, 0, sizeof(script_held));
 	rep_key = -1;
 	script_fn = 0;
+	input_edges_clear();
 }
 
 /* the held key's repeat this iteration, or -1 */
@@ -1137,7 +1197,12 @@ static int script_poll(int quiet)
 			/* FN is held, not pressed: no K_* key, the
 			 * switcher's hold watches it (input_fn_held) */
 			if (!strcmp(t + 1, "FN")) {
-				script_fn = t[0] == '+';
+				int down = t[0] == '+';
+
+				if (down != script_fn) {
+					edge_count(down ? &fn_presses : &fn_releases);
+					script_fn = down;
+				}
 				continue;
 			}
 			k = script_key(t + 1);
@@ -1148,6 +1213,8 @@ static int script_poll(int quiet)
 				return -1;
 			}
 			if (t[0] == '-') {
+				if (script_held[k])
+					edge_count(&released[k]);
 				script_held[k] = 0;
 				if (rep_key == k)
 					rep_key = -1;

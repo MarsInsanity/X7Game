@@ -42,7 +42,7 @@ _Static_assert(BTN_N == K_COUNT + 1, "gamepad button map");
 
 static unsigned char tested[K_COUNT], blocked[K_COUNT], shown[K_COUNT];
 static int fn_tested, fn_blocked, fn_shown;
-static int page_up, dirty, last_key = LAST_NONE, b_exit;
+static int page_up, dirty, last_key = LAST_NONE, b_exit, shown_ndev = -1;
 static long long b_since;
 
 static const char *label_of(int key)
@@ -97,14 +97,16 @@ static void pad_build(struct page *p)
 	if (page_up)
 		return;
 	page_up = 1;
+	input_edges_clear();
 	b_since = -1;
 	b_exit = 0;
 	for (k = 0; k < K_COUNT; k++)
 		blocked[k] = shown[k] = (unsigned char)input_held(k);
 	fn_blocked = fn_shown = input_fn_held();
+	shown_ndev = input_ndev();
 	dirty = 1;
 	fprintf(stderr, "x7fe: gamepad open devices %d tested %d/%d\n",
-		input_ndev(), tested_n(), K_COUNT + 1);
+		shown_ndev, tested_n(), K_COUNT + 1);
 }
 
 static void pad_leave(struct page *p)
@@ -123,11 +125,22 @@ static int pad_key(struct page *p, int k)
 static int pad_anim(struct page *p, double dt)
 {
 	int change = dirty;
-	int k, down;
+	int k, down, ndev, fn_press, fn_release;
+	int released[K_COUNT] = {0};
 
 	dirty = 0;
+	ndev = input_ndev();
+	if (ndev != shown_ndev) {
+		shown_ndev = ndev;
+		change = 1;
+	}
 	for (k = 0; k < K_COUNT; k++) {
+		released[k] = input_take_release(k);
 		down = input_held(k);
+		if (released[k] && blocked[k]) {
+			blocked[k] = 0;
+			change = 1;
+		}
 		if (down != shown[k]) {
 			shown[k] = (unsigned char)down;
 			change = 1;
@@ -142,8 +155,11 @@ static int pad_anim(struct page *p, double dt)
 			change = 1;
 		}
 	}
-	/* B is tested on the press; only a one-second hold leaves the page. */
+	/* B is tested on the press; only a one-second hold leaves the page. A
+	 * release edge restarts the hold even when B is already down again. */
 	down = input_held(K_B);
+	if (released[K_B])
+		b_since = -1;
 	if (!down || blocked[K_B])
 		b_since = -1;
 	else {
@@ -158,7 +174,15 @@ static int pad_anim(struct page *p, double dt)
 			return 1;
 		}
 	}
+	/* FN has no key event: press edges catch taps between frames. note_fn()
+	 * updates the last button on every press but counts only the first. */
+	fn_press = input_take_fn_press();
+	fn_release = input_take_fn_release();
 	down = input_fn_held();
+	if (fn_release && fn_blocked) {
+		fn_blocked = 0;
+		change = 1;
+	}
 	if (down != fn_shown) {
 		fn_shown = down;
 		change = 1;
@@ -168,8 +192,10 @@ static int pad_anim(struct page *p, double dt)
 			fn_blocked = 0;
 			change = 1;
 		}
-	} else if (!fn_blocked && !fn_tested) {
-		note_fn();
+	}
+	if (fn_press && !fn_blocked) {
+		for (; fn_press > 0; fn_press--)
+			note_fn();
 		change = 1;
 	}
 	return change;
