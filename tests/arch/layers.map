@@ -76,6 +76,7 @@ widgets x7ui.h x7ui_core.c
 # -------------------------------------------------------------- services
 services security.c security.h positions.c positions.h
 services games.c games.h gamelist.c gamelist.h gmeta.c gmeta.h
+services diagdata.c diagdata.h diagfiles.c
 services gamecount.c gamecount.h
 services emus.c emus.h
 services arcadedb.c arcadedb.h ports.c ports.h settings.c settings.h
@@ -114,6 +115,7 @@ pages about.c about.h aboutcards.c aboutcards.h legal.c legal.h egg.c egg.h
 pages batpage.c batpage.h biospage.c biospage.h clockpick.c clockpick.h
 pages custpage.c custpage.h viewcards.c viewcards.h dispage.c dispage.h
 pages sndpage.c sndpage.h secpage.c secpage.h syspage.c syspage.h
+pages devdiag.c devdiag.h gamepad.c gamepad.h
 pages setpages.c setpages.h appspage.c appspage.h mempage.c mempage.h
 pages reset.c reset.h radio.c radio.h pinpick.c pinpick.h
 pages widgetdemo.c widgetdemo.h search.c search.h options.c options.h
