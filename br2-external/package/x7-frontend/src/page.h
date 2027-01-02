@@ -36,6 +36,8 @@ void frametime_reload(void);
 /* a prompt of the Settings stack that is not a PF_DIALOG card (the PIN
  * wheel): the plug-in question waits while it is up */
 #define PF_PROMPT	4
+/* the page takes L1/R1 itself (the gamepad tester): no tab behind it */
+#define PF_SHOULDERS	8
 
 struct page;
 

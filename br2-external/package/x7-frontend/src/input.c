@@ -9,7 +9,8 @@
  * only the main pad's keys; the volume/power keys are ignored (x7-hwmon
  * handles those). BTN_MODE (FN) is no K_* key either: handle() only
  * follows whether it is held (input_fn_held(), the Game Switcher's hold
- * on Home; x7-hwmon has FN + VOL for the brightness).
+ * on Home; x7-hwmon has FN + VOL for the brightness) and records its
+ * transitions for the gamepad tester.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -45,13 +46,90 @@ static void press_note(long long mono_ms)
 #define PAD_NAME	"X7 Game Gamepad"
 #define MAX_IN		8
 
+/* Transitions between one input poll and the next animation frame. The
+ * gamepad tester takes these; everywhere else they saturate until the next
+ * input_edges_clear(), which drops queued native presses after applying
+ * pending events to held state without new edges. Press serials stay
+ * monotonic across that clear, so deferred FN and ordinary presses can be
+ * put back in order. */
+static unsigned char released[K_COUNT], fn_presses, fn_releases;
+static unsigned long long press_clock, press_seqs[K_COUNT], fn_press_seq;
+#ifndef X7_HEADLESS
+static int queue[16], qhead, qtail;
+static struct input_event *backlog;
+static size_t backlog_n, backlog_cap;
+static int clearing_edges;
+static void clear_backlog(void);
+#endif
+
+static void note_press_seq(int k)
+{
+	if (k == -1)
+		fn_press_seq = ++press_clock;
+	else if (k >= 0 && k < K_COUNT)
+		press_seqs[k] = ++press_clock;
+}
+
+static void edge_count(unsigned char *n)
+{
+	if (*n < 255)
+		(*n)++;
+}
+
+static int take_edge(unsigned char *n)
+{
+	int old = *n;
+
+	*n = 0;
+	return old;
+}
+
+void input_edges_clear(void)
+{
+#ifndef X7_HEADLESS
+	clear_backlog();
+#endif
+	memset(released, 0, sizeof(released));
+	fn_presses = fn_releases = 0;
+#ifndef X7_HEADLESS
+	qhead = qtail = 0;
+#endif
+}
+
+int input_take_release(int k)
+{
+	return k >= 0 && k < K_COUNT ? take_edge(&released[k]) : 0;
+}
+
+int input_take_fn_press(void)
+{
+	return take_edge(&fn_presses);
+}
+
+int input_take_fn_release(void)
+{
+	return take_edge(&fn_releases);
+}
+
+int input_peek_release(int k)
+{
+	return k >= 0 && k < K_COUNT ? released[k] : 0;
+}
+
+unsigned long long input_press_seq(int k)
+{
+	if (k == -1)
+		return fn_press_seq;
+	return k >= 0 && k < K_COUNT ? press_seqs[k] : 0;
+}
+
 #ifndef X7_HEADLESS
 
 static int in_fd[MAX_IN], nin;
+static unsigned char clock_ok[MAX_IN];
 static int held[K_COUNT];
 static int fn_held;		/* FN (BTN_MODE) is down */
 static int hat_x, hat_y;
-static int queue[16], qhead, qtail;
 static int rep_key = -1;
 static long long rep_at;
 static long long last_scan;	/* when the devices were last looked for */
@@ -83,30 +161,50 @@ static int event_count(void)
 	return n;
 }
 
-static long long now_ms(void)
+static long long now_us(void)
 {
 	struct timespec ts;
 
 	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+	return ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
+}
+
+static long long now_ms(void)
+{
+	return now_us() / 1000;
 }
 
 static void close_inputs(void)
 {
+	int k;
+
 	while (nin > 0)
 		close(in_fd[--nin]);
+	/* Every device is closing: a held button is let go, even if the next
+	 * scan opens one that presses it again before the next frame. */
+	for (k = 0; k < K_COUNT; k++)
+		if (held[k])
+			edge_count(&released[k]);
+	if (fn_held)
+		edge_count(&fn_releases);
 	memset(held, 0, sizeof(held));
 	fn_held = 0;
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
+	backlog_n = 0;
+	free(backlog);
+	backlog = NULL;
+	backlog_cap = 0;
 	last_scan = now_ms();	/* open_inputs() scans right after */
 }
 
 void input_release_all(void)
 {
+	backlog_n = 0;
 	memset(held, 0, sizeof(held));
 	fn_held = 0;
+	input_edges_clear();
 	hat_x = hat_y = 0;
 	qhead = qtail = 0;
 	rep_key = -1;
@@ -124,7 +222,7 @@ static int scan_inputs(int want_pad)
 	while ((e = readdir(d))) {
 		unsigned long keys[(KEY_MAX + LONG_BITS) / LONG_BITS];
 		char path[288], name[96] = "";
-		int fd, ok;
+		int fd, ok, clk = CLOCK_MONOTONIC;
 
 		if (strncmp(e->d_name, "event", 5))
 			continue;
@@ -146,10 +244,12 @@ static int scan_inputs(int want_pad)
 		else
 			ok = strcmp(name, PAD_NAME) &&
 			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
-		if (ok)
+		if (ok) {
+			clock_ok[nin] = ioctl(fd, EVIOCSCLOCKID, &clk) == 0;
 			in_fd[nin++] = fd;
-		else
+		} else {
 			close(fd);
+		}
 	}
 	closedir(d);
 	event_nodes = event_count();
@@ -183,10 +283,17 @@ static void key_change(int k, int down)
 	if (k < 0 || held[k] == down)
 		return;
 	held[k] = down;
+	if (!down) {
+		if (!clearing_edges)
+			edge_count(&released[k]);
+	}
 	if (down) {
-		if ((qtail + 1) % 16 != qhead) {
-			queue[qtail] = k;
-			qtail = (qtail + 1) % 16;
+		if (!clearing_edges) {
+			note_press_seq(k);
+			if ((qtail + 1) % 16 != qhead) {
+				queue[qtail] = k;
+				qtail = (qtail + 1) % 16;
+			}
 		}
 		/* auto-repeat for the movement keys (the D-pad and L2/R2,
 		 * which jump by several entries): 300 ms, then every
@@ -228,8 +335,18 @@ static void handle(const struct input_event *ev)
 		 * autorepeat (value 2: a raw key device may send them; x7-padd
 		 * sets no EV_REP) says nothing new, and must not arm the hold
 		 * again after input_release_all() let it go */
-		if (ev->value != 2)
-			fn_held = ev->value != 0;
+		if (ev->value != 2) {
+			int down = ev->value != 0;
+
+			if (down != fn_held) {
+				if (!clearing_edges) {
+					edge_count(down ? &fn_presses : &fn_releases);
+					if (down)
+						note_press_seq(-1);
+				}
+				fn_held = down;
+			}
+		}
 		return;
 	}
 	if (ev->type == EV_KEY && ev->value != 2) {
@@ -245,38 +362,147 @@ static void handle(const struct input_event *ev)
 	}
 }
 
+static int event_before(const struct input_event *a,
+			 const struct input_event *b)
+{
+	return a->input_event_sec < b->input_event_sec ||
+	       (a->input_event_sec == b->input_event_sec &&
+		a->input_event_usec < b->input_event_usec);
+}
+
+static long long event_us(const struct input_event *ev)
+{
+	return ev->input_event_sec * 1000000LL + ev->input_event_usec;
+}
+
+static int backlog_reserve(size_t extra)
+{
+	size_t cap = backlog_cap ? backlog_cap : 32;
+	struct input_event *new_backlog;
+
+	if (extra <= backlog_cap - backlog_n)
+		return 1;
+	while (cap - backlog_n < extra) {
+		if (cap > (size_t)-1 / 2)
+			return 0;
+		cap *= 2;
+	}
+	if (cap > (size_t)-1 / sizeof(*backlog))
+		return 0;
+	new_backlog = realloc(backlog, cap * sizeof(*new_backlog));
+	if (!new_backlog)
+		return 0;
+	backlog = new_backlog;
+	backlog_cap = cap;
+	return 1;
+}
+
+static void backlog_append(const struct input_event *ev)
+{
+	backlog[backlog_n++] = *ev;
+}
+
+static void backlog_sort(void)
+{
+	struct input_event tmp;
+	size_t i, j;
+
+	/* Stable for equal timestamps, so descriptor order breaks ties. */
+	for (i = 1; i < backlog_n; i++) {
+		tmp = backlog[i];
+		for (j = i; j > 0 && event_before(&tmp, &backlog[j - 1]); j--)
+			backlog[j] = backlog[j - 1];
+		backlog[j] = tmp;
+	}
+}
+
+static void backlog_dispatch(long long watermark, int all, int ordered)
+{
+	size_t i = 0;
+
+	if (ordered)
+		backlog_sort();
+	while (i < backlog_n &&
+	       (all || !ordered || event_us(&backlog[i]) <= watermark))
+		handle(&backlog[i++]);
+	if (!i)
+		return;
+	backlog_n -= i;
+	if (backlog_n)
+		memmove(backlog, backlog + i, backlog_n * sizeof(*backlog));
+}
+
+/* Entry forgets pending presses, not the state their events describe. */
+static void clear_backlog(void)
+{
+	int i, ordered = 1;
+
+	if (!backlog_n)
+		return;
+	for (i = 0; i < nin; i++)
+		if (!clock_ok[i])
+			ordered = 0;
+	clearing_edges = 1;
+	backlog_dispatch(0, 1, ordered);
+	clearing_edges = 0;
+}
+
 /* wait up to wait ms (-1: no limit) for button events and take them in */
 static void read_events(int wait)
 {
 	struct pollfd fds[MAX_IN];
-	int i;
+	long long watermark;
+	int i, gone = 0, drained = 1, ordered = 1;
 
 	for (i = 0; i < nin; i++) {
 		fds[i].fd = in_fd[i];
 		fds[i].events = POLLIN;
+		if (!clock_ok[i])
+			ordered = 0;
 	}
-	if (poll(fds, nin, wait) <= 0)
+	if (poll(fds, nin, backlog_n ? 0 : wait) <= 0 && !backlog_n)
 		return;
+	watermark = now_us();
 	for (i = 0; i < nin; i++) {
 		struct input_event ev[32];
-		ssize_t r;
-		int k;
 
-		if (!(fds[i].revents & (POLLIN | POLLERR | POLLHUP)))
-			continue;
-		r = read(in_fd[i], ev, sizeof(ev));
-		if (r < 0 && (errno == ENODEV || errno == EIO)) {
-			/* the device is gone (evdev usually says ENODEV,
-			 * a USB pad's hangup can say EIO): close what is
-			 * watched and rescan, or poll keeps reporting the
-			 * dead fd at once and the read fails on every
-			 * turn, burning the whole wait with it */
-			open_inputs(0);
-			break;
+		for (;;) {
+			ssize_t r;
+			int k;
+
+			if (!backlog_reserve(32)) {
+				drained = 0;
+				break;
+			}
+			r = read(in_fd[i], ev, sizeof(ev));
+			if (r < 0 && (errno == ENODEV || errno == EIO)) {
+				/* the device is gone (evdev usually says ENODEV,
+				 * a USB pad's hangup can say EIO): close what is
+				 * watched and rescan, or poll keeps reporting the
+				 * dead fd at once and the read fails on every
+				 * turn, burning the whole wait with it */
+				gone = 1;
+				break;
+			}
+			if (r <= 0)
+				break;
+			for (k = 0; k < r / (ssize_t)sizeof(ev[0]); k++)
+				backlog_append(&ev[k]);
 		}
-		for (k = 0; r > 0 && k < r / (ssize_t)sizeof(ev[0]); k++)
-			handle(&ev[k]);
+		if (gone || !drained)
+			break;
 	}
+	if (gone) {
+		backlog_dispatch(0, 1, ordered);
+		open_inputs(0);
+		return;
+	}
+	if (!drained)
+		return;	/* allocation failed: retain and retry next poll */
+	if (ordered)
+		backlog_dispatch(watermark, 0, 1);
+	else
+		backlog_dispatch(0, 1, 0);	/* no common clock: arrival order */
 }
 
 /* the next button press (with auto-repeat), or -1 after timeout_ms */
@@ -419,6 +645,11 @@ void input_open_raw(void)
 int input_ndev(void)
 {
 	return nin;
+}
+
+int input_held(int k)
+{
+	return k >= 0 && k < K_COUNT ? held[k] : 0;
 }
 
 void input_close(void)
@@ -903,13 +1134,16 @@ static int nscript, sidx;
 static int wait_left, done, script_ready;
 static int rep_key = -1, rep_left;	/* the key held, and its repeat */
 static int script_fn;			/* FN held: +FN .. -FN */
+static int script_held[K_COUNT];
 
 void input_release_all(void)
 {
 	if (rep_key >= 0)
 		fprintf(stderr, "x7fe: input released (held %d)\n", rep_key);
+	memset(script_held, 0, sizeof(script_held));
 	rep_key = -1;
 	script_fn = 0;
+	input_edges_clear();
 }
 
 /* the held key's repeat this iteration, or -1 */
@@ -1003,6 +1237,8 @@ static int script_key(const char *t)
  *   Wxfer=ejected                          writes what the stand-in
  *                                          x7-usb-transfer says is "status"
  *   Wdevopts=<text>                        writes /boot/x7game/devopts
+ *   Wsystems=<text>                      writes /usr/share/x7game/systems.txt
+ *   Wloaderror=<n>                     makes systems reloads fail with errno n
  *   Wmanual                                calls usbx_manual() (the manual
  *                                          Transfer files row)
  *   Wsecreload                             reads the security file again
@@ -1025,6 +1261,7 @@ static void script_world(const char *tok)
 		{ "udc=", "/sys/class/udc/fake.usb/state" },
 		{ "xfer=", "/run/x7-fake-usbxfer.status" },
 		{ "devopts=", "/boot/x7game/devopts" },
+		{ "systems=", "/usr/share/x7game/systems.txt" },
 	};
 	char path[600], tmp[620], text[256];
 	FILE *f;
@@ -1038,6 +1275,10 @@ static void script_world(const char *tok)
 	if (!strcmp(tok, "secreload")) {
 		if (x7ui__hooks.sec_init)
 			x7ui__hooks.sec_init();
+		return;
+	}
+	if (!strncmp(tok, "loaderror=", 10)) {
+		setenv("X7FE_SYSTEMS_LOAD_ERROR", tok + 10, 1);
 		return;
 	}
 	if (!strncmp(tok, "repairlock=", 11)) {
@@ -1130,21 +1371,34 @@ static int script_poll(int quiet)
 			/* FN is held, not pressed: no K_* key, the
 			 * switcher's hold watches it (input_fn_held) */
 			if (!strcmp(t + 1, "FN")) {
-				script_fn = t[0] == '+';
+				int down = t[0] == '+';
+
+				if (down != script_fn) {
+					edge_count(down ? &fn_presses : &fn_releases);
+					if (down)
+						note_press_seq(-1);
+					script_fn = down;
+				}
 				continue;
 			}
 			k = script_key(t + 1);
-			if (k < 0)
+			if (k < 0 || k >= K_COUNT)
 				continue;
 			if (quiet && t[0] == '+') {
 				sidx--;
 				return -1;
 			}
 			if (t[0] == '-') {
+				if (script_held[k])
+					edge_count(&released[k]);
+				script_held[k] = 0;
 				if (rep_key == k)
 					rep_key = -1;
 				continue;
 			}
+			if (!script_held[k])
+				note_press_seq(k);
+			script_held[k] = 1;
 			if (k <= K_RIGHT || k == K_L2 || k == K_R2) {
 				rep_key = k;
 				rep_left = 300;
@@ -1208,6 +1462,7 @@ static int script_poll(int quiet)
 				return -1;
 			}
 			if (k >= 0) {
+				note_press_seq(k);
 				press_note(now_ms());
 				return k;
 			}
@@ -1233,6 +1488,11 @@ void input_open_raw(void)
 int input_ndev(void)
 {
 	return getenv("X7FE_NOPAD") ? 0 : 1;
+}
+
+int input_held(int k)
+{
+	return k >= 0 && k < K_COUNT ? script_held[k] : 0;
 }
 
 void input_close(void)

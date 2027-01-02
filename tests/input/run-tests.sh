@@ -18,11 +18,24 @@ if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g \
 	-fsanitize=address,undefined -fno-sanitize-recover=all \
 	-I"$SRC" -o "$WORK/test" "$HERE/test_watch.c" "$SRC/input.c" \
 	"$SRC/hooktab.c" \
-	-Wl,--wrap=open,--wrap=read,--wrap=__read_chk,--wrap=close,--wrap=ioctl,--wrap=opendir,--wrap=readdir,--wrap=closedir \
+	-Wl,--wrap=open,--wrap=read,--wrap=__read_chk,--wrap=close,--wrap=ioctl,--wrap=opendir,--wrap=readdir,--wrap=closedir,--wrap=realloc \
 	2>"$WORK/build.log"; then
 	"$WORK/test" || rc=1
 else
 	echo "build FAILED"; cat "$WORK/build.log"; rc=1
+fi
+
+echo "== gamepad integration over fake devices (ASan + UBSan) =="
+if gcc -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
+	-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	--param asan-globals=0 -ffunction-sections -fdata-sections \
+	-I"$SRC" -o "$WORK/test-gamepad" "$HERE/test_gamepad_integration.c" \
+	"$SRC/input.c" "$SRC/hooktab.c" -Wl,--gc-sections \
+	-Wl,--wrap=open,--wrap=read,--wrap=__read_chk,--wrap=close,--wrap=ioctl,--wrap=opendir,--wrap=readdir,--wrap=closedir,--wrap=realloc \
+	2>"$WORK/build-gamepad.log"; then
+	ASAN_OPTIONS=detect_leaks=1 "$WORK/test-gamepad" || rc=1
+else
+	echo "gamepad integration build FAILED"; cat "$WORK/build-gamepad.log"; rc=1
 fi
 
 echo "== MIPS cross-compile with -Wall -Wextra =="

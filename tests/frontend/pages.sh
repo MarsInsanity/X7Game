@@ -239,6 +239,11 @@ fi
 if [ -f "$PGDIR/cheats.sh" ]; then
 	. "$PGDIR/cheats.sh"
 fi
+# Developer Options' gamepad tester and the system/file visibility inspector
+# (also runs alone)
+if [ -f "$PGDIR/devdiag.sh" ]; then
+	. "$PGDIR/devdiag.sh"
+fi
 # the phase 1 baseline comparison is optional: the snapshots it compares
 # against are not committed (3.7 MB); run it when the baseline is there
 if [ -d "$PGDIR/base-phase1" ] && png_available; then
