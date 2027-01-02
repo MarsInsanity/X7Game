@@ -5,7 +5,7 @@ launcher or menu sounds. Only the explicit speaker test may play audio.
 +++ b/Makefile
 @@ -51,1 +51,1 @@
 -SOURCES += arcadedb.c
-+SOURCES += arcadedb.c gamepad.c monitor.c
++SOURCES += arcadedb.c v28-gamepad.c monitor.c
 --- a/apps.c
 +++ b/apps.c
 @@ -776,2 +776,3 @@
@@ -47,15 +47,15 @@ launcher or menu sounds. Only the explicit speaker test may play audio.
  	/* a transfer a frontend that died left (the computer still has
 --- a/input.c
 +++ b/input.c
-@@ -147,3 +147,4 @@
+@@ -245,3 +245,4 @@
  			ok = strcmp(name, PAD_NAME) &&
 -			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP));
 +			     (TEST(keys, BTN_SOUTH) || TEST(keys, BTN_DPAD_UP) ||
 +			      TEST(keys, BTN_TL2));
- 		if (ok)
+ 		if (ok) {
 --- a/games.c
 +++ b/games.c
-@@ -1135,2 +1135,2 @@
+@@ -1149,2 +1149,2 @@
 -			if (!emu_installed(tok))
 +			if (strcmp(tok, "demo") && !emu_installed(tok))
  				continue;

@@ -17,6 +17,7 @@ enum {
 void input_open(int wait_ms);	/* virtual pad within wait_ms, else raw */
 void input_open_raw(void);	/* the raw button devices only (x7ui) */
 int  input_ndev(void);		/* button devices open now */
+int  input_held(int k);	/* 1 while button k is down */
 void input_close(void);
 int  input_poll(int timeout_ms);	/* next key press, or -1 */
 void pad_poll(int ms);		/* the pad's sampling interval */
@@ -25,10 +26,23 @@ void pad_poll(int ms);		/* the pad's sampling interval */
  * the standby would repeat by itself after it) */
 void input_release_all(void);
 
-/* 1 while FN (BTN_MODE) is held. FN is no K_* key: only the Game
- * Switcher's hold on Home watches it (docs/GAME-SWITCHER.md), so x7ui's
- * button count stays what it was. */
+/* 1 while FN (BTN_MODE) is held. FN is no K_* key: the Game Switcher's
+ * hold on Home watches it (docs/GAME-SWITCHER.md), and the gamepad tester
+ * takes its transition edges, so x7ui's button count stays what it was. */
 int  input_fn_held(void);
+
+/* Button transitions since the last take, for a page that samples held
+ * state less often than input_poll() runs. Each take returns the pending
+ * count (saturated at 255) and clears it; input_edges_clear() drops all and
+ * any queued native press. */
+void input_edges_clear(void);
+int  input_take_release(int k);
+int  input_take_fn_press(void);
+int  input_take_fn_release(void);
+/* A release peek does not consume the edge. Press serials are monotonic and
+ * stay across input_edges_clear(); k=-1 asks for FN, not an ordinary key. */
+int  input_peek_release(int k);
+unsigned long long input_press_seq(int k);
 
 /*
  * While a game runs: every input device is read beside the emulator, which

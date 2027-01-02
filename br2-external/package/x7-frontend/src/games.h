@@ -32,6 +32,7 @@
  * no name is cut short on the way from the list to the writer */
 #define G_ENTRY_MAX	288
 #define ROMS		"/share/roms"
+#define G_SYSTEMS_FILE	"/usr/share/x7game/systems.txt"
 /* Folders that only sort games (a "category": it holds several games, or
  * games and folders) are looked into this deep below the system's folder,
  * and no further; games below the top level are kept up to G_NEST_MAX per
@@ -332,6 +333,27 @@ const struct gsystem *games_sys(int i);
 int games_scan_folder(const char *folder, struct ggame **out);
 /* the same without Customization's hiding: every game the folder holds */
 int games_scan_all(const char *folder, struct ggame **out);
+/* the same scan for a diagnostic of any folder, even one the menu does not know.
+ * count includes depth cuts; depth_cut is those cuts on their own. nest_skip
+ * names the entries cut by the nested-game cap. */
+struct gscan_diag {
+	int count;
+	int depth_cut;
+	void (*nest_skip)(const char *rel, const char *name, void *ctx);
+	void *ctx;
+};
+int games_scan_unfiltered(const char *folder, struct ggame **out,
+			  struct gscan_diag *diag);
+int games_emu_there(const char *emu);
+/* the raw-name rules the scan uses, for the Developer Options inspector */
+enum {
+	G_RAW_DOTFILE = 1u << 0, G_RAW_GAMELIST = 1u << 1,
+	G_RAW_SAVE = 1u << 2, G_RAW_EXTENSION = 1u << 3,
+	G_RAW_DATA = 1u << 4, G_RAW_MEDIA = 1u << 5,
+	G_RAW_NAME_LONG = 1u << 6, G_RAW_TRACK = 1u << 7,
+	G_RAW_SIDECAR = 1u << 8, G_RAW_IMAGE = 1u << 9,
+};
+unsigned games_raw_flags(const char *folder, const char *name, int is_dir);
 /* the entry key of the game <g> of the system folder <folder> (the key
  * games_scan_folder() listed): its file name, or the sub-folder's name
  * for a sub-folder game. 0 ok, -1 the game is not under the folder */

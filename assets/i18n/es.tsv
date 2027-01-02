@@ -927,3 +927,70 @@ Only favorites	Solo favoritos
 gamelist.xml is damaged: favorites not saved	gamelist.xml está dañado: favoritos no guardados
 Remove from favorites	Quitar de favoritos
 Removed from favorites	Quitado de favoritos
+
+# Developer Options: new keys, English values until phase E translates them.
+games shown: %d; startable before filters: %d	games shown: %d; startable before filters: %d
+; systems.txt line is cut	; systems.txt line is cut
+Category folder: opens to the games inside	Category folder: opens to the games inside
+Could not read systems.txt or the ROM folder (%s)	Could not read systems.txt or the ROM folder (%s)
+Could not scan this folder (%s)	Could not scan this folder (%s)
+FILES	FILES
+Folder	Folder
+Gamepad tester	Gamepad tester
+Grouped	Grouped
+Hidden by child mode: game is blocked	Hidden by child mode: game is blocked
+Hidden by child mode: system is blocked	Hidden by child mode: system is blocked
+Hidden by Customization	Hidden by Customization
+Hidden by Customization: gamelist has hidden=true	Hidden by Customization: gamelist has hidden=true
+Hidden by Customization: marked as not a game	Hidden by Customization: marked as not a game
+Hidden by Customization: no gamelist entry	Hidden by Customization: no gamelist entry
+Hidden: scanner skips at name, path, depth or count limits: %d	Hidden: scanner skips at name, path, depth or count limits: %d
+Hidden: games excluded by Customization or child mode: %d	Hidden: games excluded by Customization or child mode: %d
+Hidden: %s/%s is missing or unreadable (%s)	Hidden: %s/%s is missing or unreadable (%s)
+Hidden: all games excluded by child mode: %d	Hidden: all games excluded by child mode: %d
+Hidden: all games excluded by Customization: %d	Hidden: all games excluded by Customization: %d
+Hidden: an enclosing folder is excluded by the scanner	Hidden: an enclosing folder is excluded by the scanner
+Hidden: below the scanner maximum folder depth	Hidden: below the scanner maximum folder depth
+Hidden: dotfile	Hidden: dotfile
+Hidden: filename is too long for the game scanner	Hidden: filename is too long for the game scanner
+Hidden: game data, not a startable file for this system	Hidden: game data, not a startable file for this system
+Hidden: gamelist metadata	Hidden: gamelist metadata
+Hidden: label and artwork folder	Hidden: label and artwork folder
+Hidden: no emulator is installed for this system (%s)	Hidden: no emulator is installed for this system (%s)
+Hidden: no listed emulator is installed (%s)	Hidden: no listed emulator is installed (%s)
+Hidden: no startable game inside this folder	Hidden: no startable game inside this folder
+Hidden: no startable games; every entry is non-game data or grouped content	Hidden: no startable games; every entry is non-game data or grouped content
+Hidden: non-game filename extension	Hidden: non-game filename extension
+Hidden: not a startable game under this system's scan rules	Hidden: not a startable game under this system's scan rules
+Hidden: parent folder is not in systems.txt	Hidden: parent folder is not in systems.txt
+Hidden: path is too long for a game key	Hidden: path is too long for a game key
+Hidden: save or memory-card file	Hidden: save or memory-card file
+Hidden: the entry could not be scanned (%s)	Hidden: the entry could not be scanned (%s)
+Hidden: the folder could not be scanned (%s)	Hidden: the folder could not be scanned (%s)
+Hidden: the frontend system list is full	Hidden: the frontend system list is full
+Hidden: the nested-game limit of %d was reached	Hidden: the nested-game limit of %d was reached
+Hidden: the ROM folder is empty	Hidden: the ROM folder is empty
+Hidden: this folder is not listed in systems.txt	Hidden: this folder is not listed in systems.txt
+Hidden: this symbolic link is not a startable game	Hidden: this symbolic link is not a startable game
+Input devices: %d	Input devices: %d
+Last button: %s	Last button: %s
+No files in this folder	No files in this folder
+Not a separate game: disc track or grouped data	Not a separate game: disc track or grouped data
+Not a separate game: grouped with %s	Not a separate game: grouped with %s
+Not a separate game: grouped with another file	Not a separate game: grouped with another file
+Not a separate game: sidecar or patch data	Not a separate game: sidecar or patch data
+Press each button to test it	Press each button to test it
+Scan incomplete; some entries may be missing	Scan incomplete; some entries may be missing
+Scanner skips at name, path, depth or count limits: %d	Scanner skips at name, path, depth or count limits: %d
+Show each button as you press it	Show each button as you press it
+Show why systems and files are hidden	Show why systems and files are hidden
+Shown	Shown
+Shown as a game folder: %s	Shown as a game folder: %s
+Shown as a startable game: %s	Shown as a startable game: %s
+Some systems could not be loaded	Some systems could not be loaded
+Start file for game folder %s: %s	Start file for game folder %s: %s
+System visibility	System visibility
+Tested: %d/%d	Tested: %d/%d
+Shown, but no installed emulator can start this file	Shown, but no installed emulator can start this file
+Analog sticks not tested	Analog sticks not tested
+HOLD TO EXIT	HOLD TO EXIT

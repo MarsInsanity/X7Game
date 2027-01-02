@@ -8,7 +8,8 @@ out=$(cd "$1" && pwd)
 data=$out/root/usr/share/x7game
 mkdir "$out/frontend"
 cp "$repo"/br2-external/package/x7-frontend/src/{*.c,*.h,Makefile,OFL-*.txt} \
-	"$board"/{gamepad.c,monitor.c,v28-tone.h} "$out/frontend/"
+	"$board"/{monitor.c,v28-tone.h} "$out/frontend/"
+cp "$board/gamepad.c" "$out/frontend/v28-gamepad.c"
 patch --batch --fuzz=0 -s -p1 -d "$out/frontend" <"$board/frontend.patch"
 # Don't rely on the FPU or change the factory clock during board bring-up.
 make -s -C "$out/frontend" -j"${JOBS:-4}" \

@@ -15,8 +15,10 @@
 #include "biospage.h"
 #include "bugrep.h"
 #include "games.h"
+#include "gamepad.h"
 #include "clockpick.h"
 #include "devopts.h"
+#include "devdiag.h"
 #include "i18n.h"
 #include "frameclock.h"
 #include "page.h"
@@ -393,7 +395,8 @@ const struct page_def pd_time = {
 
 /* --------------------------------------------------- Developer options */
 
-enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_NEOCACHE, V_OFF };
+enum { V_FRAMETIME = 1, V_USB, V_CONSOLE, V_REPORT, V_NEOCACHE, V_OFF,
+       V_GAMEPAD, V_SYSTEMS };
 
 /* Create bug report: 1 asked (the row says so in the next frame), 2 that
  * frame is up, the report is made at the next step */
@@ -527,6 +530,10 @@ static void dev_build(struct page *p)
 	       neocache_step ? T("Deleting...") :
 	       T("The big games' graphics and sound files: made again at their next start"),
 	       NULL, 0);
+	wl_row(l, V_GAMEPAD, T("Gamepad tester"),
+	       T("Show each button as you press it"), NULL, WF_CHEVRON);
+	wl_row(l, V_SYSTEMS, T("System visibility"),
+	       T("Show why systems and files are hidden"), NULL, WF_CHEVRON);
 	wl_row(l, V_OFF, T("Turn off developer options"), NULL, NULL, 0);
 	wl_end(l);
 }
@@ -642,6 +649,10 @@ static void dev_act(struct page *p, int ev, int id)
 				    p->wl.rows[p->wl.focus].on))
 			set_toast(T("Could not save the setting"));
 		frametime_reload();
+	} else if (id == V_GAMEPAD) {
+		nav_push(&pd_gamepad, NULL);
+	} else if (id == V_SYSTEMS) {
+		nav_push(&pd_devsystems, NULL);
 	} else if (id == V_OFF) {
 		if (sysconf_set_int(SC_DEV_OPTIONS, 0)) {
 			set_toast(T("Could not save the setting"));

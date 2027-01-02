@@ -11,6 +11,7 @@ Based on <a href="https://github.com/nzeuslab/nzeus-deck">NZEUS Deck</a> and Sia
   <a href="docs/USER-GUIDE.md"><img src="https://img.shields.io/badge/user_guide-read-7d72e0?style=flat-square" alt="User guide"></a>
   <a href="https://youtube.com/shorts/pt9wuKSl7C8"><img src="https://img.shields.io/badge/demo-YouTube-7d72e0?style=flat-square&logo=youtube&logoColor=white" alt="Demo video on YouTube"></a>
   <a href="https://github.com/X7-Game/x7-scraper/releases"><img src="https://img.shields.io/badge/box_art-X7_Scraper-7d72e0?style=flat-square" alt="X7 Scraper: box art for your games"></a>
+  <a href="https://github.com/MartStartIV/PortsForX7GameCFW_OS"><img src="https://img.shields.io/badge/ports-For_X7_Game-7d72e0?style=flat-square" alt="Ports for X7 Game CFW OS"></a>
   <a href="https://discord.gg/JYFsmBYFBd"><img src="https://img.shields.io/badge/chat-TreeFrogUI_Discord_(X7_Affiliated)-7d72e0?style=flat-square&logo=discord&logoColor=white" alt="TreeFrogUI Discord server (X7 Affiliated)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-9b93ea?style=flat-square" alt="GPL-3.0 licence"></a>
 </p>
@@ -213,6 +214,8 @@ take over.
   the [app guide](docs/MAKING-APPS.md#12-using-ai-to-make-an-x7-game-app). Apps
   run in a sandbox and see only their own files and what you allow. The SDK for
   compiled apps isn't a download yet; the guide says how to build it.
+- **Ports for X7 Game.** More games and programs from
+  [PortsForX7GameCFW_OS](https://github.com/MartStartIV/PortsForX7GameCFW_OS).
 - **TreeFrogUI ports.** Play ports made for TreeFrogUI, a modified stock OS for
   this console: Bad Onion, ClassiCube, Minecraft PE, Gweled, SuperTux and more.
   They aren't included: get them from the
